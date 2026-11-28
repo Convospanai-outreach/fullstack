@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 const STORAGE_KEY = "cmf_analytics_consent";
 type Choice = "granted" | "denied";
 
-function readChoice(): Choice | null {
+export function readChoice(): Choice | null {
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
     return value === "granted" || value === "denied" ? value : null;
