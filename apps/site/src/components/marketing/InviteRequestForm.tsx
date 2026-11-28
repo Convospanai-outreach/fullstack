@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { CheckCircle } from "lucide-react";
+import { trackCustomEvent } from "@/components/analytics/GoogleAnalytics";
 
 const initialForm = {
     name: "",
@@ -36,6 +37,7 @@ export function InviteRequestForm({ showOutcomePreview = true, initialEmail = ""
                 throw new Error(data.error || "Unable to submit invite request.");
             }
 
+            trackCustomEvent("generate_lead", { form_source: "Invite Request" });
             setMessage("Request received. We will review it and email an invite if it is approved.");
             setForm(initialForm);
         } catch (requestError) {
