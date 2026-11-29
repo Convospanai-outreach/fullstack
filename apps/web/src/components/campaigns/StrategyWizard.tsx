@@ -22,6 +22,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { IntelCapsule, IntelSignal } from "@/components/intel/IntelCapsule";
+import { PostalAddressBanner } from "@/components/settings/PostalAddressBanner";
 
 export type WizardStep = "channel" | "autonomy" | "audience" | "messaging" | "review";
 export type ChannelType = "linkedin" | "email" | "omnichannel";
@@ -418,6 +419,7 @@ export default function StrategyWizard({ onClose }: { onClose: () => void }) {
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 Draft saves automatically while you work
                             </div>
+                            <PostalAddressBanner />
                         </div>
 
                         <div className="w-full rounded-2xl border border-foreground/10 bg-foreground/5 p-4 lg:max-w-sm">
