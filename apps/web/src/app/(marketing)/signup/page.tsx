@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { LogoMark } from "@/components/brand/LogoMark";
 import LinkedInSignInButton from "@/components/auth/LinkedInSignInButton";
+import TermsConsentCheckbox from "@/components/auth/TermsConsentCheckbox";
 
 function handleOAuthSignup(provider: "google" | "linkedin", inviteToken: string | undefined) {
     // Google's OAuth redirect can't carry arbitrary metadata, so the invite
@@ -24,10 +25,10 @@ function handleOAuthSignup(provider: "google" | "linkedin", inviteToken: string 
 const inputClass =
     "w-full rounded-[2px] border border-input bg-card px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
 
-type Form = { firstName: string; lastName: string; company: string; phone: string; email: string; password: string };
+type Form = { firstName: string; lastName: string; company: string; phone: string; email: string; password: string; consent: boolean };
 
 function SignupForm({ initialEmail }: { initialEmail: string }) {
-    const [form, setForm] = useState<Form>({ firstName: "", lastName: "", company: "", phone: "", email: initialEmail, password: "" });
+    const [form, setForm] = useState<Form>({ firstName: "", lastName: "", company: "", phone: "", email: initialEmail, password: "", consent: false });
     const [error, setError] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [done, setDone] = useState<{ emailSent: boolean } | null>(null);
@@ -35,7 +36,7 @@ function SignupForm({ initialEmail }: { initialEmail: string }) {
     const [turnstileToken, setTurnstileToken] = useState("");
     const startedAt = useRef(Date.now());
 
-    const set = (key: keyof Form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    const set = (key: Exclude<keyof Form, "consent">) => (e: React.ChangeEvent<HTMLInputElement>) =>
         setForm({ ...form, [key]: e.target.value });
 
     async function submit(e: React.FormEvent) {
@@ -81,6 +82,7 @@ function SignupForm({ initialEmail }: { initialEmail: string }) {
             <input required aria-label="Phone number" placeholder="Phone number" type="tel" autoComplete="tel" className={inputClass} value={form.phone} onChange={set("phone")} />
             <input required aria-label="Work email" placeholder="Work email" type="email" autoComplete="email" className={inputClass} value={form.email} onChange={set("email")} />
             <input required aria-label="Password" placeholder="Password (min 10 characters)" type="password" minLength={10} maxLength={72} autoComplete="new-password" className={inputClass} value={form.password} onChange={set("password")} />
+            <TermsConsentCheckbox checked={form.consent} onChange={(consent) => setForm({ ...form, consent })} />
             <input
                 type="text"
                 name="website"
