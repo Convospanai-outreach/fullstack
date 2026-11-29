@@ -164,9 +164,22 @@ export async function POST(req: NextRequest) {
                         continue;
                     }
 
-                    const stored = await prisma.whatsAppMessage.create({
-                        data: { leadId: lead.id, body: text, direction: "INBOUND", status: "received" },
-                    });
+                    const providerMessageId = typeof message?.id === "string" && message.id ? message.id : null;
+                    const sentSeconds = Number(message?.timestamp);
+                    let stored;
+                    try {
+                        stored = await prisma.whatsAppMessage.create({
+                            data: {
+                                leadId: lead.id, teamId: lead.teamId ?? null, body: text, direction: "INBOUND", status: "received",
+                                providerMessageId,
+                                providerTimestamp: Number.isFinite(sentSeconds) && sentSeconds > 0 ? new Date(sentSeconds * 1000) : null,
+                            },
+                        });
+                    } catch (createError) {
+                        // Meta retries a webhook it thinks failed; the same message id is already stored and handled.
+                        if ((createError as { code?: string })?.code === "P2002") continue;
+                        throw createError;
+                    }
 
                     if (stored?.id) {
                         const { updateFollowUpForInbound } = await import("@/modules/inbox/inboundReplyNotifier");
