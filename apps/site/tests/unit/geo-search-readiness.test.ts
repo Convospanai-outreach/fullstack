@@ -1,64 +1,48 @@
 import { describe, expect, it } from "vitest";
-import robots, { getRobotsTxt, CONTENT_SIGNAL } from "../../src/app/robots";
+import robots, { getRobotsTxt, CONTENT_SIGNAL, AI_SEARCH_CRAWLERS, AI_TRAINING_CRAWLERS } from "../../src/app/robots";
 import sitemap from "../../src/app/sitemap";
 import { GET as getLlmsTxt } from "../../src/app/llms.txt/route";
 import { GET as getLlmsFullTxt } from "../../src/app/llms-full.txt/route";
 
 describe("Generative Engine Optimization (GEO) & AI Search Readiness", () => {
     describe("robots.ts AI crawler rules", () => {
-        it("explicitly permits major modern AI search crawlers", () => {
+        it("lets AI search and answer crawlers read public pages", () => {
             const result = robots();
             expect(result.sitemap).toBeDefined();
 
             const rulesList = Array.isArray(result.rules) ? result.rules : [result.rules];
-            const aiRule = rulesList.find((r) => Array.isArray(r.userAgent) && r.userAgent.includes("GPTBot"));
-            expect(aiRule).toBeDefined();
+            const searchRule = rulesList.find((r) => Array.isArray(r.userAgent) && r.userAgent.includes("OAI-SearchBot"));
+            expect(searchRule).toBeDefined();
+            for (const bot of ["OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Claude-SearchBot", "Claude-User", "Bingbot"]) {
+                expect(searchRule?.userAgent).toContain(bot);
+            }
+            expect(searchRule?.disallow).toEqual(["/admin", "/dashboard", "/settings", "/api"]);
 
-            const expectedAiBots = [
-                "GPTBot",
-                "ChatGPT-User",
-                "OAI-SearchBot",
-                "PerplexityBot",
-                "ClaudeBot",
-                "Claude-Web",
-                "anthropic-ai",
-                "Google-Extended",
-                "GoogleOther",
-                "Google-CloudVertexBot",
-                "Bingbot",
-                "cohere-ai",
-                "Amazonbot",
-                "Bytespider",
-                "CCBot",
-                "Meta-ExternalAgent",
-                "Applebot-Extended",
-                "Diffbot",
-                "YouBot",
-            ];
-
-            expectedAiBots.forEach((bot) => {
-                expect(aiRule?.userAgent).toContain(bot);
-            });
-
-            // Disallows sensitive / private paths
-            expect(aiRule?.disallow).toEqual(["/admin", "/dashboard", "/settings", "/api"]);
-
-            // Allows key public paths including llms.txt
-            const allowed = Array.isArray(aiRule?.allow) ? aiRule?.allow : [aiRule?.allow];
-            expect(allowed).toContain("/llms.txt");
-            expect(allowed).toContain("/llms-full.txt");
-            expect(allowed).toContain("/pricing");
-            expect(allowed).toContain("/docs");
-            expect(allowed).toContain("/industries");
-            expect(allowed).toContain("/vs");
-            expect(allowed).toContain("/google-api-disclosure");
-            expect(allowed).toContain("/data-deletion");
+            const allowed = Array.isArray(searchRule?.allow) ? searchRule?.allow : [searchRule?.allow];
+            for (const path of ["/llms.txt", "/llms-full.txt", "/pricing", "/docs", "/industries", "/vs", "/google-api-disclosure", "/data-deletion"]) {
+                expect(allowed).toContain(path);
+            }
         });
 
-        it("declares explicit Content-Signal directives in robots.txt output", () => {
+        it("blocks AI training crawlers from the whole site", () => {
+            const rulesList = [robots().rules].flat();
+            const trainingRule = rulesList.find((r) => Array.isArray(r.userAgent) && r.userAgent.includes("GPTBot"));
+            for (const bot of ["GPTBot", "ClaudeBot", "Google-Extended", "CCBot", "Applebot-Extended", "Meta-ExternalAgent"]) {
+                expect(trainingRule?.userAgent).toContain(bot);
+            }
+            expect(trainingRule?.disallow).toBe("/");
+            expect(AI_TRAINING_CRAWLERS.filter((bot) => AI_SEARCH_CRAWLERS.includes(bot))).toEqual([]);
+
             const txt = getRobotsTxt();
-            expect(CONTENT_SIGNAL).toBe("search=yes, ai-input=yes, ai-train=yes");
-            expect(txt).toContain("Content-Signal: search=yes, ai-input=yes, ai-train=yes");
+            const trainingGroup = txt.slice(txt.indexOf("User-Agent: GPTBot"));
+            expect(trainingGroup.split("\n\n")[0]).toMatch(/\nDisallow: \/$/);
+        });
+
+        it("declares read-and-cite, no-training Content-Signal directives in robots.txt output", () => {
+            const txt = getRobotsTxt();
+            expect(CONTENT_SIGNAL).toBe("search=yes, ai-input=yes, ai-train=no");
+            expect(txt).toContain("Content-Signal: search=yes, ai-input=yes, ai-train=no");
+            expect(txt).not.toContain("ai-train=yes");
         });
     });
 
