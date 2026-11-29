@@ -65,6 +65,8 @@ export function toCandidate(element: OverpassElement): OsmLeadCandidate | null {
     };
 }
 
+const SHARED_HOSTS = new Set(["facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com", "youtube.com", "wa.me", "linktr.ee", "google.com", "sites.google.com"]);
+
 // First occurrence wins. Same domain = same business (branches share a website); without a
 // domain, fall back to name + phone so two unrelated places with no website both survive.
 export function toCandidates(elements: readonly OverpassElement[]): OsmLeadCandidate[] {
@@ -73,7 +75,10 @@ export function toCandidates(elements: readonly OverpassElement[]): OsmLeadCandi
     for (const element of elements) {
         const candidate = toCandidate(element);
         if (!candidate) continue;
-        const key = candidate.domain
+        // A social profile URL shares its host with every other business, so key on the whole URL.
+        const key = candidate.domain && SHARED_HOSTS.has(candidate.domain)
+            ? `u:${candidate.website!.toLowerCase().replace(/\/+$/, "")}`
+            : candidate.domain
             ? `d:${candidate.domain}`
             : `n:${candidate.company.toLowerCase()}|${(candidate.phone ?? "").replace(/\D/g, "")}`;
         if (seen.has(key)) continue;

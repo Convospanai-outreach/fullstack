@@ -88,7 +88,12 @@ export function createOverpassClient(options: OverpassClientOptions) {
                 continue;
             }
             if (response.ok) {
-                const body = (await response.json()) as Partial<OverpassResponse>;
+                const body = (await response.json()) as Partial<OverpassResponse> & { remark?: unknown };
+                // Overpass reports timeouts and memory limits as a 200 with a remark; the elements are then
+                // missing or partial, so this must fail rather than be cached as a real (short) answer.
+                if (typeof body.remark === "string" && /error/i.test(body.remark)) {
+                    throw new OverpassError(`Overpass query failed: ${body.remark.slice(0, 200)}`, response.status);
+                }
                 return { elements: Array.isArray(body.elements) ? body.elements : [] };
             }
             const retryable = response.status === 429 || response.status >= 500;

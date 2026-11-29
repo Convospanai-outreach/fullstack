@@ -94,6 +94,14 @@ describe("Overpass client etiquette", () => {
         expect(Math.max(...clock.waits)).toBeGreaterThanOrEqual(7000);
     });
 
+    it("treats a 200 with an Overpass error remark as a failure, not an empty answer", async () => {
+        const clock = fakeClock();
+        const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ elements: [], remark: "runtime error: Query timed out in \"query\" at line 3 after 26 seconds." }));
+        const client = createOverpassClient({ url: "https://overpass.test/api/interpreter", fetchImpl, now: clock.now, sleep: clock.sleep, random: () => 0 });
+
+        await expect(client.run("slow")).rejects.toBeInstanceOf(OverpassError);
+    });
+
     it("fails fast on 400: a bad query is our bug, not something to retry", async () => {
         const clock = fakeClock();
         const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({}, 400));
@@ -140,6 +148,16 @@ describe("normalising Overpass elements into lead candidates", () => {
 
     it("dedupes by domain and drops elements without a name", () => {
         expect(candidates.map(c => c.company)).toEqual(["Smile Dental Clinic", "Bright Teeth", "No Website Dental"]);
+    });
+
+    it("does not merge different businesses that only share a social network host", () => {
+        const el = (id: number, name: string, website: string) => ({ type: "node", id, lat: 1, lon: 1, tags: { name, amenity: "dentist", website } });
+        const rows = toCandidates([
+            el(1, "A Dental", "https://www.facebook.com/adental"),
+            el(2, "B Dental", "https://facebook.com/bdental"),
+            el(3, "A Dental again", "https://www.facebook.com/adental/"),
+        ] as any);
+        expect(rows.map(c => c.company)).toEqual(["A Dental", "B Dental"]);
     });
 
     it("keeps the address, tags every row as OSM, and stores nothing it was not given", () => {

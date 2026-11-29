@@ -85,6 +85,7 @@ export function createOsmDiscovery(options: OsmDiscoveryOptions = {}) {
                 client ??= createOverpassClient({ ...clientOptions, url: target.url });
                 const response = await client.run(query);
                 entry = { at: now(), candidates: toCandidates(response.elements) };
+                for (const [key, old] of cache) if (now() - old.at >= CACHE_TTL_MS) cache.delete(key);
                 cache.set(query, entry);
             }
             const all = entry!.candidates;
