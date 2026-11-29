@@ -11,7 +11,7 @@ const mockDb: any = vi.hoisted(() => ({
     connectedMailbox: { findFirst: vi.fn() },
     user: { findUnique: vi.fn() },
     replyTracker: { findMany: vi.fn() },
-    whatsAppMessage: { findMany: vi.fn().mockResolvedValue([]) },
+    whatsAppMessage: { findMany: vi.fn().mockResolvedValue([]), count: vi.fn().mockResolvedValue(0) },
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
@@ -128,15 +128,14 @@ describe("getInbox", () => {
         }));
     });
 
-    it("scopes every list to the caller's team and paginates replies newest-first", async () => {
+    it("scopes every list to the caller's team and reads the newest page*limit replies to merge with WhatsApp", async () => {
         const now = new Date("2026-09-30T06:00:00Z");
         await getInbox("team-a", { page: 3, limit: 10 }, now);
 
         expect(mockDb.message.findMany).toHaveBeenCalledWith(expect.objectContaining({
             where: { direction: "INBOUND", lead: { teamId: "team-a" } },
             orderBy: { createdAt: "desc" },
-            skip: 20,
-            take: 10,
+            take: 30,
         }));
         expect(mockDb.overseerNudge.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { teamId: "team-a", status: "OPEN" } }));
         expect(mockDb.meeting.findMany).toHaveBeenCalledWith(expect.objectContaining({
@@ -238,6 +237,20 @@ describe("getThread", () => {
             ["whatsapp-w1", "OUTBOUND", "WHATSAPP", "Following up here"],
             ["whatsapp-w2", "INBOUND", "WHATSAPP", "Sure, call me"],
         ]);
+    });
+
+    it("places a WhatsApp message by Meta's send time when its webhook arrived late", async () => {
+        mockDb.lead.findFirst.mockResolvedValue({ id: "lead-1" });
+        mockDb.message.findMany.mockResolvedValue([]);
+        mockDb.email.findMany.mockResolvedValue([]);
+        mockDb.whatsAppMessage.findMany.mockResolvedValueOnce([
+            { id: "w1", body: "Thanks!", direction: "OUTBOUND", createdAt: new Date("2026-09-29T09:05:00Z"), providerTimestamp: null },
+            { id: "w2", body: "Can you send the deck?", direction: "INBOUND", createdAt: new Date("2026-09-29T09:10:00Z"), providerTimestamp: new Date("2026-09-29T09:00:00Z") },
+        ]);
+
+        const thread = await getThread("team-a", "lead-1");
+
+        expect(thread.messages.map((m: any) => m.id)).toEqual(["whatsapp-w2", "whatsapp-w1"]);
     });
 
     it("labels a WhatsApp template send instead of showing the stored marker", async () => {
