@@ -24,7 +24,11 @@ export const AUTH_ERROR_RATE_LIMITED = "RATE_LIMITED";
 const LOGIN_ATTEMPT_LIMIT = { windowMs: 15 * 60 * 1000, maxRequests: 10 };
 const EMAIL_ATTEMPT_LIMIT = { windowMs: 15 * 60 * 1000, maxRequests: 30 };
 
+// Bump when the Terms or Privacy Policy change in a way users must accept again.
+export const TERMS_VERSION = "2026-11-29";
+
 export const profileFieldsSchema = z.object({
+    consent: z.literal(true, { error: "Please confirm you are 18 or older and accept the Terms and Privacy Policy" }),
     firstName: z.string().trim().min(1, "First name is required").max(80),
     lastName: z.string().trim().min(1, "Last name is required").max(80),
     company: z.string().trim().min(1, "Company name is required").max(120),

@@ -16,7 +16,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import useSWR from "swr";
 import {
   Inbox,
@@ -30,10 +30,10 @@ import {
   GitBranch,
   FileText,
   Lock,
+  LogOut,
 } from "lucide-react";
 import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher";
 import { EdgeStatusPlate } from "@/components/dashboard/EdgeStatusPlate";
-import { PRODUCT_FLAGS } from "@/lib/productFlags";
 import { NAV_SECTIONS, SETTINGS_PREFIXES, isLinkActive, matchesPath } from "@/lib/navSections";
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
@@ -115,7 +115,10 @@ export function DashboardSidebar({ isOpen, onClose }: DashboardSidebarProps) {
     .join('')
     .toUpperCase() || 'U';
 
-  const planLabel = PRODUCT_FLAGS.emailFirstBeta ? 'Enterprise' : 'Pro plan';
+  // The team's plan from its billing record ("PRO" -> "Pro plan"); no subscription or a lapsed one is the free plan.
+  const { data: currentPlan } = useSWR<{ plan?: string }>("/api/proxy/billing/current-plan", fetcher, { revalidateOnFocus: false });
+  const planName = currentPlan?.plan ? currentPlan.plan.charAt(0).toUpperCase() + currentPlan.plan.slice(1).toLowerCase() : null;
+  const accountLabel = planName ? `${planName} plan` : (session?.user?.email ?? '');
 
   return (
     <>
@@ -201,17 +204,26 @@ export function DashboardSidebar({ isOpen, onClose }: DashboardSidebarProps) {
 
         {/* User identity row — single source of truth. Links to /profile, which
             previously had no way to be reached from the dashboard chrome at all. */}
-        <div className="border-t border-sidebar-border/70 mx-3 px-1.5 pt-3 pb-3">
-          <Link href="/profile" onClick={onClose} className="flex items-center gap-2 group">
+        <div className="border-t border-sidebar-border/70 mx-3 px-1.5 pt-3 pb-3 flex items-center gap-1">
+          <Link href="/profile" onClick={onClose} className="flex flex-1 min-w-0 items-center gap-2 group">
             <div className="w-7 h-7 rounded-full bg-[#3A0E1A] ring-[1.5px] ring-[#C2A36B] text-sidebar-foreground flex items-center justify-center text-[11px] font-medium flex-shrink-0">
               {userInitials}
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-[12px] font-medium text-sidebar-foreground truncate leading-none">{userName}</p>
-              <p className="text-[11px] text-sidebar-muted mt-0.5 leading-none">{planLabel}</p>
+              <p className="text-[11px] text-sidebar-muted mt-0.5 leading-none truncate">{accountLabel}</p>
             </div>
             <MoreHorizontal className="w-3.5 h-3.5 text-sidebar-foreground/75 flex-shrink-0" />
           </Link>
+          <button
+            type="button"
+            onClick={() => signOut({ callbackUrl: "/login" })}
+            className="p-1.5 rounded hover:bg-sidebar-foreground/10 text-sidebar-foreground/75 hover:text-sidebar-foreground transition-colors flex-shrink-0"
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
         </div>
       </aside>
     </>
