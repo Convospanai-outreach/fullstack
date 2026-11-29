@@ -13,6 +13,7 @@ export default function RunnerPage() {
     const [running, setRunning] = useState(false);
     const [profileInput, setProfileInput] = useState("");
     const profileUrl = toRunnerProfileUrl(profileInput);
+    const profileInvalid = !!profileInput.trim() && !profileUrl;
     const apiBase = getBrowserApiBase();
     const extensionBase =
         typeof window !== "undefined"
@@ -84,9 +85,11 @@ export default function RunnerPage() {
                             placeholder="https://www.linkedin.com/in/their-handle"
                             value={profileInput}
                             onChange={(e) => setProfileInput(e.target.value)}
+                            aria-invalid={profileInvalid}
+                            aria-describedby={profileInvalid ? "runner-profile-url-error" : undefined}
                         />
-                        {profileInput.trim() && !profileUrl && (
-                            <p className="mt-1 text-xs text-destructive">Enter a linkedin.com/in/ profile URL.</p>
+                        {profileInvalid && (
+                            <p id="runner-profile-url-error" role="alert" className="mt-1 text-xs text-destructive">Enter a linkedin.com/in/ profile URL.</p>
                         )}
                         <Button onClick={run} disabled={running || !profileUrl} className="mt-4">
                             {running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
