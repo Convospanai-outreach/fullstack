@@ -1,5 +1,6 @@
 import { razorpay, isRazorpayConfigured } from "@/lib/razorpay";
 import { prisma } from "@/lib/db";
+import { isStripeConfigured } from "@/lib/stripe";
 
 class BillingService {
     /**
@@ -93,7 +94,9 @@ class BillingService {
             active: subscription.status === "active" && notExpired,
             plan: subscription.plan.name || "free",
             currentPeriodEnd: subscription.currentPeriodEnd,
-            credits: subscription.plan.creditsPerMonth
+            credits: subscription.plan.creditsPerMonth,
+            // Stripe subscribers can cancel or change their card in Stripe's customer portal.
+            manageInStripe: isStripeConfigured && subscription.gateway === "STRIPE" && !!subscription.externalSubscriptionId,
         };
     }
 

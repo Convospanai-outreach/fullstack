@@ -118,7 +118,7 @@ describe("syncDueFacebookLeadSources", () => {
         mockPrisma.lead.findFirst.mockResolvedValue(null);
         mockPrisma.lead.create.mockResolvedValue({ id: "lead-1" });
 
-        const nextPageUrl = "https://graph.facebook.com/v21.0/form-1/leads?after=cursor123&access_token=page-access-token";
+        const nextPageUrl = "https://graph.facebook.com/v26.0/form-1/leads?after=cursor123&access_token=page-access-token";
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ data: [{ id: "form-1" }] })) // leadgen_forms
             .mockResolvedValueOnce(
@@ -138,6 +138,8 @@ describe("syncDueFacebookLeadSources", () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(3);
         expect(fetchMock).toHaveBeenNthCalledWith(3, nextPageUrl, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+        // Lead Ads calls a supported Graph API version (OPEN-300: v21.0 is retired on 2027-01-21).
+        expect(fetchMock.mock.calls[0]![0]).toMatch(/^https:\/\/graph\.facebook\.com\/v26\.0\/page-1\/leadgen_forms\?/);
         expect(mockPrisma.lead.create).toHaveBeenCalledTimes(2);
         expect(results[0]).toMatchObject({ synced: 2 });
     });
@@ -153,7 +155,7 @@ describe("syncDueFacebookLeadSources", () => {
         mockPrisma.lead.findFirst.mockResolvedValue(null);
         mockPrisma.lead.create.mockResolvedValue({ id: "lead-1" });
 
-        const nextFormsPageUrl = "https://graph.facebook.com/v21.0/page-1/leadgen_forms?after=cursor456&access_token=page-access-token";
+        const nextFormsPageUrl = "https://graph.facebook.com/v26.0/page-1/leadgen_forms?after=cursor456&access_token=page-access-token";
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ data: [{ id: "form-1" }], paging: { next: nextFormsPageUrl } })) // leadgen_forms page 1
             .mockResolvedValueOnce(jsonResponse({ data: [{ id: "form-2" }] })) // leadgen_forms page 2
@@ -210,7 +212,7 @@ describe("syncDueFacebookLeadSources", () => {
         mockPrisma.facebookLeadSyncCursor.updateMany.mockResolvedValue({ count: 1 });
         mockPrisma.facebookLeadSyncCursor.update.mockResolvedValue({});
 
-        const loopingUrl = "https://graph.facebook.com/v21.0/form-1/leads?after=forever";
+        const loopingUrl = "https://graph.facebook.com/v26.0/form-1/leads?after=forever";
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ data: [{ id: "form-1" }] })) // leadgen_forms
             .mockResolvedValue(

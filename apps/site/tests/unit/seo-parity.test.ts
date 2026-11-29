@@ -4,6 +4,7 @@ import { GET as getLlmsTxt } from "@/app/llms.txt/route";
 import robots, { getRobotsTxt } from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { getJobs } from "@/lib/careers";
+import nextConfig from "../../next.config.mjs";
 
 type Params = Record<string, string>;
 type RouteModule = {
@@ -47,6 +48,26 @@ describe("public page SEO parity", () => {
         expect(urls).toEqual(publicPages.map(({ path }) => new URL(path, siteOrigin).href).sort());
     });
 
+    it("does not publish deployment timestamps as content modification dates", () => {
+        expect(sitemap().filter(({ lastModified }) => lastModified !== undefined)).toEqual([]);
+    });
+
+    it("permanently moves legacy marketing pages without changing app handoffs", async () => {
+        const rules = await nextConfig.redirects!();
+        expect(rules).toEqual(expect.arrayContaining([
+            expect.objectContaining({ source: "/use-cases/cybersecurity", destination: "/industries/cybersecurity", permanent: true }),
+            expect.objectContaining({ source: "/funnel", destination: "/", permanent: true }),
+            expect.objectContaining({ source: "/login/:path*", permanent: false }),
+            expect.objectContaining({ source: "/p/:path*", permanent: false }),
+        ]));
+        expect(rules[0]).toMatchObject({
+            source: "/pricing",
+            destination: expect.stringMatching(/\/pricing\/manage$/),
+            has: [{ type: "query", key: "checkout", value: "cancelled" }],
+            permanent: false,
+        });
+    });
+
     it("gives every public page its own title, description and canonical URL", () => {
         const titles = new Set<string>();
         const missing = publicPages.filter(({ metadata }) => typeof metadata.title !== "string" || !metadata.title.trim()
@@ -65,12 +86,14 @@ describe("public page SEO parity", () => {
         const result = robots();
         const publicPaths = publicPages.map(({ path }) => path);
         const rules = Array.isArray(result.rules) ? result.rules : [result.rules];
-        for (const rule of rules) {
+        // Training crawlers are blocked everywhere by policy; search crawlers must reach every public page.
+        for (const rule of rules.filter((r) => r.disallow !== "/")) {
             const blocked = [rule.disallow ?? []].flat();
             expect(publicPaths.filter((path) => blocked.some((prefix) => path.startsWith(prefix)))).toEqual([]);
         }
         const textRobots = getRobotsTxt();
-        const blocked = Array.from(textRobots.matchAll(/^Disallow: (\S+)/gm), ([, path]) => path);
+        const searchGroups = textRobots.slice(0, textRobots.indexOf("User-Agent: GPTBot"));
+        const blocked = Array.from(searchGroups.matchAll(/^Disallow: (\S+)/gm), ([, path]) => path);
         expect(publicPaths.filter((path) => blocked.some((prefix) => path.startsWith(prefix)))).toEqual([]);
         expect(result.sitemap).toBe(siteOrigin + "/sitemap.xml");
         expect(textRobots).toContain("Sitemap: " + siteOrigin + "/sitemap.xml");

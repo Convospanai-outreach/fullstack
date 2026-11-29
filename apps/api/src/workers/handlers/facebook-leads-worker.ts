@@ -9,7 +9,7 @@ import { recordCaptureConsent } from "@/modules/governance/captureConsent";
 // this: Lead Ads leads only come from the Graph API's leadgen_forms/leads endpoints,
 // authenticated with each connected Page's access token (see facebookLeadsService.ts
 // in apps/web, which owns the OAuth connect flow that populates FacebookLeadSource).
-const GRAPH_API_VERSION = "v21.0"; // keep in sync with apps/web's facebookLeadsService.ts
+const GRAPH_API_VERSION = "v26.0"; // keep in sync with apps/web's facebookLeadsService.ts
 const GRAPH_BASE_URL = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 const LOCK_DURATION_MS = 10 * 60 * 1000; // 10 minutes - one form's leads page is fast; generous headroom for API slowness
 const GRAPH_TIMEOUT_MS = 10_000; // fetch has no default timeout; bound each Graph API call (roadmap B-07)

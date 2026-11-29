@@ -316,6 +316,24 @@ describe("email-worker", () => {
             expect(emailService.sendEmail).not.toHaveBeenCalled();
         });
 
+        it("hands an approved email back to a person when the team has no postal address yet", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "S", body: "B" });
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "POSTAL_ADDRESS_NOT_SET" });
+
+            const result = await handleEmailSend({ ...job, approvedMessageId: "appr-1" }, "job-2");
+
+            expect(result).toMatchObject({ sent: false, held: "postal_address_missing" });
+            expect(settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-a", "NEEDS_ATTENTION", expect.stringContaining("postal address"));
+        });
+
+        it("defers a non-approved send while the team has no postal address", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "POSTAL_ADDRESS_NOT_SET" });
+
+            const result = await handleEmailSend({ ...job, precomputedDraft: undefined } as any, "job-2");
+
+            expect(result).toEqual({ deferredSendingReason: "POSTAL_ADDRESS_NOT_SET" });
+        });
+
         it("flags the approval needs-attention when the provider refuses the approved email", async () => {
             (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "S", body: "B" });
             (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "rejected" });

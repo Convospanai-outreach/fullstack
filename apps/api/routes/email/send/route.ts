@@ -52,6 +52,9 @@ export async function POST(req: NextRequest) {
 
         if (result.success) {
             return NextResponse.json({ success: true, messageId: result.providerId });
+        } else if (result.error === "POSTAL_ADDRESS_NOT_SET") {
+            // Not sent; the sender is told why so they can add the address and send again.
+            return NextResponse.json({ success: false, error: result.error, message: "Add your business postal address in Settings > General, then send again." }, { status: 409 });
         } else {
             return NextResponse.json({ success: false, error: result.error }, { status: 500 });
         }
