@@ -8,6 +8,7 @@ import { composeWithResearch } from "@/modules/email-campaigner/research/compose
 import { buildAudienceContext } from "@/modules/email-campaigner/service/audienceContext";
 import { linkedinProvenance, type CopyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
 import { buildFollowUpPrompt } from "@/lib/ai/linkedinDraftPrompt";
+import { fitLinkedinText } from "@/lib/ai/linkedinLength";
 import { linkedinCriticEnabled, reviewLinkedinDraft } from "@/modules/email-campaigner/service/linkedinCritic";
 import { emailService } from "@/modules/email-campaigner";
 import { flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
@@ -115,11 +116,14 @@ export async function handleSequenceAction(payload: JobPayload) {
                     return { ok: false, held: "needs_attention" };
                 }
                 let connectProvenance = linkedinProvenance("connect");
+                // Trimmed before the critic too, so a "passed" review covers the text that is sent.
+                message = fitLinkedinText(message, "connect");
                 if (linkedinCriticEnabled()) {
                     const review = await reviewLinkedinDraft("connect", connectContext, message, connectTeamId || "");
                     message = review.text;
                     connectProvenance = linkedinProvenance("connect", review);
                 }
+                message = fitLinkedinText(message, "connect");
                 const gate = await gateAiMessage({
                     teamId: connectTeamId, leadId, channel: "CONNECT", jobType: "SEQUENCE_ACTION", jobPayload: payload,
                     body: message, requesterHint: connectLead?.campaign?.ownerId, copyProvenance: connectProvenance,
@@ -167,11 +171,14 @@ export async function handleSequenceAction(payload: JobPayload) {
                     return { ok: false, held: "needs_attention" };
                 }
                 let followUpProvenance = linkedinProvenance("followUp");
+                // Trimmed before the critic too, so a "passed" review covers the text that is sent.
+                followUpMessage = fitLinkedinText(followUpMessage, "followUp");
                 if (linkedinCriticEnabled()) {
                     const review = await reviewLinkedinDraft("followUp", followUpContext, followUpMessage, followUpTeamId || "");
                     followUpMessage = review.text;
                     followUpProvenance = linkedinProvenance("followUp", review);
                 }
+                followUpMessage = fitLinkedinText(followUpMessage, "followUp");
                 const gate = await gateAiMessage({
                     teamId: followUpTeamId, leadId, channel: "MESSAGE", jobType: "SEQUENCE_ACTION", jobPayload: payload,
                     body: followUpMessage, requesterHint: followUpLead?.campaign?.ownerId, copyProvenance: followUpProvenance,
@@ -305,6 +312,10 @@ export async function handleSequenceAction(payload: JobPayload) {
                     ...(copyProvenance ? { copyProvenance } : {}),
                     ...(approvedMessageId ? { idempotencyKey: `approved_message_${approvedMessageId}` } : {}),
                 });
+
+                // No postal address yet (team flag on): wait and retry instead of failing. An approved message
+                // stays with its approval (NEEDS_ATTENTION below) because a retry would skip the claimed approval.
+                if ((result as any)?.error === "POSTAL_ADDRESS_NOT_SET" && !approvedClaim) return { deferredSendingReason: "POSTAL_ADDRESS_NOT_SET" };
 
                 const emailSendSucceeded = result && ((result as any).ok || (result as any).success);
                 if (emailSendSucceeded && sentVariantId) {

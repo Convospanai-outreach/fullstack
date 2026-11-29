@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogoMark } from "@/components/brand/LogoMark";
+import TermsConsentCheckbox from "@/components/auth/TermsConsentCheckbox";
 
 type Fields = { firstName: string; lastName: string; phone: string; company: string };
 
@@ -12,6 +13,7 @@ const inputClass =
 export default function CompleteProfileForm({ initial, nextPath }: { initial: Fields; nextPath: string }) {
     const router = useRouter();
     const [fields, setFields] = useState<Fields>(initial);
+    const [consent, setConsent] = useState(false);
     const [error, setError] = useState("");
     const [saving, setSaving] = useState(false);
 
@@ -26,7 +28,7 @@ export default function CompleteProfileForm({ initial, nextPath }: { initial: Fi
             const res = await fetch("/api/profile/complete", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(fields),
+                body: JSON.stringify({ ...fields, consent }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
@@ -56,6 +58,7 @@ export default function CompleteProfileForm({ initial, nextPath }: { initial: Fi
                 </div>
                 <input required aria-label="Company name" placeholder="Company name" autoComplete="organization" className={inputClass} value={fields.company} onChange={set("company")} />
                 <input required aria-label="Phone number" placeholder="Phone number" type="tel" autoComplete="tel" className={inputClass} value={fields.phone} onChange={set("phone")} />
+                <TermsConsentCheckbox checked={consent} onChange={setConsent} />
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 <button
                     type="submit"

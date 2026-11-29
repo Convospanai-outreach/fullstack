@@ -104,6 +104,42 @@ describe("email_sending pre-send gate", () => {
         expect(JSON.stringify(audit)).not.toContain("risk-free");
     });
 
+    it("with REQUIRE_POSTAL_ADDRESS on and no address, queues the same job 30 minutes later instead of sending", async () => {
+        db.team.findUnique.mockResolvedValue({ sendSafety: { REQUIRE_POSTAL_ADDRESS: true }, mailingAddress: " " });
+        const before = Date.now();
+
+        const result = await handleEmailSending(payload);
+
+        expect(result).toMatchObject({ skipped: true, reason: "postal_address_missing" });
+        expect(send).not.toHaveBeenCalled();
+        expect(db.$executeRaw).not.toHaveBeenCalled(); // no daily slot taken
+        expect(enqueue).toHaveBeenCalledWith("email_sending", payload, expect.objectContaining({ teamId: "t1" }));
+        const processAt = enqueue.mock.calls[0]![2].processAt as Date;
+        expect(processAt.getTime() - before).toBeGreaterThanOrEqual(30 * 60_000);
+    });
+
+    it("with REQUIRE_POSTAL_ADDRESS on, queues again and gives the slot back when the address is removed mid-job", async () => {
+        // The address is there until the daily slot is taken, then gone.
+        db.team.findUnique.mockImplementation(async () => ({
+            sendSafety: { REQUIRE_POSTAL_ADDRESS: true },
+            mailingAddress: db.$executeRaw.mock.calls.length ? null : "1 Main St",
+        }));
+
+        const result = await handleEmailSending(payload);
+
+        expect(result).toMatchObject({ skipped: true, reason: "postal_address_missing" });
+        expect(send).not.toHaveBeenCalled();
+        expect(db.$executeRaw).toHaveBeenCalledTimes(2); // take a slot, give it back
+        expect(enqueue).toHaveBeenCalledWith("email_sending", payload, expect.objectContaining({ teamId: "t1" }));
+    });
+
+    it("with REQUIRE_POSTAL_ADDRESS on and an address set, sends", async () => {
+        db.team.findUnique.mockResolvedValue({ sendSafety: { REQUIRE_POSTAL_ADDRESS: true }, mailingAddress: "1 Main St" });
+        await expect(handleEmailSending(payload)).rejects.toThrow("stop here");
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(enqueue).not.toHaveBeenCalled();
+    });
+
     it("in warn mode sends anyway", async () => {
         db.team.findUnique.mockResolvedValue({ sendSafety: { mode: "warn" }, mailingAddress: "1 Main St" });
         await expect(handleEmailSending(failing)).rejects.toThrow("stop here");

@@ -19,6 +19,7 @@ import { sendViaResendMailbox, type ResendSendOutcome } from "./resendMailboxSer
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
 import type { EmailAttachment } from "./emailAttachment";
 import { firstTouchNoticeEnabled, needsFirstTouchNotice, resolveFirstTouchNotice, type FirstTouchNotice } from "@/modules/governance/firstTouchNotice";
+import { missingRequiredPostalAddress } from "@/modules/governance/postalAddressGate";
 import * as crypto from "crypto";
 import { accountReplyHoldUntil } from "@/lib/accountReplyCooldown";
 
@@ -279,6 +280,7 @@ class EmailService {
             : null;
         const teamHold = mailboxSendingHold(null, teamComms?.sendSafety);
         if (teamHold) return { success: false, error: teamHold };
+        if (!metadata?.transactional && missingRequiredPostalAddress(teamComms)) return { success: false, error: "POSTAL_ADDRESS_NOT_SET" };
         if (teamId && metadata?.leadId && metadata.campaignId) {
             const retryAt = await accountReplyHoldUntil({ teamId, leadId: metadata.leadId, domain: leadDomain, settings: teamComms?.sendSafety });
             if (retryAt) return { success: false, error: "ACCOUNT_REPLY_COOLDOWN", retryAt };
