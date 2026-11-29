@@ -41,6 +41,13 @@ export const swarmLimiter = rateLimit({
     uniqueTokenPerInterval: 500
 });
 
+// OSM discovery calls a shared Overpass server and creates up to the daily cap of leads per
+// request - keyed by team, limit: 3 searches/min.
+export const osmDiscoveryLimiter = rateLimit({
+    interval: 60 * 1000, // 1 minute
+    uniqueTokenPerInterval: 500
+});
+
 // CSV import processes rows sequentially (a findFirst + create/update per row), so a
 // large file can tie up a request for a long time - keyed by team, limit: 3 imports/min.
 export const csvImportLimiter = rateLimit({
