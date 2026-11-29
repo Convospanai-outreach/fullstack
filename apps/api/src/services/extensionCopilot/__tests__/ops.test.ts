@@ -53,9 +53,9 @@ describe("extension copilot ops", () => {
         expect(ask).not.toHaveBeenCalled();
     });
 
-    it("outreach.write: an invite note is cut to 300 characters", async () => {
+    it("outreach.write: an invite note is cut to 200 characters", async () => {
         const r = await OPS["outreach.write"](fakeAsk().ask, { kind: "invite", recipient: { name: "Priya" } });
-        expect(r.message.length).toBeLessThanOrEqual(300);
+        expect(r.message.length).toBeLessThanOrEqual(200);
     });
 
     it("never returns a draft that says it is an AI, or aiService's guardrail fallback sentence", async () => {
