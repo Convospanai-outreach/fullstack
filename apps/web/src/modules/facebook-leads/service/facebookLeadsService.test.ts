@@ -40,6 +40,7 @@ describe("facebookLeadsService", () => {
     it("builds an auth URL requesting leads_retrieval and signs a verifiable state", () => {
         const url = buildFacebookLeadsAuthUrl({ teamId: "team-1", userId: "user-1" });
         const parsed = new URL(url);
+        expect(parsed.origin + parsed.pathname).toBe("https://www.facebook.com/v26.0/dialog/oauth");
         expect(parsed.searchParams.get("scope")).toContain("leads_retrieval");
         expect(parsed.searchParams.get("client_id")).toBe("app-id");
         expect(parsed.searchParams.get("state")).toBeTruthy();
@@ -88,7 +89,7 @@ describe("facebookLeadsService", () => {
         const url = buildFacebookLeadsAuthUrl({ teamId: "team-1", userId: "user-1" });
         const state = new URL(url).searchParams.get("state")!;
 
-        const nextAccountsUrl = "https://graph.facebook.com/v21.0/me/accounts?after=cursor123";
+        const nextAccountsUrl = "https://graph.facebook.com/v26.0/me/accounts?after=cursor123";
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ access_token: "short-lived" }))
             .mockResolvedValueOnce(jsonResponse({ access_token: "long-lived" }))
