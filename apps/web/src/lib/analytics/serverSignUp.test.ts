@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ cookie: undefined as string | undefined }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (name === "_ga" && m.cookie ? { value: m.cookie } : undefined) }) }));
+const m = vi.hoisted(() => ({ cookie: undefined as string | undefined, consent: "granted" as string | undefined, cmsId: null as string | null }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => {
+    const value = name === "_ga" ? m.cookie : name === "cmf_analytics_consent" ? m.consent : undefined;
+    return value ? { value } : undefined;
+} }) }));
+vi.mock("@/lib/siteSettings", () => ({ getGa4MeasurementId: () => m.cmsId }));
 
 import { gaClientId, trackServerSignUp } from "./serverSignUp";
 
@@ -13,6 +17,8 @@ beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockClear();
     m.cookie = "GA1.1.123456789.1700000000";
+    m.consent = "granted";
+    m.cmsId = null;
 });
 
 afterEach(() => {
@@ -43,6 +49,21 @@ describe("server-side GA4 sign_up", () => {
         vi.stubEnv("GA_API_SECRET", "");
         await trackServerSignUp("linkedin");
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing when a _ga cookie is left over but consent is not granted", async () => {
+        m.consent = undefined;
+        await trackServerSignUp("google");
+        m.consent = "denied";
+        await trackServerSignUp("google");
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("uses the CMS measurement ID first, like the browser tag", async () => {
+        m.cmsId = "G-CMS";
+        await trackServerSignUp("google");
+        const [url] = fetchMock.mock.calls[0] as unknown as [string];
+        expect(url).toContain("measurement_id=G-CMS");
     });
 
     it("never throws when GA is unreachable", async () => {

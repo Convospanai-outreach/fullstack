@@ -1,9 +1,10 @@
 import { cookies } from "next/headers";
+import { getGa4MeasurementId } from "@/lib/siteSettings";
 
 // GA4 sign_up for accounts created by Google or LinkedIn sign-in. Those skip the email
 // verification page that fires sign_up in the browser, so the server sends it through
-// the Measurement Protocol instead. The _ga cookie exists only after analytics consent
-// (the consent banner deletes it on refusal), so no cookie means no event.
+// the Measurement Protocol instead. Sent only when the consent banner's cookie says
+// "granted" and a _ga cookie exists, so a stale _ga alone never counts as consent.
 
 /** GA client id ("<random>.<timestamp>") from a _ga cookie value like "GA1.1.123456.1700000000". */
 export function gaClientId(cookieValue: string | undefined): string | null {
@@ -12,11 +13,14 @@ export function gaClientId(cookieValue: string | undefined): string | null {
 }
 
 export async function trackServerSignUp(method: "google" | "linkedin"): Promise<void> {
-    const measurementId = process.env["NEXT_PUBLIC_GA_MEASUREMENT_ID"] || process.env["GA_MEASUREMENT_ID"];
+    // Same resolution as the browser tag (app/layout.tsx), so the event lands in the same property.
+    const measurementId = getGa4MeasurementId() || process.env["NEXT_PUBLIC_GA_MEASUREMENT_ID"] || process.env["NEXT_PUBLIC_GA_ID"] || "G-PJCWLF4HVJ";
     const apiSecret = process.env["GA_API_SECRET"];
-    if (!measurementId || !apiSecret) return;
+    if (!apiSecret) return;
     try {
-        const clientId = gaClientId((await cookies()).get("_ga")?.value);
+        const jar = await cookies();
+        if (jar.get("cmf_analytics_consent")?.value !== "granted") return;
+        const clientId = gaClientId(jar.get("_ga")?.value);
         if (!clientId) return;
         const url = `https://www.google-analytics.com/mp/collect?measurement_id=${encodeURIComponent(measurementId)}&api_secret=${encodeURIComponent(apiSecret)}`;
         await fetch(url, {
