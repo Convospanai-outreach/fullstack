@@ -612,6 +612,12 @@ async function sendWhatsAppReply(teamId: string, userId: string, whatsAppId: str
     const freeText = await TemplateGuard.validateMessage(reply.leadId, content, false);
     if (!freeText.isValid) throw new APIError("The 24-hour reply window has closed. You can reply once they message you again.", 409, "WHATSAPP_WINDOW_CLOSED");
 
+    const { guardrailService } = await import("@/modules/governance/service/guardrailService");
+    const validation = await guardrailService.evaluate(teamId, content);
+    if (!validation.isSafe) {
+        throw new APIError(validation.violations[0]?.reason || "Content blocked by guardrails", 403, "GUARDRAIL_BLOCKED");
+    }
+
     const { onLeadHumanAction } = await import("./replySubsequenceService");
     await onLeadHumanAction(teamId, reply.leadId, userId, "manual_reply");
 

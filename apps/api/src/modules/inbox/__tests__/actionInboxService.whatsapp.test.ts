@@ -10,7 +10,7 @@ const db: any = vi.hoisted(() => ({
 }));
 const m = vi.hoisted(() => ({
     waba: vi.fn(), flag: vi.fn(), consent: vi.fn(), revoke: vi.fn(), window: vi.fn(), record: vi.fn(),
-    send: vi.fn(), humanAction: vi.fn(), suppress: vi.fn(), stop: vi.fn(), decisions: vi.fn(),
+    send: vi.fn(), humanAction: vi.fn(), suppress: vi.fn(), stop: vi.fn(), decisions: vi.fn(), guardrails: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: db }));
@@ -24,6 +24,7 @@ vi.mock("../replySubsequenceService", () => ({ onLeadHumanAction: m.humanAction 
 vi.mock("../replySubsequenceStore", () => ({ getReplyDecisionLeads: m.decisions }));
 vi.mock("@/modules/email-campaigner/service/googleMailboxService", () => ({ recordSuppression: m.suppress }));
 vi.mock("@/modules/email-campaigner/service/sequenceService", () => ({ SequenceService: { stopEnrollmentsForLead: m.stop } }));
+vi.mock("@/modules/governance/service/guardrailService", () => ({ guardrailService: { evaluate: m.guardrails } }));
 vi.mock("@/lib/crm/leadStageTransitions", () => ({ advanceLeadAfterMeetingScheduled: vi.fn(), advanceLeadToLost: vi.fn() }));
 
 import { getInbox, getInboxCounts, markReplyDoNotContact, markReplyOutcome, markReplyRead, sendReply } from "../actionInboxService";
@@ -57,6 +58,7 @@ beforeEach(() => {
     m.window.mockResolvedValue({ isValid: true, requiresTemplate: false });
     m.send.mockResolvedValue(true);
     m.stop.mockResolvedValue({ stopped: 0 });
+    m.guardrails.mockResolvedValue({ isSafe: true, violations: [] });
     db.whatsAppMessage.findFirst.mockResolvedValue(storedReply);
 });
 
@@ -156,6 +158,7 @@ describe("replying on WhatsApp from the inbox", () => {
         ["WhatsApp sending is turned off", () => m.flag.mockResolvedValue(false), "WHATSAPP_OUTBOUND_DISABLED"],
         ["consent is missing or revoked", () => m.consent.mockResolvedValue({ hasConsent: false, reason: "WHATSAPP consent was revoked" }), "WHATSAPP_NO_CONSENT"],
         ["the 24-hour window has closed", () => m.window.mockResolvedValue({ isValid: false, requiresTemplate: true }), "WHATSAPP_WINDOW_CLOSED"],
+        ["the team's guardrails block the text", () => m.guardrails.mockResolvedValue({ isSafe: false, violations: [{ reason: "Blocked phrase" }] }), "GUARDRAIL_BLOCKED"],
     ])("sends nothing when %s", async (_case, arrange, code) => {
         arrange();
 
