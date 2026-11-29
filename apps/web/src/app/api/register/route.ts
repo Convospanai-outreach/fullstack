@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { EmailService } from "@/lib/emailService";
 import { applyRateLimit, RATE_LIMITS } from "@/lib/rateLimit";
 import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
-import { hashPassword, registerSchema } from "@/lib/passwordAuth";
+import { hashPassword, registerSchema, TERMS_VERSION } from "@/lib/passwordAuth";
 import { allowForEmail, clientIpFromRequest, isBreachedPassword, looksLikeBot, verifyTurnstile } from "@/lib/botCheck";
 import { logger } from "@/lib/logger";
 
@@ -72,6 +72,8 @@ export async function POST(req: NextRequest) {
                 // Unverified until the emailed link is used; login is refused until then.
                 emailVerified: null,
                 profileCompletedAt: new Date(),
+                acceptedTermsAt: new Date(),
+                termsVersion: TERMS_VERSION,
                 settings: { create: { theme: "dark" } },
             },
             select: { id: true },

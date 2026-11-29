@@ -116,6 +116,7 @@ describe("registerSchema", () => {
         phone: "+91 98765 43210",
         email: " Ada@Example.COM ",
         password: "a-long-enough-password",
+        consent: true,
     };
 
     it("normalizes a valid payload", () => {
@@ -133,6 +134,7 @@ describe("registerSchema", () => {
         ["too-short phone", { phone: "12345" }],
         ["blank first name", { firstName: "  " }],
         ["blank company", { company: "" }],
+        ["consent not given", { consent: false }],
     ])("rejects %s", (_label, override) => {
         expect(registerSchema.safeParse({ ...valid, ...override }).success).toBe(false);
     });
