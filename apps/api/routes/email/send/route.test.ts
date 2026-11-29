@@ -39,6 +39,16 @@ describe("POST /email/send", () => {
         expect(mockSendEmail).not.toHaveBeenCalled();
     });
 
+    it("answers 409 with a clear message when the team must add a postal address first", async () => {
+        mockCheckTeamPermission.mockResolvedValue(true);
+        mockSendEmail.mockResolvedValue({ success: false, error: "POSTAL_ADDRESS_NOT_SET" });
+
+        const res = await POST(request());
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ error: "POSTAL_ADDRESS_NOT_SET", message: expect.stringContaining("postal address") });
+    });
+
     it("sends for a MEMBER", async () => {
         mockCheckTeamPermission.mockResolvedValue(true);
 

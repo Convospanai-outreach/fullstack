@@ -6,7 +6,7 @@ export function buildConnectionPrompt(profileContext: string): string {
     return `Write one LinkedIn connection note for a person to review before using it.
 
 ## RULES
-- Maximum 300 characters. Return only the note, without quotes or commentary.
+- Maximum 200 characters. Return only the note, without quotes or commentary.
 - Sound like a peer: plain words, no generic praise, hype, jargon or canned opening such as "I was impressed by your profile".
 - Use one relevant professional detail from the context to explain why connecting makes sense. Prefer a stated priority, a specific post or a shared professional topic over name/company swaps.
 - A like, comment, job change or funding announcement is context, not proof of buying intent or a business problem. Do not claim the prospect needs a solution or has budget.

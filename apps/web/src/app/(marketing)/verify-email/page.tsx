@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { trackCustomEvent } from "@/components/analytics/GoogleAnalytics";
 
 export default function VerifyEmailPage() {
     const router = useRouter();
@@ -34,6 +35,8 @@ export default function VerifyEmailPage() {
             if (response.ok && data.success) {
                 setStatus("success");
                 setMessage("Email verified successfully!");
+                // GA4 recommended event for a completed signup; a reused link fails above, so this fires once per account.
+                trackCustomEvent("sign_up", { method: "email" });
 
                 // Redirect to dashboard after 2 seconds
                 setTimeout(() => {

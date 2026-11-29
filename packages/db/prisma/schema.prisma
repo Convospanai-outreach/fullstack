@@ -2069,6 +2069,9 @@ model User {
   phone               String?
   company             String?
   profileCompletedAt  DateTime?
+  // Signup consent: 18+, business use, Terms and Privacy Policy (TERMS_VERSION in apps/web passwordAuth.ts).
+  acceptedTermsAt     DateTime?
+  termsVersion        String?
   emailVerified       DateTime?
   name                String?
   image               String?

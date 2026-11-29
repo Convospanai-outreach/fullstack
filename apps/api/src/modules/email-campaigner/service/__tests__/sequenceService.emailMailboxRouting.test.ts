@@ -109,6 +109,18 @@ describe("SequenceService.executeRun - email step sends through the run's assign
         );
     });
 
+    it("waits 30 minutes without using up an attempt while the team has no postal address", async () => {
+        (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "POSTAL_ADDRESS_NOT_SET" });
+        mockDb.sequenceStepRun.findUnique.mockResolvedValue(baseRun({ attemptCount: 20 }));
+
+        const result = await SequenceService.executeRun({ runId: "run-1", teamId: "team-1" });
+
+        expect(result).toMatchObject({ status: "RETRY_SCHEDULED", reason: "POSTAL_ADDRESS_NOT_SET" });
+        expect(mockDb.sequenceStepRun.update).toHaveBeenCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ status: "RETRY_SCHEDULED", attemptCount: { decrement: 1 } }) }),
+        );
+    });
+
     it("stops retrying a transient send failure once attempts exhaust Resend's 24h idempotency window", async () => {
         (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "RESEND_SEND_FAILED: temporary Resend error (rate_limit_exceeded), try again" });
         mockDb.sequenceStepRun.findUnique.mockResolvedValue(baseRun({ attemptCount: 20 }));
