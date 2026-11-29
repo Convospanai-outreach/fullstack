@@ -35,6 +35,16 @@ export async function createSubscriptionCheckoutSession(params: {
     return { url: session.url, sessionId: session.id };
 }
 
+// Stripe's hosted customer portal (cancel, change card, invoices) for the customer behind a subscription.
+// The portal itself is configured in the Stripe dashboard (Settings > Billing > Customer portal).
+export async function createBillingPortalSession(subscriptionId: string, returnUrl: string): Promise<string> {
+    if (!stripe) throw new Error("Stripe is not configured");
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+    const customer = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
+    const session = await stripe.billingPortal.sessions.create({ customer, return_url: returnUrl });
+    return session.url;
+}
+
 export function verifyStripeBillingWebhook(rawBody: string, signature: string) {
     if (!stripe) throw new Error("Stripe is not configured");
     const secret = process.env["STRIPE_BILLING_WEBHOOK_SECRET"];

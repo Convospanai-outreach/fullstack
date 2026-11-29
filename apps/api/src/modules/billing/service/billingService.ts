@@ -93,7 +93,9 @@ class BillingService {
             active: subscription.status === "active" && notExpired,
             plan: subscription.plan.name || "free",
             currentPeriodEnd: subscription.currentPeriodEnd,
-            credits: subscription.plan.creditsPerMonth
+            credits: subscription.plan.creditsPerMonth,
+            // Stripe subscribers can cancel or change their card in Stripe's customer portal.
+            manageInStripe: subscription.gateway === "STRIPE" && !!subscription.externalSubscriptionId,
         };
     }
 
