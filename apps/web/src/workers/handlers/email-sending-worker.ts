@@ -233,9 +233,12 @@ export async function handleEmailSending(payload: JobPayload) {
   const gateTeamId = (teamId || campaign.teamId) as string;
   let heldReasons: { code: string; message: string }[] | null = null;
   let postalAddress: string | null = null;
+  let postalAddressRemoved = false;
   try {
     const team = await prisma.team.findUnique({ where: { id: gateTeamId }, select: { sendSafety: true, mailingAddress: true } });
     postalAddress = team?.mailingAddress ?? null;
+    // The address can be removed after the check above; warn mode below would only log that, so check again here.
+    postalAddressRemoved = missingRequiredPostalAddress(team);
     const settings = resolveSendSafety(team?.sendSafety);
     if (settings.mode !== "off") {
       const check = preSendCheck({ to: lead.email, subject, body, kind: "sequence", settings, postalAddress: team?.mailingAddress ?? null, emailStatus: lead.emailStatus });
@@ -249,6 +252,19 @@ export async function handleEmailSending(payload: JobPayload) {
     }
   } catch (err) {
     logger.warn("[email_sending] Pre-send check skipped", { leadId, error: err instanceof Error ? err.message : String(err) });
+  }
+  if (postalAddressRemoved) {
+    await prisma.$executeRaw`UPDATE "ConnectedMailbox" SET "sentToday" = GREATEST("sentToday" - 1, 0) WHERE id = ${mailbox.id} AND "sentTodayDate" = ${todayStart}`;
+    const retryAt = new Date(Date.now() + POSTAL_ADDRESS_RETRY_MS);
+    const { JobQueue } = await import("@/lib/queue");
+    try {
+      await JobQueue.enqueue("email_sending", payload, { processAt: retryAt, teamId: gateTeamId,
+        idempotencyKey: `email_sending_postal_${leadId}_${campaignId}_${Math.floor(retryAt.getTime() / POSTAL_ADDRESS_RETRY_MS)}` });
+    } catch (enqueueErr) {
+      if ((enqueueErr as { code?: string })?.code !== "P2002") throw enqueueErr;
+    }
+    logger.warn("[email_sending] Postal address removed before sending, queued again", { leadId, campaignId, retryAt: retryAt.toISOString() });
+    return { skipped: true, reason: "postal_address_missing", retryAt: retryAt.toISOString() };
   }
   if (heldReasons) {
     // Give back the daily-limit slot taken above: nothing was sent.

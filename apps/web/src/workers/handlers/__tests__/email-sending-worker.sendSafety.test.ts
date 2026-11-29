@@ -118,6 +118,21 @@ describe("email_sending pre-send gate", () => {
         expect(processAt.getTime() - before).toBeGreaterThanOrEqual(30 * 60_000);
     });
 
+    it("with REQUIRE_POSTAL_ADDRESS on, queues again and gives the slot back when the address is removed mid-job", async () => {
+        // The address is there until the daily slot is taken, then gone.
+        db.team.findUnique.mockImplementation(async () => ({
+            sendSafety: { REQUIRE_POSTAL_ADDRESS: true },
+            mailingAddress: db.$executeRaw.mock.calls.length ? null : "1 Main St",
+        }));
+
+        const result = await handleEmailSending(payload);
+
+        expect(result).toMatchObject({ skipped: true, reason: "postal_address_missing" });
+        expect(send).not.toHaveBeenCalled();
+        expect(db.$executeRaw).toHaveBeenCalledTimes(2); // take a slot, give it back
+        expect(enqueue).toHaveBeenCalledWith("email_sending", payload, expect.objectContaining({ teamId: "t1" }));
+    });
+
     it("with REQUIRE_POSTAL_ADDRESS on and an address set, sends", async () => {
         db.team.findUnique.mockResolvedValue({ sendSafety: { REQUIRE_POSTAL_ADDRESS: true }, mailingAddress: "1 Main St" });
         await expect(handleEmailSending(payload)).rejects.toThrow("stop here");
