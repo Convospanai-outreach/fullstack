@@ -40,6 +40,11 @@ describe("PostalAddressBanner", () => {
         expect(container.textContent).toBe("");
     });
 
+    it("shows nothing when there is no active team", async () => {
+        await renderWith({ mailingAddress: null, noTeam: true });
+        expect(container.textContent).toBe("");
+    });
+
     it("shows nothing when the settings could not be read", async () => {
         await renderWith({ mailingAddress: null, degraded: true });
         expect(container.textContent).toBe("");

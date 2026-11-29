@@ -158,6 +158,11 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         emailContent.body,
         metadata
     );
+    // An approved message was claimed for this send, so a deferred retry would skip it: hand it back to a person.
+    if (result?.error === "POSTAL_ADDRESS_NOT_SET" && approvedMessageId && resolvedTeamId) {
+        await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Add your business postal address in Settings > General, then send again.");
+        return { leadId, campaignId, sent: false, held: "postal_address_missing" };
+    }
     if (result?.error === "MAILBOX_REPUTATION_HOLD" || result?.error === "TEAM_SENDING_HOLD" || result?.error === "GROWTH_CAP" || result?.error === "POSTAL_ADDRESS_NOT_SET") {
         return { deferredSendingReason: result.error };
     }

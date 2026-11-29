@@ -14,7 +14,7 @@ export function PostalAddressBanner() {
         fetch("/api/settings/compliance")
             .then((res) => (res.ok ? res.json() : null))
             .then((data) => {
-                if (active && data && !data.degraded) setMissing(!String(data.mailingAddress ?? "").trim());
+                if (active && data && !data.degraded && !data.noTeam) setMissing(!String(data.mailingAddress ?? "").trim());
             })
             .catch(() => {});
         return () => {
