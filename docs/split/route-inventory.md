@@ -10,6 +10,7 @@ All site page patterns below have a web-to-site redirect in `apps/web/next.confi
 | --- | --- | --- | --- |
 | `/` | site | Marketing homepage | Move to site (complete) |
 | `/about` | site | Company overview and positioning | Move to site (complete) |
+| `/affiliates` | site | Affiliate program interest page; requests go to the contact form | New on site |
 | `/blog` | site | Blog index | Move to site (complete) |
 | `/blog/[slug]` | site | Individual blog article | Move to site (complete) |
 | `/careers` | site | Careers and open positions | Move to site (complete) |
