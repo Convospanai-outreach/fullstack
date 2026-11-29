@@ -86,12 +86,14 @@ describe("public page SEO parity", () => {
         const result = robots();
         const publicPaths = publicPages.map(({ path }) => path);
         const rules = Array.isArray(result.rules) ? result.rules : [result.rules];
-        for (const rule of rules) {
+        // Training crawlers are blocked everywhere by policy; search crawlers must reach every public page.
+        for (const rule of rules.filter((r) => r.disallow !== "/")) {
             const blocked = [rule.disallow ?? []].flat();
             expect(publicPaths.filter((path) => blocked.some((prefix) => path.startsWith(prefix)))).toEqual([]);
         }
         const textRobots = getRobotsTxt();
-        const blocked = Array.from(textRobots.matchAll(/^Disallow: (\S+)/gm), ([, path]) => path);
+        const searchGroups = textRobots.slice(0, textRobots.indexOf("User-Agent: GPTBot"));
+        const blocked = Array.from(searchGroups.matchAll(/^Disallow: (\S+)/gm), ([, path]) => path);
         expect(publicPaths.filter((path) => blocked.some((prefix) => path.startsWith(prefix)))).toEqual([]);
         expect(result.sitemap).toBe(siteOrigin + "/sitemap.xml");
         expect(textRobots).toContain("Sitemap: " + siteOrigin + "/sitemap.xml");
