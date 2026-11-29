@@ -1,6 +1,7 @@
 "use client";
 import { SessionProvider } from "next-auth/react";
 import { usePathname } from "next/navigation";
+import { PostHogIdentify } from "@/components/analytics/PostHogIdentify";
 
 export function Providers({ children, session }: any) {
     const pathname = usePathname();
@@ -21,5 +22,10 @@ export function Providers({ children, session }: any) {
         return <>{children}</>;
     }
 
-    return <SessionProvider session={session}>{children}</SessionProvider>;
+    return (
+        <SessionProvider session={session}>
+            <PostHogIdentify />
+            {children}
+        </SessionProvider>
+    );
 }
