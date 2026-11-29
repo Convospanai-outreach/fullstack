@@ -270,7 +270,7 @@ export async function getThread(teamId: string, leadId: string) {
         prisma.whatsAppMessage.findMany({
             where: { leadId },
             orderBy: { createdAt: "asc" },
-            select: { id: true, body: true, direction: true, createdAt: true },
+            select: { id: true, body: true, direction: true, createdAt: true, providerTimestamp: true },
         }),
     ]);
 
@@ -293,7 +293,8 @@ export async function getThread(teamId: string, leadId: string) {
             sender: null,
             isRead: true,
             sentimentScore: null,
-            createdAt: message.createdAt,
+            // Meta's own send time when we have it (inbound), so a late webhook doesn't misplace the message.
+            createdAt: message.providerTimestamp ?? message.createdAt,
             // Template sends are stored by name only (sequenceService); say so instead of showing the raw marker.
             text: message.body.startsWith("[template] ") ? `Sent WhatsApp template "${message.body.slice(11)}" (filled-in text not stored)` : message.body,
         })),
