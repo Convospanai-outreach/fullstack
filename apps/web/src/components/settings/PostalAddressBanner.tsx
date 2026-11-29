@@ -25,7 +25,7 @@ export function PostalAddressBanner() {
     if (!missing) return null;
     return (
         <div role="status" className="rounded-xl border border-warning/20 bg-warning/10 p-3.5 text-sm">
-            <p className="font-semibold text-warning">Add your business postal address before sending.</p>
+            <p className="font-semibold text-foreground">Add your business postal address before sending.</p>
             <p className="text-muted-foreground">
                 It is required in the footer of every marketing email.{" "}
                 <Link href="/settings/general" className="font-medium text-primary underline">
