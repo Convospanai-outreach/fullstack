@@ -58,7 +58,6 @@ const PUBLIC_PATHS = [
     "/about",
     "/contact",
     "/security",
-    "/governance",
     "/privacy",
     "/terms",
     "/google-api-disclosure",
