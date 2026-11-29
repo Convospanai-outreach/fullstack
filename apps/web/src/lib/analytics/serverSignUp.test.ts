@@ -66,6 +66,12 @@ describe("server-side GA4 sign_up", () => {
         expect(url).toContain("measurement_id=G-CMS");
     });
 
+    it("does not wait for GA to answer", async () => {
+        fetchMock.mockImplementationOnce(() => new Promise<Response>(() => undefined));
+        await expect(trackServerSignUp("google")).resolves.toBeUndefined();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it("never throws when GA is unreachable", async () => {
         fetchMock.mockRejectedValueOnce(new Error("offline"));
         await expect(trackServerSignUp("google")).resolves.toBeUndefined();

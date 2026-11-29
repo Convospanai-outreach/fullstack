@@ -23,12 +23,13 @@ export async function trackServerSignUp(method: "google" | "linkedin"): Promise<
         const clientId = gaClientId(jar.get("_ga")?.value);
         if (!clientId) return;
         const url = `https://www.google-analytics.com/mp/collect?measurement_id=${encodeURIComponent(measurementId)}&api_secret=${encodeURIComponent(apiSecret)}`;
-        await fetch(url, {
+        // Not awaited: a slow GA must not hold up the sign-in redirect.
+        void fetch(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ client_id: clientId, events: [{ name: "sign_up", params: { method, engagement_time_msec: 1 } }] }),
             signal: AbortSignal.timeout(3000),
-        });
+        }).catch(() => undefined);
     } catch {
         // Analytics must never block or fail a sign-in.
     }
