@@ -16,7 +16,7 @@ function Change({ now, before, lowerIsBetter }: { now: number; before: number; l
   if (Math.abs(pct) < 0.5) return <span className="text-[11px] text-muted-foreground">Same as the month before</span>;
   const better = lowerIsBetter ? pct < 0 : pct > 0;
   return (
-    <span className={`text-[11px] ${better ? "text-emerald-600" : "text-rose-600"}`}>
+    <span className={`text-[11px] ${better ? "text-success" : "text-destructive"}`}>
       {pct > 0 ? "Up" : "Down"} {Math.abs(pct).toFixed(0)}% on the month before
     </span>
   );
@@ -105,7 +105,7 @@ export default function SearchReportTab({ onLoggedOut }: { onLoggedOut: () => vo
         </Button>
       </div>
 
-      {failed && <GlassCard className="p-4 text-xs text-rose-600">The report could not be loaded. Try Refresh.</GlassCard>}
+      {failed && <GlassCard className="p-4 text-xs text-destructive">The report could not be loaded. Try Refresh.</GlassCard>}
       {!failed && loading && !report && <GlassCard className="p-4 text-xs text-muted-foreground">Loading…</GlassCard>}
 
       {report && !report.connected && (
@@ -126,7 +126,7 @@ export default function SearchReportTab({ onLoggedOut }: { onLoggedOut: () => vo
           </p>
 
           {"error" in report.search ? (
-            <GlassCard className="p-4 text-xs text-rose-600">Search Console: {report.search.error}</GlassCard>
+            <GlassCard className="p-4 text-xs text-destructive">Search Console: {report.search.error}</GlassCard>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -145,7 +145,7 @@ export default function SearchReportTab({ onLoggedOut }: { onLoggedOut: () => vo
           {report.analytics === null ? (
             <GlassCard className="p-4 text-xs text-muted-foreground">GA4 is not part of this report until SEARCH_REPORT_GA4_PROPERTY is set.</GlassCard>
           ) : "error" in report.analytics ? (
-            <GlassCard className="p-4 text-xs text-rose-600">GA4: {report.analytics.error}</GlassCard>
+            <GlassCard className="p-4 text-xs text-destructive">GA4: {report.analytics.error}</GlassCard>
           ) : (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Tile label="Sessions (GA4)" value={fmt(report.analytics.current.sessions)} now={report.analytics.current.sessions} before={report.analytics.previous.sessions} />
