@@ -3080,6 +3080,7 @@ model WhatsAppMessage {
   providerMessageId String?   @unique
   // When Meta says the message was sent; createdAt is when we stored it.
   providerTimestamp DateTime?
+  isRead            Boolean   @default(false)
 
   lead Lead @relation(fields: [leadId], references: [id])
 

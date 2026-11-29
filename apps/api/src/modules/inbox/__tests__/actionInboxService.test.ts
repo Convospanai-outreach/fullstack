@@ -11,6 +11,7 @@ const mockDb: any = vi.hoisted(() => ({
     connectedMailbox: { findFirst: vi.fn() },
     user: { findUnique: vi.fn() },
     replyTracker: { findMany: vi.fn() },
+    whatsAppMessage: { findMany: vi.fn().mockResolvedValue([]), count: vi.fn().mockResolvedValue(0) },
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
@@ -127,15 +128,14 @@ describe("getInbox", () => {
         }));
     });
 
-    it("scopes every list to the caller's team and paginates replies newest-first", async () => {
+    it("scopes every list to the caller's team and reads the newest page*limit replies to merge with WhatsApp", async () => {
         const now = new Date("2026-09-30T06:00:00Z");
         await getInbox("team-a", { page: 3, limit: 10 }, now);
 
         expect(mockDb.message.findMany).toHaveBeenCalledWith(expect.objectContaining({
             where: { direction: "INBOUND", lead: { teamId: "team-a" } },
             orderBy: { createdAt: "desc" },
-            skip: 20,
-            take: 10,
+            take: 30,
         }));
         expect(mockDb.overseerNudge.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { teamId: "team-a", status: "OPEN" } }));
         expect(mockDb.meeting.findMany).toHaveBeenCalledWith(expect.objectContaining({

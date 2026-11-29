@@ -33,7 +33,7 @@ interface InboxReply {
     sequenceName: string | null;
     snippet: string;
     handle: string | null; // Instagram @username, for DMs
-    replyWindowEndsAt: string | null; // Instagram/Facebook: replies are allowed until then
+    replyWindowEndsAt: string | null; // Instagram/Facebook/WhatsApp: replies are allowed until then
     isRead: boolean;
     sentimentScore: number | null;
     createdAt: string;
@@ -97,9 +97,9 @@ async function postJson(path: string, body?: unknown) {
     return data;
 }
 
-// Instagram/Facebook DMs (creator funnel). Meta allows replies for 24 hours after the person's
-// last message, and Instagram text must be 1,000 bytes or less; the API enforces both too.
-const SOCIAL_LABEL: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook" };
+// Instagram/Facebook DMs (creator funnel) and WhatsApp. Meta allows free-text replies for 24 hours after the
+// person's last message, and Instagram text must be 1,000 bytes or less; the API enforces both too.
+const SOCIAL_LABEL: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", WHATSAPP: "WhatsApp" };
 const INSTAGRAM_MAX_BYTES = 1000;
 
 function displayName(reply: InboxReply) {
@@ -359,7 +359,7 @@ function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; on
                         {socialLabel} only allows replies within 24 hours of the person&apos;s last message. You can reply once they message you again.
                     </p>
                 ) : (
-                    <p className="text-xs text-muted-foreground">Replying from the inbox is available for email, Instagram and Facebook conversations.</p>
+                    <p className="text-xs text-muted-foreground">Replying from the inbox is available for email, Instagram, Facebook and WhatsApp conversations.</p>
                 )}
             </div>
         </GlassCard>
