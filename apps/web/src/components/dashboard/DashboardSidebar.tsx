@@ -115,8 +115,10 @@ export function DashboardSidebar({ isOpen, onClose }: DashboardSidebarProps) {
     .join('')
     .toUpperCase() || 'U';
 
-  // Teams have no plan field yet, so show the signed-in email rather than a fixed plan name.
-  const accountLabel = session?.user?.email ?? '';
+  // The team's plan from its billing record ("PRO" -> "Pro plan"); no subscription or a lapsed one is the free plan.
+  const { data: currentPlan } = useSWR<{ plan?: string }>("/api/proxy/billing/current-plan", fetcher, { revalidateOnFocus: false });
+  const planName = currentPlan?.plan ? currentPlan.plan.charAt(0).toUpperCase() + currentPlan.plan.slice(1).toLowerCase() : null;
+  const accountLabel = planName ? `${planName} plan` : (session?.user?.email ?? '');
 
   return (
     <>
