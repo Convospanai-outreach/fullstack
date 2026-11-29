@@ -440,7 +440,7 @@ export default function SetupWizardPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
+      <div className="flex min-h-[60vh] items-center justify-center bg-background text-foreground">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
@@ -448,7 +448,7 @@ export default function SetupWizardPage() {
 
   if (!status) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
+      <div className="flex min-h-[60vh] items-center justify-center bg-background p-6 text-foreground">
         <section className="max-w-lg rounded-lg border border-warning/30 bg-warning/20 p-6">
           <AlertTriangle className="h-6 w-6 text-warning" />
           <h1 className="mt-4 text-2xl font-semibold text-foreground">Setup is unavailable</h1>
@@ -467,9 +467,9 @@ export default function SetupWizardPage() {
   const previous = previousStepId(visibleIds, active.id);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="bg-background text-foreground">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-6 lg:flex-row">
-        <aside className="lg:sticky lg:top-6 lg:h-[calc(100vh-3rem)] lg:w-80">
+        <aside className="lg:sticky lg:top-[75px] lg:h-[calc(100vh-99px)] lg:w-80">
           <div className="flex h-full flex-col rounded-lg border border-foreground/10 bg-background/70">
             <div className="border-b border-foreground/10 p-5">
               <p className="text-xs font-semibold uppercase tracking-wide text-primary">Launch setup</p>
