@@ -5,6 +5,7 @@ import type { OAuthConfig } from "next-auth/providers/oauth";
 import { prisma } from "@/lib/db";
 import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
 import { syncGoogleUserToApp } from "@/lib/googleOnboarding";
+import { trackServerSignUp } from "@/lib/analytics/serverSignUp";
 
 // "Continue with LinkedIn" as a way to sign in. It has its own LinkedIn app
 // (LINKEDIN_LOGIN_CLIENT_ID/SECRET, setup in docs/linkedin-api-access.md) and is off until those
@@ -172,7 +173,9 @@ export async function linkedInSignIn(providerAccountId: string, profile: Partial
     const inviteToken = (await cookies()).get("cmf-invite-token")?.value;
     const created = await syncGoogleUserToApp({ email, name: profile.name || null, inviteToken });
     // Only SSO enforcement on the email's domain denies a brand-new signup.
-    return created ? true : "/login?error=sso-required";
+    if (!created) return "/login?error=sso-required";
+    await trackServerSignUp("linkedin");
+    return true;
 }
 
 function stateSecret() {

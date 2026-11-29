@@ -19,6 +19,7 @@ import {
   Lock,
   LogOut,
   RefreshCw,
+  Search,
   Server,
   Shield,
   Users,
@@ -37,6 +38,7 @@ import PlacementInboxesTab from "./PlacementInboxesTab";
 import ServerErrorsTab from "./ServerErrorsTab";
 import EnquiriesTab from "./EnquiriesTab";
 import ApplicationsTab from "./ApplicationsTab";
+import SearchReportTab from "./SearchReportTab";
 import UserControls from "./UserControls";
 import PlanOverride from "./PlanOverride";
 import BannerCard from "./BannerCard";
@@ -282,7 +284,7 @@ const ADMIN_TOOLS = [
   { href: "/admin/audit", label: "Audit trail" },
 ];
 
-type TabType = "activity" | "usage" | "billing" | "api" | "health" | "serverErrors" | "enquiries" | "applications" | "features" | "auditLog" | "sending" | "placement";
+type TabType = "activity" | "usage" | "billing" | "api" | "health" | "serverErrors" | "enquiries" | "applications" | "features" | "auditLog" | "sending" | "placement" | "searchReport";
 
 export default function SuperAdminDashboardClient({ onLoggedOut }: { onLoggedOut: () => void }) {
   const [range, setRange] = useState("30d");
@@ -627,6 +629,12 @@ export default function SuperAdminDashboardClient({ onLoggedOut }: { onLoggedOut
                 onClick={() => setActiveTab("placement")}
                 icon={Inbox}
                 label="Placement Test Inboxes"
+              />
+              <TabButton
+                active={activeTab === "searchReport"}
+                onClick={() => setActiveTab("searchReport")}
+                icon={Search}
+                label="Search Report"
               />
               <TabButton
                 active={activeTab === "auditLog"}
@@ -1077,6 +1085,7 @@ export default function SuperAdminDashboardClient({ onLoggedOut }: { onLoggedOut
             {/* TAB 6: Superadmin Activity Log */}
             {activeTab === "serverErrors" && <ServerErrorsTab onLoggedOut={onLoggedOut} />}
             {activeTab === "enquiries" && <EnquiriesTab onLoggedOut={onLoggedOut} />}
+            {activeTab === "searchReport" && <SearchReportTab onLoggedOut={onLoggedOut} />}
             {activeTab === "applications" && <ApplicationsTab onLoggedOut={onLoggedOut} />}
 
             {activeTab === "features" && <FeaturesTab teams={data.teams} onLoggedOut={onLoggedOut} />}
@@ -1327,6 +1336,7 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
         active
           ? "bg-primary/10 text-primary border border-primary/30"
