@@ -68,6 +68,14 @@ export function toCandidate(element: OverpassElement): OsmLeadCandidate | null {
 // Hosts many businesses share (social profiles, link pages): never a business's own domain.
 export const SHARED_HOSTS: ReadonlySet<string> = new Set(["facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com", "youtube.com", "wa.me", "linktr.ee", "google.com", "sites.google.com"]);
 
+/** True for a shared host or any subdomain of one (m.facebook.com, business.facebook.com). */
+export function isSharedHost(domain: string): boolean {
+    for (const host of SHARED_HOSTS) {
+        if (domain === host || domain.endsWith(`.${host}`)) return true;
+    }
+    return false;
+}
+
 // First occurrence wins. Same domain = same business (branches share a website); without a
 // domain, fall back to name + phone so two unrelated places with no website both survive.
 export function toCandidates(elements: readonly OverpassElement[]): OsmLeadCandidate[] {
@@ -77,7 +85,7 @@ export function toCandidates(elements: readonly OverpassElement[]): OsmLeadCandi
         const candidate = toCandidate(element);
         if (!candidate) continue;
         // A social profile URL shares its host with every other business, so key on the whole URL.
-        const key = candidate.domain && SHARED_HOSTS.has(candidate.domain)
+        const key = candidate.domain && isSharedHost(candidate.domain)
             ? `u:${candidate.website!.toLowerCase().replace(/\/+$/, "")}`
             : candidate.domain
             ? `d:${candidate.domain}`

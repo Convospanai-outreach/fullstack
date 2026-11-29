@@ -93,6 +93,14 @@ describe("OSM lead import", () => {
         expect(m.create.mock.calls[0]![0].data.domain).toBeUndefined();
     });
 
+    it("treats a subdomain of a social host (m.facebook.com) the same way", async () => {
+        m.discover.mockResolvedValue(found([candidate({ website: "https://m.facebook.com/smile", domain: "m.facebook.com" })]));
+
+        await importOsmLeads({ teamId: "t1", term: "dentist", city: "Pune" });
+
+        expect(m.create.mock.calls[0]![0].data.domain).toBeUndefined();
+    });
+
     it("stops at the team's daily cap", async () => {
         m.count.mockResolvedValue(OSM_DAILY_LEAD_CAP - 1);
         m.discover.mockResolvedValue(found([candidate({ osmRef: "node/1", domain: "a.example" }), candidate({ osmRef: "node/2", domain: "b.example" })]));

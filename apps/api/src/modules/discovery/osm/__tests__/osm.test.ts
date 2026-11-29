@@ -167,8 +167,10 @@ describe("normalising Overpass elements into lead candidates", () => {
             el(1, "A Dental", "https://www.facebook.com/adental"),
             el(2, "B Dental", "https://facebook.com/bdental"),
             el(3, "A Dental again", "https://www.facebook.com/adental/"),
+            el(4, "C Dental", "https://m.facebook.com/cdental"),
+            el(5, "D Dental", "https://m.facebook.com/ddental"),
         ] as any);
-        expect(rows.map(c => c.company)).toEqual(["A Dental", "B Dental"]);
+        expect(rows.map(c => c.company)).toEqual(["A Dental", "B Dental", "C Dental", "D Dental"]);
     });
 
     it("keeps the address, tags every row as OSM, and stores nothing it was not given", () => {

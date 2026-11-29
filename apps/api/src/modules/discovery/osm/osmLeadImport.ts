@@ -7,7 +7,7 @@ import { APIError } from "@/lib/apiResponse";
 import { recordLeadDataSources, type LeadDataSourceInput } from "@/lib/crm/leadDataSource";
 import { createOsmDiscovery, OSM_ATTRIBUTION } from "./osmDiscovery";
 import { OverpassError } from "./overpassClient";
-import { SHARED_HOSTS } from "./normalize";
+import { isSharedHost } from "./normalize";
 import { findCity } from "./cities";
 
 export const OSM_DISCOVERY_SWITCH = "osm_discovery";
@@ -61,7 +61,7 @@ export async function importOsmLeads(input: { teamId: string; term: string; city
     }
 
     // A social-profile host is shared by many businesses, so it is never stored as a lead's domain.
-    const candidates = result.candidates.map(c => ({ ...c, domain: c.domain && SHARED_HOSTS.has(c.domain) ? null : c.domain }));
+    const candidates = result.candidates.map(c => ({ ...c, domain: c.domain && isSharedHost(c.domain) ? null : c.domain }));
     const urls = candidates.map(c => osmUrl(c.osmRef));
     const domains = candidates.flatMap(c => (c.domain ? [c.domain] : []));
     const emails = candidates.flatMap(c => (c.email ? [c.email] : []));
