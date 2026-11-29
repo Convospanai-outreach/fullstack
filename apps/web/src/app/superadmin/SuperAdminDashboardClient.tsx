@@ -1336,6 +1336,7 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
         active
           ? "bg-primary/10 text-primary border border-primary/30"

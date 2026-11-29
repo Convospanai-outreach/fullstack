@@ -75,4 +75,13 @@ describe("monthly search report email", () => {
         expect(email.html).not.toContain("<script>");
         expect(email.html).toContain('href="https://app.example/superadmin"');
     });
+
+    it("treats a prior-month zero as zero and a missing position as no data", () => {
+        const email = renderSearchReportEmail({
+            ...report,
+            search: { ...report.search, current: { clicks: 5, impressions: 0, ctr: 0, position: null }, previous: { clicks: 0, impressions: 0, ctr: 0, position: null } },
+        }, "https://app.example/superadmin");
+        expect(email.text).toContain("Clicks from Google: 5, up from none the month before");
+        expect(email.text).toContain("Average position: no data, no data this month");
+    });
 });

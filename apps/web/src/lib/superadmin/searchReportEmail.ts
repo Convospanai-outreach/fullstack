@@ -6,8 +6,10 @@ const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 const escapeHtml = (value: string) =>
     value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-function change(now: number, before: number, lowerIsBetter = false): string {
-    if (!before) return "no data the month before";
+function change(now: number | null, before: number | null, lowerIsBetter = false): string {
+    if (now === null) return "no data this month";
+    if (before === null) return "no data the month before";
+    if (before === 0) return now === 0 ? "same as the month before" : "up from none the month before";
     const pct = ((now - before) / before) * 100;
     if (Math.abs(pct) < 0.5) return "same as the month before";
     const direction = pct > 0 ? "up" : "down";
@@ -24,7 +26,7 @@ export function renderSearchReportEmail(report: ConnectedReport, panelUrl: strin
             ["Clicks from Google", fmt(c.clicks), change(c.clicks, p.clicks)],
             ["Impressions", fmt(c.impressions), change(c.impressions, p.impressions)],
             ["Click-through rate", `${(c.ctr * 100).toFixed(1)}%`, change(c.ctr, p.ctr)],
-            ["Average position", c.position.toFixed(1), change(c.position, p.position, true)],
+            ["Average position", c.position === null ? "no data" : c.position.toFixed(1), change(c.position, p.position, true)],
         );
     }
     if (report.analytics && !("error" in report.analytics)) {

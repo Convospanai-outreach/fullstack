@@ -10,8 +10,14 @@ type Row = { key: string; clicks: number; impressions: number; position: number 
 
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 0 });
 
-function Change({ now, before, lowerIsBetter }: { now: number; before: number; lowerIsBetter?: boolean | undefined }) {
-  if (!before) return <span className="text-[11px] text-muted-foreground">No data the month before</span>;
+function Change({ now, before, lowerIsBetter }: { now: number | null; before: number | null; lowerIsBetter?: boolean | undefined }) {
+  if (now === null) return <span className="text-[11px] text-muted-foreground">No data this month</span>;
+  if (before === null) return <span className="text-[11px] text-muted-foreground">No data the month before</span>;
+  if (before === 0) {
+    return now === 0
+      ? <span className="text-[11px] text-muted-foreground">Same as the month before</span>
+      : <span className="text-[11px] text-success">Up from none the month before</span>;
+  }
   const pct = ((now - before) / before) * 100;
   if (Math.abs(pct) < 0.5) return <span className="text-[11px] text-muted-foreground">Same as the month before</span>;
   const better = lowerIsBetter ? pct < 0 : pct > 0;
@@ -22,7 +28,7 @@ function Change({ now, before, lowerIsBetter }: { now: number; before: number; l
   );
 }
 
-function Tile({ label, value, now, before, lowerIsBetter }: { label: string; value: string; now: number; before: number; lowerIsBetter?: boolean | undefined }) {
+function Tile({ label, value, now, before, lowerIsBetter }: { label: string; value: string; now: number | null; before: number | null; lowerIsBetter?: boolean | undefined }) {
   return (
     <GlassCard className="p-4">
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -133,7 +139,7 @@ export default function SearchReportTab({ onLoggedOut }: { onLoggedOut: () => vo
                 <Tile label="Clicks from Google" value={fmt(report.search.current.clicks)} now={report.search.current.clicks} before={report.search.previous.clicks} />
                 <Tile label="Impressions" value={fmt(report.search.current.impressions)} now={report.search.current.impressions} before={report.search.previous.impressions} />
                 <Tile label="Click-through rate" value={`${(report.search.current.ctr * 100).toFixed(1)}%`} now={report.search.current.ctr} before={report.search.previous.ctr} />
-                <Tile label="Average position" value={report.search.current.position.toFixed(1)} now={report.search.current.position} before={report.search.previous.position} lowerIsBetter />
+                <Tile label="Average position" value={report.search.current.position === null ? "No data" : report.search.current.position.toFixed(1)} now={report.search.current.position} before={report.search.previous.position} lowerIsBetter />
               </div>
               <div className="grid gap-3 lg:grid-cols-2">
                 <RowTable title="Top search queries" rows={report.search.topQueries} label="Query" />

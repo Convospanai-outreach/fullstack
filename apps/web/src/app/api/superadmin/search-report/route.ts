@@ -15,6 +15,8 @@ export async function GET(req: Request) {
     if (!refresh && cached && Date.now() - cached.at < CACHE_MS) return NextResponse.json(cached.report);
 
     const report = await buildSearchReport();
-    if (report.connected) cached = { at: Date.now(), report };
+    // A slow build for an older month must not replace a newer one that finished first.
+    const newest = !cached?.report.connected || !report.connected || report.month.start >= cached.report.month.start;
+    if (report.connected && newest) cached = { at: Date.now(), report };
     return NextResponse.json(report);
 }

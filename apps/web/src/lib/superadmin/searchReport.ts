@@ -13,7 +13,8 @@ const SCOPES = "https://www.googleapis.com/auth/webmasters.readonly https://www.
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 
 export type MonthRange = { label: string; start: string; end: string };
-export type SearchTotals = { clicks: number; impressions: number; ctr: number; position: number };
+// position is null when Search Console has no data for the month (there is no position 0).
+export type SearchTotals = { clicks: number; impressions: number; ctr: number; position: number | null };
 export type Row = { key: string; clicks: number; impressions: number; position: number };
 export type Ga4Totals = { sessions: number; users: number; signUps: number; leads: number };
 
@@ -83,7 +84,7 @@ async function searchConsole(token: string, month: MonthRange, previous: MonthRa
         postJson<{ rows?: GscRow[] }>(url, token, { startDate: range.start, endDate: range.end, dimensions, rowLimit }).then((r) => r.rows ?? []);
     const totals = (rows: GscRow[]): SearchTotals => {
         const row = rows[0];
-        return row ? { clicks: row.clicks, impressions: row.impressions, ctr: row.ctr, position: row.position } : { clicks: 0, impressions: 0, ctr: 0, position: 0 };
+        return row ? { clicks: row.clicks, impressions: row.impressions, ctr: row.ctr, position: row.position } : { clicks: 0, impressions: 0, ctr: 0, position: null };
     };
     const toRows = (rows: GscRow[]): Row[] => rows.map((r) => ({ key: r.keys?.[0] ?? "", clicks: r.clicks, impressions: r.impressions, position: r.position }));
     const [current, prior, queries, pages] = await Promise.all([
