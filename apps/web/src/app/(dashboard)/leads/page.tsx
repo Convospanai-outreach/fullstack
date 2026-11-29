@@ -92,6 +92,8 @@ export default async function LeadsPage({
     const propertyValue = firstParam(params["value"]);
     const { leads, total, unauthorized } = await loadLeads(params);
     const { teamId } = await getCurrentContext();
+    // Superadmin platform switch "osm_discovery" (lib/flags/config.ts), default off.
+    const osmDiscovery = await prisma.featureFlag.findUnique({ where: { key: "osm_discovery" }, select: { isEnabled: true } });
     const propertyDefs = teamId
         ? await prisma.leadProperty.findMany({ where: { teamId, archivedAt: null }, select: { key: true, label: true }, orderBy: { createdAt: "asc" } })
         : [];
@@ -112,6 +114,16 @@ export default async function LeadsPage({
                     >
                         Import CSV
                     </Link>
+
+                    {osmDiscovery?.isEnabled === true && (
+                        <Link
+                            href="/leads/discover"
+                            id="discover-leads-btn"
+                            className="h-9 border border-input rounded-md px-4 text-xs font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2"
+                        >
+                            Discover
+                        </Link>
+                    )}
 
                     <FindEmailsButton />
 

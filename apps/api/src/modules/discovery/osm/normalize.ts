@@ -65,7 +65,8 @@ export function toCandidate(element: OverpassElement): OsmLeadCandidate | null {
     };
 }
 
-const SHARED_HOSTS = new Set(["facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com", "youtube.com", "wa.me", "linktr.ee", "google.com", "sites.google.com"]);
+// Hosts many businesses share (social profiles, link pages): never a business's own domain.
+export const SHARED_HOSTS: ReadonlySet<string> = new Set(["facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com", "youtube.com", "wa.me", "linktr.ee", "google.com", "sites.google.com"]);
 
 // First occurrence wins. Same domain = same business (branches share a website); without a
 // domain, fall back to name + phone so two unrelated places with no website both survive.

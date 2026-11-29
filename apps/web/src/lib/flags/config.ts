@@ -65,5 +65,14 @@ export const FEATURE_DEFINITIONS: Record<string, FeatureDefinition> = {
         description: "LinkedIn company pages (needs LinkedIn's Community Management API approval)",
         layer: CapabilityLayer.ADVANCED_OPS,
         defaultValue: false
+    },
+
+    // Platform-wide switch, read directly: lead discovery from OpenStreetMap. Turn on only once
+    // OVERPASS_URL points at our own or a paid Overpass server and the ODbL review is done.
+    "osm_discovery": {
+        key: "osm_discovery",
+        description: "Discover local businesses from OpenStreetMap (needs OVERPASS_URL and the ODbL review)",
+        layer: CapabilityLayer.ADVANCED_OPS,
+        defaultValue: false
     }
 };
