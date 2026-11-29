@@ -4,11 +4,11 @@ import Link from 'next/link';
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'AI Agent & LLM Automation Blog | CraftMyFunnel',
-  description: 'Learn how to leverage AI agents, LLMs, and automation for outreach, pipeline generation, and scaling your business. Insights and tutorials for AI-driven growth.',
+  title: 'B2B Growth Insights | CraftMyFunnel',
+  description: 'Practical articles on B2B growth systems, GTM strategy, revenue operations, and governed AI workflows from Siddharth Tewari.',
   openGraph: {
-    title: 'AI Agent & LLM Automation Blog | CraftMyFunnel',
-    description: 'Learn how to leverage AI agents, LLMs, and automation for outreach, pipeline generation, and scaling your business.',
+    title: 'B2B Growth Insights | CraftMyFunnel',
+    description: 'Practical articles on B2B growth systems, GTM strategy, revenue operations, and governed AI workflows.',
     type: 'website',
   },
   alternates: { canonical: "/blog" },
@@ -21,8 +21,8 @@ export default function BlogIndex() {
   const collectionSchema = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    "name": "The AI Agent & LLM Automation Blog",
-    "description": "Deep dives into AI automation, LLM workflows, and building autonomous systems for revenue growth.",
+    "name": "B2B Growth Insights",
+    "description": "Articles on B2B growth systems, GTM strategy, revenue operations, and governed AI workflows.",
     "url": `${siteUrl}/blog`,
     "mainEntity": {
       "@type": "ItemList",
@@ -44,12 +44,25 @@ export default function BlogIndex() {
       />
       <div className="mb-12">
         <h1 className="text-4xl md:text-5xl font-medium tracking-tight mb-4 text-foreground">
-          The AI Agent & LLM Blog
+          B2B Growth Insights
         </h1>
         <p className="text-xl text-muted-foreground">
-          Deep dives into AI automation, LLM workflows, and building autonomous systems for revenue growth.
+          Practical ideas for carrying buyer context from marketing to sales to operations.
         </p>
       </div>
+
+      <section className="mb-12 rounded-xl border bg-card p-6 md:p-8">
+        <p className="text-xs font-semibold uppercase tracking-wide text-primary mb-3">From the founder</p>
+        <h2 className="text-2xl font-bold mb-3">Siddharth Tewari</h2>
+        <p className="text-muted-foreground mb-5">
+          I build B2B growth systems and GTM strategy. After 15+ years leading marketing and revenue operations across SaaS and multi-brand businesses, I write about the handoffs, decisions, and governed workflows that help teams carry buyer context forward.
+        </p>
+        <div className="flex flex-wrap gap-4 text-sm font-medium text-primary">
+          <a href="https://medium.com/@tewari.85/why-b2b-growth-breaks-between-marketing-sales-and-operations-11fde19a73b1" className="hover:underline">Read the latest essay &rarr;</a>
+          <a href="https://www.youtube.com/@SiddharthTewari4U" className="hover:underline">YouTube channel &rarr;</a>
+          <a href="https://b2bsystembuilder.substack.com/" className="hover:underline">Subscribe on Substack &rarr;</a>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
         {posts.map((post) => (
