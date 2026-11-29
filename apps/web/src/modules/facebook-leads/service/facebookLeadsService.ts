@@ -8,7 +8,7 @@ import { encryptCredential } from "@/lib/security/credentialVault";
 // via /{page_id}/leadgen_forms -> /{form_id}/leads, which is the actual Lead Ads
 // delivery API. The Meta pixel is unrelated conversion tracking and plays no part
 // in this flow.
-const GRAPH_API_VERSION = "v21.0"; // re-verify this is still a supported version at deploy time
+const GRAPH_API_VERSION = "v26.0"; // keep in sync with apps/api facebook-leads-worker.ts; re-verify support before it expires
 const GRAPH_BASE_URL = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 const FACEBOOK_OAUTH_URL = "https://www.facebook.com/" + GRAPH_API_VERSION + "/dialog/oauth";
 const MAX_ACCOUNT_PAGES = 200; // safety cap against a runaway/malformed paging loop
@@ -50,9 +50,8 @@ const FACEBOOK_SOCIAL_SCOPES = [
 // Manager connect button, so the default connect (and its App Review submission) is unchanged.
 const FACEBOOK_BUSINESS_MANAGER_SCOPES = ["ads_management", "ads_read"];
 
-// Social calls use the current Graph API version. v21.0 above (Lead Ads) is supported until
-// 2027-01-21 (https://developers.facebook.com/docs/graph-api/changelog/versions, checked 2026-09-30).
-const SOCIAL_GRAPH_BASE_URL = "https://graph.facebook.com/v26.0";
+// Social calls use the same Graph API version as Lead Ads (https://developers.facebook.com/docs/graph-api/changelog/versions).
+const SOCIAL_GRAPH_BASE_URL = GRAPH_BASE_URL;
 
 export type FacebookConnectPurpose = "leads" | "social";
 
