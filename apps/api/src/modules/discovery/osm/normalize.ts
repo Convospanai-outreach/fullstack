@@ -21,8 +21,8 @@ export type OsmLeadCandidate = {
 };
 
 function tag(tags: Record<string, string>, name: string): string | null {
-    const value = (tags[name] ?? tags[`contact:${name}`] ?? "").trim();
-    return value || null;
+    // A blank plain tag must not hide a filled-in contact:* tag.
+    return tags[name]?.trim() || tags[`contact:${name}`]?.trim() || null;
 }
 
 function address(tags: Record<string, string>): string | null {

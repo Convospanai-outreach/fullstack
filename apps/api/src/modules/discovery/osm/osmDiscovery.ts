@@ -92,7 +92,8 @@ export function createOsmDiscovery(options: OsmDiscoveryOptions = {}) {
             const limit = Math.min(Math.max(1, request.maxResults ?? DEFAULT_MAX_RESULTS), HARD_MAX_RESULTS);
             return {
                 ok: true,
-                candidates: all.slice(0, limit),
+                // Copies, so a caller editing a candidate cannot change the cached result.
+                candidates: all.slice(0, limit).map(c => ({ ...c })),
                 truncated: all.length > limit,
                 cached,
                 attribution: OSM_ATTRIBUTION,

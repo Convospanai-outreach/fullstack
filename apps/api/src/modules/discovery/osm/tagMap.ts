@@ -54,8 +54,9 @@ export type ResolvedTerm =
 
 export function resolveTerm(input: string): ResolvedTerm {
     const folded = input.trim().toLowerCase().replace(/\s+/g, " ");
-    const key = SUPPORTED_TERMS[folded] ? folded : ALIASES[folded];
-    const tags = key ? SUPPORTED_TERMS[key] : undefined;
+    // Own keys only, so "constructor" and other inherited names are unsupported, not a function.
+    const key = Object.hasOwn(SUPPORTED_TERMS, folded) ? folded : Object.hasOwn(ALIASES, folded) ? ALIASES[folded] : undefined;
+    const tags = key && Object.hasOwn(SUPPORTED_TERMS, key) ? SUPPORTED_TERMS[key] : undefined;
     return key && tags ? { ok: true, term: key, tags } : { ok: false, reason: "unsupported_term", term: input };
 }
 

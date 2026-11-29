@@ -33,6 +33,12 @@ describe("term to tag map", () => {
         expect(resolveTerm("Dentists")).toEqual({ ok: true, term: "dentist", tags: [{ key: "amenity", value: "dentist" }] });
     });
 
+    it("treats inherited object names as unsupported terms", () => {
+        for (const term of ["constructor", "toString", "__proto__"]) {
+            expect(resolveTerm(term)).toMatchObject({ ok: false, reason: "unsupported_term" });
+        }
+    });
+
     it("says a term is unsupported instead of falling back to a catch-all", () => {
         const result = resolveTerm("saas companies");
         expect(result).toEqual({ ok: false, reason: "unsupported_term", term: "saas companies" });
@@ -148,6 +154,11 @@ describe("normalising Overpass elements into lead candidates", () => {
 
     it("dedupes by domain and drops elements without a name", () => {
         expect(candidates.map(c => c.company)).toEqual(["Smile Dental Clinic", "Bright Teeth", "No Website Dental"]);
+    });
+
+    it("falls back to contact:phone when the plain phone tag is blank", () => {
+        const [row] = toCandidates([{ type: "node", id: 9, lat: 1, lon: 1, tags: { name: "Blank Phone Dental", amenity: "dentist", phone: "  ", "contact:phone": "+91 20 1234 5678" } }] as any);
+        expect(row!.phone).toBe("+91 20 1234 5678");
     });
 
     it("does not merge different businesses that only share a social network host", () => {
