@@ -19,6 +19,7 @@ import { authorizeCredentials } from "@/lib/passwordAuth";
 import { provisionUserTeam } from "@/lib/passwordOnboarding";
 import { forgetUserAccess, getUserAccess, sessionVersionMatches } from "@/lib/userAccess";
 import { linkedInLoginProvider, linkedInSignIn } from "@/lib/linkedinLogin";
+import { trackServerSignUp } from "@/lib/analytics/serverSignUp";
 
 const DEFAULT_PLAN = "free";
 const DEFAULT_PRODUCT_MODE = "ENTERPRISE_CORE";
@@ -164,6 +165,7 @@ export const authOptions: NextAuthOptions = {
             }
 
             (user as { id?: string }).id = createdUser.id;
+            await trackServerSignUp("google");
             return true;
         },
         session: async ({ session, token }) => {
