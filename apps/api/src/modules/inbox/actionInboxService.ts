@@ -98,7 +98,63 @@ function mapInboxReply(teamId: string, reply: Prisma.MessageGetPayload<{ select:
     };
 }
 
+// WhatsApp replies are stored in WhatsAppMessage, which has its own teamId, not in Message. The inbox lists
+// them alongside Message replies under ids carrying this prefix, so each action knows which table to use.
+const WHATSAPP_ID_PREFIX = "wa_";
+const whatsAppIdOf = (id: string) => (id.startsWith(WHATSAPP_ID_PREFIX) ? id.slice(WHATSAPP_ID_PREFIX.length) : null);
+const inboundWhatsAppWhere = (teamId: string) => ({ teamId, direction: "INBOUND" });
+
+const whatsAppReplySelect = {
+    id: true, leadId: true, body: true, isRead: true, createdAt: true,
+    lead: { select: {
+        fullName: true, company: true, email: true, phone: true, replyOutcome: true,
+        // The 24-hour window runs from the lead's latest message, not from this one.
+        whatsappMessages: { where: { direction: "INBOUND" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+    } },
+} as const satisfies Prisma.WhatsAppMessageSelect;
+
+function mapWhatsAppReply(reply: Prisma.WhatsAppMessageGetPayload<{ select: typeof whatsAppReplySelect }>) {
+    const lastInboundAt = reply.lead.whatsappMessages[0]?.createdAt ?? reply.createdAt;
+    return {
+        id: WHATSAPP_ID_PREFIX + reply.id,
+        leadId: reply.leadId,
+        leadName: reply.lead.fullName,
+        company: reply.lead.company,
+        email: reply.lead.email,
+        outcome: reply.lead.replyOutcome,
+        platform: "WHATSAPP",
+        canScheduleReply: false,
+        subject: null,
+        campaignName: null,
+        sequenceName: null,
+        snippet: toSnippet(reply.body),
+        handle: reply.lead.phone,
+        replyWindowEndsAt: new Date(lastInboundAt.getTime() + REPLY_WINDOW_MS),
+        isRead: reply.isRead,
+        sentimentScore: null,
+        createdAt: reply.createdAt,
+        suggestion: null,
+    };
+}
+
+async function findTeamWhatsAppReply(teamId: string, whatsAppId: string) {
+    const reply = await prisma.whatsAppMessage.findFirst({
+        where: { id: whatsAppId, ...inboundWhatsAppWhere(teamId) },
+        select: { id: true, leadId: true, lead: { select: { email: true, phone: true } } },
+    });
+    if (!reply) throw new APIError("Reply not found", 404, "REPLY_NOT_FOUND");
+    return reply;
+}
+
 export async function getInboxReply(teamId: string, id: string) {
+    const whatsAppId = whatsAppIdOf(id);
+    if (whatsAppId) {
+        const whatsApp = await prisma.whatsAppMessage.findFirst({ where: { id: whatsAppId, ...inboundWhatsAppWhere(teamId) }, select: whatsAppReplySelect });
+        if (!whatsApp) return null;
+        const { getReplyDecisionLeads } = await import("./replySubsequenceStore");
+        const decisions = await getReplyDecisionLeads(teamId, [whatsApp.leadId]).catch(() => new Set<string>());
+        return { ...mapWhatsAppReply(whatsApp), followUpNeedsDecision: decisions.has(whatsApp.leadId) };
+    }
     const reply = await prisma.message.findFirst({ where: { id, ...inboundReplyWhere(teamId) }, select: inboxReplySelect });
     if (!reply) return null;
     const suggestions = await getSuggestionsForReplies(teamId, [id]).catch(() => new Map<string, ReplySuggestion>());
@@ -109,25 +165,34 @@ export async function getInboxReply(teamId: string, id: string) {
 
 export async function getInboxCounts(teamId: string, now = new Date()) {
     const today = localDayRange(now);
-    const [unreadReplies, openNudges, meetingsToday] = await Promise.all([
+    const [unreadMessages, unreadWhatsApp, openNudges, meetingsToday] = await Promise.all([
         prisma.message.count({ where: { ...inboundReplyWhere(teamId), isRead: false } }),
+        prisma.whatsAppMessage.count({ where: { ...inboundWhatsAppWhere(teamId), isRead: false } }),
         prisma.overseerNudge.count({ where: { teamId, status: "OPEN" } }),
         prisma.meeting.count({ where: { teamId, startTime: { gte: today.start, lt: today.end } } }),
     ]);
-    return { unreadReplies, openNudges, meetingsToday };
+    return { unreadReplies: unreadMessages + unreadWhatsApp, openNudges, meetingsToday };
 }
 
 export async function getInbox(teamId: string, options: { page: number; limit: number }, now = new Date()) {
     const { page, limit } = options;
-    const [replies, totalReplies, nudges, meetings, counts] = await Promise.all([
+    // Two sources, one newest-first list: take the newest page*limit of each, merge, then cut out the page.
+    const newest = page * limit;
+    const [messageReplies, whatsAppReplies, totalMessages, totalWhatsApp, nudges, meetings, counts] = await Promise.all([
         prisma.message.findMany({
             where: inboundReplyWhere(teamId),
             orderBy: { createdAt: "desc" },
-            skip: (page - 1) * limit,
-            take: limit,
+            take: newest,
             select: inboxReplySelect,
         }),
+        prisma.whatsAppMessage.findMany({
+            where: inboundWhatsAppWhere(teamId),
+            orderBy: { createdAt: "desc" },
+            take: newest,
+            select: whatsAppReplySelect,
+        }),
         prisma.message.count({ where: inboundReplyWhere(teamId) }),
+        prisma.whatsAppMessage.count({ where: inboundWhatsAppWhere(teamId) }),
         prisma.overseerNudge.findMany({
             where: { teamId, status: "OPEN" },
             orderBy: { createdAt: "desc" },
@@ -148,19 +213,28 @@ export async function getInbox(teamId: string, options: { page: number; limit: n
         getInboxCounts(teamId, now),
     ]);
 
+    const pageItems = [
+        ...messageReplies.map((reply) => ({ kind: "message" as const, reply })),
+        ...whatsAppReplies.map((reply) => ({ kind: "whatsapp" as const, reply })),
+    ].sort((a, b) => b.reply.createdAt.getTime() - a.reply.createdAt.getTime()).slice(newest - limit, newest);
+    const pageMessageIds = pageItems.flatMap((item) => (item.kind === "message" ? [item.reply.id] : []));
+
     // Suggestions are an extra: a failure reading them must not hide the whole inbox.
-    const suggestions = await getSuggestionsForReplies(teamId, replies.map((reply) => reply.id)).catch(
+    const suggestions = await getSuggestionsForReplies(teamId, pageMessageIds).catch(
         () => new Map<string, ReplySuggestion>()
     );
 
     const { getReplyDecisionLeads } = await import("./replySubsequenceStore");
-    const decisions = await getReplyDecisionLeads(teamId, replies.map(reply => reply.leadId)).catch(() => new Set<string>());
+    const decisions = await getReplyDecisionLeads(teamId, pageItems.map((item) => item.reply.leadId)).catch(() => new Set<string>());
     return {
         replies: {
-            items: replies.map((reply) => ({ ...mapInboxReply(teamId, reply, suggestions.get(reply.id)), followUpNeedsDecision: decisions.has(reply.leadId) })),
+            items: pageItems.map((item) => ({
+                ...(item.kind === "message" ? mapInboxReply(teamId, item.reply, suggestions.get(item.reply.id)) : mapWhatsAppReply(item.reply)),
+                followUpNeedsDecision: decisions.has(item.reply.leadId),
+            })),
             page,
             limit,
-            total: totalReplies,
+            total: totalMessages + totalWhatsApp,
         },
         nudges,
         meetings,
@@ -196,7 +270,7 @@ export async function getThread(teamId: string, leadId: string) {
         prisma.whatsAppMessage.findMany({
             where: { leadId },
             orderBy: { createdAt: "asc" },
-            select: { id: true, body: true, direction: true, createdAt: true },
+            select: { id: true, body: true, direction: true, createdAt: true, providerTimestamp: true },
         }),
     ]);
 
@@ -219,7 +293,8 @@ export async function getThread(teamId: string, leadId: string) {
             sender: null,
             isRead: true,
             sentimentScore: null,
-            createdAt: message.createdAt,
+            // Meta's own send time when we have it (inbound), so a late webhook doesn't misplace the message.
+            createdAt: message.providerTimestamp ?? message.createdAt,
             // Template sends are stored by name only (sequenceService); say so instead of showing the raw marker.
             text: message.body.startsWith("[template] ") ? `Sent WhatsApp template "${message.body.slice(11)}" (filled-in text not stored)` : message.body,
         })),
@@ -229,10 +304,10 @@ export async function getThread(teamId: string, leadId: string) {
 }
 
 export async function markReplyRead(teamId: string, messageId: string) {
-    const result = await prisma.message.updateMany({
-        where: { id: messageId, ...inboundReplyWhere(teamId) },
-        data: { isRead: true },
-    });
+    const whatsAppId = whatsAppIdOf(messageId);
+    const result = whatsAppId
+        ? await prisma.whatsAppMessage.updateMany({ where: { id: whatsAppId, ...inboundWhatsAppWhere(teamId) }, data: { isRead: true } })
+        : await prisma.message.updateMany({ where: { id: messageId, ...inboundReplyWhere(teamId) }, data: { isRead: true } });
     if (result.count === 0) throw new APIError("Reply not found", 404, "REPLY_NOT_FOUND");
 }
 
@@ -295,6 +370,11 @@ export class ReplyStepMailboxHoldError extends APIError {
 
 export async function sendReply(input: { teamId: string; userId: string; messageId: string; content: string; scheduledJobId?: string; expectedRecipient?: string; subsequence?: { mailboxId: string; earlierJobIds: string[]; beforeProvider: () => Promise<void> } }) {
     const { teamId, userId, messageId, content } = input;
+    const whatsAppId = whatsAppIdOf(messageId);
+    if (whatsAppId) {
+        if (input.scheduledJobId) throw new APIError("The scheduled reply requires an email thread", 409, "REPLY_PLATFORM_CHANGED");
+        return sendWhatsAppReply(teamId, userId, whatsAppId, content);
+    }
     const reply = await findTeamReply(teamId, messageId);
     if (input.scheduledJobId && reply.platform !== "EMAIL") throw new APIError("The scheduled reply requires an email thread", 409, "REPLY_PLATFORM_CHANGED");
     if (isSocialPlatform(reply.platform)) {
@@ -525,10 +605,54 @@ export async function cancelScheduledInboxReply(teamId: string, messageId: strin
     if (!cancelled.count) throw new APIError("The scheduled reply is no longer waiting to send", 409, "REPLY_NOT_QUEUED");
 }
 
+// Same checks as the manual send route (routes/whatsapp/send): the team's own number, the whatsapp_outbound
+// feature, the consent ledger (a lead who messaged first may be answered for 24 hours) and the 24-hour
+// free-text window. Template messages are not sent from the inbox.
+async function sendWhatsAppReply(teamId: string, userId: string, whatsAppId: string, content: string) {
+    const reply = await findTeamWhatsAppReply(teamId, whatsAppId);
+    const phone = reply.lead.phone;
+    if (!phone) throw new APIError("This lead has no phone number to reply to", 400, "LEAD_PHONE_MISSING");
+
+    const { getTeamWabaConfig } = await import("@/modules/whatsapp/wabaCredentials");
+    const waba = await getTeamWabaConfig(teamId);
+    if (!waba) throw new APIError("WhatsApp is not connected for your team. Connect it in Settings to send messages.", 409, "WABA_NOT_CONNECTED");
+
+    const { FeatureFlagService } = await import("@/lib/flags/service");
+    if (!await FeatureFlagService.isEnabled("whatsapp_outbound", teamId)) {
+        throw new APIError("WhatsApp sending is not turned on for your team.", 403, "WHATSAPP_OUTBOUND_DISABLED");
+    }
+
+    const { ConsentService } = await import("@/modules/whatsapp/ConsentService");
+    const consent = await ConsentService.validateConsent(reply.leadId);
+    if (!consent.hasConsent) throw new APIError(consent.reason ?? "This lead has not agreed to WhatsApp messages", 409, "WHATSAPP_NO_CONSENT");
+
+    const { TemplateGuard } = await import("@/modules/whatsapp/TemplateGuard");
+    const freeText = await TemplateGuard.validateMessage(reply.leadId, content, false);
+    if (!freeText.isValid) throw new APIError("The 24-hour reply window has closed. You can reply once they message you again.", 409, "WHATSAPP_WINDOW_CLOSED");
+
+    const { guardrailService } = await import("@/modules/governance/service/guardrailService");
+    const validation = await guardrailService.evaluate(teamId, content);
+    if (!validation.isSafe) {
+        throw new APIError(validation.violations[0]?.reason || "Content blocked by guardrails", 403, "GUARDRAIL_BLOCKED");
+    }
+
+    const { onLeadHumanAction } = await import("./replySubsequenceService");
+    await onLeadHumanAction(teamId, reply.leadId, userId, "manual_reply");
+
+    const { WhatsAppService } = await import("@/services/WhatsAppService");
+    const sent = await WhatsAppService.sendMessage(reply.leadId, content, false, phone, waba).catch(() => false);
+    if (!sent) throw new APIError("WhatsApp didn't accept the message. Check the conversation in WhatsApp before sending again.", 502, "SEND_FAILED");
+
+    await TemplateGuard.recordMessageSent(reply.leadId, content, false);
+    await prisma.whatsAppMessage.update({ where: { id: reply.id }, data: { isRead: true } });
+    return { sent: true, platform: "WHATSAPP" };
+}
+
 // Stops the lead's sequences for every outcome, not only interested/meeting_booked: a
 // not_interested or wrong_person lead must not keep getting follow-ups either.
 export async function markReplyOutcome(teamId: string, messageId: string, outcome: ReplyOutcome, actorId?: string) {
-    const reply = await findTeamReply(teamId, messageId);
+    const whatsAppId = whatsAppIdOf(messageId);
+    const reply = whatsAppId ? await findTeamWhatsAppReply(teamId, whatsAppId) : await findTeamReply(teamId, messageId);
     const leadId = reply.leadId;
 
     if (actorId && outcome !== "interested") {
@@ -544,7 +668,8 @@ export async function markReplyOutcome(teamId: string, messageId: string, outcom
     const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
     const { stopped } = await SequenceService.stopEnrollmentsForLead(teamId, leadId, `EXIT_REPLY_${outcome.toUpperCase()}`);
 
-    await prisma.message.update({ where: { id: reply.id }, data: { isRead: true } });
+    if (whatsAppId) await prisma.whatsAppMessage.update({ where: { id: reply.id }, data: { isRead: true } });
+    else await prisma.message.update({ where: { id: reply.id }, data: { isRead: true } });
     return { leadId, outcome, stoppedEnrollments: stopped };
 }
 
@@ -552,6 +677,20 @@ export async function markReplyOutcome(teamId: string, messageId: string, outcom
 // suppression list (checked by campaign sends, sequence runs and inbox replies), then
 // applies the not_interested outcome so the lead is closed and its sequences stop.
 export async function markReplyDoNotContact(teamId: string, messageId: string, userId: string) {
+    const whatsAppId = whatsAppIdOf(messageId);
+    if (whatsAppId) {
+        // On WhatsApp the opt-out is the consent ledger (checked by every WhatsApp send); the email,
+        // when the lead has one, is suppressed too.
+        const whatsApp = await findTeamWhatsAppReply(teamId, whatsAppId);
+        const { ConsentService } = await import("@/modules/whatsapp/ConsentService");
+        await ConsentService.revokeConsent(whatsApp.leadId, userId, "Asked not to be contacted (Inbox)", "WHATSAPP");
+        if (whatsApp.lead.email) {
+            const { recordSuppression } = await import("@/modules/email-campaigner/service/googleMailboxService");
+            await recordSuppression({ teamId, email: whatsApp.lead.email, reason: "UNSUBSCRIBE", source: "INBOX", leadId: whatsApp.leadId, createdBy: userId });
+        }
+        const result = await markReplyOutcome(teamId, messageId, "not_interested", userId);
+        return { ...result, suppressed: true };
+    }
     const reply = await findTeamReply(teamId, messageId);
     const email = reply.lead.email;
     if (!email) throw new APIError("Lead has no email address to suppress", 400, "LEAD_EMAIL_MISSING");
