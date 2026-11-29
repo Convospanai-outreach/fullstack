@@ -21,7 +21,10 @@ export async function POST(_req: Request) {
         const subscription = owner?.userId
             ? await prisma.subscription.findUnique({ where: { userId: owner.userId }, select: { gateway: true, externalSubscriptionId: true } })
             : null;
-        if (isStripeConfigured && subscription?.gateway === "STRIPE" && subscription.externalSubscriptionId) {
+        if (subscription?.gateway === "STRIPE" && subscription.externalSubscriptionId) {
+            if (!isStripeConfigured) {
+                return NextResponse.json({ error: "Billing management is unavailable right now. Please contact support." }, { status: 503 });
+            }
             const url = await createBillingPortalSession(subscription.externalSubscriptionId, billingPage);
             return NextResponse.json({ url });
         }

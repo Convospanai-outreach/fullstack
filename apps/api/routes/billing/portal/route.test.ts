@@ -48,6 +48,16 @@ describe("POST /billing/portal", () => {
         expect(m.portal).not.toHaveBeenCalled();
     });
 
+    it("says billing management is unavailable for a Stripe subscription when Stripe isn't configured", async () => {
+        m.configured.value = false;
+        m.subscription.mockResolvedValue({ gateway: "STRIPE", externalSubscriptionId: "sub_1" });
+
+        const res = await POST(new Request("http://localhost/billing/portal", { method: "POST" }));
+
+        expect(res.status).toBe(503);
+        expect(m.portal).not.toHaveBeenCalled();
+    });
+
     it("refuses a team member below admin", async () => {
         m.forbidden.mockResolvedValue(new Response(null, { status: 403 }));
 
