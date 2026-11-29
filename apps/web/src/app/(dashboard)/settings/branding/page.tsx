@@ -6,6 +6,7 @@ import { GlassCard } from '@/components/ui/GlassCard';
 import { toast } from 'sonner';
 import { pageLink } from '@/components/landing-agent/landingPageAddress';
 import { Palette, Globe, Upload, MailPlus } from 'lucide-react';
+import { PostalAddressBanner } from '@/components/settings/PostalAddressBanner';
 
 const DEFAULT_EMAIL_FOOTER_TEXT = "Thanks for your time.";
 
@@ -216,6 +217,7 @@ export default function BrandingSettingsPage() {
     return (
         <div className="space-y-8 max-w-4xl mr-auto">
             <SectionHeader title="Branding & Whitelabeling" subtitle="Customize the look and feel of your portal" />
+            <PostalAddressBanner />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <GlassCard className="p-6 space-y-6">

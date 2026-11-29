@@ -306,6 +306,10 @@ export async function handleSequenceAction(payload: JobPayload) {
                     ...(approvedMessageId ? { idempotencyKey: `approved_message_${approvedMessageId}` } : {}),
                 });
 
+                // No postal address yet (team flag on): wait and retry instead of failing. An approved message
+                // stays with its approval (NEEDS_ATTENTION below) because a retry would skip the claimed approval.
+                if ((result as any)?.error === "POSTAL_ADDRESS_NOT_SET" && !approvedClaim) return { deferredSendingReason: "POSTAL_ADDRESS_NOT_SET" };
+
                 const emailSendSucceeded = result && ((result as any).ok || (result as any).success);
                 if (emailSendSucceeded && sentVariantId) {
                     await prisma.campaignVariant.update({

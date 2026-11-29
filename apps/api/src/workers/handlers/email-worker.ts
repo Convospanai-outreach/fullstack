@@ -158,7 +158,7 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         emailContent.body,
         metadata
     );
-    if (result?.error === "MAILBOX_REPUTATION_HOLD" || result?.error === "TEAM_SENDING_HOLD" || result?.error === "GROWTH_CAP") {
+    if (result?.error === "MAILBOX_REPUTATION_HOLD" || result?.error === "TEAM_SENDING_HOLD" || result?.error === "GROWTH_CAP" || result?.error === "POSTAL_ADDRESS_NOT_SET") {
         return { deferredSendingReason: result.error };
     }
     if (result?.error === "ACCOUNT_REPLY_COOLDOWN" && result.retryAt) {

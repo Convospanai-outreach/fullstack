@@ -12,6 +12,7 @@ import { nextSendTime, resolveRecipientTimeZone, resolveSendWindow } from "@/lib
 import { accountReplyHoldUntil } from "@/lib/accountReplyCooldown";
 import { jsonObject, mailboxReputationGuardEnabled, mailboxReputationIncidentOpen, mailboxSendingHold } from "@/lib/email/mailboxReputationHold";
 import { mailboxSendLimit } from "../../../../../packages/db/mailboxQuota";
+import { missingRequiredPostalAddress, POSTAL_ADDRESS_RETRY_MS } from "@/modules/governance/postalAddressGate";
 
 function stripHtmlTags(input: string): string {
   let previous: string;
@@ -72,7 +73,24 @@ export async function handleEmailSending(payload: JobPayload) {
   let enqueueFailure: unknown = null;
   try {
     const windowTeamId = (teamId || campaign.teamId) as string;
-    const team = await prisma.team.findUnique({ where: { id: windowTeamId }, select: { sendSafety: true } });
+    const team = await prisma.team.findUnique({ where: { id: windowTeamId }, select: { sendSafety: true, mailingAddress: true } });
+    // No postal address yet (team flag sendSafety.REQUIRE_POSTAL_ADDRESS): queue the same job again in 30 minutes
+    // instead of sending without the footer address, until the address is added.
+    if (missingRequiredPostalAddress(team)) {
+      const retryAt = new Date(Date.now() + POSTAL_ADDRESS_RETRY_MS);
+      const { JobQueue } = await import("@/lib/queue");
+      try {
+        await JobQueue.enqueue("email_sending", payload, { processAt: retryAt, teamId: windowTeamId,
+          idempotencyKey: `email_sending_postal_${leadId}_${campaignId}_${Math.floor(retryAt.getTime() / POSTAL_ADDRESS_RETRY_MS)}` });
+      } catch (enqueueErr) {
+        if ((enqueueErr as { code?: string })?.code !== "P2002") {
+          enqueueFailure = enqueueErr;
+          throw enqueueErr;
+        }
+      }
+      logger.warn("[email_sending] No postal address set, queued again", { leadId, campaignId, retryAt: retryAt.toISOString() });
+      return { skipped: true, reason: "postal_address_missing", retryAt: retryAt.toISOString() };
+    }
     try {
       const retryAt = await accountReplyHoldUntil({ teamId: windowTeamId, leadId, domain: lead.domain, settings: team?.sendSafety });
       if (retryAt) {

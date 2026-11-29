@@ -587,7 +587,7 @@ export class SequenceService {
         });
 
         if (!result.success) {
-            if (result.error === "GROWTH_CAP" || result.error === "MAILBOX_REPUTATION_HOLD" || result.error === "TEAM_SENDING_HOLD") {
+            if (result.error === "GROWTH_CAP" || result.error === "MAILBOX_REPUTATION_HOLD" || result.error === "TEAM_SENDING_HOLD" || result.error === "POSTAL_ADDRESS_NOT_SET") {
                 const retryAt = new Date(now.getTime() + 30 * 60_000);
                 if (result.error === "GROWTH_CAP") retryAt.setHours(24, 0, 0, 0);
                 await client.sequenceStepRun.update({ where: { id: run.id }, data: {
