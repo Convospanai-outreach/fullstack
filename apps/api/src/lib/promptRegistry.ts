@@ -13,9 +13,9 @@ export const PROMPT_REGISTRY = {
     "email.nodeC": { version: 4, fingerprint: "e6670d86b585" },
     "email.legacyDraft": { version: 3, fingerprint: "702bf844c49e" },
     "email.legacyBatch": { version: 3, fingerprint: "a9864ce234ad" },
-    "linkedin.connect": { version: 3, fingerprint: "b2402a936226" },
+    "linkedin.connect": { version: 4, fingerprint: "a27aaad63cf4" },
     "linkedin.followUp": { version: 3, fingerprint: "d58f28229466" },
-    "linkedin.critique": { version: 2, fingerprint: "3748d88f7d9c" },
+    "linkedin.critique": { version: 3, fingerprint: "66e0fe689e6e" },
     "email.critique": { version: 3, fingerprint: "fe89a801b0a2" },
     "email.critique.rubric": { version: 4, fingerprint: "b3577f822fcc" },
 } as const satisfies Record<string, { version: number; fingerprint: string }>;

@@ -25,6 +25,7 @@ vi.mock("@/lib/botCheck", () => ({
 }));
 
 import { POST } from "./route";
+import { TERMS_VERSION } from "@/lib/passwordAuth";
 
 const signup = {
     email: "new.user@example.com",
@@ -33,6 +34,7 @@ const signup = {
     lastName: "User",
     phone: "+14155550123",
     company: "Acme",
+    consent: true,
 };
 
 function register(body: unknown = signup) {
@@ -63,5 +65,35 @@ describe("POST /api/register - record of the new account", () => {
 
         expect(res.status).toBe(409);
         expect(mockInfo).not.toHaveBeenCalled();
+    });
+});
+
+describe("POST /api/register - signup consent", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockPrisma.user.findUnique.mockResolvedValue(null);
+        mockPrisma.user.create.mockResolvedValue({ id: "user-new" });
+    });
+
+    it.each([
+        ["missing", (({ consent: _c, ...rest }) => rest)(signup)],
+        ["false", { ...signup, consent: false }],
+        ["a string", { ...signup, consent: "true" }],
+    ])("rejects the signup when consent is %s, and creates nothing", async (_label, body) => {
+        const res = await register(body);
+
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toMatch(/18 or older/);
+        expect(mockPrisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it("stores when and to which version the user consented", async () => {
+        const res = await register();
+
+        expect(res.status).toBe(201);
+        const data = mockPrisma.user.create.mock.calls[0]![0].data;
+        expect(data.acceptedTermsAt).toBeInstanceOf(Date);
+        expect(data.termsVersion).toBe(TERMS_VERSION);
+        expect(data).not.toHaveProperty("consent");
     });
 });

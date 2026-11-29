@@ -13,7 +13,7 @@ export async function GET() {
     try {
         const { userId, teamId } = await getCurrentContext();
         if (!userId || !teamId) {
-            return NextResponse.json({ mailingAddress: null });
+            return NextResponse.json({ mailingAddress: null, noTeam: true });
         }
 
         const { prisma } = await import("@/lib/db");

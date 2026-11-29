@@ -57,6 +57,10 @@ export default function PageTrackingPanel({
                     These run only when the page is opened on your connected domain (Settings &rarr; Branding), never on
                     the craftmyfunnel.live preview link. Leave a field empty to turn that tool off.
                 </p>
+                <p className="text-sm text-muted-foreground">
+                    You are responsible for asking your visitors&apos; consent for the tracking tools you add here
+                    (session recording such as Hotjar, analytics and ad pixels).
+                </p>
             </div>
             <form
                 className="grid gap-4 md:grid-cols-3"

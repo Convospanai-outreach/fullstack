@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { displayPrice, type LivePrice } from "./displayPrice";
+import { renewalTerms } from "./renewalTerms";
 import { toast } from "sonner";
 import { BILLING_COUNTRIES, INDIAN_STATES } from "@/lib/billingAddress";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
@@ -254,6 +255,15 @@ export default function PricingPage() {
         return amount != null ? <>{symbol}{amount}</> : <span title="Price unavailable">&mdash;</span>;
     };
 
+    // Renewal terms for the plan at the currently picked billing country, or null where nothing is charged here.
+    const termsFor = (planName: Plan["name"] | null) => {
+        const plan = plans.find((p) => p.name === planName);
+        if (!plan || plan.name === "Enterprise") return null;
+        const { symbol, amount } = priceFor(plan);
+        const country = billingCountry === "OTHER" ? (billingCustomCountry.trim() || "US") : billingCountry;
+        return renewalTerms(country, amount != null ? `${symbol}${amount}` : null);
+    };
+
     const ctaFor = (plan: Plan) => {
         if (plan.name === "Enterprise") return "Talk to Sales";
         if (plan.name === "Growth") return isLoggedIn ? "Start Guided Growth Pilot" : "Sign Up for Growth Pilot";
@@ -372,6 +382,9 @@ export default function PricingPage() {
                                     >
                                         {ctaFor(plan)}
                                     </Button>
+                                    {termsFor(plan.name) && (
+                                        <p className="-mt-6 mb-8 text-xs text-[#1A1414]/70">{termsFor(plan.name)}</p>
+                                    )}
 
                                     <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#5C1A2B]">Key features</p>
                                     <ul className="flex-1 space-y-4">
@@ -410,6 +423,9 @@ export default function PricingPage() {
                                             >
                                                 {plan.name === "Enterprise" ? "Talk to Sales" : "Choose plan"}
                                             </Button>
+                                            {termsFor(plan.name) && (
+                                                <p className="mt-2 text-xs font-normal normal-case tracking-normal text-[#1A1414]/70">{termsFor(plan.name)}</p>
+                                            )}
                                         </th>
                                     ))}
                                 </tr>
@@ -560,6 +576,9 @@ export default function PricingPage() {
             >
                 <div className="space-y-4">
                     <p className="text-xs text-slate-400">Used to determine GST treatment on your invoice.</p>
+                    {termsFor(pendingPlan) && (
+                        <p className="text-sm text-white">{termsFor(pendingPlan)}</p>
+                    )}
                     <div>
                         <label className="text-xs font-semibold text-white block mb-1">Country</label>
                         <select

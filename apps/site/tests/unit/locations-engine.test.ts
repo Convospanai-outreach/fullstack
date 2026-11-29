@@ -49,7 +49,7 @@ describe('Local Geo-Targeting Engine (10-City Matrix)', () => {
   it('allows /locations crawling in robots.ts AI crawler rules', () => {
     const result = robots();
     const rulesList = Array.isArray(result.rules) ? result.rules : [result.rules];
-    const aiRule = rulesList.find((r) => Array.isArray(r.userAgent) && r.userAgent.includes('GPTBot'));
+    const aiRule = rulesList.find((r) => Array.isArray(r.userAgent) && r.userAgent.includes('OAI-SearchBot'));
     expect(aiRule).toBeDefined();
 
     const allowed = Array.isArray(aiRule?.allow) ? aiRule?.allow : [aiRule?.allow];
