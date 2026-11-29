@@ -37,7 +37,8 @@ export function InviteRequestForm({ showOutcomePreview = true, initialEmail = ""
                 throw new Error(data.error || "Unable to submit invite request.");
             }
 
-            trackCustomEvent("generate_lead", { form_source: "Invite Request" });
+            // 201 is a new request; 200 means this email already asked, which is not a new lead.
+            if (response.status === 201) trackCustomEvent("generate_lead", { form_source: "Invite Request" });
             setMessage("Request received. We will review it and email an invite if it is approved.");
             setForm(initialForm);
         } catch (requestError) {
