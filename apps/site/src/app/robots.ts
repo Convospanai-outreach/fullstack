@@ -1,82 +1,96 @@
 import type { MetadataRoute } from "next";
 
 /**
+ * Crawler policy (owner decision 2026-11-29): AI systems may read and cite the site, not train on it.
  * Content Signals preferences (https://contentsignals.org/ - IETF draft-romm-aipref-contentsignals).
- * Declares explicit permissions for AI training, AI retrieval/input, and search indexing.
  */
-export const CONTENT_SIGNAL = "search=yes, ai-input=yes, ai-train=yes";
+export const CONTENT_SIGNAL = "search=yes, ai-input=yes, ai-train=no";
+
+/** Crawlers that fetch pages for search results or to answer a user's question with a citation. */
+export const AI_SEARCH_CRAWLERS = [
+    "OAI-SearchBot",
+    "ChatGPT-User",
+    "PerplexityBot",
+    "Perplexity-User",
+    "Claude-SearchBot",
+    "Claude-User",
+    "Bingbot",
+    "YouBot",
+    "DuckAssistBot",
+    "MistralAI-User",
+    "iAsk-Bot",
+    "LinkedInBot",
+    "facebookexternalhit",
+];
+
+/** Crawlers whose purpose is collecting training data for AI models; blocked from the whole site. */
+export const AI_TRAINING_CRAWLERS = [
+    "GPTBot",
+    "ClaudeBot",
+    "Claude-Web",
+    "anthropic-ai",
+    "Google-Extended",
+    "GoogleOther",
+    "Google-CloudVertexBot",
+    "Applebot-Extended",
+    "CCBot",
+    "cohere-ai",
+    "cohere-training-data-crawler",
+    "Meta-ExternalAgent",
+    "Bytespider",
+    "Amazonbot",
+    "Diffbot",
+    "AI2Bot",
+];
+
+const PRIVATE_PATHS = ["/admin", "/dashboard", "/settings", "/api"];
+
+const PUBLIC_PATHS = [
+    "/",
+    "/blog",
+    "/pricing",
+    "/products",
+    "/industries",
+    "/regions",
+    "/faq",
+    "/docs",
+    "/vs",
+    "/about",
+    "/contact",
+    "/security",
+    "/privacy",
+    "/terms",
+    "/google-api-disclosure",
+    "/data-deletion",
+    "/help",
+    "/support",
+    "/locations",
+    "/llms.txt",
+    "/llms-full.txt",
+];
 
 function getBaseUrl() {
     return (process.env["NEXT_PUBLIC_SITE_URL"] || "https://craftmyfunnel.live").replace(/\/$/, "");
 }
 
+const lines = (prefix: string, values: string[]) => values.map((value) => `${prefix}: ${value}`).join("\n");
+
 export function getRobotsTxt(): string {
     const baseUrl = getBaseUrl();
     return `# https://contentsignals.org/ - IETF draft-romm-aipref-contentsignals
+# AI systems may read and cite this site; they may not use it for training.
 User-Agent: *
 Allow: /
-Disallow: /admin
-Disallow: /dashboard
-Disallow: /settings
-Disallow: /api
+${lines("Disallow", PRIVATE_PATHS)}
 Content-Signal: ${CONTENT_SIGNAL}
 
-User-Agent: GPTBot
-User-Agent: ChatGPT-User
-User-Agent: OAI-SearchBot
-User-Agent: PerplexityBot
-User-Agent: ClaudeBot
-User-Agent: Claude-Web
-User-Agent: anthropic-ai
-User-Agent: Google-Extended
-User-Agent: GoogleOther
-User-Agent: Google-CloudVertexBot
-User-Agent: Bingbot
-User-Agent: cohere-ai
-User-Agent: Amazonbot
-User-Agent: Bytespider
-User-Agent: CCBot
-User-Agent: Meta-ExternalAgent
-User-Agent: Applebot-Extended
-User-Agent: Diffbot
-User-Agent: YouBot
-User-Agent: Gemini-Bot
-User-Agent: Mistral-Bot
-User-Agent: AI2Bot
-User-Agent: iAsk-Bot
-User-Agent: LinkedInBot
-User-Agent: facebookexternalhit
-User-Agent: Perplexity-Search
-Allow: /
-Allow: /blog
-Allow: /pricing
-Allow: /products
-Allow: /industries
-Allow: /regions
-Allow: /faq
-Allow: /docs
-Allow: /vs
-Allow: /about
-Allow: /contact
-Allow: /security
-Allow: /governance
-Allow: /privacy
-Allow: /terms
-Allow: /google-api-disclosure
-Allow: /data-deletion
-Allow: /help
-Allow: /support
-Allow: /locations
-Allow: /llms.txt
-Allow: /llms-full.txt
-Allow: /integrations
-Allow: /glossary
-Allow: /case-studies
-Disallow: /admin
-Disallow: /dashboard
-Disallow: /settings
-Disallow: /api
+${lines("User-Agent", AI_SEARCH_CRAWLERS)}
+${lines("Allow", PUBLIC_PATHS)}
+${lines("Disallow", PRIVATE_PATHS)}
 Content-Signal: ${CONTENT_SIGNAL}
+
+${lines("User-Agent", AI_TRAINING_CRAWLERS)}
+Disallow: /
 
 Sitemap: ${baseUrl}/sitemap.xml
 `;
@@ -87,59 +101,9 @@ export default function robots(): MetadataRoute.Robots {
 
     return {
         rules: [
-            {
-                userAgent: "*",
-                allow: "/",
-                disallow: ["/admin", "/dashboard", "/settings", "/api"],
-            },
-            {
-                userAgent: [
-                    "GPTBot",
-                    "ChatGPT-User",
-                    "OAI-SearchBot",
-                    "PerplexityBot",
-                    "ClaudeBot",
-                    "Claude-Web",
-                    "anthropic-ai",
-                    "Google-Extended",
-                    "GoogleOther",
-                    "Google-CloudVertexBot",
-                    "Bingbot",
-                    "cohere-ai",
-                    "Amazonbot",
-                    "Bytespider",
-                    "CCBot",
-                    "Meta-ExternalAgent",
-                    "Applebot-Extended",
-                    "Diffbot",
-                    "YouBot",
-                ],
-                allow: [
-                    "/",
-                    "/blog",
-                    "/pricing",
-                    "/products",
-                    "/industries",
-                    "/regions",
-                    "/faq",
-                    "/docs",
-                    "/vs",
-                    "/about",
-                    "/contact",
-                    "/security",
-                    "/governance",
-                    "/privacy",
-                    "/terms",
-                    "/google-api-disclosure",
-                    "/data-deletion",
-                    "/help",
-                    "/support",
-                    "/locations",
-                    "/llms.txt",
-                    "/llms-full.txt",
-                ],
-                disallow: ["/admin", "/dashboard", "/settings", "/api"],
-            },
+            { userAgent: "*", allow: "/", disallow: PRIVATE_PATHS },
+            { userAgent: AI_SEARCH_CRAWLERS, allow: PUBLIC_PATHS, disallow: PRIVATE_PATHS },
+            { userAgent: AI_TRAINING_CRAWLERS, disallow: "/" },
         ],
         sitemap: `${baseUrl}/sitemap.xml`,
     };

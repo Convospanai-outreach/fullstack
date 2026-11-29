@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { profileFieldsSchema } from "@/lib/passwordAuth";
+import { profileFieldsSchema, TERMS_VERSION } from "@/lib/passwordAuth";
 
 // The team name signup generated for this user (googleOnboarding / setupUser): "My Team" or
 // "<their previous name>'s Team". Only that exact name is safe to overwrite with the company
@@ -41,6 +41,8 @@ export async function POST(req: Request) {
             company,
             name: `${firstName} ${lastName}`,
             profileCompletedAt: new Date(),
+            acceptedTermsAt: new Date(),
+            termsVersion: TERMS_VERSION,
         },
     });
     const ownedTeam = owned.length === 1 ? owned[0]?.team : undefined;

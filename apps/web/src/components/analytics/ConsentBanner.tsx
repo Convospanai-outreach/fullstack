@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 const STORAGE_KEY = "cmf_analytics_consent";
 type Choice = "granted" | "denied";
 
-function readChoice(): Choice | null {
+export function readChoice(): Choice | null {
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
     return value === "granted" || value === "denied" ? value : null;
@@ -49,6 +49,8 @@ function revokeGoogleAnalytics(measurementId: string) {
 
 function applyChoice(choice: Choice, measurementId: string) {
   const posthog = (window as any).posthog;
+  // Mirrors the choice to the server, which sends sign_up for Google/LinkedIn sign-ups only when granted.
+  document.cookie = `${STORAGE_KEY}=${choice}; path=/; max-age=31536000; SameSite=Lax`;
   if (choice === "granted") {
     (window as any)[`ga-disable-${measurementId}`] = false;
     loadGoogleAnalytics(measurementId);
