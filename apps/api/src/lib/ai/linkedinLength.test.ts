@@ -18,6 +18,14 @@ describe("fitLinkedinText", () => {
         expect(fitted).toBe(first.trim());
     });
 
+    it("does not treat a title such as Dr. as the end of a sentence", () => {
+        const first = "I read your note on hiring and wanted to say thanks for sharing it with the group this week. ";
+        const text = first + "x".repeat(150 - first.length) + " I also spoke with Dr. Rao about it " + "and more words follow here ".repeat(10);
+        const fitted = fitLinkedinText(text, "connect");
+        expect(fitted.endsWith("Dr.")).toBe(false);
+        expect(fitted.length).toBeLessThanOrEqual(300);
+    });
+
     it("falls back to the last whole word, never a broken word", () => {
         const text = "word ".repeat(80); // 400 chars, no sentence end
         const fitted = fitLinkedinText(text, "connect");

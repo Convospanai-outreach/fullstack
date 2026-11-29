@@ -11,6 +11,9 @@ export const LINKEDIN_LIMITS: Readonly<Record<LinkedinKind, number>> = { connect
 // A sentence end is only worth cutting at if it keeps most of the text.
 const MIN_KEPT_SHARE = 0.5;
 
+// A period after one of these is not a sentence end ("Dr. Rao", "e.g. this").
+const ABBREVIATION = /(?:^|\s)(?:dr|mr|mrs|ms|prof|st|jr|sr|inc|ltd|co|vs|etc|e\.g|i\.e)$/i;
+
 export function fitLinkedinText(text: string, kind: LinkedinKind): string {
     const limit = LINKEDIN_LIMITS[kind];
     const normalized = clampGeneratedText(text, Number.MAX_SAFE_INTEGER);
@@ -21,7 +24,7 @@ export function fitLinkedinText(text: string, kind: LinkedinKind): string {
 
     let sentenceEnd = -1;
     for (const match of head.matchAll(/[.!?](?=\s|$)/g)) {
-        if (match.index! + 1 <= limit) sentenceEnd = match.index! + 1;
+        if (match.index! + 1 <= limit && !ABBREVIATION.test(head.slice(0, match.index!))) sentenceEnd = match.index! + 1;
     }
     if (sentenceEnd >= minKept) return normalized.slice(0, sentenceEnd).trim();
 

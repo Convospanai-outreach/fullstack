@@ -116,6 +116,8 @@ export async function handleSequenceAction(payload: JobPayload) {
                     return { ok: false, held: "needs_attention" };
                 }
                 let connectProvenance = linkedinProvenance("connect");
+                // Trimmed before the critic too, so a "passed" review covers the text that is sent.
+                message = fitLinkedinText(message, "connect");
                 if (linkedinCriticEnabled()) {
                     const review = await reviewLinkedinDraft("connect", connectContext, message, connectTeamId || "");
                     message = review.text;
@@ -169,6 +171,8 @@ export async function handleSequenceAction(payload: JobPayload) {
                     return { ok: false, held: "needs_attention" };
                 }
                 let followUpProvenance = linkedinProvenance("followUp");
+                // Trimmed before the critic too, so a "passed" review covers the text that is sent.
+                followUpMessage = fitLinkedinText(followUpMessage, "followUp");
                 if (linkedinCriticEnabled()) {
                     const review = await reviewLinkedinDraft("followUp", followUpContext, followUpMessage, followUpTeamId || "");
                     followUpMessage = review.text;
