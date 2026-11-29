@@ -31,6 +31,19 @@ describe("identifyForAnalytics", () => {
     expect(posthog.identify).not.toHaveBeenCalled();
   });
 
+  it("resets an identified browser when the user signs out", () => {
+    const posthog = fakePostHog({ get_distinct_id: vi.fn(() => "user-1"), get_property: vi.fn(() => "identified") });
+    identifyForAnalytics(posthog, undefined, true, true);
+    expect(posthog.reset).toHaveBeenCalledTimes(1);
+    expect(posthog.identify).not.toHaveBeenCalled();
+  });
+
+  it("leaves an anonymous browser alone when signed out", () => {
+    const posthog = fakePostHog();
+    identifyForAnalytics(posthog, undefined, false, true);
+    expect(posthog.reset).not.toHaveBeenCalled();
+  });
+
   it("resets before identifying a different signed-in user", () => {
     const posthog = fakePostHog({ get_distinct_id: vi.fn(() => "user-0"), get_property: vi.fn(() => "identified") });
     identifyForAnalytics(posthog, "user-1", true);
