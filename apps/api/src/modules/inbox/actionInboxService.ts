@@ -220,7 +220,8 @@ export async function getThread(teamId: string, leadId: string) {
             isRead: true,
             sentimentScore: null,
             createdAt: message.createdAt,
-            text: message.body,
+            // Template sends are stored by name only (sequenceService); say so instead of showing the raw marker.
+            text: message.body.startsWith("[template] ") ? `Sent WhatsApp template "${message.body.slice(11)}" (filled-in text not stored)` : message.body,
         })),
     ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 

@@ -240,6 +240,19 @@ describe("getThread", () => {
         ]);
     });
 
+    it("labels a WhatsApp template send instead of showing the stored marker", async () => {
+        mockDb.lead.findFirst.mockResolvedValue({ id: "lead-1" });
+        mockDb.message.findMany.mockResolvedValue([]);
+        mockDb.email.findMany.mockResolvedValue([]);
+        mockDb.whatsAppMessage.findMany.mockResolvedValueOnce([
+            { id: "w1", body: "[template] intro_v2", direction: "OUTBOUND", createdAt: new Date("2026-09-29T09:00:00Z") },
+        ]);
+
+        const thread = await getThread("team-a", "lead-1");
+
+        expect(thread.messages.map((m: any) => m.text)).toEqual(['Sent WhatsApp template "intro_v2" (filled-in text not stored)']);
+    });
+
     it("reads no WhatsApp messages for a lead outside the caller's team", async () => {
         mockDb.lead.findFirst.mockResolvedValue(null);
 
