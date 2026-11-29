@@ -4,6 +4,7 @@
 // read is billed ("large"). Deterministic checks in ./safety run before and after the model.
 
 import { cleanText, draftProblems, injection, parseJson, sensitive } from "./safety";
+import { LINKEDIN_LIMITS } from "@/lib/ai/linkedinLength";
 
 export type AskTier = "small" | "large";
 export type Ask = (req: { tier: AskTier; system: string; user: string; json?: boolean }) => Promise<string>;
@@ -142,8 +143,8 @@ export async function outreachWrite(ask: Ask, p: Record<string, any>) {
     ].filter(Boolean).join("\n");
     for (let i = 0; i < 2; i++) {
         let m = await write(ask, system, user, invite ? 400 : 1500);
-        if (invite && m.length > 300) m = m.slice(0, 300).replace(/\s+\S*$/, "");
-        if (m && !draftProblems(m, invite ? 300 : 1500).length) return { message: m };
+        if (invite && m.length > LINKEDIN_LIMITS.connect) m = m.slice(0, LINKEDIN_LIMITS.connect).replace(/\s+\S*$/, "");
+        if (m && !draftProblems(m, invite ? LINKEDIN_LIMITS.connect : 1500).length) return { message: m };
     }
     // No "try again" here: the extension would retry (and bill) the same step; its own retry schedule handles it.
     return { error: "AI could not write a safe message for this lead" };

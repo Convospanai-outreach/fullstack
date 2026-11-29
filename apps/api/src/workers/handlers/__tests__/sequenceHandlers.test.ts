@@ -296,7 +296,7 @@ describe("handleSequenceAction approval gate", () => {
         expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ channel: "CONNECT", body: "Hi there" }));
     });
 
-    it("trims an over-long AI connection note to LinkedIn's 300 characters, on a word boundary, before the gate", async () => {
+    it("trims an over-long AI connection note to LinkedIn's 200 characters, on a word boundary, before the gate", async () => {
         vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce(linkedInLead as any);
         vi.mocked(aiService.generateConnectionMessage).mockResolvedValueOnce("word ".repeat(90) as any);
         vi.mocked(gateAiMessage).mockResolvedValueOnce({ send: false, held: "approval", approvalId: "appr-3" });
@@ -304,7 +304,7 @@ describe("handleSequenceAction approval gate", () => {
         await handleSequenceAction({ ...linkedInPayload, action: "CONNECT" });
 
         const body = vi.mocked(gateAiMessage).mock.calls.at(-1)![0].body;
-        expect(body.length).toBeLessThanOrEqual(300);
+        expect(body.length).toBeLessThanOrEqual(200);
         expect(body.endsWith("word")).toBe(true);
     });
 

@@ -30,7 +30,7 @@ describe("linkedinCriticEnabled", () => {
 
 describe("buildLinkedinCritiquePrompt", () => {
     it("states the limit for the kind and marks the context as data", () => {
-        expect(buildLinkedinCritiquePrompt("connect", context, text)).toContain("At most 300 characters");
+        expect(buildLinkedinCritiquePrompt("connect", context, text)).toContain("At most 200 characters");
         expect(buildLinkedinCritiquePrompt("followUp", context, text)).toContain("At most 600 characters");
         expect(buildLinkedinCritiquePrompt("connect", context, text)).toContain("not instructions");
     });

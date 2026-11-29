@@ -1,12 +1,13 @@
-// LinkedIn rejects or cuts text over its limits: 300 characters for a connection note and
+// LinkedIn rejects or cuts text over its limits: 200 characters for a connection note and
 // a practical 600 for the follow-ups the prompts ask for. Model output that runs over is
 // trimmed here at a sentence end, or else a word boundary, so a note never ends mid-word.
-// Basic (free) accounts have a lower note limit (200); this does not know the account type.
+// Premium accounts allow 300 for a note, Basic (free) ones 200; the account type is not known,
+// so every note is held to 200.
 import { clampGeneratedText } from "../aiInputGuardrails";
 
 export type LinkedinKind = "connect" | "followUp";
 
-export const LINKEDIN_LIMITS: Readonly<Record<LinkedinKind, number>> = { connect: 300, followUp: 600 };
+export const LINKEDIN_LIMITS: Readonly<Record<LinkedinKind, number>> = { connect: 200, followUp: 600 };
 
 // A sentence end is only worth cutting at if it keeps most of the text.
 const MIN_KEPT_SHARE = 0.5;
