@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import HomePresidio from "@/components/marketing/home/HomePresidio";
 import { ProductPage, productMetadata } from "@/components/marketing/site/ProductPage";
 import IndustriesPage from "@/app/industries/page";
+import AffiliatesPage from "@/app/affiliates/page";
+import ContactPage from "@/app/contact/page";
 import IndustryPage, { generateMetadata as industryMetadata } from "@/app/industries/[slug]/page";
 import RegionPage, { generateMetadata as regionMetadata } from "@/app/regions/[slug]/page";
 import { INDUSTRIES } from "@/lib/marketing/industries";
@@ -21,6 +23,17 @@ const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
 describe("the public marketing pages render", () => {
     it("the home page", () => {
         expect(renderToStaticMarkup(<HomePresidio />)).toContain("<h1");
+    });
+
+    it("the affiliate page sends interest to the contact form and promises no commission", () => {
+        const html = renderToStaticMarkup(<AffiliatesPage />);
+        expect(html).toContain('href="/contact?topic=affiliate"');
+        expect(html).toContain("Not live yet");
+        expect(html).not.toMatch(/\d+\s*%/);
+    });
+
+    it("the contact form offers affiliate interest as a topic", () => {
+        expect(renderToStaticMarkup(<ContactPage />)).toContain('<option value="affiliate">Affiliate / partner interest</option>');
     });
 
     it("the industries index lists every industry", () => {

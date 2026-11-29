@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHero } from "@/components/marketing/site/kit";
 import { trackCustomEvent } from "@/components/analytics/GoogleAnalytics";
@@ -13,6 +13,13 @@ export default function ContactPage() {
     const [turnstileToken, setTurnstileToken] = useState("");
     // A Turnstile token is single-use; remounting the widget after each attempt gets a fresh one.
     const [widgetKey, setWidgetKey] = useState(0);
+
+    // /affiliates links here with ?topic=affiliate so the request arrives labelled.
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get("topic") === "affiliate") {
+            setForm((current) => ({ ...current, subject: "affiliate" }));
+        }
+    }, []);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -112,6 +119,7 @@ export default function ContactPage() {
                                     <option value="support">Technical support</option>
                                     <option value="billing">Billing & plans</option>
                                     <option value="feature">Feature request</option>
+                                    <option value="affiliate">Affiliate / partner interest</option>
                                 </select>
                             </div>
                             <div>
