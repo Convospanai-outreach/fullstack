@@ -163,9 +163,11 @@ export class TemplateGuard {
     static async recordMessageSent(leadId: string, message: string, _isTemplate: boolean) {
         const { prisma } = await import("@/lib/db");
 
+        const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { teamId: true } });
         await prisma.whatsAppMessage.create({
             data: {
                 leadId,
+                teamId: lead?.teamId ?? null,
                 body: message,
                 direction: "OUTBOUND",
                 status: "sent"

@@ -3075,10 +3075,16 @@ model WhatsAppMessage {
   direction String // INBOUND, OUTBOUND
   status    String   @default("sent")
   createdAt DateTime @default(now())
+  teamId            String?
+  // Meta's wamid; unique so a retried webhook is stored once.
+  providerMessageId String?   @unique
+  // When Meta says the message was sent; createdAt is when we stored it.
+  providerTimestamp DateTime?
 
   lead Lead @relation(fields: [leadId], references: [id])
 
   @@index([leadId])
+  @@index([teamId, createdAt])
 }
 
 model MeetingCoordinationQueue {

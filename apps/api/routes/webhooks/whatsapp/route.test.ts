@@ -35,7 +35,7 @@ function messagePayload(overrides: Partial<{ phoneNumberId: string; from: string
                 value: {
                     metadata: { phone_number_id: overrides.phoneNumberId ?? "phone-number-1" },
                     ...(overrides.profileName ? { contacts: [{ wa_id: overrides.from ?? "919876543210", profile: { name: overrides.profileName } }] } : {}),
-                    messages: [{ from: overrides.from ?? "919876543210", id: "wamid.1", type: "text", text: { body: overrides.text ?? "Hi there" } }],
+                    messages: [{ from: overrides.from ?? "919876543210", id: "wamid.1", timestamp: "1764400000", type: "text", text: { body: overrides.text ?? "Hi there" } }],
                 },
             }],
         }],
@@ -176,9 +176,23 @@ describe("/webhooks/whatsapp", () => {
                 select: { id: true, teamId: true },
             });
             expect(mockPrisma.whatsAppMessage.create).toHaveBeenCalledWith({
-                data: { leadId: "lead-1", body: "Interested, tell me more", direction: "INBOUND", status: "received" },
+                data: {
+                    leadId: "lead-1", teamId: "team-1", body: "Interested, tell me more", direction: "INBOUND", status: "received",
+                    providerMessageId: "wamid.1", providerTimestamp: new Date(1764400000 * 1000),
+                },
             });
             expect(mockAdvanceLeadAfterReply).toHaveBeenCalledWith(mockPrisma, { leadId: "lead-1", teamId: "team-1" });
+        });
+
+        it("handles a retried delivery of the same message only once", async () => {
+            const { POST } = await import("./route");
+            mockPrisma.whatsAppMessage.create.mockRejectedValueOnce(Object.assign(new Error("Unique constraint failed"), { code: "P2002" }));
+
+            const res = await POST(signedRequest(messagePayload({ text: "Interested, tell me more" })) as any);
+
+            expect(res.status).toBe(200);
+            expect(mockAdvanceLeadAfterReply).not.toHaveBeenCalled();
+            expect(mockEnqueueClassification).not.toHaveBeenCalled();
         });
 
         it("queues the reply to be judged for buying interest, since a reply alone no longer makes a lead hot", async () => {
@@ -234,7 +248,7 @@ describe("/webhooks/whatsapp", () => {
                 select: { id: true, teamId: true },
             });
             expect(mockPrisma.whatsAppMessage.create).toHaveBeenCalledWith({
-                data: { leadId: "lead-new", body: "Do you do SEO?", direction: "INBOUND", status: "received" },
+                data: expect.objectContaining({ leadId: "lead-new", body: "Do you do SEO?", direction: "INBOUND", status: "received" }),
             });
             expect(mockAdvanceLeadAfterReply).toHaveBeenCalledWith(mockPrisma, { leadId: "lead-new", teamId: "team-1" });
             expect(mockRecordWindow).toHaveBeenCalledWith("lead-new");
@@ -286,7 +300,7 @@ describe("/webhooks/whatsapp", () => {
             expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1);
             expect(mockPrisma.lead.create).not.toHaveBeenCalled();
             expect(mockPrisma.whatsAppMessage.create).toHaveBeenCalledWith({
-                data: { leadId: "lead-raced", body: "Hi there", direction: "INBOUND", status: "received" },
+                data: expect.objectContaining({ leadId: "lead-raced", body: "Hi there", direction: "INBOUND", status: "received" }),
             });
         });
 
