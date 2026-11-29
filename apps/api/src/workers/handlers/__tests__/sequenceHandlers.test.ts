@@ -296,6 +296,31 @@ describe("handleSequenceAction approval gate", () => {
         expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ channel: "CONNECT", body: "Hi there" }));
     });
 
+    it("trims an over-long AI connection note to LinkedIn's 200 characters, on a word boundary, before the gate", async () => {
+        vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce(linkedInLead as any);
+        vi.mocked(aiService.generateConnectionMessage).mockResolvedValueOnce("word ".repeat(90) as any);
+        vi.mocked(gateAiMessage).mockResolvedValueOnce({ send: false, held: "approval", approvalId: "appr-3" });
+
+        await handleSequenceAction({ ...linkedInPayload, action: "CONNECT" });
+
+        const body = vi.mocked(gateAiMessage).mock.calls.at(-1)![0].body;
+        expect(body.length).toBeLessThanOrEqual(200);
+        expect(body.endsWith("word")).toBe(true);
+    });
+
+    it("trims an over-long AI follow-up to 600 characters before the gate", async () => {
+        vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce(linkedInLead as any);
+        vi.mocked(aiService.askAI).mockResolvedValueOnce("A sentence about your team's hiring plans. ".repeat(25) as any);
+        vi.mocked(gateAiMessage).mockResolvedValueOnce({ send: false, held: "approval", approvalId: "appr-4" });
+
+        await handleSequenceAction({ ...linkedInPayload, action: "MESSAGE" });
+
+        const body = vi.mocked(gateAiMessage).mock.calls.at(-1)![0].body;
+        expect(body.length).toBeLessThanOrEqual(600);
+        expect(body.endsWith(".")).toBe(true);
+        vi.mocked(aiService.askAI).mockReset();
+    });
+
     it("sends no stand-in LinkedIn follow-up when the model returns nothing three times", async () => {
         vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce(linkedInLead as any);
         vi.mocked(aiService.askAI).mockResolvedValue("" as any);
@@ -327,7 +352,7 @@ describe("handleSequenceAction approval gate", () => {
 
         await handleSequenceAction({ ...linkedInPayload, action: "CONNECT" });
 
-        const provenance = expect.objectContaining({ node: "linkedin", prompts: expect.objectContaining({ draft: "linkedin.connect@v3" }) });
+        const provenance = expect.objectContaining({ node: "linkedin", prompts: expect.objectContaining({ draft: "linkedin.connect@v4" }) });
         expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ copyProvenance: provenance }));
         expect(prisma.message.create).toHaveBeenCalledWith({
             data: expect.objectContaining({ leadId: "lead-1", content: "Hi there", direction: "OUTBOUND", platform: "LINKEDIN", status: "sent", copyProvenance: provenance }),
@@ -381,7 +406,7 @@ describe("handleSequenceAction approval gate", () => {
             vi.mocked(reviewLinkedinDraft).mockResolvedValueOnce({ text: "Better note", critique: "corrected" });
             await handleSequenceAction({ ...linkedInPayload, action: "CONNECT" });
             expect(reviewLinkedinDraft).toHaveBeenCalledWith("connect", expect.any(String), "Draft note", "team-1");
-            const provenance = expect.objectContaining({ critique: "corrected", prompts: expect.objectContaining({ critique: "linkedin.critique@v2" }) });
+            const provenance = expect.objectContaining({ critique: "corrected", prompts: expect.objectContaining({ critique: "linkedin.critique@v3" }) });
             expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ body: "Better note", copyProvenance: provenance }));
             expect(prisma.message.create).toHaveBeenCalledWith({ data: expect.objectContaining({ content: "Better note", copyProvenance: provenance }) });
         });
