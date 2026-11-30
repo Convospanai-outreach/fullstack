@@ -6,10 +6,11 @@
  * Changes from previous version:
  * - Width reduced: w-64 (256px) → w-48 (192px), matching Linear/Vercel proportions
  * - Added workspace switcher between logo and nav (Vercel pattern)
- * - One entry per concept (lib/navSections.ts): Home, Inbox, Leads, Campaigns, Pipeline,
- *   Content, Reports, then Settings. Each section's pages are tabs (SectionTabs), not entries.
+ * - One entry per concept (lib/navSections.ts): Home, the funnel in order (1 Find, 2 Engage,
+ *   3 Respond, 4 Convert), then Create, Automate, Measure and Settings. Each section's pages
+ *   are tabs (SectionTabs), not entries.
  * - Admin console only for platform admins (the role /admin itself requires)
- * - Labs (flagged/beta tools) live in the Tools hub and ⌘K, not the sidebar
+ * - Labs (system and beta tools) live under Settings > Labs, the Tools hub and ⌘K
  * - Identity consolidated to single row at footer — single source of truth
  * - Nav items: 12.5px/weight-400, 32px height, Lucide 14px icons
  */
@@ -19,18 +20,15 @@ import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import useSWR from "swr";
 import {
-  Inbox,
   LayoutDashboard,
-  Megaphone,
   Settings,
   BarChart2,
   MoreHorizontal,
-  Users,
   X,
-  GitBranch,
   FileText,
   Lock,
   LogOut,
+  Workflow,
 } from "lucide-react";
 import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher";
 import { EdgeStatusPlate } from "@/components/dashboard/EdgeStatusPlate";
@@ -40,13 +38,22 @@ const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
 const SECTION_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   home: LayoutDashboard,
-  inbox: Inbox,
-  leads: Users,
-  campaigns: Megaphone,
-  pipeline: GitBranch,
-  content: FileText,
-  reports: BarChart2,
+  create: FileText,
+  automate: Workflow,
+  measure: BarChart2,
 };
+
+// Funnel sections show their step number in place of an icon.
+function StepIcon(step: number) {
+  return function Step({ className }: { className?: string }) {
+    return (
+      <span className={`${className ?? ''} relative z-10 flex items-center justify-center rounded-full border border-current bg-[image:var(--sidebar-bg)] text-[10px] font-medium leading-none`}>
+        {step}
+      </span>
+    );
+  };
+}
+const STEP_ICONS = [1, 2, 3, 4].map(StepIcon);
 
 // Same roles app/(dashboard)/admin/page.tsx requires.
 const PLATFORM_ADMIN_ROLES = ["SUPER_ADMIN", "SYSTEM_ADMIN"];
@@ -104,6 +111,10 @@ export function DashboardSidebar({ isOpen, onClose }: DashboardSidebarProps) {
   const { data: inboxCounts } = useSWR<{ unreadReplies?: number }>("/api/proxy/inbox/counts", fetcher, { refreshInterval: 60000 });
   // One combined badge: unread replies plus approvals waiting on you (both live in Inbox).
   const inboxBadge = (inboxCounts?.unreadReplies ?? 0) + (approvals?.requests?.length ?? 0);
+
+  const homeSections = NAV_SECTIONS.filter((s) => s.key === 'home');
+  const funnelSections = NAV_SECTIONS.filter((s) => s.step);
+  const otherSections = NAV_SECTIONS.filter((s) => s.key !== 'home' && !s.step);
 
   const isPlatformAdmin = PLATFORM_ADMIN_ROLES.includes(session?.user?.enterpriseRole ?? '');
   const userName = session?.user?.name ?? 'User';
@@ -165,18 +176,26 @@ export function DashboardSidebar({ isOpen, onClose }: DashboardSidebarProps) {
         </div>
         <p className="mx-5 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-sidebar-label">Workspace</p>
 
-        {/* Sections */}
+        {/* Sections: Home, then the funnel steps joined by a line, then the rest */}
         <nav className="flex-1 overflow-y-auto px-3 pb-2 space-y-0.5">
-          {NAV_SECTIONS.map((section) => (
-            <NavEntry
-              key={section.key}
-              href={section.tabs[0]!.href}
-              label={section.label}
-              icon={SECTION_ICONS[section.key] ?? LayoutDashboard}
-              active={section.tabs.some((tab) => isLinkActive(tab, pathname))}
-              badge={section.key === 'inbox' ? inboxBadge : undefined}
-              onClick={onClose}
-            />
+          {[homeSections, funnelSections, otherSections].map((group, i) => (
+            <div
+              key={i}
+              className={`space-y-0.5 ${i === 1 ? 'relative my-2 before:absolute before:left-[17.5px] before:top-[35px] before:bottom-4 before:w-px before:bg-sidebar-foreground/25' : ''} ${i === 2 ? 'border-t border-sidebar-border/70 pt-2' : ''}`}
+            >
+              {i === 1 && <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-sidebar-label">Your funnel</p>}
+              {group.map((section) => (
+                <NavEntry
+                  key={section.key}
+                  href={section.tabs[0]!.href}
+                  label={section.label}
+                  icon={section.step ? STEP_ICONS[section.step - 1]! : SECTION_ICONS[section.key] ?? LayoutDashboard}
+                  active={section.tabs.some((tab) => isLinkActive(tab, pathname))}
+                  badge={section.key === 'respond' ? inboxBadge : undefined}
+                  onClick={onClose}
+                />
+              ))}
+            </div>
           ))}
         </nav>
 
