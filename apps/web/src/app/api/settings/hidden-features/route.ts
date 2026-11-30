@@ -78,6 +78,7 @@ export async function GET() {
                 ready: readiness.ready,
                 readinessReason: readiness.reason,
                 recommendedAction: readiness.action,
+                blocker: readiness.blocker ?? null,
             };
         });
 

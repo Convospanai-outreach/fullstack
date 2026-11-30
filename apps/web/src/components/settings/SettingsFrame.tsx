@@ -3,19 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SETTINGS_GROUPS, matchesPath } from "@/lib/navSections";
-import { useLiveFeatureKeys } from "@/components/dashboard/SectionTabs";
+import { FeatureLockChip, useFeatureLocks } from "@/components/dashboard/SectionTabs";
 
-// The one Settings layout: a left sub-nav with five sections. Used by settings/layout.tsx
+// The one Settings layout: a left sub-nav with six sections. Used by settings/layout.tsx
 // and by the pages that belong to Settings but live outside /settings (governance, billing,
 // profile), so every settings page renders under the same nav.
 export function SettingsFrame({ children }: { children: React.ReactNode }) {
     const pathname = usePathname() ?? "";
-    const liveKeys = useLiveFeatureKeys();
-    // Links tied to a hidden feature show only once it's built and on for the workspace.
-    const groups = SETTINGS_GROUPS.map((group) => ({
-        ...group,
-        links: group.links.filter((link) => !link.feature || liveKeys.has(link.feature)),
-    }));
+    const lockFor = useFeatureLocks();
+    // Every link shows; one tied to a feature that's off is greyed out with the reason.
+    const groups = SETTINGS_GROUPS;
     // The most specific link wins, so /governance/firewall highlights Firewall, not Trust overview.
     const activeHref = groups.flatMap((group) => group.links)
         .filter((link) => matchesPath(link.href, pathname))
@@ -30,18 +27,23 @@ export function SettingsFrame({ children }: { children: React.ReactNode }) {
                         <div className="space-y-0.5">
                             {group.links.map((link) => {
                                 const active = link.href === activeHref;
+                                const lock = lockFor(link.feature);
                                 return (
                                     <Link
                                         key={link.href}
                                         href={link.href}
+                                        title={lock?.hint}
                                         aria-current={active ? "page" : undefined}
-                                        className={`block rounded-md px-2 py-1.5 text-[13px] transition-colors ${
+                                        className={`flex items-center rounded-md px-2 py-1.5 text-[13px] transition-colors ${
                                             active
                                                 ? "bg-primary/10 text-primary"
-                                                : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                                                : lock
+                                                    ? "text-muted-foreground/60 hover:bg-accent hover:text-muted-foreground"
+                                                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
                                         }`}
                                     >
                                         {link.label}
+                                        {lock && <FeatureLockChip lock={lock} />}
                                     </Link>
                                 );
                             })}

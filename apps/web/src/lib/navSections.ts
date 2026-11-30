@@ -2,6 +2,7 @@ import { PRODUCT_FLAGS, type HiddenFeatureKey } from "@/lib/productFlags";
 
 // One home per concept: each sidebar entry is a section, and its pages render as tabs
 // (SectionTabs) instead of separate sidebar entries. Routes stay where they are.
+// Tabs for features that are off stay visible, greyed out with the reason (lib/featureLock.ts).
 
 export interface NavLink {
     label: string;
@@ -15,69 +16,88 @@ export interface NavLink {
 export interface NavSection {
     key: string;
     label: string;
+    /** Position in the funnel (Find 1 to Convert 4); unset for sections outside it. */
+    step?: number;
     tabs: NavLink[];
 }
 
 export const NAV_SECTIONS: NavSection[] = [
     { key: "home", label: "Home", tabs: [{ label: "Home", href: "/dashboard" }] },
-    { key: "inbox", label: "Inbox", tabs: [{ label: "Inbox", href: "/inbox" }] },
+    // The funnel, in the order a lead moves through it.
     {
-        key: "leads",
-        label: "Leads",
+        key: "find",
+        label: "Find",
+        step: 1,
         tabs: [
             { label: "People", href: "/leads" },
             { label: "Accounts", href: "/accounts" },
             { label: "Ideal customer", href: "/icp-builder" },
+            { label: "Buyer signals", href: "/intel" },
             { label: "Find emails", href: "/hunter-email-finder", feature: "hunter-email-finder" },
             { label: "CSV import", href: "/csv-ingestion", feature: "csv-ingestion" },
         ],
     },
     {
-        key: "campaigns",
-        label: "Campaigns",
+        key: "engage",
+        label: "Engage",
+        step: 2,
         tabs: [
             { label: "Sequences", href: "/campaigns" },
-            { label: "Automations", href: "/automations" },
-            { label: "Workflows", href: "/workflows", feature: "workflows" },
-            { label: "LinkedIn outreach", href: "/linkedin-runner", feature: "linkedin-runner" },
+            { label: "LinkedIn", href: "/linkedin-runner", feature: "linkedin-runner" },
             { label: "WhatsApp", href: "/whatsapp", feature: "whatsapp" },
             { label: "Calling", href: "/caller", feature: "caller" },
-            { label: "AI agents", href: "/agents/swarm", match: "/agents", feature: "agents" },
-            { label: "Agent runs", href: "/command-center", feature: "command-center" },
-            { label: "Background jobs", href: "/jobs", feature: "jobs" },
         ],
     },
     {
-        key: "pipeline",
-        label: "Pipeline",
+        key: "respond",
+        label: "Respond",
+        step: 3,
         tabs: [
-            { label: "Board", href: "/pipeline" },
+            { label: "Inbox", href: "/inbox" },
+            { label: "Approvals", href: "/approvals" },
+        ],
+    },
+    {
+        key: "convert",
+        label: "Convert",
+        step: 4,
+        tabs: [
+            { label: "Pipeline", href: "/pipeline" },
             { label: "Calendar", href: "/calendar" },
         ],
     },
     {
-        key: "content",
-        label: "Content",
+        key: "create",
+        label: "Create",
         tabs: [
             { label: "Templates", href: "/templates" },
             { label: "Landing pages", href: "/landing-agent" },
             { label: "Studio", href: "/studio", feature: "studio" },
-            { label: "Playbooks", href: "/playbooks", feature: "playbooks" },
-            { label: "Knowledge", href: "/knowledge", feature: "knowledge" },
             { label: "Content calendar", href: "/content/calendar", feature: "creator-funnel" },
             { label: "Launch plans", href: "/content/plans", feature: "creator-funnel" },
             { label: "Instagram funnel", href: "/content/instagram-funnel", feature: "creator-funnel" },
         ],
     },
     {
-        key: "reports",
-        label: "Reports",
+        key: "automate",
+        label: "Automate",
+        tabs: [
+            { label: "Automations", href: "/automations" },
+            { label: "Workflows", href: "/workflows", feature: "workflows" },
+            { label: "AI agents", href: "/agents/swarm", match: "/agents", feature: "agents" },
+            { label: "Agent runs", href: "/command-center", feature: "command-center" },
+            { label: "Playbooks", href: "/playbooks", feature: "playbooks" },
+            { label: "Knowledge", href: "/knowledge", feature: "knowledge" },
+        ],
+    },
+    {
+        key: "measure",
+        label: "Measure",
         tabs: [
             { label: "ROI", href: "/analytics/roi" },
-            { label: "Content ROI", href: "/analytics/content", feature: "creator-funnel" },
             { label: "Journey", href: "/analytics/journey" },
+            { label: "Content ROI", href: "/analytics/content", feature: "creator-funnel" },
             { label: "AI", href: "/analytics/ai" },
-            { label: "Buyer signals", href: "/intel" },
         ],
     },
 ];
@@ -123,8 +143,20 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
             { label: "Audit log", href: "/settings/audit" },
             { label: "Firewall", href: "/governance/firewall" },
             { label: "Access control", href: "/governance/access" },
-            { label: "Edge node", href: "/edge" },
             { label: "Single sign-on", href: "/settings/sso" },
+        ],
+    },
+    {
+        // System and beta tools that aren't steps of the funnel.
+        label: "Labs",
+        links: [
+            { label: "All labs tools", href: "/tools" },
+            { label: "Background jobs", href: "/jobs", feature: "jobs" },
+            { label: "Edge node", href: "/edge", feature: "edge" },
+            { label: "Runtime", href: "/runtime", feature: "runtime" },
+            { label: "Sovereign mode", href: "/sovereign", feature: "sovereign" },
+            { label: "Scraper bridge", href: "/scraper-bridge", feature: "scraper-bridge" },
+            { label: "Marketplace", href: "/marketplace", feature: "marketplace" },
         ],
     },
     {
@@ -154,10 +186,6 @@ export function matchesPath(prefix: string, pathname: string): boolean {
 
 export function isLinkActive(link: NavLink, pathname: string): boolean {
     return matchesPath(link.match ?? link.href, pathname);
-}
-
-export function visibleTabs(section: NavSection, liveKeys: ReadonlySet<HiddenFeatureKey>): NavLink[] {
-    return section.tabs.filter((tab) => !tab.feature || liveKeys.has(tab.feature));
 }
 
 export function sectionForPath(pathname: string): NavSection | undefined {

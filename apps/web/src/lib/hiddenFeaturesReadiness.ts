@@ -13,6 +13,8 @@ export type ReadinessState = {
     ready: boolean;
     reason: string;
     action: string;
+    /** What stands in the way when not ready: a key or connection, or other setup. Unset when it's just off. */
+    blocker?: "api_key" | "setup";
 };
 
 export async function loadFeatureContext(teamId: string) {
@@ -23,6 +25,8 @@ export async function loadFeatureContext(teamId: string) {
             select: {
                 aiConfig: true,
                 enabledFeatures: true,
+                whatsappPhoneNumberId: true,
+                whatsappAccessTokenEnc: true,
                 _count: {
                     select: {
                         campaigns: true,
@@ -64,6 +68,9 @@ export async function loadFeatureContext(teamId: string) {
     if (!team) {
         throw new Error("Team not found");
     }
+    // Same test the API makes before sending (teamHasWaba); the token itself stays out of the context.
+    const { whatsappPhoneNumberId, whatsappAccessTokenEnc, ...teamRest } = team;
+    const hasWhatsApp = Boolean(whatsappPhoneNumberId && whatsappAccessTokenEnc);
 
     const aiConfig = (team.aiConfig as Record<string, any> | null) || {};
     const providerConfig = (aiConfig["providers"] as Record<string, any> | undefined) || {};
@@ -87,11 +94,12 @@ export async function loadFeatureContext(teamId: string) {
         hasAiProvider,
         hasHunter,
         hasScraperSecret,
+        hasWhatsApp,
         marketplaceTemplateCount,
         platformDisabled,
         policy,
         strictSovereignty,
-        team,
+        team: teamRest,
     };
 }
 
@@ -112,6 +120,7 @@ export function resolveReadiness(featureKey: HiddenFeatureKey, context: Awaited<
                     ready: false,
                     reason: "No AI provider is configured for this workspace yet.",
                     action: "Add Gemini, OpenAI, or Anthropic credentials first.",
+                    blocker: "api_key",
                 };
         case "caller":
             return context.callerCount > 0
@@ -124,6 +133,7 @@ export function resolveReadiness(featureKey: HiddenFeatureKey, context: Awaited<
                     ready: false,
                     reason: "No caller accounts are assigned to this team yet.",
                     action: "Assign at least one caller user before exposing this area.",
+                    blocker: "setup",
                 };
         case "command-center":
             return counts.campaigns > 0 || counts.jobs > 0
@@ -154,6 +164,7 @@ export function resolveReadiness(featureKey: HiddenFeatureKey, context: Awaited<
                     ready: false,
                     reason: "No edge runtime endpoint is configured.",
                     action: "Configure EDGE_NODE_URL or EDGE_NODE_URI first.",
+                    blocker: "setup",
                 };
         case "hunter-email-finder":
             return context.hasHunter
@@ -166,6 +177,7 @@ export function resolveReadiness(featureKey: HiddenFeatureKey, context: Awaited<
                     ready: false,
                     reason: "Hunter credentials are not configured.",
                     action: "Add HUNTER_API_KEY or HUNTER_IO_API_KEY first.",
+                    blocker: "api_key",
                 };
         case "jobs":
             return counts.jobs > 0
@@ -236,6 +248,7 @@ export function resolveReadiness(featureKey: HiddenFeatureKey, context: Awaited<
                     ready: false,
                     reason: "This workspace is still running in the outreach surface without runtime binding.",
                     action: "Switch the product surface to runtime or configure edge runtime first.",
+                    blocker: "setup",
                 };
         case "scraper-bridge":
             return context.hasScraperSecret || counts.scrapingJobs > 0
@@ -250,6 +263,7 @@ export function resolveReadiness(featureKey: HiddenFeatureKey, context: Awaited<
                     ready: false,
                     reason: "No scraper secret or scrape activity exists yet.",
                     action: "Configure SCRAPER_SECRET or run scraper ingestion first.",
+                    blocker: "setup",
                 };
         case "sovereign":
             return context.strictSovereignty || context.edgeAvailability.configured
@@ -264,6 +278,7 @@ export function resolveReadiness(featureKey: HiddenFeatureKey, context: Awaited<
                     ready: false,
                     reason: "No strict sovereignty mode or edge runtime is configured yet.",
                     action: "Set STRICT_SOVEREIGNTY=true or configure edge runtime first.",
+                    blocker: "setup",
                 };
         case "studio":
             return context.hasAiProvider
@@ -276,6 +291,7 @@ export function resolveReadiness(featureKey: HiddenFeatureKey, context: Awaited<
                     ready: false,
                     reason: "Studio should stay hidden until an AI provider is configured.",
                     action: "Add Gemini, OpenAI, or Anthropic credentials first.",
+                    blocker: "api_key",
                 };
         case "workflows":
             return counts.workflows > 0
@@ -288,6 +304,19 @@ export function resolveReadiness(featureKey: HiddenFeatureKey, context: Awaited<
                     ready: false,
                     reason: "There are no saved workflows yet.",
                     action: "Create or import at least one workflow first.",
+                };
+        case "whatsapp":
+            return context.hasWhatsApp
+                ? {
+                    ready: true,
+                    reason: "A WhatsApp Business number is connected.",
+                    action: "Turn this on when WhatsApp steps should be available.",
+                }
+                : {
+                    ready: false,
+                    reason: "No WhatsApp Business number is connected yet.",
+                    action: "Connect your WhatsApp Business number in setup.",
+                    blocker: "api_key",
                 };
         case "creator-funnel":
             // Never on by default: a team opts in explicitly while this is being built.
