@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { APP_URL } from "../../../../config/appUrl.mjs";
-import { InviteRequestForm } from "../InviteRequestForm";
 import { CHANNELS, HOME, type SignupPath } from "./homeContent";
 import { siteSans, siteSerif } from "./fonts";
 import { cleanImagePath, STEP_IMAGE } from "@/lib/siteImages";
 import { SovereignBand } from "../site/kit";
-import { INDUSTRIES, MARKET_LABEL } from "@/lib/marketing/industries";
 import "../site/site.css";
+
+const InviteRequestForm = dynamic(
+  () => import("../InviteRequestForm").then(({ InviteRequestForm }) => InviteRequestForm),
+  { loading: () => <p className="ph-note" role="status">Loading pilot form…</p> },
+);
 
 /** Drop a photo in /public (e.g. "/images/home-hero.jpg") to replace the gradient. */
 const HERO_IMAGE: string | null = null;
@@ -81,7 +85,7 @@ function HowWeHelp() {
               </picture>
             </figure>
           ) : (
-            <figure className="ph-imgslot" role="img" aria-label={`Image placeholder, chapter ${tab + 1} of ${steps.length}: ${chapter.scene}. ${chapter.brief}`}>
+            <figure className="ph-imgslot">
               <figcaption>
                 <span className="ph-label">Image placeholder · Chapter {tab + 1} of {steps.length}</span>
                 <strong>{chapter.scene}</strong>
@@ -161,8 +165,9 @@ function Closing() {
 
 /** First CMS testimonial (content/testimonials). Section stays hidden while there are none. */
 type Quote = { quote: string; name: string; role: string; company: string };
+type IndustryCard = { slug: string; name: string; marketLabel: string; title: string };
 
-export default function HomePresidio({ testimonial = null }: { testimonial?: Quote | null }) {
+export default function HomePresidio({ testimonial = null, industryCards }: { testimonial?: Quote | null; industryCards: IndustryCard[] }) {
   const [hero, problem, guide] = HOME.story;
   return (
     <div className={`ph ${siteSans.variable} ${siteSerif.variable}`}>
@@ -234,12 +239,12 @@ export default function HomePresidio({ testimonial = null }: { testimonial?: Quo
           <h2 id="ind-title">Every industry has a buying window. Be there when it opens.</h2>
           <p className="ph-lead">NIS2, the SAP 2027 deadline, India's GCC boom and DPDP are pushing buyers to act now.</p>
           <div className="ph-grid ph-grid-3">
-            {INDUSTRIES.filter((c) => !c.more).map((c) => (
+            {industryCards.map((c) => (
               <article key={c.slug} className="ph-card-dark">
-                <p className="ph-label">{MARKET_LABEL[c.market]}</p>
+                <p className="ph-label">{c.marketLabel}</p>
                 <h3>{c.name}</h3>
-                <p>{c.whyNow.title}</p>
-                <Link href={`/industries/${c.slug}`}>Learn more</Link>
+                <p>{c.title}</p>
+                <Link href={`/industries/${c.slug}`}>Explore {c.name}</Link>
               </article>
             ))}
           </div>

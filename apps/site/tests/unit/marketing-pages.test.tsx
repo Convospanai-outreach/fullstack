@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import HomePresidio from "@/components/marketing/home/HomePresidio";
+import Home from "@/app/page";
 import { ProductPage, productMetadata } from "@/components/marketing/site/ProductPage";
 import IndustriesPage from "@/app/industries/page";
 import AffiliatesPage from "@/app/affiliates/page";
@@ -22,7 +22,7 @@ const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
 
 describe("the public marketing pages render", () => {
     it("the home page", () => {
-        expect(renderToStaticMarkup(<HomePresidio />)).toContain("<h1");
+        expect(renderToStaticMarkup(<Home />)).toContain("<h1");
     });
 
     it("the affiliate page sends interest to the contact form and promises no commission", () => {
