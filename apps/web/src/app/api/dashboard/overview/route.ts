@@ -3,21 +3,18 @@ import { getCurrentContext } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-const STAGES = ["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED"];
-
-// Read-only numbers for home's pipeline, channel and approval-record sections. Kept apart
+// Read-only numbers for home's channel cards and the approvals page's decision record. Kept apart
 // from /api/dashboard/summary so a failure here never blanks the rest of the home page.
 export async function GET() {
   try {
     const { prisma } = await import("@/lib/db");
     const { teamId } = await getCurrentContext();
-    if (!teamId) return NextResponse.json({ stages: [], channels: [], record: [] });
+    if (!teamId) return NextResponse.json({ channels: [], record: [] });
 
     const since = new Date(Date.now() - 7 * 86400000);
     const callWhere = (types: string[]) => ({ lead: { teamId }, channel: { in: ["CALL", "call"] }, type: { in: types }, createdAt: { gte: since } });
     const linkedinWhere = (types: string[]) => ({ lead: { teamId }, channel: { in: ["LINKEDIN", "linkedin"] }, type: { in: types }, createdAt: { gte: since } });
-    const [byStage, emailSent, emailReplies, linkedinContacted, linkedinReplied, callsMade, callsTalked, whatsappOut, whatsappIn, decisions] = await Promise.all([
-      prisma.lead.groupBy({ by: ["pipelineState"], where: { teamId }, _count: { _all: true } }),
+    const [emailSent, emailReplies, linkedinContacted, linkedinReplied, callsMade, callsTalked, whatsappOut, whatsappIn, decisions] = await Promise.all([
       // Email has no sent timestamp, so this is sent emails created in the window.
       prisma.email.count({ where: { lead: { teamId }, status: "sent", createdAt: { gte: since } } }),
       prisma.emailEvent.count({ where: { teamId, type: "REPLY_RECEIVED", createdAt: { gte: since } } }),
@@ -39,9 +36,7 @@ export async function GET() {
       }),
     ]);
 
-    const counts = new Map(byStage.map((row) => [row.pipelineState, row._count._all]));
     return NextResponse.json({
-      stages: STAGES.map((stage) => ({ stage, count: counts.get(stage) ?? 0 })),
       // replies is null where a channel does not record replies at all.
       channels: [
         { channel: "email", sent: emailSent, replies: emailReplies },

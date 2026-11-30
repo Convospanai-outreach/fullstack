@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Check, AlertCircle, Clock } from "lucide-react";
 import { getExpiryState, formatTimeLeft } from "@/lib/approvalExpiry";
 import { StalledNudgeList } from "@/components/overseer/StalledNudgeList";
+import { ApprovalRecord } from "@/components/approvals/ApprovalRecord";
 
 interface NeedsAttentionItem {
     id: string;
@@ -504,6 +505,8 @@ export default function ApprovalsPage() {
                     </div>
                 </div>
             )}
+
+            <ApprovalRecord />
 
             <StalledNudgeList
                 header={

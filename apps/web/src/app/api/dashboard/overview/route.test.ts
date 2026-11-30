@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockPrisma, mockContext } = vi.hoisted(() => ({
   mockPrisma: {
-    lead: { groupBy: vi.fn() },
     email: { count: vi.fn() },
     emailEvent: { count: vi.fn() },
     leadActivity: { groupBy: vi.fn() },
@@ -22,10 +21,6 @@ describe("GET /api/dashboard/overview", () => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     mockContext.mockResolvedValue({ userId: "u1", teamId: "team-1" });
-    mockPrisma.lead.groupBy.mockResolvedValue([
-      { pipelineState: "COLD", _count: { _all: 7 } },
-      { pipelineState: "HOT", _count: { _all: 2 } },
-    ]);
     mockPrisma.email.count.mockResolvedValue(12);
     mockPrisma.emailEvent.count.mockResolvedValue(3);
     // Distinct leads by what was logged: 3 calls made / 1 conversation; 4 LinkedIn leads contacted / 2 replied.
@@ -44,13 +39,6 @@ describe("GET /api/dashboard/overview", () => {
     ]);
   });
 
-  it("returns every pipeline stage with real counts, zero where there are none", async () => {
-    const json = await (await GET()).json();
-    expect(json.stages.map((s: { stage: string }) => s.stage)).toEqual(["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED"]);
-    expect(json.stages.find((s: { stage: string }) => s.stage === "COLD").count).toBe(7);
-    expect(json.stages.find((s: { stage: string }) => s.stage === "WARM").count).toBe(0);
-  });
-
   it("reports channel activity, with LinkedIn replies as the ones logged on a lead", async () => {
     const json = await (await GET()).json();
     expect(json.channels).toEqual([
@@ -63,7 +51,6 @@ describe("GET /api/dashboard/overview", () => {
 
   it("scopes every query to the caller's team", async () => {
     await GET();
-    expect(mockPrisma.lead.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { teamId: "team-1" } }));
     expect(mockPrisma.email.count).toHaveBeenCalledWith({ where: expect.objectContaining({ lead: { teamId: "team-1" } }) });
     expect(mockPrisma.approvalRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ teamId: "team-1" }) }));
   });
@@ -79,12 +66,12 @@ describe("GET /api/dashboard/overview", () => {
 
   it("returns empty sections and queries nothing when there is no team", async () => {
     mockContext.mockResolvedValue({ userId: "u1", teamId: null });
-    expect(await (await GET()).json()).toEqual({ stages: [], channels: [], record: [] });
-    expect(mockPrisma.lead.groupBy).not.toHaveBeenCalled();
+    expect(await (await GET()).json()).toEqual({ channels: [], record: [] });
+    expect(mockPrisma.email.count).not.toHaveBeenCalled();
   });
 
   it("answers 500 when a query fails", async () => {
-    mockPrisma.lead.groupBy.mockRejectedValue(new Error("db down"));
+    mockPrisma.email.count.mockRejectedValue(new Error("db down"));
     const res = await GET();
     expect(res.status).toBe(500);
   });
@@ -95,7 +82,6 @@ describe("GET /api/dashboard/overview calls", () => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     mockContext.mockResolvedValue({ userId: "u1", teamId: "team-1" });
-    mockPrisma.lead.groupBy.mockResolvedValue([]);
     mockPrisma.email.count.mockResolvedValue(0);
     mockPrisma.emailEvent.count.mockResolvedValue(0);
     mockPrisma.leadActivity.groupBy.mockResolvedValue([]);
@@ -122,7 +108,6 @@ describe("GET /api/dashboard/overview LinkedIn", () => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     mockContext.mockResolvedValue({ userId: "u1", teamId: "team-1" });
-    mockPrisma.lead.groupBy.mockResolvedValue([]);
     mockPrisma.email.count.mockResolvedValue(0);
     mockPrisma.emailEvent.count.mockResolvedValue(0);
     mockPrisma.leadActivity.groupBy.mockResolvedValue([]);
