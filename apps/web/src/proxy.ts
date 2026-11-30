@@ -182,6 +182,8 @@ async function appProxy(req: NextRequest) {
         // cookie/credential check (see apps/web/src/lib/superadmin/session.ts),
         // same pattern as extensionApiPrefixes above.
         "/api/superadmin",
+        // Partner sign-in and dashboard check their own signed cookie (lib/partnerPortal.ts).
+        "/api/partner",
     ];
     const metricsApiPrefixes = ["/api/metrics", "/api/proxy/metrics"];
     const testDiagnosticPaths = ["/test-error-logging", "/test-crash"];
@@ -349,6 +351,8 @@ async function appProxy(req: NextRequest) {
         // Standalone superadmin login page - must be reachable without a
         // NextAuth session (that's the whole point of it being separate).
         "/superadmin",
+        // Partner sign-in and partner page: partners are not app users; checked by their own cookie.
+        "/partner",
     ];
 
     if (path === "/accept-invite" && !req.nextUrl.searchParams.get("token")) {
