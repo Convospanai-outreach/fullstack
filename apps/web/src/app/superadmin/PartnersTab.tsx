@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Handshake, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { Input } from "@/components/ui/input";
+import { Input } from "@/components/ui/Input";
 
 type PartnerLink = { id: string; code: string; label: string | null; status: string; createdAt: string; clicks: number; signups: number };
 type Partner = { id: string; name: string; email: string; status: string; createdAt: string; links: PartnerLink[] };

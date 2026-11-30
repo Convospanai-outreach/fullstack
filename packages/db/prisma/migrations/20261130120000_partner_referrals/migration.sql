@@ -51,3 +51,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "TeamReferral_clickId_key" ON "TeamReferral"("
 CREATE INDEX IF NOT EXISTS "TeamReferral_linkId_idx" ON "TeamReferral"("linkId");
 
 ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "pendingReferralClickId" TEXT;
+
+-- Supabase exposes the public schema; the app connects as a role that bypasses RLS.
+ALTER TABLE "public"."Partner" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."PartnerLink" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."ReferralClick" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."TeamReferral" ENABLE ROW LEVEL SECURITY;
