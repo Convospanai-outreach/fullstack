@@ -6,7 +6,7 @@ const { mocks } = vi.hoisted(() => ({
         getSuperAdminActor: vi.fn(),
         auditSuperAdmin: vi.fn(),
         prisma: {
-            partner: { findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
+            partner: { findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
             partnerLink: { create: vi.fn(), updateMany: vi.fn() },
             featureFlag: { findUnique: vi.fn() },
             teamReferral: { findMany: vi.fn() },
@@ -31,6 +31,7 @@ beforeEach(() => {
     mocks.getSuperAdminActor.mockResolvedValue({ id: "admin-1", email: "admin@example.com" });
     mocks.auditSuperAdmin.mockResolvedValue(undefined);
     mocks.prisma.teamReferral.findMany.mockResolvedValue([]);
+    mocks.prisma.partner.findUnique.mockResolvedValue({ status: "approved" });
     mocks.prisma.partnerCommission.findMany.mockResolvedValue([]);
     mocks.prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(mocks.prisma));
 });
@@ -165,5 +166,14 @@ describe("superadmin partners", () => {
     it("answers 409 for a duplicate partner email", async () => {
         mocks.prisma.partner.create.mockRejectedValue(Object.assign(new Error("dup"), { code: "P2002" }));
         expect((await post({ action: "addPartner", name: "A", email: "a@b.co" })).status).toBe(409);
+    });
+});
+
+describe("suspended partners", () => {
+    it("refuses a payout to a suspended partner", async () => {
+        mocks.prisma.partner.findUnique.mockResolvedValue({ status: "suspended" });
+        mocks.prisma.partnerCommission.findMany.mockResolvedValue([{ id: "c1", amount: 3168 }]);
+        expect((await post({ action: "recordPayout", partnerId: "p1", currency: "USD" })).status).toBe(409);
+        expect(mocks.prisma.partnerPayout.create).not.toHaveBeenCalled();
     });
 });

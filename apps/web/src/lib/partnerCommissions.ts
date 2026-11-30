@@ -8,6 +8,9 @@ type PrismaClient = typeof prisma;
 // Each commission is held 30 days. An admin records refunds and disputes on the invoice:
 // - before the commission is paid out, it shrinks in proportion, or is cancelled;
 // - after it is paid out, a negative REVERSAL row comes off the partner's next payout.
+// A suspended partner earns nothing: unpaid commissions are cancelled, payments made while suspended
+// are recorded as cancelled (so reinstating doesn't pay them back), and no payout can be recorded.
+// Reversals for refunds of commission already paid out still apply.
 // Payouts are recorded by an admin after paying outside the app. Nothing here moves money.
 // Amounts are in the currency's smallest unit and never converted between currencies.
 
@@ -37,7 +40,16 @@ export interface CommissionRow {
 }
 
 export type CommissionAction =
-    | { type: "create"; kind: "COMMISSION" | "REVERSAL"; sourceKey: string; amount: number; baseAmount: number; rateBps: number; payableAt: Date }
+    | {
+          type: "create";
+          kind: "COMMISSION" | "REVERSAL";
+          sourceKey: string;
+          amount: number;
+          baseAmount: number;
+          rateBps: number;
+          payableAt: Date;
+          status: "PENDING" | "CANCELLED";
+      }
     | { type: "update"; id: string; amount: number; baseAmount: number }
     | { type: "cancel"; id: string };
 
@@ -65,7 +77,7 @@ export function commissionFor(base: number, rateBps: number): number {
 }
 
 // What to change for one invoice, given the rows it already has. Pure, so every case is unit-tested.
-export function planInvoice(invoice: CommissionInvoice, rows: CommissionRow[], now: Date): CommissionAction[] {
+export function planInvoice(invoice: CommissionInvoice, rows: CommissionRow[], now: Date, suspended = false): CommissionAction[] {
     const commission = rows.find((row) => row.kind === "COMMISSION");
     const rateBps = commission?.rateBps ?? COMMISSION_RATE_BPS;
     const base = netBase(invoice);
@@ -74,19 +86,22 @@ export function planInvoice(invoice: CommissionInvoice, rows: CommissionRow[], n
     if (!commission) {
         if (target <= 0) return [];
         const payableAt = new Date(invoice.createdAt.getTime() + COMMISSION_HOLD_DAYS * DAY_MS);
-        return [{ type: "create", kind: "COMMISSION", sourceKey: `inv:${invoice.id}`, amount: target, baseAmount: base, rateBps, payableAt }];
+        const status = suspended ? "CANCELLED" : "PENDING";
+        return [{ type: "create", kind: "COMMISSION", sourceKey: `inv:${invoice.id}`, amount: target, baseAmount: base, rateBps, payableAt, status }];
     }
     if (commission.status === "CANCELLED") return [];
     if (commission.status === "PENDING") {
         // Not paid out yet: adjust in place.
-        if (target <= 0) return [{ type: "cancel", id: commission.id }];
+        if (target <= 0 || suspended) return [{ type: "cancel", id: commission.id }];
         return target === commission.amount ? [] : [{ type: "update", id: commission.id, amount: target, baseAmount: base }];
     }
     // Paid out: take back what a later refund or dispute removed, payable at once.
     const standing = rows.filter((row) => row.status !== "CANCELLED").reduce((sum, row) => sum + row.amount, 0);
     const delta = target - standing;
     if (delta >= 0) return [];
-    return [{ type: "create", kind: "REVERSAL", sourceKey: `inv:${invoice.id}:rev:${target}`, amount: delta, baseAmount: base, rateBps, payableAt: now }];
+    return [
+        { type: "create", kind: "REVERSAL", sourceKey: `inv:${invoice.id}:rev:${target}`, amount: delta, baseAmount: base, rateBps, payableAt: now, status: "PENDING" },
+    ];
 }
 
 export interface Balance {
@@ -139,7 +154,9 @@ const INVOICE_SELECT = {
 // times, including twice at once: each row has a unique sourceKey, and changes only touch rows that
 // haven't been paid out.
 export async function syncPartnerCommissions(prisma: Db, now = new Date()): Promise<void> {
-    const referrals = await prisma.teamReferral.findMany({ select: { id: true, teamId: true, link: { select: { partnerId: true } } } });
+    const referrals = await prisma.teamReferral.findMany({
+        select: { id: true, teamId: true, link: { select: { partnerId: true, partner: { select: { status: true } } } } },
+    });
     if (referrals.length === 0) return;
     const invoices = await prisma.invoice.findMany({
         where: { teamId: { in: referrals.map((r) => r.teamId) }, type: "subscription" },
@@ -153,7 +170,8 @@ export async function syncPartnerCommissions(prisma: Db, now = new Date()): Prom
         if (!firstPaidAt) continue;
         for (const invoice of teamInvoices) {
             if (!isEligible(invoice, firstPaidAt)) continue;
-            for (const action of planInvoice(invoice, invoice.partnerCommissions, now)) {
+            const suspended = referral.link.partner.status === "suspended";
+            for (const action of planInvoice(invoice, invoice.partnerCommissions, now, suspended)) {
                 if (action.type === "create") {
                     try {
                         await prisma.partnerCommission.create({
@@ -164,10 +182,11 @@ export async function syncPartnerCommissions(prisma: Db, now = new Date()): Prom
                                 invoiceId: invoice.id,
                                 kind: action.kind,
                                 amount: action.amount,
-                                currency: invoice.currency,
+                                currency: invoice.currency.toUpperCase(),
                                 baseAmount: action.baseAmount,
                                 rateBps: action.rateBps,
                                 payableAt: action.payableAt,
+                                status: action.status,
                             },
                         });
                     } catch (error) {
@@ -188,7 +207,7 @@ export async function syncPartnerCommissions(prisma: Db, now = new Date()): Prom
 }
 
 // Records a payout of everything payable for one partner in one currency, including reversals.
-// Refuses when nothing is owed (the net is zero or below; a negative balance carries over).
+// Refuses for a suspended partner, and when nothing is owed (the net is zero or below; a negative balance carries over).
 export async function recordPartnerPayout(
     prisma: Pick<PrismaClient, "$transaction">,
     input: { partnerId: string; currency: string; reference: string | null; createdBy: string },
@@ -196,6 +215,9 @@ export async function recordPartnerPayout(
 ): Promise<{ ok: true; payoutId: string; amount: number } | { ok: false; error: string }> {
     return prisma.$transaction(
         async (tx) => {
+            const partner = await tx.partner.findUnique({ where: { id: input.partnerId }, select: { status: true } });
+            if (!partner) return { ok: false as const, error: "Partner not found." };
+            if (partner.status === "suspended") return { ok: false as const, error: "This partner is suspended; suspended partners aren't paid commission." };
             const rows = await tx.partnerCommission.findMany({
                 where: { partnerId: input.partnerId, currency: input.currency, status: "PENDING", payableAt: { lte: now } },
                 select: { id: true, amount: true },

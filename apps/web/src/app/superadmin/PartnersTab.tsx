@@ -183,6 +183,9 @@ export default function PartnersTab({ onLoggedOut }: { onLoggedOut: () => void }
 
           <div className="space-y-1.5">
             <p className="text-xs font-semibold text-foreground">Commission</p>
+            {partner.status === "suspended" && (
+              <p className="text-xs text-muted-foreground">Suspended: earns no commission and can&apos;t be paid out.</p>
+            )}
             {partner.balances.length === 0 ? (
               <p className="text-xs text-muted-foreground">
                 None yet. Referred workspaces earn 32% of each subscription payment before tax for their first 12 months,
@@ -198,7 +201,7 @@ export default function PartnersTab({ onLoggedOut }: { onLoggedOut: () => void }
                       Payable {money(balance.payable, balance.currency)}
                     </span>
                     <span className="text-muted-foreground">Paid {money(balance.paid, balance.currency)}</span>
-                    {balance.payable > 0 && (
+                    {balance.payable > 0 && partner.status !== "suspended" && (
                       <span className="flex items-center gap-2">
                         <Input
                           className="h-8 w-44"

@@ -63,6 +63,7 @@ describe("planInvoice", () => {
             baseAmount: 9900,
             rateBps: 3200,
             payableAt: new Date("2026-02-09T00:00:00Z"),
+            status: "PENDING",
         });
         expect(planInvoice(invoice({ amount: 999, taxableValue: 999 }), [], NOW)[0]).toMatchObject({ amount: 319 });
     });
@@ -89,18 +90,30 @@ describe("planInvoice", () => {
     });
     it("adds a reversal payable now when a paid-out commission is refunded", () => {
         expect(planInvoice(invoice({ refundedAmount: 9900 }), [row({ status: "PAID" })], NOW)).toEqual([
-            { type: "create", kind: "REVERSAL", sourceKey: "inv:inv1:rev:0", amount: -3168, baseAmount: 0, rateBps: 3200, payableAt: NOW },
+            { type: "create", kind: "REVERSAL", sourceKey: "inv:inv1:rev:0", amount: -3168, baseAmount: 0, rateBps: 3200, payableAt: NOW, status: "PENDING" },
         ]);
     });
     it("reverses only what a later partial refund adds", () => {
         const rows = [row({ status: "PAID" }), row({ id: "r1", kind: "REVERSAL", amount: -1584, status: "PAID" })];
         expect(planInvoice(invoice({ refundedAmount: 4950 }), rows, NOW)).toEqual([]);
         expect(planInvoice(invoice({ refundedAmount: 9900 }), rows, NOW)).toEqual([
-            { type: "create", kind: "REVERSAL", sourceKey: "inv:inv1:rev:0", amount: -1584, baseAmount: 0, rateBps: 3200, payableAt: NOW },
+            { type: "create", kind: "REVERSAL", sourceKey: "inv:inv1:rev:0", amount: -1584, baseAmount: 0, rateBps: 3200, payableAt: NOW, status: "PENDING" },
         ]);
     });
     it("adds a reversal for a dispute after payout", () => {
         expect(planInvoice(invoice({ disputedAt: NOW }), [row({ status: "PAID" })], NOW)[0]).toMatchObject({ kind: "REVERSAL", amount: -3168 });
+    });
+});
+
+describe("planInvoice for a suspended partner", () => {
+    it("records a new commission as cancelled, so reinstating doesn't pay it", () => {
+        expect(planInvoice(invoice(), [], NOW, true)[0]).toMatchObject({ kind: "COMMISSION", amount: 3168, status: "CANCELLED" });
+    });
+    it("cancels an unpaid commission", () => {
+        expect(planInvoice(invoice(), [row()], NOW, true)).toEqual([{ type: "cancel", id: "c1" }]);
+    });
+    it("still deducts a refund of commission already paid out", () => {
+        expect(planInvoice(invoice({ refundedAmount: 9900 }), [row({ status: "PAID" })], NOW, true)[0]).toMatchObject({ kind: "REVERSAL", amount: -3168 });
     });
 });
 
@@ -134,9 +147,9 @@ describe("refundProblem", () => {
     });
 });
 
-function syncDb(invoices: Array<CommissionInvoice & { teamId: string; partnerCommissions: CommissionRow[] }>) {
+function syncDb(invoices: Array<CommissionInvoice & { teamId: string; partnerCommissions: CommissionRow[] }>, status = "approved") {
     return {
-        teamReferral: { findMany: vi.fn().mockResolvedValue([{ id: "ref1", teamId: "t1", link: { partnerId: "p1" } }]) },
+        teamReferral: { findMany: vi.fn().mockResolvedValue([{ id: "ref1", teamId: "t1", link: { partnerId: "p1", partner: { status } } }]) },
         invoice: { findMany: vi.fn().mockResolvedValue(invoices) },
         partnerCommission: { create: vi.fn().mockResolvedValue({}), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     };
@@ -164,6 +177,16 @@ describe("syncPartnerCommissions", () => {
         db.partnerCommission.create.mockRejectedValueOnce(new Error("down"));
         await expect(syncPartnerCommissions(db as never, NOW)).rejects.toThrow("down");
     });
+    it("stores the currency upper-cased", async () => {
+        const db = syncDb([{ ...invoice({ currency: "usd" }), teamId: "t1", partnerCommissions: [] }]);
+        await syncPartnerCommissions(db as never, NOW);
+        expect(db.partnerCommission.create.mock.calls[0][0].data.currency).toBe("USD");
+    });
+    it("gives a suspended partner nothing", async () => {
+        const db = syncDb([{ ...invoice(), teamId: "t1", partnerCommissions: [] }], "suspended");
+        await syncPartnerCommissions(db as never, NOW);
+        expect(db.partnerCommission.create.mock.calls[0][0].data.status).toBe("CANCELLED");
+    });
     it("only changes commissions that haven't been paid out", async () => {
         const db = syncDb([{ ...invoice({ refundedAmount: 9900 }), teamId: "t1", partnerCommissions: [row()] }]);
         await syncPartnerCommissions(db as never, NOW);
@@ -171,8 +194,9 @@ describe("syncPartnerCommissions", () => {
     });
 });
 
-function payoutDb(rows: Array<{ id: string; amount: number }>, updated = rows.length) {
+function payoutDb(rows: Array<{ id: string; amount: number }>, updated = rows.length, status = "approved") {
     const tx = {
+        partner: { findUnique: vi.fn().mockResolvedValue({ status }) },
         partnerCommission: { findMany: vi.fn().mockResolvedValue(rows), updateMany: vi.fn().mockResolvedValue({ count: updated }) },
         partnerPayout: { create: vi.fn().mockResolvedValue({ id: "po1" }) },
     };
@@ -196,6 +220,11 @@ describe("recordPartnerPayout", () => {
             await expect(recordPartnerPayout(db as never, input, NOW)).resolves.toMatchObject({ ok: false });
             expect(tx.partnerPayout.create).not.toHaveBeenCalled();
         }
+    });
+    it("refuses a suspended partner", async () => {
+        const { tx, db } = payoutDb([{ id: "c1", amount: 3168 }], 1, "suspended");
+        await expect(recordPartnerPayout(db as never, input, NOW)).resolves.toMatchObject({ ok: false });
+        expect(tx.partnerPayout.create).not.toHaveBeenCalled();
     });
     it("fails, rolling back, if the rows changed meanwhile", async () => {
         const { db } = payoutDb([{ id: "c1", amount: 3168 }], 0);
