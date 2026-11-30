@@ -93,6 +93,16 @@ export const RETENTION_TARGETS: RetentionTarget[] = [
         defaultDays: 30,
         where: (cutoff) => ({ createdAt: { lt: cutoff } }),
     },
+    {
+        // Partner-link clicks that never led to a new workspace. A click can only be credited
+        // within 60 days, so after 90 it never will be. Credited clicks are kept with their
+        // referral. Partner pages show clicks from the last 90 days.
+        table: "ReferralClick",
+        delegate: () => prisma.referralClick as unknown as RetentionDelegate,
+        envVar: "RETENTION_REFERRAL_CLICK_DAYS",
+        defaultDays: 90,
+        where: (cutoff) => ({ referral: null, createdAt: { lt: cutoff } }),
+    },
 ];
 
 export type RetentionResult = {

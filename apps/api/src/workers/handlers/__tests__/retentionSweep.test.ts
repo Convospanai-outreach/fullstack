@@ -82,6 +82,11 @@ function seedTables() {
         { id: "serverError-old", createdAt: daysAgo(31) },
         { id: "serverError-recent", createdAt: daysAgo(29) },
     ]);
+    mockPrisma.referralClick = fakeTable([
+        { id: "click-uncredited-old", referral: null, createdAt: daysAgo(91) },
+        { id: "click-uncredited-recent", referral: null, createdAt: daysAgo(89) },
+        { id: "click-credited-old", referral: { id: "ref-1" }, createdAt: daysAgo(400) },
+    ]);
     // Present so any accidental access would show up; retention must never touch them.
     mockPrisma.activity = fakeTable([{ id: "activity-ancient", createdAt: daysAgo(3000) }]);
     mockPrisma.auditLog = fakeTable([{ id: "audit-ancient", createdAt: daysAgo(3000) }]);
@@ -110,7 +115,7 @@ describe("runRetentionSweep", () => {
 
             const results = await runRetentionSweep(NOW);
 
-            for (const model of ["job", "outboxEvent", "notification", "lLMUsageLog", "emailEvent", "landingEvent", "serverError"]) {
+            for (const model of ["job", "outboxEvent", "notification", "lLMUsageLog", "emailEvent", "landingEvent", "serverError", "referralClick"]) {
                 expect(mockPrisma[model].deleteMany).not.toHaveBeenCalled();
                 expect(mockPrisma[model].findMany).not.toHaveBeenCalled();
             }
@@ -124,6 +129,7 @@ describe("runRetentionSweep", () => {
                 EmailEvent: 1,
                 LandingEvent: 1,
                 ServerError: 1,
+                ReferralClick: 1,
             });
         });
     });
@@ -184,6 +190,12 @@ describe("runRetentionSweep", () => {
             await runRetentionSweep(NOW);
 
             expect(mockPrisma.serverError.ids()).toEqual(["serverError-recent"]);
+        });
+
+        it("deletes uncredited partner-link clicks after 90 days and never a credited one", async () => {
+            await runRetentionSweep(NOW);
+
+            expect(mockPrisma.referralClick.ids()).toEqual(["click-credited-old", "click-uncredited-recent"]);
         });
 
         it("never reads or deletes Activity or AuditLog", async () => {

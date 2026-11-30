@@ -60,7 +60,7 @@ export default function PartnerDashboardPage() {
 
                 <div className="mt-6 grid grid-cols-2 gap-3">
                     <div className="border border-border bg-card p-4">
-                        <p className="text-xs text-muted-foreground">Clicks</p>
+                        <p className="text-xs text-muted-foreground">Clicks (last 90 days)</p>
                         <p className="text-2xl font-semibold">{totals.clicks}</p>
                     </div>
                     <div className="border border-border bg-card p-4">
@@ -78,7 +78,7 @@ export default function PartnerDashboardPage() {
                             <thead className="bg-card text-left text-xs text-muted-foreground">
                                 <tr>
                                     <th className="px-3 py-2 font-medium">Link</th>
-                                    <th className="px-3 py-2 font-medium">Clicks</th>
+                                    <th className="px-3 py-2 font-medium">Clicks (90 days)</th>
                                     <th className="px-3 py-2 font-medium">New workspaces</th>
                                     <th className="px-3 py-2 font-medium" />
                                 </tr>
@@ -111,7 +111,7 @@ export default function PartnerDashboardPage() {
                     </div>
                 )}
                 <p className="mt-4 text-xs text-muted-foreground">
-                    A new workspace counts when someone new signs up through your link and creates their own workspace.
+                    A new workspace counts when someone new signs up through your link and creates their own workspace. Clicks that didn't lead to a new workspace are removed after 90 days.
                 </p>
             </div>
         </div>
