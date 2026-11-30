@@ -199,6 +199,14 @@ function findLinkedInActionLabel(rawStepType: string) {
 // The LinkedIn steps that reach the person. A profile visit or a withdrawn invitation doesn't.
 const LINKEDIN_OUTREACH_STEP_TYPES = new Set(["chat_message", "li_invite", "li_chat", "li_voice"]);
 
+// The LinkedIn steps the extension can write a fresh draft for: an invitation note or a message.
+export type LinkedInDraftKind = "connect" | "followUp";
+const LINKEDIN_DRAFT_KINDS: Record<string, LinkedInDraftKind> = { li_invite: "connect", chat_message: "followUp", li_chat: "followUp" };
+
+export function linkedInDraftKind(rawStepType: string): LinkedInDraftKind | null {
+    return LINKEDIN_DRAFT_KINDS[stepType({ stepType: rawStepType })] ?? null;
+}
+
 // A LinkedIn step belongs to the owner of its campaign. One whose campaign has no owner is
 // anyone's in the team.
 function isLinkedInStepFor(run: any, userId: string) {
@@ -1070,6 +1078,7 @@ export class SequenceService {
                 profileUrl: run.lead.linkedIn as string,
                 action: findLinkedInActionLabel(run.step.stepType),
                 message: typeof run.step.body === "string" ? run.step.body : "",
+                canDraft: linkedInDraftKind(run.step.stepType) !== null,
                 sequence: (run.enrollment?.sequence?.name || "") as string,
                 waitingSince: run.completedAt as Date | null,
             }));
@@ -1091,6 +1100,7 @@ export class SequenceService {
             leadId: run.leadId as string | null,
             action: findLinkedInActionLabel(run.step.stepType),
             reachesPerson: LINKEDIN_OUTREACH_STEP_TYPES.has(stepType(run.step)),
+            draftKind: linkedInDraftKind(run.step.stepType),
         };
     }
 

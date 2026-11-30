@@ -559,6 +559,7 @@ function renderDueStep(step, onThisProfile, tab) {
   if (!onThisProfile) actions.append(dueButton("Open profile", () => openStepProfile(step)));
   if (onThisProfile && step.message) actions.append(dueButton("Put in message box", () => putInMessageBox(step, tab)));
   if (step.message) actions.append(dueButton("Copy message", () => copyStepMessage(step)));
+  if (step.canDraft) actions.append(dueButton("Write a fresh draft", (button) => draftStepMessage(step, item, onThisProfile, tab, button)));
   actions.append(dueButton("Mark done", (button) => markStepDone(step, button)));
   item.append(actions);
   return item;
@@ -605,6 +606,20 @@ function putInMessageBox(step, tab) {
       "success"
     );
   });
+}
+
+// Replaces the message shown for this step (and used by Copy / Put in message box) with a fresh
+// draft. The saved step text in the workspace is not changed.
+async function draftStepMessage(step, item, onThisProfile, tab, button) {
+  setBusy(button, true, "Writing...");
+  const response = await chrome.runtime.sendMessage({ type: "CMF_DRAFT_STEP", runId: step.runId });
+  if (!response?.ok || !response.message) {
+    setBusy(button, false);
+    setStatus(response?.error || "Could not write a draft.", "error");
+    return;
+  }
+  item.replaceWith(renderDueStep({ ...step, message: response.message }, onThisProfile, tab));
+  setStatus("Fresh draft written. Review it before you send it.", "success");
 }
 
 async function markStepDone(step, button) {

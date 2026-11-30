@@ -75,11 +75,31 @@ describe("extension background: due LinkedIn steps", () => {
         expect(await send({ type: "CMF_MARK_STEP_DONE", runId: "run-1" })).toEqual({ ok: false, error: "Step not found" });
     });
 
+    it("asks the workspace for a fresh draft of one step", async () => {
+        const { send, fetchMock } = loadBackground();
+        fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: true, action: "Send chat message", message: "Hi Jane, new note" }) });
+
+        const response = await send({ type: "CMF_DRAFT_STEP", runId: "run/1" });
+
+        expect(response).toEqual({ ok: true, message: "Hi Jane, new note" });
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe("https://app.craftmyfunnel.live/api/extension/steps/run%2F1/draft");
+        expect(init.method).toBe("POST");
+    });
+
+    it("passes on an out-of-credits refusal for a draft", async () => {
+        const { send, fetchMock } = loadBackground();
+        fetchMock.mockResolvedValueOnce({ ok: false, status: 402, json: async () => ({ success: false, error: "Your workspace is out of AI credits." }) });
+
+        expect(await send({ type: "CMF_DRAFT_STEP", runId: "run-1" })).toEqual({ ok: false, error: "Your workspace is out of AI credits." });
+    });
+
     it("asks for the connection instead of calling the workspace when it is not set up", async () => {
         const { send, fetchMock } = loadBackground({ workspaceUrl: "https://craftmyfunnel.live", syncToken: "" });
 
         expect((await send({ type: "CMF_LIST_DUE_STEPS" })).ok).toBe(false);
         expect((await send({ type: "CMF_MARK_STEP_DONE", runId: "run-1" })).ok).toBe(false);
+        expect((await send({ type: "CMF_DRAFT_STEP", runId: "run-1" })).ok).toBe(false);
         expect(fetchMock).not.toHaveBeenCalled();
     });
 });

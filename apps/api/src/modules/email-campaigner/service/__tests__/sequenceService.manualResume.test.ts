@@ -248,6 +248,7 @@ describe("SequenceService.listDueLinkedInSteps", () => {
             profileUrl: "https://www.linkedin.com/in/jane-doe/",
             action: "Send invitation",
             message: "Hi Jane",
+            canDraft: true,
             sequence: "Outbound",
         })]);
     });
@@ -285,12 +286,12 @@ describe("SequenceService.findDueLinkedInStep", () => {
 
     it("finds a waiting LinkedIn step and says whether it reaches the person", async () => {
         expect(await SequenceService.findDueLinkedInStep("team-1", "run-li", "user-1")).toEqual({
-            leadId: "lead-1", action: "Send invitation", reachesPerson: true,
+            leadId: "lead-1", action: "Send invitation", reachesPerson: true, draftKind: "connect",
         });
 
         row("sequenceStep", "step-li").stepType = "LI_VISIT";
         expect(await SequenceService.findDueLinkedInStep("team-1", "run-li", "user-1")).toEqual({
-            leadId: "lead-1", action: "Visit profile", reachesPerson: false,
+            leadId: "lead-1", action: "Visit profile", reachesPerson: false, draftKind: null,
         });
     });
 

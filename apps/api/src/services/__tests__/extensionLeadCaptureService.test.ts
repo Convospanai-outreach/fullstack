@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { db, enqueue, enroll, completeLinkedInRunsForLead, findDueLinkedInStep, completeManualRun } = vi.hoisted(() => ({
+const { db, enqueue, enroll, completeLinkedInRunsForLead, findDueLinkedInStep, completeManualRun, ai, critic } = vi.hoisted(() => ({
     db: {
         lead: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
         campaignSequence: { findMany: vi.fn() },
@@ -15,6 +15,8 @@ const { db, enqueue, enroll, completeLinkedInRunsForLead, findDueLinkedInStep, c
     completeLinkedInRunsForLead: vi.fn(),
     findDueLinkedInStep: vi.fn(),
     completeManualRun: vi.fn(),
+    ai: { generateConnectionMessage: vi.fn(), askAI: vi.fn() },
+    critic: { enabled: vi.fn(() => false), review: vi.fn() },
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: db }));
@@ -24,6 +26,10 @@ vi.mock("@/modules/creator-funnel/nurtureProvider", () => ({
     CmfSequenceProvider: class { enroll = enroll; },
     nurtureCanRunSteps: (steps: { stepType: string }[]) => steps.length > 0 && steps.every((step) => step.stepType === "email"),
 }));
+
+vi.mock("@/lib/aiService", () => ({ aiService: ai }));
+vi.mock("@/lib/ai/linkedinDraftPrompt", () => ({ buildFollowUpPrompt: (context: string) => `FOLLOW-UP PROMPT: ${context}` }));
+vi.mock("@/modules/email-campaigner/service/linkedinCritic", () => ({ linkedinCriticEnabled: critic.enabled, reviewLinkedinDraft: critic.review }));
 
 vi.mock("@/modules/email-campaigner/service/sequenceService", () => ({
     SequenceService: { completeLinkedInRunsForLead, findDueLinkedInStep, completeManualRun },
@@ -37,6 +43,7 @@ import {
     listSequencesForExtension,
     markLinkedInOutreachDone,
     syncLinkedInExtensionCapture,
+    writeLinkedInStepDraft,
 } from "../extensionLeadCaptureService";
 
 const capture = (payload: Record<string, unknown> = {}) =>
@@ -283,5 +290,85 @@ describe("marking one LinkedIn sequence step done", () => {
         await expect(completeLinkedInStep(step)).rejects.toThrow("db down");
 
         expect(completeManualRun).not.toHaveBeenCalled();
+    });
+});
+
+describe("writing a fresh draft for one LinkedIn sequence step", () => {
+    const step = { teamId: "team-a", userId: "user-1", runId: "run-1" };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        critic.enabled.mockReturnValue(false);
+        db.lead.findFirst.mockResolvedValue({ enrichedData: { headline: "VP Sales at Acme" }, linkedIn: "https://www.linkedin.com/in/jane-doe/" });
+        findDueLinkedInStep.mockResolvedValue({ leadId: "lead-1", action: "Send chat message", reachesPerson: true, draftKind: "followUp" });
+        ai.askAI.mockResolvedValue("Hi Jane, following up on Acme's sales hiring.");
+        ai.generateConnectionMessage.mockResolvedValue("Hi Jane, would like to connect.");
+    });
+
+    it("writes a message from the lead's profile, billed to the team, and saves nothing", async () => {
+        const result = await writeLinkedInStepDraft(step);
+
+        expect(findDueLinkedInStep).toHaveBeenCalledWith("team-a", "run-1", "user-1");
+        expect(db.lead.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+            where: { id: "lead-1", OR: [{ teamId: "team-a" }, { campaign: { teamId: "team-a" } }] },
+        }));
+        expect(ai.askAI).toHaveBeenCalledWith('FOLLOW-UP PROMPT: {"headline":"VP Sales at Acme"}', "team-a", { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP" });
+        expect(result).toEqual({ success: true, action: "Send chat message", message: "Hi Jane, following up on Acme's sales hiring." });
+        expect(db.lead.update).not.toHaveBeenCalled();
+        expect(completeManualRun).not.toHaveBeenCalled();
+    });
+
+    it("writes an invitation note for an invitation step", async () => {
+        findDueLinkedInStep.mockResolvedValue({ leadId: "lead-1", action: "Send invitation", reachesPerson: true, draftKind: "connect" });
+
+        const result = await writeLinkedInStepDraft(step);
+
+        expect(ai.generateConnectionMessage).toHaveBeenCalledWith('{"headline":"VP Sales at Acme"}', "team-a");
+        expect(ai.askAI).not.toHaveBeenCalled();
+        expect(result.message).toBe("Hi Jane, would like to connect.");
+    });
+
+    it("keeps an invitation note within LinkedIn's limit", async () => {
+        findDueLinkedInStep.mockResolvedValue({ leadId: "lead-1", action: "Send invitation", reachesPerson: true, draftKind: "connect" });
+        ai.generateConnectionMessage.mockResolvedValue("word ".repeat(200));
+
+        const result = await writeLinkedInStepDraft(step);
+
+        expect(result.message.length).toBeLessThanOrEqual(200);
+    });
+
+    it("runs the critic when it is switched on", async () => {
+        critic.enabled.mockReturnValue(true);
+        critic.review.mockResolvedValue({ text: "Hi Jane, reviewed note." });
+
+        const result = await writeLinkedInStepDraft(step);
+
+        expect(critic.review).toHaveBeenCalledWith("followUp", '{"headline":"VP Sales at Acme"}', "Hi Jane, following up on Acme's sales hiring.", "team-a");
+        expect(result.message).toBe("Hi Jane, reviewed note.");
+    });
+
+    it("refuses a step that is not waiting on this person, without calling the AI", async () => {
+        findDueLinkedInStep.mockResolvedValue(null);
+
+        await expect(writeLinkedInStepDraft(step)).rejects.toThrow("Step not found");
+
+        expect(ai.askAI).not.toHaveBeenCalled();
+        expect(ai.generateConnectionMessage).not.toHaveBeenCalled();
+    });
+
+    it("refuses a step with nothing to write, such as a profile visit", async () => {
+        findDueLinkedInStep.mockResolvedValue({ leadId: "lead-1", action: "Visit profile", reachesPerson: false, draftKind: null });
+
+        await expect(writeLinkedInStepDraft(step)).rejects.toThrow("This step has no message to write");
+
+        expect(ai.askAI).not.toHaveBeenCalled();
+    });
+
+    it("refuses a lead in another team", async () => {
+        db.lead.findFirst.mockResolvedValue(null);
+
+        await expect(writeLinkedInStepDraft(step)).rejects.toThrow("Lead not found");
+
+        expect(ai.askAI).not.toHaveBeenCalled();
     });
 });
