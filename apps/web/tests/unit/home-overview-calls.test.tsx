@@ -60,6 +60,16 @@ describe("Home: channel whose feature is off", () => {
         expect(html).not.toContain("No calls logged yet");
     });
 
+    it("still shows activity already logged while the feature is off", () => {
+        const html = render([{ channel: "call", sent: 4, replies: 1 }], [{ key: "caller", built: true, enabled: false }]);
+        expect(html).toContain("Off");
+        expect(html).toContain("25%");
+    });
+
+    it("hides the section when there are no channels (no workspace yet)", () => {
+        expect(render([])).toBe("");
+    });
+
     it("offers no link when the feature is switched off for every workspace", () => {
         const html = render([{ channel: "call", sent: 0, replies: 0 }], [{ key: "caller", built: true, enabled: false, disabledByPlatform: true }]);
         expect(html).toContain("Unavailable");

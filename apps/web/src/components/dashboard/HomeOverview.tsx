@@ -32,7 +32,8 @@ const action = "font-medium text-primary hover:underline";
 export function HomeOverview() {
   const { data, error } = useSWR<Overview>("/api/dashboard/overview", fetcher);
   const lockFor = useFeatureLocks();
-  if (error || !data?.channels) return null;
+  // No workspace yet (empty list) or an outage: show nothing rather than an empty grid.
+  if (error || !data?.channels?.length) return null;
 
   return (
     <section aria-labelledby="home-channels-heading" className="mb-4">
@@ -42,12 +43,13 @@ export function HomeOverview() {
           const meta = CHANNELS[c.channel];
           const lock = lockFor(meta.feature);
           return (
-            <li key={c.channel} className={`glass flex flex-col px-4 py-3.5 ${lock ? "opacity-70" : ""}`}>
+            // Greyed by the label and chip only: dimming the whole card would drop the hint below readable contrast.
+            <li key={c.channel} className="glass flex flex-col px-4 py-3.5">
               <div className="flex items-center justify-between gap-2">
-                <Link href={meta.href} className="text-sm font-medium text-foreground hover:text-primary">{meta.label}</Link>
+                <Link href={meta.href} className={`text-sm font-medium hover:text-primary ${lock ? "text-muted-foreground" : "text-foreground"}`}>{meta.label}</Link>
                 {lock && <FeatureLockChip lock={lock} />}
               </div>
-              {lock ? (
+              {lock && c.sent === 0 ? (
                 <>
                   <p className="mt-2 flex-1 text-[13px] text-muted-foreground">{lock.hint}</p>
                   {/* Switched off for every workspace: there is nothing the user can turn on. */}
