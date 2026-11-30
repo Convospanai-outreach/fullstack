@@ -9,6 +9,7 @@ const mockDb: any = vi.hoisted(() => ({
     lead: { findUnique: vi.fn() },
     team: { findUnique: vi.fn(), update: vi.fn() },
     job: { create: vi.fn() },
+    teamMember: { findMany: vi.fn() },
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
@@ -85,6 +86,18 @@ describe("SequenceService.executeRun - LinkedIn step types", () => {
             expect(result.status).toBe("AWAITING_MANUAL_REVIEW");
         }
     );
+
+    it("gives the task to the team owner when the campaign has no owner (OPEN-363)", async () => {
+        mockDb.teamMember.findMany.mockResolvedValue([{ userId: "owner-1", role: "owner" }]);
+        const run = baseRun({ step: { stepType: "LI_INVITE", body: "Hi!" } });
+        run.enrollment = { ...run.enrollment, campaign: { ownerId: null } };
+        mockDb.sequenceStepRun.findUnique.mockResolvedValue(run);
+
+        const result = await SequenceService.executeRun({ runId: "run-1" });
+
+        expect(PipelineService.createTask).toHaveBeenCalledWith(expect.objectContaining({ userId: "owner-1", sequenceStepRunId: "run-1" }));
+        expect(result.status).toBe("AWAITING_MANUAL_REVIEW");
+    });
 
     it("queues no job: the step waits on its task and on the step run the extension lists", async () => {
         const run = baseRun({ step: { stepType: "LI_CHAT", body: "Hey there, quick note." } });

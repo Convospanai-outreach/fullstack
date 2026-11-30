@@ -8,6 +8,7 @@ const mockDb: any = vi.hoisted(() => ({
     sequenceEnrollment: { findUnique: vi.fn(), update: vi.fn() },
     lead: { findUnique: vi.fn() },
     team: { findUnique: vi.fn(), update: vi.fn() },
+    teamMember: { findMany: vi.fn() },
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
@@ -153,6 +154,51 @@ describe("SequenceService.executeRun - whatsapp step", () => {
             expect.objectContaining({ teamId: "team-1", userId: "user-1", leadId: "lead-1", sequenceStepRunId: "run-1" })
         );
         expect(result.status).toBe("AWAITING_MANUAL_REVIEW");
+        expect(mockDb.teamMember.findMany).not.toHaveBeenCalled();
+    });
+
+    describe("campaign without an owner (OPEN-363)", () => {
+        const ownerlessRun = () => baseRun({ enrollment: { ...baseRun().enrollment, campaign: { ownerId: null } } });
+
+        beforeEach(() => {
+            (getTeamWabaConfig as any).mockResolvedValue(null);
+        });
+
+        it("gives the task to the team owner ahead of an earlier admin", async () => {
+            mockDb.teamMember.findMany.mockResolvedValue([
+                { userId: "admin-1", role: "admin" },
+                { userId: "owner-1", role: "OWNER" },
+            ]);
+            mockDb.sequenceStepRun.findUnique.mockResolvedValue(ownerlessRun());
+
+            await SequenceService.executeRun({ runId: "run-1" });
+
+            expect(mockDb.teamMember.findMany).toHaveBeenCalledWith(expect.objectContaining({
+                where: expect.objectContaining({ teamId: "team-1", userId: { not: null } }),
+            }));
+            expect(PipelineService.createTask).toHaveBeenCalledWith(
+                expect.objectContaining({ userId: "owner-1", sequenceStepRunId: "run-1" })
+            );
+        });
+
+        it("falls back to the earliest admin when the team has no owner", async () => {
+            mockDb.teamMember.findMany.mockResolvedValue([{ userId: "admin-1", role: "ADMIN" }, { userId: "admin-2", role: "admin" }]);
+            mockDb.sequenceStepRun.findUnique.mockResolvedValue(ownerlessRun());
+
+            await SequenceService.executeRun({ runId: "run-1" });
+
+            expect(PipelineService.createTask).toHaveBeenCalledWith(expect.objectContaining({ userId: "admin-1" }));
+        });
+
+        it("still waits for a person, without a task, when the team has no owner or admin", async () => {
+            mockDb.teamMember.findMany.mockResolvedValue([]);
+            mockDb.sequenceStepRun.findUnique.mockResolvedValue(ownerlessRun());
+
+            const result = await SequenceService.executeRun({ runId: "run-1" });
+
+            expect(PipelineService.createTask).not.toHaveBeenCalled();
+            expect(result.status).toBe("AWAITING_MANUAL_REVIEW");
+        });
     });
 
     describe("template steps (5c-2)", () => {
