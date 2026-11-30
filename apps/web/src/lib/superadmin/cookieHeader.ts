@@ -5,10 +5,11 @@
 export function serializeCookie(
     name: string,
     value: string,
-    options: { httpOnly?: boolean; secure?: boolean; sameSite?: "strict" | "lax" | "none"; path?: string; maxAge?: number }
+    options: { httpOnly?: boolean; secure?: boolean; sameSite?: "strict" | "lax" | "none"; path?: string; maxAge?: number; domain?: string | undefined }
 ): string {
     const segments = [`${name}=${encodeURIComponent(value)}`];
     if (options.path) segments.push(`Path=${options.path}`);
+    if (options.domain) segments.push(`Domain=${options.domain}`);
     if (typeof options.maxAge === "number") segments.push(`Max-Age=${Math.floor(options.maxAge)}`);
     if (options.httpOnly) segments.push("HttpOnly");
     if (options.secure) segments.push("Secure");

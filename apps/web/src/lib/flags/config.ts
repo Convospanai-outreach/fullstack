@@ -74,5 +74,14 @@ export const FEATURE_DEFINITIONS: Record<string, FeatureDefinition> = {
         description: "Discover local businesses from OpenStreetMap (needs OVERPASS_URL and the ODbL review)",
         layer: CapabilityLayer.ADVANCED_OPS,
         defaultValue: false
+    },
+
+    // Platform-wide switch, read directly: partner referral links (/r/<code>) and crediting new
+    // workspaces to them. Partners and links are managed in Superadmin.
+    "partner_referrals": {
+        key: "partner_referrals",
+        description: "Partner referral links: record clicks and credit new workspaces to the partner",
+        layer: CapabilityLayer.ADVANCED_OPS,
+        defaultValue: false
     }
 };

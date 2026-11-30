@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { UserRole } from "@/types/prisma-safe";
 import { findValidInvitation, isAssignableInviteRole } from "@/lib/invitations";
 import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
+import { bindTeamReferral, usableReferralClickId } from "@/lib/referrals";
 
 // Credits a brand-new self-signup team starts with. Signup is open (any verified
 // Google account gets its own team), so this is the one-time free-tier grant and
@@ -22,7 +23,7 @@ type AppUserWithMemberships = {
 // Invite/onboarding logic for Google sign-ins. Signup is open: a brand-new
 // email with no matching invite or inviteRequest gets its own new team
 // rather than being denied (see the fallback below).
-export async function syncGoogleUserToApp(input: { email: string; name?: string | null; inviteToken?: string | undefined; hostedDomain?: string | null | undefined }): Promise<AppUserWithMemberships | null> {
+export async function syncGoogleUserToApp(input: { email: string; name?: string | null; inviteToken?: string | undefined; hostedDomain?: string | null | undefined; referralToken?: string | undefined }): Promise<AppUserWithMemberships | null> {
     const email = input.email.toLowerCase();
     if (!email) return null;
 
@@ -201,6 +202,9 @@ export async function syncGoogleUserToApp(input: { email: string; name?: string 
         })()
         : (input.name ? `${input.name}'s Team` : "My Team");
 
+    // A partner link clicked in this browser (see @/lib/referrals); credited to the new team below.
+    const referralClickId = await usableReferralClickId(input.referralToken, email);
+
     return prisma.$transaction(async (tx: any) => {
         const user = await tx.user.create({
             data: {
@@ -212,7 +216,7 @@ export async function syncGoogleUserToApp(input: { email: string; name?: string 
             include: { memberships: true }
         });
 
-        await tx.team.create({
+        const team = await tx.team.create({
             data: {
                 name: teamName,
                 credits: FREE_TEAM_INITIAL_CREDITS,
@@ -233,6 +237,9 @@ export async function syncGoogleUserToApp(input: { email: string; name?: string 
                 }
             }
         });
+        if (referralClickId) {
+            await bindTeamReferral(tx, { clickId: referralClickId, teamId: team.id, userId: user.id, email });
+        }
 
         if (approvedInvite) {
             await tx.inviteRequest.update({

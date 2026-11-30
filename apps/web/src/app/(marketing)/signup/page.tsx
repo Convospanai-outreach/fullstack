@@ -8,6 +8,7 @@ import { useSearchParams } from "next/navigation";
 import { LogoMark } from "@/components/brand/LogoMark";
 import LinkedInSignInButton from "@/components/auth/LinkedInSignInButton";
 import TermsConsentCheckbox from "@/components/auth/TermsConsentCheckbox";
+import PartnerReferralConsent from "@/components/auth/PartnerReferralConsent";
 
 function handleOAuthSignup(provider: "google" | "linkedin", inviteToken: string | undefined) {
     // Google's OAuth redirect can't carry arbitrary metadata, so the invite
@@ -119,6 +120,7 @@ export default function SignupPage() {
                     <LogoMark priority className="h-9 w-9" />
                     CraftMyFunnel AI
                 </Link>
+                <PartnerReferralConsent fromPartner={searchParams.get("partner") === "1"} />
                 <SignupForm initialEmail={initialEmail} />
                 <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
                     <span className="h-px flex-1 bg-accent" />
