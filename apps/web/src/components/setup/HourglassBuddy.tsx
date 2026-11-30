@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FUNNEL_PATH, HoloFunnel } from "@/components/brand/HoloFunnel";
+import { FUNNEL_COLORS, FUNNEL_PATH, FunnelFace, HoloFunnel } from "@/components/brand/HoloFunnel";
 import {
   BUDDY_NAME,
   CHEERS,
@@ -25,15 +25,6 @@ type Props = {
   saving: boolean;
   errorMessage: string | null;
 };
-
-function Mouth({ mood }: { mood: BuddyMood }) {
-  const common = { fill: "none", stroke: "#67E8F9", strokeWidth: 2.4, strokeLinecap: "round" as const };
-  if (mood === "cheer") return <path d="M50 56 Q60 70 70 56 Z" fill="#67E8F9" stroke="#67E8F9" strokeWidth={2} strokeLinejoin="round" />;
-  if (mood === "happy") return <path d="M51 57 Q60 66 69 57" {...common} />;
-  if (mood === "concerned") return <path d="M52 63 Q60 57 68 63" {...common} />;
-  if (mood === "thinking") return <ellipse cx="60" cy="60" rx="3" ry="3.4" fill="#67E8F9" />;
-  return <path d="M53 59 Q60 63 67 59" {...common} />;
-}
 
 export function HourglassBuddy({ stepId, completion, completedCount, saving, errorMessage }: Props) {
   const [minimised, setMinimised] = useState(false);
@@ -139,7 +130,7 @@ export function HourglassBuddy({ stepId, completion, completedCount, saving, err
         aria-label={`Show ${BUDDY_NAME}, your setup helper`}
       >
         <svg viewBox="0 0 120 160" className="h-5 w-4" aria-hidden="true">
-          <path d={FUNNEL_PATH} fill="#1E2A3F" stroke="#67E8F9" strokeWidth={6} />
+          <path d={FUNNEL_PATH} fill={FUNNEL_COLORS.glass} stroke={FUNNEL_COLORS.edge} strokeWidth={6} />
         </svg>
         Show {BUDDY_NAME}
       </button>
@@ -165,27 +156,7 @@ export function HourglassBuddy({ stepId, completion, completedCount, saving, err
             transition: reduceMotion ? "none" : "transform 700ms cubic-bezier(.4,1.4,.6,1)",
           }}
         >
-          {/* LED visor face on the bowl */}
-          <g filter="drop-shadow(0 0 2px #67E8F9)">
-            {mood === "happy" || mood === "cheer" ? (
-              <>
-                <path d="M45 50 Q50 44 55 50" fill="none" stroke="#67E8F9" strokeWidth="2.6" strokeLinecap="round" />
-                <path d="M65 50 Q70 44 75 50" fill="none" stroke="#67E8F9" strokeWidth="2.6" strokeLinecap="round" />
-              </>
-            ) : (
-              <>
-                <rect x={mood === "thinking" ? 46 : 44} y={mood === "thinking" ? 42 : 44} width="11" height={blink ? 1.4 : 6} rx="2" fill="#67E8F9" />
-                <rect x={mood === "thinking" ? 66 : 64} y={mood === "thinking" ? 42 : 44} width="11" height={blink ? 1.4 : 6} rx="2" fill="#67E8F9" />
-              </>
-            )}
-            {mood === "concerned" && (
-              <>
-                <path d="M43 39 L56 42" stroke="#F87171" strokeWidth="2" strokeLinecap="round" />
-                <path d="M77 39 L64 42" stroke="#F87171" strokeWidth="2" strokeLinecap="round" />
-              </>
-            )}
-            <Mouth mood={mood} />
-          </g>
+          <FunnelFace mood={mood} blink={blink} />
         </HoloFunnel>
       </button>
 

@@ -2,20 +2,17 @@
 
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { HoloFunnel } from "@/components/brand/HoloFunnel";
 
-// First a full-screen splash of three intro screens (no page element needed, so they never wait on
-// the page rendering), then the tour: one step per sidebar area plus the Help menu. Targets must match real hrefs
+// Tour steps — one per sidebar area plus the Help menu. Targets must match real hrefs
 // in DashboardSidebar.tsx (scoped to the sidebar nav, since the logo also links to
 // /dashboard) or the data-tour hook on WorkspaceHelpPanel.
 // Copy is grounded in apps/web/src/lib/featureHelp.ts — see OPEN-83 follow-up.
-const INTRO_SCREENS = [
-    "Let's Craft Your Funnel",
-    "Let's power up your engine",
-    "Answer a few questions, add your domain, integrate your LinkedIn and add your WhatsApp",
-];
-
 const TOUR_STEPS = [
+    {
+        target: "h1",
+        content: "Welcome to CraftMyFunnel! Here's a 60-second map of your workspace.",
+        position: "bottom",
+    },
     {
         target: "aside nav a[href='/dashboard']",
         content: "Home: start here to see what needs you today.",
@@ -49,7 +46,6 @@ const TOUR_STEPS = [
 ];
 
 export default function WelcomeTour() {
-    const [introIndex, setIntroIndex] = useState(0);
     const [stepIndex, setStepIndex] = useState(0);
     const [visible, setVisible] = useState(false);
     const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
@@ -63,10 +59,8 @@ export default function WelcomeTour() {
         }
     }, []);
 
-    const inIntro = introIndex < INTRO_SCREENS.length;
-
     useEffect(() => {
-        if (!visible || inIntro) return;
+        if (!visible) return;
         const step = TOUR_STEPS[stepIndex]!;
         const el = document.querySelector(step.target);
         if (el) {
@@ -76,7 +70,7 @@ export default function WelcomeTour() {
             // Skip if element not found (e.g. mobile menu hidden)
             handleNext();
         }
-    }, [stepIndex, visible, inIntro]);
+    }, [stepIndex, visible]);
 
     const handleNext = () => {
         if (stepIndex < TOUR_STEPS.length - 1) {
@@ -91,41 +85,9 @@ export default function WelcomeTour() {
         localStorage.setItem("convo_tour_seen", "true");
     };
 
-    if (!visible) return null;
-
-    if (inIntro) {
-        const last = introIndex === INTRO_SCREENS.length - 1;
-        return createPortal(
-            <div
-                role="dialog"
-                aria-modal="true"
-                aria-label="Welcome"
-                className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-10 bg-background px-6 text-center animate-in fade-in duration-500"
-            >
-                <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_40%_at_50%_30%,rgba(194,163,107,.22),transparent_70%)]" />
-                {/* The funnel fills a third with each screen. */}
-                <HoloFunnel level={(introIndex + 1) / INTRO_SCREENS.length} pouring={!last} className="relative h-56 w-44 sm:h-72 sm:w-56" />
-                <h2 key={introIndex} className="relative max-w-3xl text-4xl font-semibold leading-tight text-foreground font-display sm:text-6xl animate-in fade-in slide-in-from-bottom-4 duration-500">
-                    {INTRO_SCREENS[introIndex]}
-                </h2>
-                <div className="relative flex items-center gap-2" aria-label={`Screen ${introIndex + 1} of ${INTRO_SCREENS.length}`}>
-                    {INTRO_SCREENS.map((_, i) => (
-                        <span key={i} className={`h-2 rounded-full transition-all ${i === introIndex ? "w-8 bg-primary" : "w-2 bg-foreground/20"}`} />
-                    ))}
-                </div>
-                <div className="relative flex items-center gap-6">
-                    <button onClick={handleClose} className="text-sm text-muted-foreground hover:text-foreground">Skip</button>
-                    <button onClick={() => setIntroIndex(introIndex + 1)} className="rounded-xl bg-primary px-6 py-3 text-base font-semibold text-primary-foreground hover:bg-primary/90">
-                        {last ? "Let's go" : "Next"}
-                    </button>
-                </div>
-            </div>,
-            document.body
-        );
-    }
+    if (!visible || !targetRect) return null;
 
     const step = TOUR_STEPS[stepIndex];
-    if (!targetRect) return null;
 
     // Simple positioning logic
     let top = targetRect.bottom + 10;
@@ -139,7 +101,9 @@ export default function WelcomeTour() {
 
     // Keep the tooltip on-screen for header targets sitting near the right edge.
     const tooltipWidth = 264; // w-64
-    left = Math.min(left, window.innerWidth - tooltipWidth - 16);
+    if (typeof window !== "undefined") {
+        left = Math.min(left, window.innerWidth - tooltipWidth - 16);
+    }
 
     return createPortal(
         <div className="fixed inset-0 z-50 pointer-events-none">

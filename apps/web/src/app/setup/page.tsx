@@ -44,6 +44,7 @@ import { domainOfEmail, presetForHost, SMTP_PRESETS } from "@/lib/smtpPresets";
 import DomainsStep from "@/components/setup/DomainsStep";
 import WebsiteScanStep, { websiteScanPayload } from "@/components/setup/WebsiteScanStep";
 import { HourglassBuddy } from "@/components/setup/HourglassBuddy";
+import { SetupIntro } from "@/components/setup/SetupIntro";
 
 type SetupStatus = {
   hasAccount: boolean;
@@ -468,6 +469,7 @@ export default function SetupWizardPage() {
 
   return (
     <div className="bg-background text-foreground">
+      <SetupIntro />
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-6 lg:flex-row">
         <aside className="lg:sticky lg:top-[75px] lg:h-[calc(100vh-99px)] lg:w-80">
           <div className="flex h-full flex-col rounded-lg border border-foreground/10 bg-background/70">
