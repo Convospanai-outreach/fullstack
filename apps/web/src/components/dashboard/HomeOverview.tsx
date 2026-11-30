@@ -50,9 +50,12 @@ export function HomeOverview() {
               {lock ? (
                 <>
                   <p className="mt-2 flex-1 text-[13px] text-muted-foreground">{lock.hint}</p>
-                  <Link href={`/settings/features?feature=${meta.feature}`} className={`mt-2 text-[13px] ${action}`}>
-                    {lock.label === "Off" ? "Turn on" : "Set up"}
-                  </Link>
+                  {/* Switched off for every workspace: there is nothing the user can turn on. */}
+                  {lock.label !== "Unavailable" && (
+                    <Link href={`/settings/features?feature=${meta.feature}`} className={`mt-2 text-[13px] ${action}`}>
+                      {lock.label === "Off" ? "Turn on" : "Set up"}
+                    </Link>
+                  )}
                 </>
               ) : c.sent === 0 ? (
                 <>
