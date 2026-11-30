@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { SETUP_INTRO_DONE_EVENT, SETUP_INTRO_SEEN_KEY } from "@/components/setup/SetupIntro";
 
 // Tour steps — one per sidebar area plus the Help menu. Targets must match real hrefs
 // in DashboardSidebar.tsx (scoped to the sidebar nav, since the logo also links to
@@ -53,10 +54,21 @@ export default function WelcomeTour() {
     // Show once per browser: gated by localStorage, cleared only by handleClose below.
     useEffect(() => {
         const hasSeenTour = localStorage.getItem("convo_tour_seen");
-        if (!hasSeenTour) {
-            // Delay slightly to let page load
-            setTimeout(() => setVisible(true), 1000);
+        if (hasSeenTour) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        // Delay slightly to let page load
+        const start = () => { timer = setTimeout(() => setVisible(true), 1000); };
+        // On /setup, Tick's full-screen intro comes first: wait until it closes.
+        const introPending = window.location.pathname.startsWith("/setup") && !localStorage.getItem(SETUP_INTRO_SEEN_KEY);
+        if (!introPending) {
+            start();
+            return () => clearTimeout(timer);
         }
+        window.addEventListener(SETUP_INTRO_DONE_EVENT, start, { once: true });
+        return () => {
+            window.removeEventListener(SETUP_INTRO_DONE_EVENT, start);
+            clearTimeout(timer);
+        };
     }, []);
 
     useEffect(() => {

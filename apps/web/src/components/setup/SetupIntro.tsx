@@ -14,6 +14,8 @@ export const SETUP_INTRO_LINES = [
 ] as const;
 
 export const SETUP_INTRO_SEEN_KEY = "cmf_setup_intro_seen";
+/** Fired on window when the intro closes, so the sidebar tour can start after it. */
+export const SETUP_INTRO_DONE_EVENT = "cmf:setup-intro-done";
 
 export function SetupIntro() {
     const [open, setOpen] = useState(false);
@@ -60,6 +62,7 @@ export function SetupIntro() {
         } catch {
             // ignore
         }
+        window.dispatchEvent(new Event(SETUP_INTRO_DONE_EVENT));
     }
 
     function next() {
