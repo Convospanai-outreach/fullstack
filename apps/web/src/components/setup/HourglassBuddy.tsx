@@ -25,8 +25,9 @@ type Props = {
   errorMessage: string | null;
 };
 
-// Glass outline shared by the clip path and the frame: top bulb y 20..78, neck at 80, bottom bulb 82..140.
-const GLASS = "M30 20 H90 C90 50 68 62 62 80 C68 98 90 110 90 140 H30 C30 110 52 98 58 80 C52 62 30 50 30 20 Z";
+// Funnel outline shared by the clip path and the frame, same proportions as the sidebar logo
+// (polygon 0 0, 100% 0, 60% 55%, 60% 100%, 40% 100%, 40% 55%): rim y 20, spout from y 86 to 140.
+const GLASS = "M20 20 H100 L68 86 V140 H52 V86 Z";
 
 function Mouth({ mood }: { mood: BuddyMood }) {
   const common = { fill: "none", stroke: "#1A1414", strokeWidth: 2.4, strokeLinecap: "round" as const };
@@ -116,10 +117,9 @@ export function HourglassBuddy({ stepId, completion, completedCount, saving, err
   }
 
   const level = sandLevel(completion);
-  // Sand heights inside the two bulbs (58 tall each). Keep a thin film so the glass never looks empty.
-  const topHeight = 56 * (1 - level);
-  const bottomHeight = 56 * level;
-  const streaming = level > 0 && level < 1;
+  // The funnel fills from the spout up (120 tall) as setup completes.
+  const fillHeight = 120 * level;
+  const streaming = level < 1;
 
   function setMin(value: boolean) {
     setMinimised(value);
@@ -179,35 +179,27 @@ export function HourglassBuddy({ stepId, completion, completedCount, saving, err
               x="20"
               width="80"
               fill="#C2A36B"
-              y={78 - topHeight}
-              height={topHeight}
+              y={140 - fillHeight}
+              height={fillHeight}
               style={{ transition: reduceMotion ? "none" : "all 700ms ease" }}
             />
-            <rect
-              x="20"
-              width="80"
-              fill="#C2A36B"
-              y={140 - bottomHeight}
-              height={bottomHeight}
-              style={{ transition: reduceMotion ? "none" : "all 700ms ease" }}
-            />
-            {(streaming || saving) && (
-              <line
-                x1="60"
-                x2="60"
-                y1="78"
-                y2="130"
-                stroke="#C2A36B"
-                strokeWidth="2"
-                strokeDasharray="3 5"
-                className={reduceMotion ? "" : "buddy-stream"}
-              />
-            )}
           </g>
+          {/* Pouring into the funnel while there is still setup left (or while saving). */}
+          {(streaming || saving) && (
+            <line
+              x1="60"
+              x2="60"
+              y1="0"
+              y2="18"
+              stroke="#C2A36B"
+              strokeWidth="2"
+              strokeDasharray="3 5"
+              className={reduceMotion ? "" : "buddy-stream"}
+            />
+          )}
           <path d={GLASS} fill="none" stroke="#E8DFD2" strokeWidth="3" strokeLinejoin="round" />
-          <rect x="22" y="12" width="76" height="8" rx="4" fill="hsl(var(--muted-foreground))" />
-          <rect x="22" y="140" width="76" height="8" rx="4" fill="hsl(var(--muted-foreground))" />
-          {/* Face on the upper bulb: white eyes read on both sand and empty glass. */}
+          <rect x="16" y="16" width="88" height="6" rx="3" fill="hsl(var(--muted-foreground))" />
+          {/* Face on the funnel bowl: white eyes read on both the fill and the empty funnel. */}
           <g>
             <ellipse cx="50" cy="42" rx="6" ry={blink || mood === "happy" ? 1.2 : 6.5} fill="#FBF8F3" />
             <ellipse cx="70" cy="42" rx="6" ry={blink || mood === "happy" ? 1.2 : 6.5} fill="#FBF8F3" />

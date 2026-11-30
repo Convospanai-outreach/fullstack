@@ -1,29 +1,20 @@
 "use client";
 
-import { useState, useEffect, type CSSProperties } from "react";
+import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 
-// Tour steps — three intro messages (centered, no target, so they never depend on the page having
-// rendered yet), then one per sidebar area plus the Help menu. Targets must match real hrefs
+// First a full-screen splash of three intro screens (no page element needed, so they never wait on
+// the page rendering), then the tour: one step per sidebar area plus the Help menu. Targets must match real hrefs
 // in DashboardSidebar.tsx (scoped to the sidebar nav, since the logo also links to
 // /dashboard) or the data-tour hook on WorkspaceHelpPanel.
 // Copy is grounded in apps/web/src/lib/featureHelp.ts — see OPEN-83 follow-up.
+const INTRO_SCREENS = [
+    "Let's Craft Your Funnel",
+    "Let's power up your engine",
+    "Answer a few questions, add your domain, integrate your LinkedIn and add your WhatsApp",
+];
+
 const TOUR_STEPS = [
-    {
-        target: null,
-        content: "Let's Craft Your Funnel.",
-        position: "center",
-    },
-    {
-        target: null,
-        content: "Let's power up your engine.",
-        position: "center",
-    },
-    {
-        target: null,
-        content: "Answer a few questions, add your domain, integrate your LinkedIn and add your WhatsApp.",
-        position: "center",
-    },
     {
         target: "aside nav a[href='/dashboard']",
         content: "Home: start here to see what needs you today.",
@@ -57,6 +48,7 @@ const TOUR_STEPS = [
 ];
 
 export default function WelcomeTour() {
+    const [introIndex, setIntroIndex] = useState(0);
     const [stepIndex, setStepIndex] = useState(0);
     const [visible, setVisible] = useState(false);
     const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
@@ -70,10 +62,11 @@ export default function WelcomeTour() {
         }
     }, []);
 
+    const inIntro = introIndex < INTRO_SCREENS.length;
+
     useEffect(() => {
-        if (!visible) return;
+        if (!visible || inIntro) return;
         const step = TOUR_STEPS[stepIndex]!;
-        if (!step.target) return;
         const el = document.querySelector(step.target);
         if (el) {
             setTargetRect(el.getBoundingClientRect());
@@ -82,7 +75,7 @@ export default function WelcomeTour() {
             // Skip if element not found (e.g. mobile menu hidden)
             handleNext();
         }
-    }, [stepIndex, visible]);
+    }, [stepIndex, visible, inIntro]);
 
     const handleNext = () => {
         if (stepIndex < TOUR_STEPS.length - 1) {
@@ -97,28 +90,55 @@ export default function WelcomeTour() {
         localStorage.setItem("convo_tour_seen", "true");
     };
 
-    const step = TOUR_STEPS[stepIndex];
-    const centered = !step?.target;
-    if (!visible || (!centered && !targetRect)) return null;
+    if (!visible) return null;
 
-    // Centered via inset + auto margins (not transform, which the open animation also uses).
-    let tooltipStyle: CSSProperties = { inset: 0, margin: "auto", height: "fit-content" };
-    if (!centered && targetRect) {
-        // Simple positioning logic
-        let top = targetRect.bottom + 10;
-        let left = targetRect.left;
-
-        // Adjust based on position preference (very basic)
-        if (step && step.position === "right") {
-            top = targetRect.top;
-            left = targetRect.right + 10;
-        }
-
-        // Keep the tooltip on-screen for header targets sitting near the right edge.
-        const tooltipWidth = 264; // w-64
-        left = Math.min(left, window.innerWidth - tooltipWidth - 16);
-        tooltipStyle = { top: top + window.scrollY, left: left + window.scrollX };
+    if (inIntro) {
+        const last = introIndex === INTRO_SCREENS.length - 1;
+        return createPortal(
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Welcome"
+                className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-10 bg-background px-6 text-center animate-in fade-in duration-500"
+            >
+                <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_40%_at_50%_30%,rgba(194,163,107,.22),transparent_70%)]" />
+                {/* Same funnel mark as the sidebar logo */}
+                <i aria-hidden className="relative block h-20 w-20 bg-[linear-gradient(135deg,#DCC392,#A8884F)] [clip-path:polygon(0_0,100%_0,60%_55%,60%_100%,40%_100%,40%_55%)]" />
+                <h2 key={introIndex} className="relative max-w-3xl text-4xl font-semibold leading-tight text-foreground font-display sm:text-6xl animate-in fade-in slide-in-from-bottom-4 duration-500">
+                    {INTRO_SCREENS[introIndex]}
+                </h2>
+                <div className="relative flex items-center gap-2" aria-label={`Screen ${introIndex + 1} of ${INTRO_SCREENS.length}`}>
+                    {INTRO_SCREENS.map((_, i) => (
+                        <span key={i} className={`h-2 rounded-full transition-all ${i === introIndex ? "w-8 bg-primary" : "w-2 bg-foreground/20"}`} />
+                    ))}
+                </div>
+                <div className="relative flex items-center gap-6">
+                    <button onClick={handleClose} className="text-sm text-muted-foreground hover:text-foreground">Skip</button>
+                    <button onClick={() => setIntroIndex(introIndex + 1)} className="rounded-xl bg-primary px-6 py-3 text-base font-semibold text-primary-foreground hover:bg-primary/90">
+                        {last ? "Let's go" : "Next"}
+                    </button>
+                </div>
+            </div>,
+            document.body
+        );
     }
+
+    const step = TOUR_STEPS[stepIndex];
+    if (!targetRect) return null;
+
+    // Simple positioning logic
+    let top = targetRect.bottom + 10;
+    let left = targetRect.left;
+
+    // Adjust based on position preference (very basic)
+    if (step && step.position === "right") {
+        top = targetRect.top;
+        left = targetRect.right + 10;
+    }
+
+    // Keep the tooltip on-screen for header targets sitting near the right edge.
+    const tooltipWidth = 264; // w-64
+    left = Math.min(left, window.innerWidth - tooltipWidth - 16);
 
     return createPortal(
         <div className="fixed inset-0 z-50 pointer-events-none">
@@ -127,7 +147,7 @@ export default function WelcomeTour() {
             {/* Tooltip */}
             <div
                 className="absolute bg-card text-foreground p-4 rounded-xl shadow-2xl w-64 pointer-events-auto border-2 border-primary/30 animate-in fade-in zoom-in duration-300"
-                style={tooltipStyle}
+                style={{ top: top + window.scrollY, left: left + window.scrollX }}
             >
                 <div className="text-[11px] font-medium text-primary mb-1">
                     Step {stepIndex + 1} of {TOUR_STEPS.length}
@@ -139,8 +159,8 @@ export default function WelcomeTour() {
                         {stepIndex === TOUR_STEPS.length - 1 ? "Finish" : "Next"}
                     </button>
                 </div>
-                {/* Arrow (only when pointing at something) */}
-                {!centered && <div className="absolute w-3 h-3 bg-card border-t border-l border-primary/30 transform -rotate-45 -top-1.5 left-4" />}
+                {/* Arrow */}
+                <div className="absolute w-3 h-3 bg-card border-t border-l border-primary/30 transform -rotate-45 -top-1.5 left-4" />
             </div>
         </div>,
         document.body
