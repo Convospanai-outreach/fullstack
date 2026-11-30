@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { PRODUCT_FLAGS, type HiddenFeatureKey } from "@/lib/productFlags";
-import { NAV_SECTIONS, SETTINGS_GROUPS, sectionForPath, visibleTabs } from "@/lib/navSections";
+import { PRODUCT_FLAGS } from "@/lib/productFlags";
+import { NAV_SECTIONS, SETTINGS_GROUPS, sectionForPath } from "@/lib/navSections";
 
 const APP = path.resolve(__dirname, "../../src/app");
 const SITE = path.resolve(__dirname, "../../../site/src/app");
@@ -19,8 +19,23 @@ describe("navigation sections", () => {
         expect(pageExists("/settings/replies")).toBe(true);
     });
 
-    it("keeps the member sidebar at 8 entries or fewer (sections + Settings)", () => {
-        expect(NAV_SECTIONS.length + 1).toBeLessThanOrEqual(8);
+    it("keeps the member sidebar at 9 entries or fewer (sections + Settings)", () => {
+        expect(NAV_SECTIONS.length + 1).toBeLessThanOrEqual(9);
+    });
+
+    it("orders the funnel sections Find, Engage, Respond, Convert", () => {
+        const funnel = NAV_SECTIONS.filter((section) => section.step).map((section) => [section.step, section.key]);
+        expect(funnel).toEqual([[1, "find"], [2, "engage"], [3, "respond"], [4, "convert"]]);
+    });
+
+    it("lists every page in exactly one place", () => {
+        const all = [...tabHrefs, ...settingsHrefs];
+        expect(all.length).toBe(new Set(all).size);
+    });
+
+    it("keeps the sidebar links the welcome tour points at", () => {
+        const sectionHrefs = NAV_SECTIONS.map((section) => section.tabs[0]!.href);
+        for (const href of ["/dashboard", "/inbox", "/leads", "/templates"]) expect(sectionHrefs, href).toContain(href);
     });
 
     it("points every tab and settings link at a page that exists", () => {
@@ -42,20 +57,26 @@ describe("navigation sections", () => {
     });
 
     it("finds the section for nested pages", () => {
-        expect(sectionForPath("/leads/import")?.key).toBe("leads");
-        expect(sectionForPath("/analytics/journey")?.key).toBe("reports");
-        expect(sectionForPath("/landing-agent/abc123")?.key).toBe("content");
-        expect(sectionForPath("/calendar")?.key).toBe("pipeline");
+        expect(sectionForPath("/leads/import")?.key).toBe("find");
+        expect(sectionForPath("/intel")?.key).toBe("find");
+        expect(sectionForPath("/approvals")?.key).toBe("respond");
+        expect(sectionForPath("/analytics/journey")?.key).toBe("measure");
+        expect(sectionForPath("/landing-agent/abc123")?.key).toBe("create");
+        expect(sectionForPath("/agents/swarm")?.key).toBe("automate");
+        expect(sectionForPath("/calendar")?.key).toBe("convert");
         expect(sectionForPath("/settings/team")).toBeUndefined();
         expect(sectionForPath("/leadsx")).toBeUndefined();
     });
 
-    it("shows flagged tabs only once the feature is live", () => {
-        const campaigns = NAV_SECTIONS.find((section) => section.key === "campaigns")!;
-        const none = visibleTabs(campaigns, new Set<HiddenFeatureKey>()).map((tab) => tab.href);
-        expect(none).toEqual(["/campaigns", "/automations"]);
+    it("lists the channels under Engage, whether or not they're on", () => {
+        const engage = NAV_SECTIONS.find((section) => section.key === "engage")!;
+        expect(engage.tabs.map((tab) => tab.href)).toEqual(["/campaigns", "/linkedin-runner", "/whatsapp", "/caller"]);
+    });
 
-        const withWhatsApp = visibleTabs(campaigns, new Set<HiddenFeatureKey>(["whatsapp"])).map((tab) => tab.href);
-        expect(withWhatsApp).toEqual(["/campaigns", "/automations", "/whatsapp"]);
+    it("puts system tools under Settings > Labs", () => {
+        const labs = SETTINGS_GROUPS.find((group) => group.label === "Labs")!;
+        expect(labs.links.map((link) => link.href)).toEqual(
+            expect.arrayContaining(["/tools", "/jobs", "/edge", "/runtime", "/sovereign", "/scraper-bridge", "/marketplace"])
+        );
     });
 });
