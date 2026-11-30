@@ -70,8 +70,8 @@ export function FunnelFace({ mood, blink = false, talking = false }: { mood: Fun
             )}
             {mood === "concerned" && (
                 <>
-                    <path d="M43 39 L56 42" stroke="#E07A6A" strokeWidth="2" strokeLinecap="round" />
-                    <path d="M77 39 L64 42" stroke="#E07A6A" strokeWidth="2" strokeLinecap="round" />
+                    <path d="M43 39 L56 42" stroke="#D06A5B" strokeWidth="2" strokeLinecap="round" />
+                    <path d="M77 39 L64 42" stroke="#D06A5B" strokeWidth="2" strokeLinecap="round" />
                 </>
             )}
             <Mouth mood={mood} talking={talking} />
@@ -118,9 +118,9 @@ export function HoloFunnel({ level, pouring = false, reduceMotion = false, reado
                     <stop offset="1" stopColor={GOLD_LIGHT} />
                 </linearGradient>
                 <linearGradient id={`${id}-shade`} x1="0" x2="1" y1="0" y2="0">
-                    <stop offset="0" stopColor="#000" stopOpacity="0.45" />
-                    <stop offset="0.45" stopColor="#000" stopOpacity="0" />
-                    <stop offset="1" stopColor="#000" stopOpacity="0.5" />
+                    <stop offset="0" stopColor="#1A1414" stopOpacity="0.45" />
+                    <stop offset="0.45" stopColor="#1A1414" stopOpacity="0" />
+                    <stop offset="1" stopColor="#1A1414" stopOpacity="0.5" />
                 </linearGradient>
                 <filter id={`${id}-glow`} x="-40%" y="-40%" width="180%" height="180%">
                     <feGaussianBlur stdDeviation="2.2" result="b" />
@@ -132,7 +132,7 @@ export function HoloFunnel({ level, pouring = false, reduceMotion = false, reado
             </defs>
 
             {/* Back half of the rim, seen through the opening. */}
-            <ellipse cx="60" cy={RIM_Y} rx={RIM_RX} ry={RIM_RX * TILT} fill="#1A0710" stroke={GOLD} strokeOpacity="0.35" strokeWidth="1" />
+            <ellipse cx="60" cy={RIM_Y} rx={RIM_RX} ry={RIM_RX * TILT} fill="#2E0C15" stroke={GOLD} strokeOpacity="0.35" strokeWidth="1" />
 
             {/* Glass body */}
             <path d={FUNNEL_PATH} fill={`url(#${id}-glass)`} />
@@ -185,7 +185,7 @@ export function HoloFunnel({ level, pouring = false, reduceMotion = false, reado
             <path d={FUNNEL_PATH} fill="none" stroke={GOLD_LIGHT} strokeWidth="1.3" strokeLinejoin="round" filter={`url(#${id}-glow)`} />
             <ellipse cx="60" cy={RIM_Y} rx={RIM_RX} ry={RIM_RX * TILT} fill="none" stroke={GOLD_LIGHT} strokeWidth="1.6" filter={`url(#${id}-glow)`} />
             {/* Specular highlight */}
-            <path d={`M${60 - RIM_RX + 10} ${RIM_Y + 6} L${60 - SPOUT_RX + 2} ${NECK_Y - 4}`} stroke="#FFFFFF" strokeOpacity="0.3" strokeWidth="1.6" strokeLinecap="round" />
+            <path d={`M${60 - RIM_RX + 10} ${RIM_Y + 6} L${60 - SPOUT_RX + 2} ${NECK_Y - 4}`} stroke="#FBF8F3" strokeOpacity="0.3" strokeWidth="1.6" strokeLinecap="round" />
 
             {/* Particles pouring in */}
             {pouring && (
