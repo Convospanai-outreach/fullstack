@@ -1558,9 +1558,9 @@ function NotificationsStep() {
 // One list per role. Roles are the workspace invite roles the invites API accepts
 // (lib/invitations.ts WORKSPACE_ASSIGNABLE_ROLES); accepting an invite applies that role.
 const INVITE_GROUPS = [
-  { role: "ORG_ADMIN", title: "Admins", text: "Run the workspace with you: settings, mailboxes and integrations, and inviting people.", placeholder: "ops@yourcompany.com" },
-  { role: "SALES_USER", title: "Team", text: "Work leads, campaigns and the inbox day to day.", placeholder: "jane@yourcompany.com\njohn@yourcompany.com" },
-  { role: "CALLER", title: "Human callers", text: "People who make calls for you. They only see the call queue.", placeholder: "caller@yourcompany.com" },
+  { role: "ORG_ADMIN", title: "Admins", text: "Run the workspace with you: settings, mailboxes and integrations, and inviting people.", placeholder: "ops@acme.com" },
+  { role: "SALES_USER", title: "Team", text: "Work leads, campaigns and the inbox day to day.", placeholder: "jane@acme.com\nraj@acme.com" },
+  { role: "CALLER", title: "Human callers", text: "People who make calls for you. They only see the call queue.", placeholder: "calls@acme.com" },
 ] as const;
 
 type InviteRole = (typeof INVITE_GROUPS)[number]["role"];
