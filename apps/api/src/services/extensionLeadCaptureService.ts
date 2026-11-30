@@ -494,9 +494,10 @@ export async function writeLinkedInStepDraft(params: { teamId: string; userId: s
     });
     if (!lead) throw new Error("Lead not found");
 
-    const [{ aiService }, { buildFollowUpPrompt }, { fitLinkedinText }, { linkedinCriticEnabled, reviewLinkedinDraft }] = await Promise.all([
+    const [{ aiService }, { buildFollowUpPrompt }, { loadLeadConversation }, { fitLinkedinText }, { linkedinCriticEnabled, reviewLinkedinDraft }] = await Promise.all([
         import("@/lib/aiService"),
         import("@/lib/ai/linkedinDraftPrompt"),
+        import("@/lib/ai/leadConversation"),
         import("@/lib/ai/linkedinLength"),
         import("@/modules/email-campaigner/service/linkedinCritic"),
     ]);
@@ -506,7 +507,7 @@ export async function writeLinkedInStepDraft(params: { teamId: string; userId: s
         : `${kind === "connect" ? "Connect with" : "Follow up with"} lead at ${lead.linkedIn}`;
     let message = kind === "connect"
         ? await aiService.generateConnectionMessage(context, params.teamId)
-        : await aiService.askAI(buildFollowUpPrompt(context), params.teamId, { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP" });
+        : await aiService.askAI(buildFollowUpPrompt(context, await loadLeadConversation(step.leadId)), params.teamId, { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP" });
     // Trimmed before the critic too, so a "passed" review covers the text that is shown.
     message = fitLinkedinText(message || "", kind);
     if (linkedinCriticEnabled()) message = (await reviewLinkedinDraft(kind, context, message, params.teamId)).text;

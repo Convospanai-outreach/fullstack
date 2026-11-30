@@ -39,7 +39,7 @@ const RENDERED: Record<PromptId, string> = {
     "email.legacyDraft": buildLegacyDraftPrompt({ lead: { id: "lead-x" }, icp: { industry: "icp-x" }, knowledgeContext: "kb-x", personalityGuidance: "disc-x" }),
     "email.legacyBatch": buildLegacyBatchPrompt({ lead: { id: "lead-x" }, icp: { industry: "icp-x" }, personalityGuidance: "disc-x" }),
     "linkedin.connect": buildConnectionPrompt("profile-x"),
-    "linkedin.followUp": buildFollowUpPrompt("context-x"),
+    "linkedin.followUp": buildFollowUpPrompt("context-x", "history-x"),
     "linkedin.critique": buildLinkedinCritiquePrompt("connect", "context-x", "draft-x"),
     "email.critique": buildCritiquePrompt(nodeA, draft),
     "email.critique.rubric": buildRubricCritiquePrompt(nodeA, draft, { criteria: [{ id: "crit-x", description: "desc-x", weight: 1 }], passScore: 4 }, "style-x"),
