@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { FUNNEL_PATH, HoloFunnel } from "@/components/brand/HoloFunnel";
 import {
   BUDDY_NAME,
   CHEERS,
@@ -25,21 +26,16 @@ type Props = {
   errorMessage: string | null;
 };
 
-// Funnel outline shared by the clip path and the frame, same proportions as the sidebar logo
-// (polygon 0 0, 100% 0, 60% 55%, 60% 100%, 40% 100%, 40% 55%): rim y 20, spout from y 86 to 140.
-const GLASS = "M20 20 H100 L68 86 V140 H52 V86 Z";
-
 function Mouth({ mood }: { mood: BuddyMood }) {
-  const common = { fill: "none", stroke: "#1A1414", strokeWidth: 2.4, strokeLinecap: "round" as const };
-  if (mood === "cheer") return <path d="M50 56 Q60 70 70 56 Z" fill="#1A1414" stroke="#1A1414" strokeWidth={2} strokeLinejoin="round" />;
+  const common = { fill: "none", stroke: "#67E8F9", strokeWidth: 2.4, strokeLinecap: "round" as const };
+  if (mood === "cheer") return <path d="M50 56 Q60 70 70 56 Z" fill="#67E8F9" stroke="#67E8F9" strokeWidth={2} strokeLinejoin="round" />;
   if (mood === "happy") return <path d="M51 57 Q60 66 69 57" {...common} />;
   if (mood === "concerned") return <path d="M52 63 Q60 57 68 63" {...common} />;
-  if (mood === "thinking") return <ellipse cx="60" cy="60" rx="3" ry="3.4" fill="#1A1414" />;
+  if (mood === "thinking") return <ellipse cx="60" cy="60" rx="3" ry="3.4" fill="#67E8F9" />;
   return <path d="M53 59 Q60 63 67 59" {...common} />;
 }
 
 export function HourglassBuddy({ stepId, completion, completedCount, saving, errorMessage }: Props) {
-  const clipId = useId();
   const [minimised, setMinimised] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(true);
   const [blink, setBlink] = useState(false);
@@ -117,8 +113,7 @@ export function HourglassBuddy({ stepId, completion, completedCount, saving, err
   }
 
   const level = sandLevel(completion);
-  // The funnel fills from the spout up (120 tall) as setup completes.
-  const fillHeight = 120 * level;
+  // The funnel fills from the spout up as setup completes; it keeps pouring until it's full.
   const streaming = level < 1;
 
   function setMin(value: boolean) {
@@ -144,7 +139,7 @@ export function HourglassBuddy({ stepId, completion, completedCount, saving, err
         aria-label={`Show ${BUDDY_NAME}, your setup helper`}
       >
         <svg viewBox="0 0 120 160" className="h-5 w-4" aria-hidden="true">
-          <path d={GLASS} fill="#C2A36B" fillOpacity={0.35} stroke="hsl(var(--muted-foreground))" strokeWidth={6} />
+          <path d={FUNNEL_PATH} fill="#1E2A3F" stroke="#67E8F9" strokeWidth={6} />
         </svg>
         Show {BUDDY_NAME}
       </button>
@@ -159,65 +154,39 @@ export function HourglassBuddy({ stepId, completion, completedCount, saving, err
         className="shrink-0 rounded-lg p-1 outline-none transition hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-primary/40"
         aria-label={`${BUDDY_NAME}, your setup helper. Press for another tip.`}
       >
-        <svg
-          viewBox="0 0 120 160"
-          className={`h-20 w-[3.75rem] lg:h-24 lg:w-[4.5rem] ${mood === "cheer" && !reduceMotion ? "animate-bounce" : ""}`}
+        <HoloFunnel
+          level={level}
+          pouring={streaming || saving}
+          reduceMotion={reduceMotion}
+          readout={`${Math.round(level * 100)}%`}
+          className={`h-24 w-[4.5rem] lg:h-28 lg:w-[5.25rem] ${mood === "cheer" && !reduceMotion ? "animate-bounce" : ""}`}
           style={{
             transform: `rotate(${spins * 360}deg)`,
             transition: reduceMotion ? "none" : "transform 700ms cubic-bezier(.4,1.4,.6,1)",
           }}
-          aria-hidden="true"
         >
-          <defs>
-            <clipPath id={clipId}>
-              <path d={GLASS} />
-            </clipPath>
-          </defs>
-          <path d={GLASS} fill="#1A1414" fillOpacity={0.55} />
-          <g clipPath={`url(#${clipId})`}>
-            <rect
-              x="20"
-              width="80"
-              fill="#C2A36B"
-              y={140 - fillHeight}
-              height={fillHeight}
-              style={{ transition: reduceMotion ? "none" : "all 700ms ease" }}
-            />
-          </g>
-          {/* Pouring into the funnel while there is still setup left (or while saving). */}
-          {(streaming || saving) && (
-            <line
-              x1="60"
-              x2="60"
-              y1="0"
-              y2="18"
-              stroke="#C2A36B"
-              strokeWidth="2"
-              strokeDasharray="3 5"
-              className={reduceMotion ? "" : "buddy-stream"}
-            />
-          )}
-          <path d={GLASS} fill="none" stroke="#E8DFD2" strokeWidth="3" strokeLinejoin="round" />
-          <rect x="16" y="16" width="88" height="6" rx="3" fill="hsl(var(--muted-foreground))" />
-          {/* Face on the funnel bowl: white eyes read on both the fill and the empty funnel. */}
-          <g>
-            <ellipse cx="50" cy="42" rx="6" ry={blink || mood === "happy" ? 1.2 : 6.5} fill="#FBF8F3" />
-            <ellipse cx="70" cy="42" rx="6" ry={blink || mood === "happy" ? 1.2 : 6.5} fill="#FBF8F3" />
-            {!blink && mood !== "happy" && (
+          {/* LED visor face on the bowl */}
+          <g filter="drop-shadow(0 0 2px #67E8F9)">
+            {mood === "happy" || mood === "cheer" ? (
               <>
-                <circle cx={mood === "thinking" ? 52 : 50} cy={mood === "thinking" ? 40 : 43} r="2.6" fill="#1A1414" />
-                <circle cx={mood === "thinking" ? 72 : 70} cy={mood === "thinking" ? 40 : 43} r="2.6" fill="#1A1414" />
+                <path d="M45 50 Q50 44 55 50" fill="none" stroke="#67E8F9" strokeWidth="2.6" strokeLinecap="round" />
+                <path d="M65 50 Q70 44 75 50" fill="none" stroke="#67E8F9" strokeWidth="2.6" strokeLinecap="round" />
+              </>
+            ) : (
+              <>
+                <rect x={mood === "thinking" ? 46 : 44} y={mood === "thinking" ? 42 : 44} width="11" height={blink ? 1.4 : 6} rx="2" fill="#67E8F9" />
+                <rect x={mood === "thinking" ? 66 : 64} y={mood === "thinking" ? 42 : 44} width="11" height={blink ? 1.4 : 6} rx="2" fill="#67E8F9" />
               </>
             )}
             {mood === "concerned" && (
               <>
-                <path d="M43 32 L55 35" stroke="#1A1414" strokeWidth="2.2" strokeLinecap="round" />
-                <path d="M77 32 L65 35" stroke="#1A1414" strokeWidth="2.2" strokeLinecap="round" />
+                <path d="M43 39 L56 42" stroke="#F87171" strokeWidth="2" strokeLinecap="round" />
+                <path d="M77 39 L64 42" stroke="#F87171" strokeWidth="2" strokeLinecap="round" />
               </>
             )}
             <Mouth mood={mood} />
           </g>
-        </svg>
+        </HoloFunnel>
       </button>
 
       <div className="min-w-0 flex-1">
@@ -236,10 +205,6 @@ export function HourglassBuddy({ stepId, completion, completedCount, saving, err
       </div>
 
       <span className="sr-only" role="status" aria-live="polite">{announce}</span>
-      <style>{`
-        @keyframes buddy-stream { to { stroke-dashoffset: -16; } }
-        .buddy-stream { animation: buddy-stream 600ms linear infinite; }
-      `}</style>
     </div>
   );
 }

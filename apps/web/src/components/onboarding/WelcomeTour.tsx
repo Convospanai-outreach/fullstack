@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { HoloFunnel } from "@/components/brand/HoloFunnel";
 
 // First a full-screen splash of three intro screens (no page element needed, so they never wait on
 // the page rendering), then the tour: one step per sidebar area plus the Help menu. Targets must match real hrefs
@@ -102,8 +103,8 @@ export default function WelcomeTour() {
                 className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-10 bg-background px-6 text-center animate-in fade-in duration-500"
             >
                 <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_40%_at_50%_30%,rgba(194,163,107,.22),transparent_70%)]" />
-                {/* Same funnel mark as the sidebar logo */}
-                <i aria-hidden className="relative block h-20 w-20 bg-[linear-gradient(135deg,#DCC392,#A8884F)] [clip-path:polygon(0_0,100%_0,60%_55%,60%_100%,40%_100%,40%_55%)]" />
+                {/* The funnel fills a third with each screen. */}
+                <HoloFunnel level={(introIndex + 1) / INTRO_SCREENS.length} pouring={!last} className="relative h-56 w-44 sm:h-72 sm:w-56" />
                 <h2 key={introIndex} className="relative max-w-3xl text-4xl font-semibold leading-tight text-foreground font-display sm:text-6xl animate-in fade-in slide-in-from-bottom-4 duration-500">
                     {INTRO_SCREENS[introIndex]}
                 </h2>
