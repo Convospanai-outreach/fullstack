@@ -1,4 +1,4 @@
-// Copy and small pure helpers for the setup wizard's hourglass buddy.
+// Copy and small pure helpers for the setup wizard's funnel buddy.
 // Keep tips to things the product really does; the repo is public.
 
 export const BUDDY_NAME = "Tick";
@@ -31,7 +31,7 @@ export const STEP_TIPS: Record<number, readonly string[]> = {
 
 export const CHEERS = [
   "Nice, that one's done.",
-  "Another grain in the bottom bulb.",
+  "A little more in the funnel.",
   "Saved. Onwards.",
   "Smooth. Next one.",
 ] as const;
@@ -41,11 +41,11 @@ export const ERROR_LINES = [
   "Hmm, something's off. It happens. Check the message below and we'll retry.",
 ] as const;
 
-export const SAVING_LINE = "Saving. Sand is falling...";
-export const ALL_DONE_LINE = "Everything's ready. Time to let the sand run.";
-export const HALFWAY_LINE = "Halfway there. The sand is really moving now.";
+export const SAVING_LINE = "Saving. Pouring it into your funnel...";
+export const ALL_DONE_LINE = "Everything's ready. Your funnel is full.";
+export const HALFWAY_LINE = "Halfway there. Your funnel is filling up.";
 
-/** Fraction of sand in the lower bulb, 0..1, from a 0..100 completion percent. */
+/** How full the funnel is, 0..1, from a 0..100 completion percent. */
 export function sandLevel(completionPercent: number): number {
   if (!Number.isFinite(completionPercent)) return 0;
   return Math.max(0, Math.min(1, completionPercent / 100));

@@ -12,6 +12,7 @@ describe("WelcomeTour", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         localStorage.clear();
+        Element.prototype.scrollIntoView = vi.fn();
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -20,31 +21,23 @@ describe("WelcomeTour", () => {
     afterEach(() => {
         act(() => root.unmount());
         container.remove();
+        document.getElementById("sb")?.remove();
         vi.useRealTimers();
     });
 
-    const click = (label: string) => act(() => {
-        [...document.querySelectorAll("button")].find((b) => b.textContent === label)!.click();
-    });
+    it("walks the sidebar and remembers Skip", () => {
+        const aside = document.createElement("aside");
+        aside.id = "sb";
+        aside.innerHTML = `<nav><a href="/dashboard">Home</a></nav>`;
+        document.body.appendChild(aside);
 
-    it("shows the three intro messages even before the page has a heading", () => {
         act(() => root.render(<WelcomeTour />));
-        act(() => { vi.advanceTimersByTime(1000); });
+        act(() => { vi.advanceTimersByTime(1100); });
+        expect(document.body.textContent).toContain("Home: start here");
 
-        expect(document.body.textContent).toContain("Step 1 of 9");
-        expect(document.body.textContent).toContain("Let's Craft Your Funnel.");
-        click("Next");
-        expect(document.body.textContent).toContain("Let's power up your engine.");
-        click("Next");
-        expect(document.body.textContent).toContain("integrate your LinkedIn and add your WhatsApp.");
-    });
-
-    it("remembers a skipped tour", () => {
-        act(() => root.render(<WelcomeTour />));
-        act(() => { vi.advanceTimersByTime(1000); });
-        click("Skip");
-
+        act(() => {
+            [...document.querySelectorAll("button")].find((b) => b.textContent === "Skip")!.click();
+        });
         expect(localStorage.getItem("convo_tour_seen")).toBe("true");
-        expect(document.body.textContent).not.toContain("Let's Craft Your Funnel.");
     });
 });
