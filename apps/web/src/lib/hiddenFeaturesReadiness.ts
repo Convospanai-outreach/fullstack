@@ -36,10 +36,14 @@ export async function loadFeatureContext(teamId: string) {
                 },
             },
         }),
+        // Callers are either flagged on the user (older setup) or hold the Caller role with an active
+        // seat in this team, which is what accepting a "Human callers" invite gives them.
         prisma.user.count({
             where: {
-                callerTeamId: teamId,
-                isCaller: true,
+                OR: [
+                    { callerTeamId: teamId, isCaller: true },
+                    { enterpriseRole: "CALLER", memberships: { some: { teamId, status: "active" } } },
+                ],
             },
         }),
         prisma.agentTask.count({
