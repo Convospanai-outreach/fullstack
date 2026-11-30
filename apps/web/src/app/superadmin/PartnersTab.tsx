@@ -138,7 +138,7 @@ export default function PartnersTab({ onLoggedOut }: { onLoggedOut: () => void }
                 <thead className="text-muted-foreground">
                   <tr>
                     <th className="py-1 pr-3 font-medium">Link</th>
-                    <th className="py-1 pr-3 font-medium">Clicks</th>
+                    <th className="py-1 pr-3 font-medium">Clicks (90 days)</th>
                     <th className="py-1 pr-3 font-medium">New workspaces</th>
                     <th className="py-1 font-medium" />
                   </tr>
