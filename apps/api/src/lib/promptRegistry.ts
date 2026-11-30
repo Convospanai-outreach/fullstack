@@ -14,7 +14,7 @@ export const PROMPT_REGISTRY = {
     "email.legacyDraft": { version: 3, fingerprint: "702bf844c49e" },
     "email.legacyBatch": { version: 3, fingerprint: "a9864ce234ad" },
     "linkedin.connect": { version: 4, fingerprint: "a27aaad63cf4" },
-    "linkedin.followUp": { version: 3, fingerprint: "d58f28229466" },
+    "linkedin.followUp": { version: 4, fingerprint: "2fb72ad143ad" },
     "linkedin.critique": { version: 3, fingerprint: "66e0fe689e6e" },
     "email.critique": { version: 3, fingerprint: "fe89a801b0a2" },
     "email.critique.rubric": { version: 4, fingerprint: "b3577f822fcc" },

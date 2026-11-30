@@ -28,7 +28,8 @@ vi.mock("@/modules/creator-funnel/nurtureProvider", () => ({
 }));
 
 vi.mock("@/lib/aiService", () => ({ aiService: ai }));
-vi.mock("@/lib/ai/linkedinDraftPrompt", () => ({ buildFollowUpPrompt: (context: string) => `FOLLOW-UP PROMPT: ${context}` }));
+vi.mock("@/lib/ai/linkedinDraftPrompt", () => ({ buildFollowUpPrompt: (context: string, history: string) => `FOLLOW-UP PROMPT: ${context} | ${history}` }));
+vi.mock("@/lib/ai/leadConversation", () => ({ loadLeadConversation: async (leadId: string) => `history of ${leadId}` }));
 vi.mock("@/modules/email-campaigner/service/linkedinCritic", () => ({ linkedinCriticEnabled: critic.enabled, reviewLinkedinDraft: critic.review }));
 
 vi.mock("@/modules/email-campaigner/service/sequenceService", () => ({
@@ -312,7 +313,7 @@ describe("writing a fresh draft for one LinkedIn sequence step", () => {
         expect(db.lead.findFirst).toHaveBeenCalledWith(expect.objectContaining({
             where: { id: "lead-1", OR: [{ teamId: "team-a" }, { campaign: { teamId: "team-a" } }] },
         }));
-        expect(ai.askAI).toHaveBeenCalledWith('FOLLOW-UP PROMPT: {"headline":"VP Sales at Acme"}', "team-a", { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP" });
+        expect(ai.askAI).toHaveBeenCalledWith('FOLLOW-UP PROMPT: {"headline":"VP Sales at Acme"} | history of lead-1', "team-a", { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP" });
         expect(result).toEqual({ success: true, action: "Send chat message", message: "Hi Jane, following up on Acme's sales hiring." });
         expect(db.lead.update).not.toHaveBeenCalled();
         expect(completeManualRun).not.toHaveBeenCalled();

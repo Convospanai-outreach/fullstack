@@ -10,7 +10,7 @@ vi.mock("@/lib/db", () => ({
             findUnique: vi.fn(),
             updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         },
-        message: { create: vi.fn().mockResolvedValue({}) },
+        message: { create: vi.fn().mockResolvedValue({}), findMany: vi.fn().mockResolvedValue([]) },
         campaignVariant: {
             findFirst: vi.fn().mockResolvedValue(null),
             update: vi.fn().mockResolvedValue({}),
@@ -367,8 +367,28 @@ describe("handleSequenceAction approval gate", () => {
         await handleSequenceAction({ ...linkedInPayload, action: "MESSAGE" });
 
         expect(prisma.message.create).toHaveBeenCalledWith({
-            data: expect.objectContaining({ content: "Following up", copyProvenance: expect.objectContaining({ prompts: expect.objectContaining({ draft: "linkedin.followUp@v3" }) }) }),
+            data: expect.objectContaining({ content: "Following up", copyProvenance: expect.objectContaining({ prompts: expect.objectContaining({ draft: "linkedin.followUp@v4" }) }) }),
         });
+    });
+
+    it("writes the follow-up with the earlier LinkedIn and email messages for that lead only", async () => {
+        vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce(linkedInLead as any);
+        vi.mocked(prisma.message.findMany).mockResolvedValueOnce([
+            { direction: "INBOUND", platform: "EMAIL", content: "<p>Not now, maybe in Q2.</p>", createdAt: new Date("2026-11-20T10:00:00Z") },
+            { direction: "OUTBOUND", platform: "LINKEDIN", content: "Hi, saw your post on hiring.", createdAt: new Date("2026-11-10T10:00:00Z") },
+        ] as any);
+        vi.mocked(aiService.askAI).mockResolvedValueOnce("Following up" as any);
+        vi.mocked(gateAiMessage).mockResolvedValueOnce({ send: false, held: "approval", approvalId: "appr-h" });
+
+        await handleSequenceAction({ ...linkedInPayload, action: "MESSAGE" });
+
+        expect(prisma.message.findMany).toHaveBeenCalledWith(expect.objectContaining({
+            where: { leadId: "lead-1", platform: { in: ["LINKEDIN", "EMAIL"] }, status: { in: ["sent", "received"] } },
+        }));
+        const prompt = vi.mocked(aiService.askAI).mock.calls.at(-1)![0] as string;
+        expect(prompt).toContain("[2026-11-10 LinkedIn, from us] Hi, saw your post on hiring.");
+        expect(prompt).toContain("[2026-11-20 Email, from them] Not now, maybe in Q2.");
+        expect(prompt.indexOf("2026-11-10")).toBeLessThan(prompt.indexOf("2026-11-20"));
     });
 
     it("records an approved message with the provenance it was held with, and none when it had none", async () => {

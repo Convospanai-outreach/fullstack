@@ -8,6 +8,7 @@ import { composeWithResearch } from "@/modules/email-campaigner/research/compose
 import { buildAudienceContext } from "@/modules/email-campaigner/service/audienceContext";
 import { linkedinProvenance, type CopyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
 import { buildFollowUpPrompt } from "@/lib/ai/linkedinDraftPrompt";
+import { loadLeadConversation } from "@/lib/ai/leadConversation";
 import { fitLinkedinText } from "@/lib/ai/linkedinLength";
 import { linkedinCriticEnabled, reviewLinkedinDraft } from "@/modules/email-campaigner/service/linkedinCritic";
 import { emailService } from "@/modules/email-campaigner";
@@ -161,8 +162,10 @@ export async function handleSequenceAction(payload: JobPayload) {
                 followUpMessage = approved.body;
                 linkedinSent = { content: followUpMessage, provenance: approved.copyProvenance };
             } else {
+                // The lead's team was checked above; the history is read only for that lead.
+                const followUpHistory = followUpLead && leadId ? await loadLeadConversation(leadId) : "";
                 followUpMessage = await generateWithRetry(() => aiService.askAI(
-                    buildFollowUpPrompt(followUpContext),
+                    buildFollowUpPrompt(followUpContext, followUpHistory),
                     followUpTeamId,
                     { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP" }
                 ));
