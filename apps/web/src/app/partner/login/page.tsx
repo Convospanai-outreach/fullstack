@@ -48,7 +48,7 @@ export default function PartnerLoginPage() {
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                         />
-                        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+                        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                         <Button type="submit" disabled={sending} className="w-full">
                             {sending ? "Sending..." : "Email me a sign-in link"}
                         </Button>

@@ -31,7 +31,7 @@ export default function PartnerVerifyButton({ token }: { token: string }) {
     return (
         <div className="mt-5 space-y-3">
             {error && (
-                <p role="alert" className="text-sm text-red-600">
+                <p role="alert" className="text-sm text-destructive">
                     {error} <a href="/partner/login" className="underline">Get a new link</a>
                 </p>
             )}
