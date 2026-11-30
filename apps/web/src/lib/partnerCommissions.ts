@@ -53,9 +53,13 @@ export type CommissionAction =
     | { type: "update"; id: string; amount: number; baseAmount: number }
     | { type: "cancel"; id: string };
 
+// Same day N months later, kept inside the target month (29 Feb + 12 months is 28 Feb, not 1 Mar).
 export function addMonths(date: Date, months: number): Date {
     const next = new Date(date.getTime());
+    next.setUTCDate(1);
     next.setUTCMonth(next.getUTCMonth() + months);
+    const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+    next.setUTCDate(Math.min(date.getUTCDate(), lastDay));
     return next;
 }
 

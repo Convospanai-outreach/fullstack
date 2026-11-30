@@ -161,14 +161,16 @@ export async function POST(req: NextRequest) {
                 if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
                 const problem = refundProblem(invoice, input.refundedAmount);
                 if (problem) return NextResponse.json({ error: problem }, { status: 400 });
-                await prisma.invoice.update({
-                    where: { id: invoice.id },
+                // Only if the total hasn't gone up meanwhile, so a stale lower total never overwrites a higher one.
+                const { count } = await prisma.invoice.updateMany({
+                    where: { id: invoice.id, OR: [{ refundedAmount: null }, { refundedAmount: { lte: input.refundedAmount } }] },
                     data: {
                         refundedAmount: input.refundedAmount,
                         refundedAt: new Date(),
                         ...(input.refundedAmount === invoice.amount ? { status: "refunded" } : {}),
                     },
                 });
+                if (count === 0) return NextResponse.json({ error: "The refund total changed meanwhile; reload and try again." }, { status: 409 });
                 await syncPartnerCommissions(prisma);
                 break;
             }

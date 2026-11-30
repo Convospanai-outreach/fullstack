@@ -32,6 +32,7 @@ beforeEach(() => {
     mocks.auditSuperAdmin.mockResolvedValue(undefined);
     mocks.prisma.teamReferral.findMany.mockResolvedValue([]);
     mocks.prisma.partner.findUnique.mockResolvedValue({ status: "approved" });
+    mocks.prisma.invoice.updateMany.mockResolvedValue({ count: 1 });
     mocks.prisma.partnerCommission.findMany.mockResolvedValue([]);
     mocks.prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(mocks.prisma));
 });
@@ -107,8 +108,8 @@ describe("superadmin partners", () => {
     it("records a full refund, marks the invoice refunded, and updates the ledger", async () => {
         mocks.prisma.invoice.findUnique.mockResolvedValue({ id: "i1", amount: 9900, refundedAmount: null });
         expect((await post({ action: "recordRefund", invoiceNumber: "INV-pay_1", refundedAmount: 9900 })).status).toBe(200);
-        expect(mocks.prisma.invoice.update).toHaveBeenCalledWith({
-            where: { id: "i1" },
+        expect(mocks.prisma.invoice.updateMany).toHaveBeenCalledWith({
+            where: { id: "i1", OR: [{ refundedAmount: null }, { refundedAmount: { lte: 9900 } }] },
             data: { refundedAmount: 9900, refundedAt: expect.any(Date), status: "refunded" },
         });
         expect(mocks.prisma.teamReferral.findMany).toHaveBeenCalled();
@@ -117,7 +118,13 @@ describe("superadmin partners", () => {
     it("keeps a partly refunded invoice paid", async () => {
         mocks.prisma.invoice.findUnique.mockResolvedValue({ id: "i1", amount: 9900, refundedAmount: null });
         await post({ action: "recordRefund", invoiceNumber: "INV-pay_1", refundedAmount: 4950 });
-        expect(mocks.prisma.invoice.update.mock.calls[0][0].data.status).toBeUndefined();
+        expect(mocks.prisma.invoice.updateMany.mock.calls[0][0].data.status).toBeUndefined();
+    });
+
+    it("answers 409 when another admin raised the refund total meanwhile", async () => {
+        mocks.prisma.invoice.findUnique.mockResolvedValue({ id: "i1", amount: 9900, refundedAmount: null });
+        mocks.prisma.invoice.updateMany.mockResolvedValue({ count: 0 });
+        expect((await post({ action: "recordRefund", invoiceNumber: "INV-pay_1", refundedAmount: 4950 })).status).toBe(409);
     });
 
     it("refuses a refund for an unknown invoice or above the invoice amount", async () => {
@@ -125,7 +132,7 @@ describe("superadmin partners", () => {
         expect((await post({ action: "recordRefund", invoiceNumber: "INV-x", refundedAmount: 100 })).status).toBe(404);
         mocks.prisma.invoice.findUnique.mockResolvedValueOnce({ id: "i1", amount: 9900, refundedAmount: null });
         expect((await post({ action: "recordRefund", invoiceNumber: "INV-pay_1", refundedAmount: 9901 })).status).toBe(400);
-        expect(mocks.prisma.invoice.update).not.toHaveBeenCalled();
+        expect(mocks.prisma.invoice.updateMany).not.toHaveBeenCalled();
     });
 
     it("records a dispute once", async () => {

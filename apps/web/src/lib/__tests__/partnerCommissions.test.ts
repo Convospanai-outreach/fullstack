@@ -46,6 +46,11 @@ describe("isEligible", () => {
         expect(isEligible(invoice({ amount: 99000, taxableValue: 99000 }), PAID_AT)).toBe(true);
         expect(isEligible(invoice({ createdAt: new Date("2027-01-09T23:59:59Z") }), PAID_AT)).toBe(true);
     });
+    it("keeps the 12-month cutoff inside February after a 29 February first payment", () => {
+        const leap = new Date("2028-02-29T00:00:00Z");
+        expect(isEligible(invoice({ createdAt: new Date("2029-02-28T00:00:00Z") }), leap)).toBe(false);
+        expect(isEligible(invoice({ createdAt: new Date("2029-02-27T23:59:59Z") }), leap)).toBe(true);
+    });
     it("excludes the renewal 12 months on, and top-ups", () => {
         expect(isEligible(invoice({ createdAt: new Date("2027-01-10T00:00:00Z") }), PAID_AT)).toBe(false);
         expect(isEligible(invoice({ type: "topup" }), PAID_AT)).toBe(false);

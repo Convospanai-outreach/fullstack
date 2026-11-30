@@ -202,9 +202,9 @@ export default function PartnersTab({ onLoggedOut }: { onLoggedOut: () => void }
                     </span>
                     <span className="text-muted-foreground">Paid {money(balance.paid, balance.currency)}</span>
                     {balance.payable > 0 && partner.status !== "suspended" && (
-                      <span className="flex items-center gap-2">
+                      <span className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                         <Input
-                          className="h-8 w-44"
+                          className="h-8 min-w-0 flex-1 sm:w-44 sm:flex-none"
                           placeholder="Payment reference"
                           value={references[key] ?? ""}
                           onChange={(e) => setReferences((current) => ({ ...current, [key]: e.target.value }))}
