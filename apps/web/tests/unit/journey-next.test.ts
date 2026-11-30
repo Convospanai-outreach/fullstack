@@ -29,6 +29,15 @@ describe("journeyNext", () => {
         expect(journeyNext(moving, null).stage).toBeNull();
     });
 
+    it("never says nothing is waiting when the needs-you list failed to load", () => {
+        expect(journeyNext(moving, null).text).toBe("Your funnel is moving.");
+    });
+
+    it("flags approved messages that haven't gone out, after drafts to approve", () => {
+        expect(journeyNext(moving, [item("approved_not_sent", 3)]).text).toBe("3 approved messages haven't gone out yet.");
+        expect(journeyNext(moving, [item("approved_not_sent", 3), item("approvals", 1)]).stage).toBe("respond");
+    });
+
     it("flags a quiet week, then hot leads without a meeting", () => {
         expect(journeyNext({ ...moving, sentLast7Days: 0, hot: 2 }, []).action?.label).toBe("Start a sequence");
         expect(journeyNext({ ...moving, hot: 2 }, []).text).toBe("2 hot leads have no meeting yet.");
