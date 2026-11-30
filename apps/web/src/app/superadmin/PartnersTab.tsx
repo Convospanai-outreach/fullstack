@@ -7,7 +7,12 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Input } from "@/components/ui/Input";
 
 type PartnerLink = { id: string; code: string; label: string | null; status: string; createdAt: string; clicks: number; signups: number };
-type Partner = { id: string; name: string; email: string; status: string; createdAt: string; links: PartnerLink[] };
+type Balance = { currency: string; onHold: number; payable: number; paid: number };
+type Partner = { id: string; name: string; email: string; status: string; createdAt: string; links: PartnerLink[]; balances: Balance[] };
+
+// Amounts are in the currency's smallest unit (cents, paise).
+const money = (amount: number, currency: string) =>
+  new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amount / 100);
 type Data = { enabled: boolean; partners: Partner[] };
 
 // Invite-only partner referrals: add a partner, give them links, see clicks and new workspaces per link.
@@ -18,6 +23,9 @@ export default function PartnersTab({ onLoggedOut }: { onLoggedOut: () => void }
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [origin, setOrigin] = useState("");
+  const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [refunded, setRefunded] = useState("");
+  const [references, setReferences] = useState<Record<string, string>>({});
 
   const load = async () => {
     setError(null);
@@ -66,6 +74,25 @@ export default function PartnersTab({ onLoggedOut }: { onLoggedOut: () => void }
     }
   };
 
+  const recordRefund = async () => {
+    const minor = Math.round(Number(refunded) * 100);
+    if (await act({ action: "recordRefund", invoiceNumber: invoiceNumber.trim(), refundedAmount: minor })) {
+      setInvoiceNumber("");
+      setRefunded("");
+    }
+  };
+
+  const recordPayout = async (partner: Partner, balance: Balance) => {
+    const key = `${partner.id}:${balance.currency}`;
+    const confirmed = window.confirm(
+      `Record that you paid ${partner.name} ${money(balance.payable, balance.currency)}? Do this only after the money has been sent.`,
+    );
+    if (!confirmed) return;
+    if (await act({ action: "recordPayout", partnerId: partner.id, currency: balance.currency, reference: references[key] ?? "" })) {
+      setReferences((current) => ({ ...current, [key]: "" }));
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -101,6 +128,30 @@ export default function PartnersTab({ onLoggedOut }: { onLoggedOut: () => void }
         </p>
       </GlassCard>
 
+      <GlassCard className="p-4">
+        <p className="mb-2 text-xs font-semibold text-foreground">Refunds and disputes</p>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input placeholder="Invoice number (INV-...)" value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} />
+          <Input placeholder="Total refunded, e.g. 49.50" inputMode="decimal" value={refunded} onChange={(e) => setRefunded(e.target.value)} />
+          <Button size="sm" onClick={() => void recordRefund()} disabled={busy || !invoiceNumber.trim() || !(Number(refunded) > 0)}>
+            Record refund
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void act({ action: "recordDispute", invoiceNumber: invoiceNumber.trim() })}
+            disabled={busy || !invoiceNumber.trim()}
+          >
+            Mark disputed
+          </Button>
+        </div>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Record refunds and chargebacks made in Stripe or Razorpay here; the app doesn&apos;t pick them up on its own. Enter the
+          total refunded so far in the invoice&apos;s currency. A commission not yet paid out shrinks or is cancelled; one
+          already paid out comes off the partner&apos;s next payout.
+        </p>
+      </GlassCard>
+
       {data?.partners.length === 0 && <p className="text-xs text-muted-foreground">No partners yet.</p>}
 
       {data?.partners.map((partner) => (
@@ -128,6 +179,42 @@ export default function PartnersTab({ onLoggedOut }: { onLoggedOut: () => void }
                 {partner.status === "suspended" ? "Reinstate" : "Suspend"}
               </Button>
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold text-foreground">Commission</p>
+            {partner.balances.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                None yet. Referred workspaces earn 32% of each subscription payment before tax for their first 12 months,
+                payable 30 days after each payment.
+              </p>
+            ) : (
+              partner.balances.map((balance) => {
+                const key = `${partner.id}:${balance.currency}`;
+                return (
+                  <div key={key} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                    <span>On hold {money(balance.onHold, balance.currency)}</span>
+                    <span className={balance.payable < 0 ? "text-destructive" : "font-semibold text-foreground"}>
+                      Payable {money(balance.payable, balance.currency)}
+                    </span>
+                    <span className="text-muted-foreground">Paid {money(balance.paid, balance.currency)}</span>
+                    {balance.payable > 0 && (
+                      <span className="flex items-center gap-2">
+                        <Input
+                          className="h-8 w-44"
+                          placeholder="Payment reference"
+                          value={references[key] ?? ""}
+                          onChange={(e) => setReferences((current) => ({ ...current, [key]: e.target.value }))}
+                        />
+                        <Button size="sm" variant="outline" disabled={busy} onClick={() => void recordPayout(partner, balance)}>
+                          Record payout
+                        </Button>
+                      </span>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
 
           {partner.links.length === 0 ? (

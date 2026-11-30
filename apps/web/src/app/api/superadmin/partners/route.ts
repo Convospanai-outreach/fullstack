@@ -2,12 +2,13 @@ import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { auditSuperAdmin, getSuperAdminActor } from "@/lib/superadmin/actor";
 import { REFERRAL_SWITCH } from "@/lib/referrals";
+import { recordPartnerPayout, refundProblem, summarize, syncPartnerCommissions } from "@/lib/partnerCommissions";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PARTNER_STATUSES = ["approved", "suspended"] as const;
 
-// Partners and their referral links, with clicks and credited new workspaces per link.
-// Counts only: which workspaces were referred is not shown here.
+// Partners and their referral links, with clicks and credited new workspaces per link, and each
+// partner's commission balance per currency. Counts only: which workspaces were referred is not shown here.
 export async function GET(req: NextRequest) {
     const actor = await getSuperAdminActor();
     if (!actor) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -40,11 +41,22 @@ export async function GET(req: NextRequest) {
 
     await auditSuperAdmin(actor, "VIEW_PARTNERS", req, {});
 
+    // Bring the ledger up to date first; if that fails, still show the partners and the last known balances.
+    await syncPartnerCommissions(prisma).catch((error: unknown) =>
+        console.error("[partners] commission sync failed", error instanceof Error ? error.message : error),
+    );
+    const now = new Date();
+    const balances = summarize(
+        await prisma.partnerCommission.findMany({ select: { partnerId: true, currency: true, amount: true, status: true, payableAt: true } }),
+        now,
+    );
+
     return NextResponse.json({
         enabled: flag?.isEnabled === true,
         partners: partners.map((partner) => ({
             ...partner,
             links: partner.links.map(({ _count, ...link }) => ({ ...link, clicks: _count.clicks, signups: _count.referrals })),
+            balances: balances.filter((b) => b.partnerId === partner.id).map(({ partnerId: _partnerId, ...b }) => b),
         })),
     });
 }
@@ -53,7 +65,10 @@ type Action =
     | { action: "addPartner"; name: string; email: string }
     | { action: "addLink"; partnerId: string; label: string | null }
     | { action: "revokeLink"; linkId: string }
-    | { action: "setPartnerStatus"; partnerId: string; status: (typeof PARTNER_STATUSES)[number] };
+    | { action: "setPartnerStatus"; partnerId: string; status: (typeof PARTNER_STATUSES)[number] }
+    | { action: "recordRefund"; invoiceNumber: string; refundedAmount: number }
+    | { action: "recordDispute"; invoiceNumber: string }
+    | { action: "recordPayout"; partnerId: string; currency: string; reference: string | null };
 
 function parseAction(body: Record<string, unknown>): Action | null {
     const text = (key: string, max: number) => {
@@ -80,6 +95,23 @@ function parseAction(body: Record<string, unknown>): Action | null {
             return partnerId && (PARTNER_STATUSES as readonly unknown[]).includes(status)
                 ? { action: "setPartnerStatus", partnerId, status: status as (typeof PARTNER_STATUSES)[number] }
                 : null;
+        }
+        case "recordRefund": {
+            // The invoice's total refunded so far, in the currency's smallest unit.
+            const invoiceNumber = text("invoiceNumber", 100);
+            const refundedAmount = body["refundedAmount"];
+            return invoiceNumber && typeof refundedAmount === "number" && Number.isSafeInteger(refundedAmount) && refundedAmount > 0
+                ? { action: "recordRefund", invoiceNumber, refundedAmount }
+                : null;
+        }
+        case "recordDispute": {
+            const invoiceNumber = text("invoiceNumber", 100);
+            return invoiceNumber ? { action: "recordDispute", invoiceNumber } : null;
+        }
+        case "recordPayout": {
+            const partnerId = text("partnerId", 64);
+            const currency = text("currency", 8)?.toUpperCase() ?? null;
+            return partnerId && currency ? { action: "recordPayout", partnerId, currency, reference: text("reference", 200) } : null;
         }
         default:
             return null;
@@ -121,6 +153,48 @@ export async function POST(req: NextRequest) {
             case "setPartnerStatus":
                 await prisma.partner.update({ where: { id: input.partnerId }, data: { status: input.status } });
                 break;
+            case "recordRefund": {
+                const invoice = await prisma.invoice.findUnique({
+                    where: { invoiceNumber: input.invoiceNumber },
+                    select: { id: true, amount: true, refundedAmount: true },
+                });
+                if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+                const problem = refundProblem(invoice, input.refundedAmount);
+                if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+                await prisma.invoice.update({
+                    where: { id: invoice.id },
+                    data: {
+                        refundedAmount: input.refundedAmount,
+                        refundedAt: new Date(),
+                        ...(input.refundedAmount === invoice.amount ? { status: "refunded" } : {}),
+                    },
+                });
+                await syncPartnerCommissions(prisma);
+                break;
+            }
+            case "recordDispute": {
+                const { count } = await prisma.invoice.updateMany({
+                    where: { invoiceNumber: input.invoiceNumber, disputedAt: null },
+                    data: { disputedAt: new Date() },
+                });
+                if (count === 0) {
+                    const exists = await prisma.invoice.findUnique({ where: { invoiceNumber: input.invoiceNumber }, select: { id: true } });
+                    if (!exists) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+                }
+                await syncPartnerCommissions(prisma);
+                break;
+            }
+            case "recordPayout": {
+                await syncPartnerCommissions(prisma);
+                const result = await recordPartnerPayout(prisma, {
+                    partnerId: input.partnerId,
+                    currency: input.currency,
+                    reference: input.reference,
+                    createdBy: actor.id,
+                });
+                if (!result.ok) return NextResponse.json({ error: result.error }, { status: 409 });
+                return NextResponse.json({ success: true, payoutId: result.payoutId, amount: result.amount });
+            }
         }
     } catch (error) {
         const code = (error as { code?: string }).code;

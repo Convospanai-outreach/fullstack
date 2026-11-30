@@ -9,6 +9,11 @@ const { mocks } = vi.hoisted(() => ({
             partner: { findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
             partnerLink: { create: vi.fn(), updateMany: vi.fn() },
             featureFlag: { findUnique: vi.fn() },
+            teamReferral: { findMany: vi.fn() },
+            invoice: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+            partnerCommission: { findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
+            partnerPayout: { create: vi.fn() },
+            $transaction: vi.fn(),
         },
     },
 }));
@@ -25,6 +30,9 @@ beforeEach(() => {
     vi.clearAllMocks();
     mocks.getSuperAdminActor.mockResolvedValue({ id: "admin-1", email: "admin@example.com" });
     mocks.auditSuperAdmin.mockResolvedValue(undefined);
+    mocks.prisma.teamReferral.findMany.mockResolvedValue([]);
+    mocks.prisma.partnerCommission.findMany.mockResolvedValue([]);
+    mocks.prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(mocks.prisma));
 });
 
 describe("superadmin partners", () => {
@@ -80,6 +88,78 @@ describe("superadmin partners", () => {
         mocks.auditSuperAdmin.mockRejectedValue(new Error("db down"));
         expect((await post({ action: "addLink", partnerId: "p1" })).status).toBe(500);
         expect(mocks.prisma.partnerLink.create).not.toHaveBeenCalled();
+    });
+
+    it("shows each partner's balance per currency, even if the ledger sync fails", async () => {
+        mocks.prisma.featureFlag.findUnique.mockResolvedValue({ isEnabled: true });
+        mocks.prisma.partner.findMany.mockResolvedValue([{ id: "p1", name: "A", email: "a@b.co", status: "approved", createdAt: "x", links: [] }]);
+        mocks.prisma.teamReferral.findMany.mockRejectedValue(new Error("db blip"));
+        mocks.prisma.partnerCommission.findMany.mockResolvedValue([
+            { partnerId: "p1", currency: "USD", amount: 3168, status: "PENDING", payableAt: new Date("2000-01-01") },
+            { partnerId: "p2", currency: "USD", amount: 100, status: "PENDING", payableAt: new Date("2000-01-01") },
+        ]);
+        const res = await GET(listRequest());
+        expect(res.status).toBe(200);
+        expect((await res.json()).partners[0].balances).toEqual([{ currency: "USD", onHold: 0, payable: 3168, paid: 0 }]);
+    });
+
+    it("records a full refund, marks the invoice refunded, and updates the ledger", async () => {
+        mocks.prisma.invoice.findUnique.mockResolvedValue({ id: "i1", amount: 9900, refundedAmount: null });
+        expect((await post({ action: "recordRefund", invoiceNumber: "INV-pay_1", refundedAmount: 9900 })).status).toBe(200);
+        expect(mocks.prisma.invoice.update).toHaveBeenCalledWith({
+            where: { id: "i1" },
+            data: { refundedAmount: 9900, refundedAt: expect.any(Date), status: "refunded" },
+        });
+        expect(mocks.prisma.teamReferral.findMany).toHaveBeenCalled();
+    });
+
+    it("keeps a partly refunded invoice paid", async () => {
+        mocks.prisma.invoice.findUnique.mockResolvedValue({ id: "i1", amount: 9900, refundedAmount: null });
+        await post({ action: "recordRefund", invoiceNumber: "INV-pay_1", refundedAmount: 4950 });
+        expect(mocks.prisma.invoice.update.mock.calls[0][0].data.status).toBeUndefined();
+    });
+
+    it("refuses a refund for an unknown invoice or above the invoice amount", async () => {
+        mocks.prisma.invoice.findUnique.mockResolvedValueOnce(null);
+        expect((await post({ action: "recordRefund", invoiceNumber: "INV-x", refundedAmount: 100 })).status).toBe(404);
+        mocks.prisma.invoice.findUnique.mockResolvedValueOnce({ id: "i1", amount: 9900, refundedAmount: null });
+        expect((await post({ action: "recordRefund", invoiceNumber: "INV-pay_1", refundedAmount: 9901 })).status).toBe(400);
+        expect(mocks.prisma.invoice.update).not.toHaveBeenCalled();
+    });
+
+    it("records a dispute once", async () => {
+        mocks.prisma.invoice.updateMany.mockResolvedValue({ count: 1 });
+        expect((await post({ action: "recordDispute", invoiceNumber: "INV-pay_1" })).status).toBe(200);
+        expect(mocks.prisma.invoice.updateMany).toHaveBeenCalledWith({
+            where: { invoiceNumber: "INV-pay_1", disputedAt: null },
+            data: { disputedAt: expect.any(Date) },
+        });
+        mocks.prisma.invoice.updateMany.mockResolvedValue({ count: 0 });
+        mocks.prisma.invoice.findUnique.mockResolvedValue(null);
+        expect((await post({ action: "recordDispute", invoiceNumber: "INV-x" })).status).toBe(404);
+    });
+
+    it("records a payout of what is payable, by the signed-in admin", async () => {
+        mocks.prisma.partnerCommission.findMany.mockResolvedValue([{ id: "c1", amount: 3168 }]);
+        mocks.prisma.partnerPayout.create.mockResolvedValue({ id: "po1" });
+        mocks.prisma.partnerCommission.updateMany.mockResolvedValue({ count: 1 });
+        const res = await post({ action: "recordPayout", partnerId: "p1", currency: "usd", reference: "UTR 123" });
+        expect(await res.json()).toEqual({ success: true, payoutId: "po1", amount: 3168 });
+        expect(mocks.prisma.partnerPayout.create.mock.calls[0][0].data).toMatchObject({ partnerId: "p1", currency: "USD", amount: 3168, reference: "UTR 123", createdBy: "admin-1" });
+    });
+
+    it("answers 409 when nothing is payable", async () => {
+        expect((await post({ action: "recordPayout", partnerId: "p1", currency: "USD" })).status).toBe(409);
+        expect(mocks.prisma.partnerPayout.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [{ action: "recordRefund", invoiceNumber: "INV-1", refundedAmount: 10.5 }],
+        [{ action: "recordRefund", invoiceNumber: "INV-1", refundedAmount: "100" }],
+        [{ action: "recordRefund", invoiceNumber: "INV-1", refundedAmount: 0 }],
+        [{ action: "recordPayout", partnerId: "p1" }],
+    ])("rejects bad money input %j", async (body) => {
+        expect((await post(body)).status).toBe(400);
     });
 
     it("answers 409 for a duplicate partner email", async () => {

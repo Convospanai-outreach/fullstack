@@ -1972,10 +1972,15 @@ model Invoice {
   billingState   String?
 
   status       String // paid, refunded
+  // Recorded by an admin (AFF-02): total refunded so far, in the same unit as amount, and when; and when a dispute opened.
+  refundedAmount Int?
+  refundedAt     DateTime?
+  disputedAt     DateTime?
   createdAt    DateTime      @default(now())
   team         Team          @relation(fields: [teamId], references: [id])
   user         User          @relation(fields: [userId], references: [id])
   subscription Subscription? @relation(fields: [subscriptionId], references: [id])
+  partnerCommissions PartnerCommission[]
 
   @@index([teamId])
   @@index([paymentId])
@@ -3681,6 +3686,8 @@ model Partner {
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
   links     PartnerLink[]
+  commissions PartnerCommission[]
+  payouts     PartnerPayout[]
 }
 
 model PartnerLink {
@@ -3722,4 +3729,46 @@ model TeamReferral {
   click     ReferralClick @relation(fields: [clickId], references: [id], onDelete: Cascade)
 
   @@index([linkId])
+}
+
+// Partner commissions (AFF-02). One COMMISSION row per paid subscription invoice of a referred
+// workspace, and REVERSAL rows (negative) when a refund or dispute lands after a payout.
+// sourceKey makes every row idempotent: re-running the sync never adds a second row for the same thing.
+model PartnerCommission {
+  id             String         @id @default(uuid())
+  sourceKey      String         @unique // "inv:<invoiceId>" or "inv:<invoiceId>:rev:<target amount>"
+  partnerId      String
+  teamReferralId String
+  invoiceId      String
+  kind           String // COMMISSION | REVERSAL
+  amount         Int // smallest currency unit; negative for a REVERSAL
+  currency       String
+  baseAmount     Int // invoice amount before tax, after any refund, that the rate applied to
+  rateBps        Int // the rate used, in basis points (3200 = 32%), kept so a later rate change never rewrites history
+  status         String         @default("PENDING") // PENDING | PAID | CANCELLED
+  payableAt      DateTime
+  payoutId       String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  partner        Partner        @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  invoice        Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  payout         PartnerPayout? @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+
+  @@index([partnerId, status])
+  @@index([invoiceId])
+}
+
+// A payout an admin made outside the app and recorded here. No money moves from the app.
+model PartnerPayout {
+  id          String              @id @default(uuid())
+  partnerId   String
+  currency    String
+  amount      Int // smallest currency unit
+  reference   String?
+  createdBy   String
+  paidAt      DateTime            @default(now())
+  partner     Partner             @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  commissions PartnerCommission[]
+
+  @@index([partnerId])
 }
