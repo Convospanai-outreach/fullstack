@@ -44,6 +44,7 @@ import { domainOfEmail, presetForHost, SMTP_PRESETS } from "@/lib/smtpPresets";
 import DomainsStep from "@/components/setup/DomainsStep";
 import WebsiteScanStep, { websiteScanPayload } from "@/components/setup/WebsiteScanStep";
 import { HourglassBuddy } from "@/components/setup/HourglassBuddy";
+import { SetupIntro } from "@/components/setup/SetupIntro";
 
 type SetupStatus = {
   hasAccount: boolean;
@@ -468,6 +469,7 @@ export default function SetupWizardPage() {
 
   return (
     <div className="bg-background text-foreground">
+      <SetupIntro />
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-6 lg:flex-row">
         <aside className="lg:sticky lg:top-[75px] lg:h-[calc(100vh-99px)] lg:w-80">
           <div className="flex h-full flex-col rounded-lg border border-foreground/10 bg-background/70">
@@ -612,10 +614,10 @@ export default function SetupWizardPage() {
 }
 
 const MAILBOX_PROVIDERS = [
-  { id: "GOOGLE", label: "Google Workspace", comingSoon: false },
-  { id: "MICROSOFT", label: "Microsoft 365", comingSoon: false },
-  { id: "SMTP", label: "SMTP", comingSoon: false },
-  { id: "RESEND", label: "Resend", comingSoon: false },
+  { id: "GOOGLE", label: "Google Workspace", hint: "Sign in with Google", comingSoon: false },
+  { id: "MICROSOFT", label: "Microsoft 365", hint: "Sign in with Microsoft", comingSoon: false },
+  { id: "SMTP", label: "SMTP", hint: "Any mail server, app password", comingSoon: false },
+  { id: "RESEND", label: "Resend", hint: "Resend API key", comingSoon: false },
 ] as const;
 
 function MailboxProviderStep(props: {
@@ -718,15 +720,17 @@ function MailboxProviderStep(props: {
           <h3 className="text-xl font-semibold text-foreground">Choose a sending provider</h3>
           <p className="mt-1 text-sm text-muted-foreground">Google Workspace and Microsoft 365 connect via OAuth (recommended — no app password). SMTP and Resend save when you click Continue below.</p>
 
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Sending provider">
             {MAILBOX_PROVIDERS.map((p) => (
               <button
                 key={p.id}
                 type="button"
+                role="radio"
+                aria-checked={provider === p.id}
                 disabled={p.comingSoon}
                 onClick={() => setProvider(p.id)}
                 title={p.comingSoon ? "Coming soon" : undefined}
-                className={`rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${
+                className={`flex min-w-0 flex-col items-start rounded-lg border px-4 py-3 text-left transition ${
                   p.comingSoon
                     ? "cursor-not-allowed border-foreground/5 text-muted-foreground"
                     : provider === p.id
@@ -734,8 +738,11 @@ function MailboxProviderStep(props: {
                       : "border-foreground/10 text-foreground/80 hover:bg-foreground/5"
                 }`}
               >
-                {p.label}
-                {p.comingSoon ? <span className="ml-1.5 rounded-full bg-foreground/5 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Soon</span> : null}
+                <span className="text-sm font-semibold">
+                  {p.label}
+                  {p.comingSoon ? <span className="ml-1.5 rounded-full bg-foreground/5 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Soon</span> : null}
+                </span>
+                <span className="mt-0.5 text-xs font-normal text-muted-foreground">{p.hint}</span>
               </button>
             ))}
           </div>
@@ -744,7 +751,7 @@ function MailboxProviderStep(props: {
             {provider === "SMTP" && (
               <div className="rounded-lg border border-foreground/10 bg-background/40 p-4">
                 <p className="text-sm text-muted-foreground">Any SMTP-capable mail server. Reply detection relies on IMAP polling rather than a native inbox webhook.</p>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                   <Field label="Mail provider">
                     <select
                       className={inputClass}
@@ -803,7 +810,7 @@ function MailboxProviderStep(props: {
             {provider === "RESEND" && (
               <div className="rounded-lg border border-foreground/10 bg-background/40 p-4">
                 <p className="text-sm text-muted-foreground">Send via the Resend API. Reply detection is optional and configured later in Settings → Mailboxes.</p>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                   <Field label="Resend API key">
                     <input type="password" placeholder="re_xxxxxxxxxxxx" className={inputClass} value={props.formData.step3?.resendApiKey || ""} onChange={(event) => setStep3({ resendApiKey: event.target.value })} />
                   </Field>
@@ -929,7 +936,7 @@ function MailboxProviderStep(props: {
           </div>
         </div>
 
-        <div className={`mt-5 grid gap-4 ${provider === "RESEND" ? "" : "sm:grid-cols-[1fr_8rem]"}`}>
+        <div className="mt-5 grid gap-4">
           <Field label="Sending domain">
             <input className={inputClass} value={props.formData.step3?.domain || ""} placeholder="example.com" onChange={(event) => setStep3({ domain: event.target.value })} />
           </Field>
@@ -1548,82 +1555,124 @@ function NotificationsStep() {
   );
 }
 
+// One list per role. Roles are the workspace invite roles the invites API accepts
+// (lib/invitations.ts WORKSPACE_ASSIGNABLE_ROLES); accepting an invite applies that role.
+const INVITE_GROUPS = [
+  { role: "ORG_ADMIN", title: "Admins", text: "Run the workspace with you: settings, mailboxes and integrations, and inviting people.", placeholder: "ops@acme.com" },
+  { role: "SALES_USER", title: "Team", text: "Work leads, campaigns and the inbox day to day.", placeholder: "jane@acme.com\nraj@acme.com" },
+  { role: "CALLER", title: "Human callers", text: "People who make calls for you. They only see the call queue.", placeholder: "calls@acme.com" },
+] as const;
+
+type InviteRole = (typeof INVITE_GROUPS)[number]["role"];
+type InviteResult = { email: string; ok: boolean; error?: string; role: InviteRole };
+
+function parseEmails(text: string) {
+  return Array.from(new Set(text.split(/[\n,]+/).map((value) => value.trim().toLowerCase()).filter((value) => value.length > 0)));
+}
+
 function InviteTeamStep() {
   const apiBase = getBrowserApiBase().replace(/\/$/, "");
-  const [emailsText, setEmailsText] = useState("");
+  const [texts, setTexts] = useState<Record<InviteRole, string>>({ ORG_ADMIN: "", SALES_USER: "", CALLER: "" });
   const [sending, setSending] = useState(false);
-  const [results, setResults] = useState<Array<{ email: string; ok: boolean; error?: string }> | null>(null);
+  const [results, setResults] = useState<InviteResult[] | null>(null);
 
-  const parsed = Array.from(new Set(
-    emailsText
-      .split(/[\n,]+/)
-      .map((value) => value.trim())
-      .filter((value) => value.length > 0)
-  ));
+  const parsed = INVITE_GROUPS.map((group) => ({ role: group.role, emails: parseEmails(texts[group.role]) }));
+  const total = parsed.reduce((sum, group) => sum + group.emails.length, 0);
+  // The same address in two lists would get two invites with different roles: block it.
+  const seen = new Map<string, number>();
+  parsed.forEach((group) => group.emails.forEach((email) => seen.set(email, (seen.get(email) ?? 0) + 1)));
+  const duplicates = [...seen].filter(([, n]) => n > 1).map(([email]) => email);
 
   async function sendInvites() {
-    if (parsed.length === 0) return;
+    if (total === 0 || duplicates.length > 0) return;
     setSending(true);
     setResults(null);
+    const all: InviteResult[] = [];
+    const sentByRole: Partial<Record<InviteRole, boolean>> = {};
     try {
-      const res = await fetch(`${apiBase}/admin/invites`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ emails: parsed }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(data.error || "Failed to send invites");
-        return;
-      }
-      setResults(data.results || []);
-      const succeeded = (data.results || []).filter((r: any) => r.ok).length;
-      if (succeeded > 0) {
-        toast.success(`Sent ${succeeded} invite${succeeded === 1 ? "" : "s"}`);
-        setEmailsText("");
+      // One request per role, in order, so a failure on one list never hides the others.
+      for (const group of parsed) {
+        if (group.emails.length === 0) continue;
+        const res = await fetch(`${apiBase}/admin/invites`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ emails: group.emails, role: group.role }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          group.emails.forEach((email) => all.push({ email, ok: false, error: data.error || "Failed to send invite", role: group.role }));
+          continue;
+        }
+        (data.results || []).forEach((r: { email: string; ok: boolean; error?: string }) => all.push({ ...r, role: group.role }));
+        sentByRole[group.role] = (data.results || []).every((r: { ok: boolean }) => r.ok);
       }
     } catch (error: any) {
       toast.error(error?.message || "Failed to send invites");
     } finally {
+      setResults(all);
+      const succeeded = all.filter((r) => r.ok).length;
+      if (succeeded > 0) toast.success(`Sent ${succeeded} invite${succeeded === 1 ? "" : "s"}`);
+      // Clear only the lists that fully went through, so failed addresses stay to retry.
+      setTexts((current) => {
+        const next = { ...current };
+        (Object.keys(sentByRole) as InviteRole[]).forEach((role) => { if (sentByRole[role]) next[role] = ""; });
+        return next;
+      });
       setSending(false);
     }
   }
+
+  const titleFor = (role: InviteRole) => INVITE_GROUPS.find((group) => group.role === role)!.title;
 
   return (
     <section className={panelClass}>
       <h3 className="text-xl font-semibold text-foreground">Invite your team</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        Add teammates now so they can start working the moment their invite lands. Paste one email per line
-        or separate them with commas. This step is optional and can be skipped.
+        Put each person in the list for the role they need. One email per line, or separate them with commas.
+        This step is optional and can be skipped.
       </p>
-      <Field label="Teammate emails">
-        <textarea
-          className={`${inputClass} mt-2 min-h-32`}
-          placeholder={"jane@yourcompany.com\njohn@yourcompany.com"}
-          value={emailsText}
-          onChange={(event) => setEmailsText(event.target.value)}
-        />
-      </Field>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">{parsed.length} email{parsed.length === 1 ? "" : "s"} ready to invite</p>
+      <div className="mt-5 grid gap-4 lg:grid-cols-3">
+        {INVITE_GROUPS.map((group, i) => (
+          <div key={group.role} className="flex min-w-0 flex-col rounded-lg border border-foreground/10 bg-background/40 p-4">
+            <label htmlFor={`invite-${group.role}`} className="text-sm font-semibold text-foreground">{group.title}</label>
+            <p className="mt-1 text-xs text-muted-foreground">{group.text}</p>
+            <textarea
+              id={`invite-${group.role}`}
+              className={`${inputClass} mt-3 min-h-28 flex-1`}
+              placeholder={group.placeholder}
+              value={texts[group.role]}
+              onChange={(event) => setTexts((current) => ({ ...current, [group.role]: event.target.value }))}
+            />
+            <p className="mt-2 text-xs text-muted-foreground">{parsed[i]!.emails.length} email{parsed[i]!.emails.length === 1 ? "" : "s"}</p>
+          </div>
+        ))}
+      </div>
+      {duplicates.length > 0 && (
+        <p role="alert" className="mt-3 text-sm text-warning">
+          {duplicates.join(", ")} {duplicates.length === 1 ? "is" : "are"} in more than one list. Keep each person in one list.
+        </p>
+      )}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">{total} email{total === 1 ? "" : "s"} ready to invite</p>
         <button
           type="button"
           onClick={sendInvites}
-          disabled={sending || parsed.length === 0}
-          className="rounded-lg bg-primary/90 px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-primary/80 disabled:opacity-60"
+          disabled={sending || total === 0 || duplicates.length > 0}
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
         >
-          {sending ? "Sending..." : `Send invite${parsed.length === 1 ? "" : "s"}`}
+          {sending ? "Sending..." : `Send invite${total === 1 ? "" : "s"}`}
         </button>
       </div>
-      {results && (
+      {results && results.length > 0 && (
         <div className="mt-4 space-y-2">
           {results.map((result) => (
-            <div key={result.email} className="flex items-center justify-between gap-3 rounded-lg border border-foreground/10 bg-background/40 px-3 py-2 text-sm">
-              <span className="truncate text-foreground">{result.email}</span>
+            <div key={`${result.role}-${result.email}`} className="flex items-center justify-between gap-3 rounded-lg border border-foreground/10 bg-background/40 px-3 py-2 text-sm">
+              <span className="min-w-0 truncate text-foreground">{result.email}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{titleFor(result.role)}</span>
               {result.ok ? (
-                <span className="text-success">Invited</span>
+                <span className="shrink-0 text-success">Invited</span>
               ) : (
-                <span className="text-chart-4">{result.error || "Failed"}</span>
+                <span className="shrink-0 text-chart-4">{result.error || "Failed"}</span>
               )}
             </div>
           ))}

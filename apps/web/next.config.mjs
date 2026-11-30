@@ -130,7 +130,7 @@ const nextConfig = {
             '/', '/about', '/blog/:path*', '/careers/:path*', '/contact', '/docs/:path*',
             '/faq', '/help', '/industries/:path*', '/locations/:path*', '/pricing', '/privacy',
             '/products/:path*', '/regions/:path*', '/security', '/support', '/terms',
-            '/trust/:path*', '/vs/:path*', '/data-deletion', '/google-api-disclosure',
+            '/trust/:path*', '/vs/:path*', '/data-deletion', '/google-api-disclosure', '/affiliates',
         ];
         const siteResourcePaths = [
             '/robots.txt', '/sitemap.xml', '/manifest.webmanifest', '/llms.txt', '/llms-full.txt',

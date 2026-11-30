@@ -45,6 +45,7 @@ export default function Footer({ siteUrl, privacyContact, cta }: { siteUrl: stri
                                 <li><Link href={siteUrl + "/help"} className="hover:text-white transition-colors">Help Center</Link></li>
                                 <li><Link href={siteUrl + "/faq"} className="hover:text-white transition-colors">FAQ</Link></li>
                                 <li><Link href={siteUrl + "/support"} className="hover:text-white transition-colors">Support</Link></li>
+                                <li><Link href={siteUrl + "/affiliates"} className="hover:text-white transition-colors">Affiliates</Link></li>
                             </ul>
                         </div>
 
