@@ -15,6 +15,10 @@ describe("journeyNext", () => {
         expect(journeyNext({ ...moving, connectedMailboxes: 0 }, []).action?.href).toBe("/settings/mailboxes");
     });
 
+    it("still nudges about replies when no mailbox is connected", () => {
+        expect(journeyNext({ ...moving, connectedMailboxes: 0 }, [item("unread_replies", 2)]).stage).toBe("respond");
+    });
+
     it("answers replies before approving drafts", () => {
         expect(journeyNext(moving, [item("approvals", 4), item("unread_replies", 1)]).text).toBe("1 reply is waiting for an answer.");
         expect(journeyNext(moving, [item("approvals", 4)]).text).toBe("4 drafts are waiting for your approval.");

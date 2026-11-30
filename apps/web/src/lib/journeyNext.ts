@@ -43,9 +43,6 @@ export function journeyNext(counts: JourneyCounts, needs: NeedsYouItem[] | null)
     if (counts.leads === 0) {
         return { stage: "find", text: "Your funnel is empty. Start with the people you want to reach.", action: { label: "Add leads", href: "/leads/import" } };
     }
-    if (counts.connectedMailboxes === 0) {
-        return { stage: "engage", text: "Connect a mailbox so outreach can go out.", action: { label: "Connect mailbox", href: "/settings/mailboxes" } };
-    }
     const replies = need("unread_replies");
     if (replies) {
         return { stage: "respond", text: `${plural(replies.count, "reply is", "replies are")} waiting for an answer.`, action: { label: "Open Inbox", href: replies.href } };
@@ -53,6 +50,10 @@ export function journeyNext(counts: JourneyCounts, needs: NeedsYouItem[] | null)
     const approvals = need("approvals");
     if (approvals) {
         return { stage: "respond", text: `${plural(approvals.count, "draft is", "drafts are")} waiting for your approval.`, action: { label: "Review drafts", href: approvals.href } };
+    }
+    // After replies and approvals: a team working only LinkedIn or WhatsApp still gets those nudges.
+    if (counts.connectedMailboxes === 0) {
+        return { stage: "engage", text: "Connect a mailbox so outreach can go out.", action: { label: "Connect mailbox", href: "/settings/mailboxes" } };
     }
     if (counts.sentLast7Days === 0) {
         return { stage: "engage", text: "Nothing went out in the last 7 days.", action: { label: "Start a sequence", href: "/campaigns" } };
