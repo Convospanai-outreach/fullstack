@@ -1,4 +1,6 @@
-import type { PrismaClient } from "@prisma/client";
+import type { prisma } from "@/lib/db";
+
+type PrismaClient = typeof prisma;
 
 // Partner commissions (AFF-02). A referred workspace's paid subscription invoices earn its partner
 // 32% of the amount before tax, for invoices paid within 12 months of the workspace's first
