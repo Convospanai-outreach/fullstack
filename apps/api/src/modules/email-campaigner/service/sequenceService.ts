@@ -76,6 +76,20 @@ function db(): SequencePrisma {
     return client as SequencePrisma;
 }
 
+// Who gets the task for a step a person has to do: the campaign owner, else the team owner,
+// else the earliest admin, so a campaign without an owner can't leave the sequence waiting
+// on a task nobody has. Null only when the team has no owner or admin with an account.
+async function manualStepAssignee(teamId: string, campaignOwnerId?: string | null): Promise<string | null> {
+    if (campaignOwnerId) return campaignOwnerId;
+    const admins: Array<{ userId: string | null; role: string }> = await prisma.teamMember.findMany({
+        where: { teamId, userId: { not: null }, role: { in: ["OWNER", "owner", "ADMIN", "admin"] } },
+        orderBy: { createdAt: "asc" },
+        select: { userId: true, role: true },
+    });
+    const owner = admins.find((member) => member.role.toLowerCase() === "owner");
+    return (owner ?? admins[0])?.userId ?? null;
+}
+
 function normalize(value: unknown) {
     return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
@@ -726,12 +740,12 @@ export class SequenceService {
         // (first contact / outside the 24h window) which we don't manage automatically -
         // both cases fall back to a human rep sending the message manually.
         if (!wabaConfig || validation.requiresTemplate) {
-            const ownerId = run.enrollment?.campaign?.ownerId;
-            if (ownerId) {
+            const assigneeId = await manualStepAssignee(run.teamId, run.enrollment?.campaign?.ownerId);
+            if (assigneeId) {
                 const { PipelineService } = await import("@/modules/analytics/service/PipelineService");
                 await PipelineService.createTask({
                     teamId: run.teamId,
-                    userId: ownerId,
+                    userId: assigneeId,
                     leadId: run.leadId,
                     title: `Send WhatsApp message to ${lead.name || lead.email || lead.phone}`,
                     description: !wabaConfig
@@ -845,13 +859,13 @@ export class SequenceService {
             return { runId: run.id, status: "FAILED", errorCode: "MISSING_LINKEDIN_URL" };
         }
 
-        const ownerId = run.enrollment?.campaign?.ownerId;
-        if (ownerId) {
+        const assigneeId = await manualStepAssignee(run.teamId, run.enrollment?.campaign?.ownerId);
+        if (assigneeId) {
             const { PipelineService } = await import("@/modules/analytics/service/PipelineService");
             const actionLabel = findLinkedInActionLabel(run.step?.stepType);
             await PipelineService.createTask({
                 teamId: run.teamId,
-                userId: ownerId,
+                userId: assigneeId,
                 leadId: run.leadId,
                 title: `LinkedIn: ${actionLabel} for ${lead.fullName || lead.email || lead.linkedIn}`,
                 description: run.step?.body
