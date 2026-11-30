@@ -476,3 +476,41 @@ export async function completeLinkedInStep(params: { teamId: string; userId: str
     const { resumed } = await SequenceService.completeManualRun(params.teamId, params.runId, now);
     return { success: true as const, action: step.action, sequenceResumed: resumed };
 }
+
+// A fresh draft for one step in that list (OPEN-368): an invitation note or a message written now
+// with the current LinkedIn prompt, length limits and critic, the same path the sequence worker
+// uses. Shown to the person to review and send themselves; the saved step text is not changed and
+// nothing is sent. Billed to the team like any AI draft.
+export async function writeLinkedInStepDraft(params: { teamId: string; userId: string; runId: string }) {
+    const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
+    const step = await SequenceService.findDueLinkedInStep(params.teamId, params.runId, params.userId);
+    if (!step) throw new Error("Step not found");
+    if (!step.draftKind || !step.leadId) throw new Error("This step has no message to write");
+
+    const lead = await prisma.lead.findFirst({
+        // A lead's team is its own column, or its campaign's for older leads (OPEN-231).
+        where: { id: step.leadId, OR: [{ teamId: params.teamId }, { campaign: { teamId: params.teamId } }] },
+        select: { enrichedData: true, linkedIn: true },
+    });
+    if (!lead) throw new Error("Lead not found");
+
+    const [{ aiService }, { buildFollowUpPrompt }, { fitLinkedinText }, { linkedinCriticEnabled, reviewLinkedinDraft }] = await Promise.all([
+        import("@/lib/aiService"),
+        import("@/lib/ai/linkedinDraftPrompt"),
+        import("@/lib/ai/linkedinLength"),
+        import("@/modules/email-campaigner/service/linkedinCritic"),
+    ]);
+    const kind = step.draftKind;
+    const context = lead.enrichedData
+        ? JSON.stringify(lead.enrichedData)
+        : `${kind === "connect" ? "Connect with" : "Follow up with"} lead at ${lead.linkedIn}`;
+    let message = kind === "connect"
+        ? await aiService.generateConnectionMessage(context, params.teamId)
+        : await aiService.askAI(buildFollowUpPrompt(context), params.teamId, { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP" });
+    // Trimmed before the critic too, so a "passed" review covers the text that is shown.
+    message = fitLinkedinText(message || "", kind);
+    if (linkedinCriticEnabled()) message = (await reviewLinkedinDraft(kind, context, message, params.teamId)).text;
+    message = fitLinkedinText(message, kind);
+    if (!message.trim()) throw new Error("The draft came back empty. Try again.");
+    return { success: true as const, action: step.action, message };
+}

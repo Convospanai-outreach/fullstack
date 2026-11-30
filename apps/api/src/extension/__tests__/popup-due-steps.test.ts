@@ -8,8 +8,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const extDir = path.resolve(__dirname, "..");
 const read = (file: string) => fs.readFileSync(path.join(extDir, file), "utf8");
 
-const jane = { runId: "run-jane", name: "Jane Doe", company: "Acme", profileUrl: "https://www.linkedin.com/in/jane-doe/", action: "Send chat message", message: "Hi Jane", sequence: "Outbound" };
-const omar = { runId: "run-omar", name: "Omar Ali", company: "", profileUrl: "https://www.linkedin.com/in/omar-ali/", action: "Visit profile", message: "", sequence: "Outbound" };
+const jane = { runId: "run-jane", name: "Jane Doe", company: "Acme", profileUrl: "https://www.linkedin.com/in/jane-doe/", action: "Send chat message", message: "Hi Jane", canDraft: true, sequence: "Outbound" };
+const omar = { runId: "run-omar", name: "Omar Ali", company: "", profileUrl: "https://www.linkedin.com/in/omar-ali/", action: "Visit profile", message: "", canDraft: false, sequence: "Outbound" };
 
 let background: Record<string, any>;
 let chrome: any;
@@ -98,6 +98,39 @@ describe("popup: Due tab", () => {
 
         expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(7, { type: "CMF_SHOW_DRAFT", name: "Jane Doe", message: "Hi Jane" }, expect.any(Function));
         expect(document.getElementById("statusMsg")?.textContent).toContain("Click Message on the profile");
+    });
+
+    it("offers a fresh draft only for a step with a message to write", async () => {
+        await openPopup("https://www.linkedin.com/in/jane-doe/");
+
+        expect(button(items()[0], "Write a fresh draft")).toBeDefined();
+        expect(button(items()[1], "Write a fresh draft")).toBeUndefined();
+    });
+
+    it("shows the fresh draft in place, and Copy and Put in message box then use it", async () => {
+        background.CMF_DRAFT_STEP = { ok: true, message: "Hi Jane, a fresh note" };
+        await openPopup("https://www.linkedin.com/in/jane-doe/");
+
+        button(items()[0], "Write a fresh draft")!.click();
+        await settle();
+
+        expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: "CMF_DRAFT_STEP", runId: "run-jane" });
+        expect(items()[0].querySelector(".due-message")?.textContent).toBe("Hi Jane, a fresh note");
+        expect(document.getElementById("statusMsg")?.textContent).toBe("Fresh draft written. Review it before you send it.");
+        button(items()[0], "Put in message box")!.click();
+        expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(7, { type: "CMF_SHOW_DRAFT", name: "Jane Doe", message: "Hi Jane, a fresh note" }, expect.any(Function));
+    });
+
+    it("keeps the old text and says why when no draft could be written", async () => {
+        background.CMF_DRAFT_STEP = { ok: false, error: "Your workspace is out of AI credits." };
+        await openPopup("https://www.linkedin.com/in/jane-doe/");
+
+        button(items()[0], "Write a fresh draft")!.click();
+        await settle();
+
+        expect(items()[0].querySelector(".due-message")?.textContent).toBe("Hi Jane");
+        expect(button(items()[0], "Write a fresh draft")!.disabled).toBe(false);
+        expect(document.getElementById("statusMsg")?.textContent).toBe("Your workspace is out of AI credits.");
     });
 
     it("marks a step done and reloads the list", async () => {

@@ -1,11 +1,18 @@
-# Chrome Web Store submission notes (1.2.3)
+# Chrome Web Store submission notes (1.3.0)
 
 Text for the store form when uploading `dist/CraftMyFunnel-extension.zip` (archive it as
-`CraftMyFunnel-extension-1.2.3.zip`). The store only accepts a real zip file (a tar archive renamed
+`CraftMyFunnel-extension-1.3.0.zip`). The store only accepts a real zip file (a tar archive renamed
 .zip is rejected), and its version must be higher than the last one uploaded. Check each answer against the build before submitting.
 Do not put the reviewer's test account in this file; it goes in the dashboard's "Test instructions".
 
-## What is new in 1.2.3
+## What is new in 1.3.0
+
+- Due tab: an invitation or message step has a "Write a fresh draft" button. It asks the workspace
+  (`POST /api/extension/steps/<id>/draft`, same sync token as "Mark done") to write a new draft with
+  the current prompts. The draft replaces the text shown for that step; the person still reviews it
+  and sends it on LinkedIn themselves. Nothing is sent or saved by the extension. No new permissions.
+
+## What was new in 1.2.3
 
 - The CraftMyFunnel app moved to `https://app.craftmyfunnel.live`; `craftmyfunnel.live` is now the
   marketing site. `externally_connectable` adds `https://app.craftmyfunnel.live/*` so the connect page

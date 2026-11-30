@@ -121,6 +121,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
+  if (msg?.type === "CMF_DRAFT_STEP") {
+    draftStep(msg.runId).then(sendResponse);
+    return true;
+  }
+
   if (msg?.type === "CMF_CLEAR_LOCAL_DATA") {
     clearLocalData().then(sendResponse);
     return true;
@@ -530,6 +535,24 @@ async function markStepDone(runId) {
     const activityLog = addActivity(state.activityLog, `LinkedIn step done: ${data.action || ""}`);
     await chrome.storage.local.set({ activityLog });
     return { ok: true, ...data, activityLog };
+  } catch (error) {
+    return { ok: false, error: error?.message || "Workspace unavailable." };
+  }
+}
+
+// A fresh draft for a due step, written now with the current prompts. Nothing is saved or sent.
+async function draftStep(runId) {
+  const state = await getState();
+  const request = workspaceRequest(state.settings);
+  if (!request || !runId) return { ok: false, error: "Connect CraftMyFunnel in Settings first." };
+  try {
+    const response = await fetch(`${request.workspaceUrl}/api/extension/steps/${encodeURIComponent(runId)}/draft`, {
+      method: "POST",
+      headers: request.headers
+    });
+    const data = await readWorkspaceReply(response);
+    if (!response.ok || data.success === false) return { ok: false, error: data.error || `Workspace returned ${response.status}.` };
+    return { ok: true, message: typeof data.message === "string" ? data.message : "" };
   } catch (error) {
     return { ok: false, error: error?.message || "Workspace unavailable." };
   }
