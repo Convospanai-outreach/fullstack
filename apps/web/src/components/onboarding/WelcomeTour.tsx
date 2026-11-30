@@ -3,14 +3,24 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 
-// Tour steps — one per sidebar area plus the Help menu. Targets must match real hrefs
+// Tour steps — three intro messages on the page heading, then one per sidebar area plus the Help menu. Targets must match real hrefs
 // in DashboardSidebar.tsx (scoped to the sidebar nav, since the logo also links to
 // /dashboard) or the data-tour hook on WorkspaceHelpPanel.
 // Copy is grounded in apps/web/src/lib/featureHelp.ts — see OPEN-83 follow-up.
 const TOUR_STEPS = [
     {
         target: "h1",
-        content: "Welcome to CraftMyFunnel! Here's a 60-second map of your workspace.",
+        content: "Let's Craft Your Funnel.",
+        position: "bottom",
+    },
+    {
+        target: "h1",
+        content: "Let's power up your engine.",
+        position: "bottom",
+    },
+    {
+        target: "h1",
+        content: "Answer a few questions, add your domain, integrate your LinkedIn and add your WhatsApp.",
         position: "bottom",
     },
     {
