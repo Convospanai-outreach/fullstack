@@ -59,7 +59,7 @@ describe("legacyProvenance with a critic", () => {
 describe("linkedinProvenance", () => {
     it("names the connection or follow-up prompt, with no critic or context", () => {
         expect(linkedinProvenance("connect")).toMatchObject({ node: "linkedin", prompts: { draft: "linkedin.connect@v4", critique: "none" }, critique: "unreviewed" });
-        expect(linkedinProvenance("followUp").prompts.draft).toBe("linkedin.followUp@v3");
+        expect(linkedinProvenance("followUp").prompts.draft).toBe("linkedin.followUp@v4");
         expect(readProvenance(JSON.parse(JSON.stringify(linkedinProvenance("connect"))))).toEqual(linkedinProvenance("connect"));
     });
 });
@@ -72,7 +72,7 @@ describe("linkedinProvenance with a critic", () => {
 
 describe("screened LinkedIn drafts", () => {
     it("name the Jev screen instead of the LinkedIn critic prompt", () => {
-        expect(linkedinProvenance("followUp", { critique: "screened" })).toMatchObject({ critique: "screened", prompts: { draft: "linkedin.followUp@v3", critique: JEV_SCREEN_REF } });
+        expect(linkedinProvenance("followUp", { critique: "screened" })).toMatchObject({ critique: "screened", prompts: { draft: "linkedin.followUp@v4", critique: JEV_SCREEN_REF } });
     });
 });
 
