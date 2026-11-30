@@ -3,6 +3,7 @@ import { syncGoogleUserToApp, FREE_TEAM_INITIAL_CREDITS } from "../googleOnboard
 import { prisma } from "@/lib/db";
 import { findValidInvitation } from "@/lib/invitations";
 import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
+import { bindTeamReferral, usableReferralClickId } from "@/lib/referrals";
 import { UserRole } from "@/types/prisma-safe";
 
 vi.mock("@/lib/db", () => ({
@@ -24,6 +25,8 @@ vi.mock("@/lib/invitations", async (importOriginal) => {
 });
 
 vi.mock("@/lib/sso/oidc", () => ({ isSsoEnforcedForEmail: vi.fn() }));
+
+vi.mock("@/lib/referrals", () => ({ usableReferralClickId: vi.fn(async () => null), bindTeamReferral: vi.fn() }));
 
 describe("syncGoogleUserToApp - SSO enforcement", () => {
     beforeEach(() => {
@@ -341,5 +344,43 @@ describe("syncGoogleUserToApp - open signup (no invite, no inviteRequest)", () =
         expect(mockTx.team.create).toHaveBeenCalledWith(
             expect.objectContaining({ data: expect.objectContaining({ credits: FREE_TEAM_INITIAL_CREDITS }) })
         );
+    });
+});
+
+describe("syncGoogleUserToApp - partner referral", () => {
+    const tx = {
+        user: { create: vi.fn(), findUnique: vi.fn() },
+        team: { create: vi.fn() },
+        inviteRequest: { update: vi.fn() },
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        (isSsoEnforcedForEmail as Mock).mockResolvedValue(false);
+        (prisma.user.findUnique as Mock).mockResolvedValue(null);
+        (prisma.userInvitation.findFirst as Mock).mockResolvedValue(null);
+        (prisma.inviteRequest.findFirst as Mock).mockResolvedValue(null);
+        (prisma.$transaction as Mock).mockImplementation((cb: any) => cb(tx));
+        tx.user.create.mockResolvedValue({ id: "user-9" });
+        tx.team.create.mockResolvedValue({ id: "team-9" });
+        tx.user.findUnique.mockResolvedValue({ id: "user-9", memberships: [] });
+    });
+
+    it("credits the brand-new team to the partner link from the sign-up browser", async () => {
+        (usableReferralClickId as Mock).mockResolvedValue("click-1");
+
+        await syncGoogleUserToApp({ email: "new@person.com", referralToken: "token-1" });
+
+        expect(usableReferralClickId).toHaveBeenCalledWith("token-1", "new@person.com");
+        expect(bindTeamReferral).toHaveBeenCalledWith(tx, { clickId: "click-1", teamId: "team-9", userId: "user-9", email: "new@person.com" });
+    });
+
+    it("credits nothing without a usable link", async () => {
+        (usableReferralClickId as Mock).mockResolvedValue(null);
+
+        await syncGoogleUserToApp({ email: "new@person.com" });
+
+        expect(tx.team.create).toHaveBeenCalled();
+        expect(bindTeamReferral).not.toHaveBeenCalled();
     });
 });

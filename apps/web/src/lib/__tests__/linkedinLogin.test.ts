@@ -123,12 +123,13 @@ describe("linkedInSignIn - a LinkedIn profile not connected to any account", () 
     });
 
     it("creates a new account and team for a verified email nobody has, carrying the invite token", async () => {
-        mockCookies.mockResolvedValue({ get: vi.fn().mockReturnValue({ value: "invite-123" }), getAll: vi.fn().mockReturnValue([]) });
+        const jar: Record<string, { value: string }> = { "cmf-invite-token": { value: "invite-123" }, "cmf-ref": { value: "ref-1" } };
+        mockCookies.mockResolvedValue({ get: vi.fn((name: string) => jar[name]), getAll: vi.fn().mockReturnValue([]) });
         mockSyncGoogleUserToApp.mockResolvedValue({ id: "new-user" });
 
         expect(await linkedInSignIn("li-sub", { ...verified, email: "Ada@Example.com" })).toBe(true);
 
-        expect(mockSyncGoogleUserToApp).toHaveBeenCalledWith({ email: "ada@example.com", name: "Ada Lovelace", inviteToken: "invite-123" });
+        expect(mockSyncGoogleUserToApp).toHaveBeenCalledWith({ email: "ada@example.com", name: "Ada Lovelace", inviteToken: "invite-123", referralToken: "ref-1" });
     });
 
     it.each([

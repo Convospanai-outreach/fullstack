@@ -59,7 +59,8 @@ describe("authOptions.callbacks.signIn - Google branch", () => {
 
     it("creates a new user via syncGoogleUserToApp and attaches the id (signup is open, invite optional)", async () => {
         mockPrisma.user.findUnique.mockResolvedValue(null);
-        mockCookies.mockResolvedValue({ get: vi.fn().mockReturnValue({ value: "invite-token-123" }) });
+        const jar: Record<string, { value: string }> = { "cmf-invite-token": { value: "invite-token-123" }, "cmf-ref": { value: "ref-token-1" } };
+        mockCookies.mockResolvedValue({ get: vi.fn((name: string) => jar[name]) });
         mockSyncGoogleUserToApp.mockResolvedValue({ id: "new-user-1" });
         const user: { email: string; id?: string } = { email: "new@example.com" };
 
@@ -69,6 +70,7 @@ describe("authOptions.callbacks.signIn - Google branch", () => {
             email: "new@example.com",
             name: "Ada Lovelace",
             inviteToken: "invite-token-123",
+            referralToken: "ref-token-1",
             hostedDomain: undefined,
         });
         expect(result).toBe(true);

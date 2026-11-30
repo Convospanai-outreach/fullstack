@@ -14,6 +14,7 @@ import {
   History,
   Inbox,
   Briefcase,
+  Handshake,
   KeyRound,
   Layers,
   Lock,
@@ -38,6 +39,7 @@ import PlacementInboxesTab from "./PlacementInboxesTab";
 import ServerErrorsTab from "./ServerErrorsTab";
 import EnquiriesTab from "./EnquiriesTab";
 import ApplicationsTab from "./ApplicationsTab";
+import PartnersTab from "./PartnersTab";
 import SearchReportTab from "./SearchReportTab";
 import UserControls from "./UserControls";
 import PlanOverride from "./PlanOverride";
@@ -284,7 +286,7 @@ const ADMIN_TOOLS = [
   { href: "/admin/audit", label: "Audit trail" },
 ];
 
-type TabType = "activity" | "usage" | "billing" | "api" | "health" | "serverErrors" | "enquiries" | "applications" | "features" | "auditLog" | "sending" | "placement" | "searchReport";
+type TabType = "activity" | "usage" | "billing" | "api" | "health" | "serverErrors" | "enquiries" | "applications" | "partners" | "features" | "auditLog" | "sending" | "placement" | "searchReport";
 
 export default function SuperAdminDashboardClient({ onLoggedOut }: { onLoggedOut: () => void }) {
   const [range, setRange] = useState("30d");
@@ -616,6 +618,12 @@ export default function SuperAdminDashboardClient({ onLoggedOut }: { onLoggedOut
                 onClick={() => setActiveTab("applications")}
                 icon={Briefcase}
                 label="Job Applications"
+              />
+              <TabButton
+                active={activeTab === "partners"}
+                onClick={() => setActiveTab("partners")}
+                icon={Handshake}
+                label="Partners"
               />
               <TabButton
                 active={activeTab === "features"}
@@ -1087,6 +1095,7 @@ export default function SuperAdminDashboardClient({ onLoggedOut }: { onLoggedOut
             {activeTab === "enquiries" && <EnquiriesTab onLoggedOut={onLoggedOut} />}
             {activeTab === "searchReport" && <SearchReportTab onLoggedOut={onLoggedOut} />}
             {activeTab === "applications" && <ApplicationsTab onLoggedOut={onLoggedOut} />}
+            {activeTab === "partners" && <PartnersTab onLoggedOut={onLoggedOut} />}
 
             {activeTab === "features" && <FeaturesTab teams={data.teams} onLoggedOut={onLoggedOut} />}
             {activeTab === "placement" && <PlacementInboxesTab />}

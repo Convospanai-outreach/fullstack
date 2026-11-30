@@ -2062,6 +2062,8 @@ model User {
   clerkUserId         String?            @unique @map("clerk_user_id")
   email               String             @unique
   password            String? // <-- Add this line
+  // Partner link click carried from a password signup to team creation after email verification (AFF-01).
+  pendingReferralClickId String?
   // Collected at password signup / the post-Google profile-completion step (/complete-profile).
   // profileCompletedAt gates the dashboard; null = still owes the form.
   firstName           String?
@@ -3664,4 +3666,60 @@ model DmFlowEvent {
 
   @@unique([runId, sourceKey])
   @@index([kind, createdAt])
+}
+
+
+// Partner referrals (AFF-01). Invite-only: a superadmin adds a partner and issues links. A click on a
+// link is recorded with no IP or browser details; a brand-new workspace created by a brand-new user in
+// the same browser session is credited to the first link they clicked, once. Payouts are not modelled.
+model Partner {
+  id        String        @id @default(uuid())
+  email     String        @unique
+  name      String
+  status    String        @default("approved") // approved | suspended
+  createdBy String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  links     PartnerLink[]
+}
+
+model PartnerLink {
+  id        String          @id @default(uuid())
+  partnerId String
+  code      String          @unique
+  label     String?
+  status    String          @default("active") // active | revoked
+  createdAt DateTime        @default(now())
+  revokedAt DateTime?
+  partner   Partner         @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  clicks    ReferralClick[]
+  referrals TeamReferral[]
+
+  @@index([partnerId])
+}
+
+model ReferralClick {
+  id        String        @id @default(uuid())
+  linkId    String
+  createdAt DateTime      @default(now())
+  expiresAt DateTime
+  link      PartnerLink   @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  referral  TeamReferral?
+
+  @@index([linkId, createdAt])
+}
+
+// Bound once per workspace and once per click. teamId/userId are plain ids, so the record outlives a
+// deleted workspace for reconciliation.
+model TeamReferral {
+  id        String        @id @default(uuid())
+  teamId    String        @unique
+  userId    String
+  linkId    String
+  clickId   String        @unique
+  createdAt DateTime      @default(now())
+  link      PartnerLink   @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  click     ReferralClick @relation(fields: [clickId], references: [id], onDelete: Cascade)
+
+  @@index([linkId])
 }

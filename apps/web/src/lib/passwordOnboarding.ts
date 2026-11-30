@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { UserRole } from "@/types/prisma-safe";
 import { isAssignableInviteRole } from "@/lib/invitations";
 import { FREE_TEAM_INITIAL_CREDITS } from "@/lib/googleOnboarding";
+import { bindTeamReferral } from "@/lib/referrals";
 
 // Gives a password-signup user their team once their email is verified.
 // Deliberately not run at registration: a pending invitation or domain claim for
@@ -71,12 +72,16 @@ export async function provisionUserTeam(email: string) {
             }
         }
 
-        await tx.team.create({
+        const team = await tx.team.create({
             data: {
                 name: user.company?.trim() || (user.name ? `${user.name}'s Team` : "My Team"),
                 credits: FREE_TEAM_INITIAL_CREDITS,
                 members: { create: { userId: user.id, email: normalized, role: "owner", status: "active" } },
             },
         });
+        if (user.pendingReferralClickId) {
+            await bindTeamReferral(tx, { clickId: user.pendingReferralClickId, teamId: team.id, userId: user.id, email: normalized });
+            await tx.user.update({ where: { id: user.id }, data: { pendingReferralClickId: null } });
+        }
     });
 }

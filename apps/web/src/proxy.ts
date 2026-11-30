@@ -307,6 +307,8 @@ async function appProxy(req: NextRequest) {
         "/agent-login",
         "/client-login",
         "/signup",
+        // Partner referral links; they only set a cookie and redirect to /signup.
+        "/r",
         "/accept-invite",
         "/forgot-password",
         "/magic-link",

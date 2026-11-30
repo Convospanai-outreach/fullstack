@@ -23,8 +23,10 @@ vi.mock("@/lib/botCheck", () => ({
     looksLikeBot: () => false,
     verifyTurnstile: vi.fn().mockResolvedValue(true),
 }));
+vi.mock("@/lib/referrals", () => ({ REFERRAL_COOKIE: "cmf-ref", usableReferralClickId: vi.fn(async () => null) }));
 
 import { POST } from "./route";
+import { usableReferralClickId } from "@/lib/referrals";
 import { TERMS_VERSION } from "@/lib/passwordAuth";
 
 const signup = {
@@ -37,8 +39,11 @@ const signup = {
     consent: true,
 };
 
-function register(body: unknown = signup) {
-    return POST(new Request("http://localhost/api/register", { method: "POST", body: JSON.stringify(body) }) as any);
+function register(body: unknown = signup, referralCookie?: string) {
+    const req = Object.assign(new Request("http://localhost/api/register", { method: "POST", body: JSON.stringify(body) }), {
+        cookies: { get: (name: string) => (name === "cmf-ref" && referralCookie ? { name, value: referralCookie } : undefined) },
+    });
+    return POST(req as any);
 }
 
 describe("POST /api/register - record of the new account", () => {
@@ -95,5 +100,27 @@ describe("POST /api/register - signup consent", () => {
         expect(data.acceptedTermsAt).toBeInstanceOf(Date);
         expect(data.termsVersion).toBe(TERMS_VERSION);
         expect(data).not.toHaveProperty("consent");
+    });
+});
+
+describe("POST /api/register - partner referral", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockPrisma.user.findUnique.mockResolvedValue(null);
+        mockPrisma.user.create.mockResolvedValue({ id: "user-new" });
+    });
+
+    it("keeps a usable partner click on the new account until its team is created", async () => {
+        vi.mocked(usableReferralClickId).mockResolvedValue("click-1");
+        const res = await register(signup, "token-1");
+        expect(res.status).toBe(201);
+        expect(usableReferralClickId).toHaveBeenCalledWith("token-1", signup.email);
+        expect(mockPrisma.user.create.mock.calls[0]![0].data.pendingReferralClickId).toBe("click-1");
+    });
+
+    it("stores nothing without a usable click", async () => {
+        vi.mocked(usableReferralClickId).mockResolvedValue(null);
+        await register();
+        expect(mockPrisma.user.create.mock.calls[0]![0].data.pendingReferralClickId).toBeNull();
     });
 });
