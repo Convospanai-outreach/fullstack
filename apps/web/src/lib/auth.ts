@@ -15,7 +15,7 @@ import { redirect } from "next/navigation";
 import { UserRole } from "@/types/prisma-safe";
 import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
 import { syncGoogleUserToApp } from "@/lib/googleOnboarding";
-import { REFERRAL_COOKIE } from "@/lib/referrals";
+import { referralTokenFromCookies } from "@/lib/referrals";
 import { authorizeCredentials } from "@/lib/passwordAuth";
 import { provisionUserTeam } from "@/lib/passwordOnboarding";
 import { forgetUserAccess, getUserAccess, sessionVersionMatches } from "@/lib/userAccess";
@@ -152,7 +152,7 @@ export const authOptions: NextAuthOptions = {
                 email,
                 name: googleProfile?.name || user.name || null,
                 inviteToken,
-                referralToken: cookieStore.get(REFERRAL_COOKIE)?.value,
+                referralToken: referralTokenFromCookies((name) => cookieStore.get(name)?.value),
                 // Google's `hd` (hosted domain) claim - only present for a
                 // Workspace account, never a personal Gmail login - lets a
                 // brand-new Workspace user auto-join their company's team if

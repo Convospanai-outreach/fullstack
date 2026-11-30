@@ -13,6 +13,8 @@ import {
     bindTeamReferral,
     readReferralToken,
     recordReferralClick,
+    referralTokenFromCookies,
+    sharedCookieDomain,
     signReferralToken,
     usableReferralClickId,
 } from "@/lib/referrals";
@@ -137,5 +139,32 @@ describe("bindTeamReferral", () => {
         const t = tx();
         expect(await bindTeamReferral(t, { ...input, clickId: null }, NOW)).toBe(false);
         expect(t.referralClick.findUnique).not.toHaveBeenCalled();
+    });
+});
+
+describe("referralTokenFromCookies", () => {
+    const from = (jar: Record<string, string>) => referralTokenFromCookies((name) => jar[name]);
+
+    it("prefers the session link", () => {
+        expect(from({ "cmf-ref": "session", "cmf-ref-kept": "kept", cmf_ref_consent: "granted" })).toBe("session");
+    });
+
+    it("uses the kept link only while the visitor's yes stands", () => {
+        expect(from({ "cmf-ref-kept": "kept", cmf_ref_consent: "granted" })).toBe("kept");
+        expect(from({ "cmf-ref-kept": "kept", cmf_ref_consent: "denied" })).toBeUndefined();
+        expect(from({ "cmf-ref-kept": "kept" })).toBeUndefined();
+    });
+});
+
+describe("sharedCookieDomain", () => {
+    it.each([
+        ["app.craftmyfunnel.live", "craftmyfunnel.live"],
+        ["craftmyfunnel.live", "craftmyfunnel.live"],
+        ["app.example.com:443", "example.com"],
+        ["localhost:3000", undefined],
+        ["127.0.0.1", undefined],
+        [null, undefined],
+    ])("%s -> %s", (host, domain) => {
+        expect(sharedCookieDomain(host)).toBe(domain);
     });
 });

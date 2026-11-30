@@ -1,31 +1,49 @@
 import { NextRequest, NextResponse } from "next/server";
 import { applyRateLimit, RATE_LIMITS } from "@/lib/rateLimit";
-import { recordReferralClick, readReferralToken, referralsEnabled, REFERRAL_COOKIE } from "@/lib/referrals";
+import {
+    recordReferralClick,
+    readReferralToken,
+    referralsEnabled,
+    referralTokenFromCookies,
+    verifyReferralToken,
+    REFERRAL_CONSENT_COOKIE,
+    REFERRAL_COOKIE,
+    REFERRAL_KEPT_COOKIE,
+} from "@/lib/referrals";
 import { serializeCookie } from "@/lib/superadmin/cookieHeader";
 
 // A partner's referral link. Always ends on the sign-up page, whatever the code, so the link does
-// not reveal whether a code exists. The first partner link a visitor uses is the one kept; the
-// cookie lasts until the browser closes.
+// not reveal whether a code exists. The first partner link a visitor uses is the one kept. The
+// token lasts until the browser closes, and for up to 60 days only if the visitor has agreed;
+// a visitor who hasn't answered yet is asked on the sign-up page.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ code: string }> }) {
     const limited = await applyRateLimit(req, RATE_LIMITS.PUBLIC, "referral-click");
     if (limited) return limited;
 
-    const response = NextResponse.redirect(new URL("/signup", req.url));
+    const cookies: string[] = [];
+    let target = "/signup";
     try {
-        if (!(await referralsEnabled())) return response;
-        const { code } = await params;
-        const token = await recordReferralClick(code);
-        if (token && !readReferralToken(req.cookies.get(REFERRAL_COOKIE)?.value)) {
-            // No Max-Age: a session cookie, gone when the browser closes.
-            response.headers.append("Set-Cookie", serializeCookie(REFERRAL_COOKIE, token, {
-                httpOnly: true,
-                secure: process.env.NODE_ENV === "production",
-                sameSite: "lax",
-                path: "/",
-            }));
+        if (await referralsEnabled()) {
+            const { code } = await params;
+            const token = await recordReferralClick(code);
+            const existing = referralTokenFromCookies((name) => req.cookies.get(name)?.value);
+            if (token && !readReferralToken(existing)) {
+                const secure = process.env.NODE_ENV === "production";
+                cookies.push(serializeCookie(REFERRAL_COOKIE, token, { httpOnly: true, secure, sameSite: "lax", path: "/" }));
+                const consent = req.cookies.get(REFERRAL_CONSENT_COOKIE)?.value;
+                const expiresAt = verifyReferralToken(token)?.expiresAt;
+                if (consent === "granted" && expiresAt) {
+                    const maxAge = Math.floor((expiresAt.getTime() - Date.now()) / 1000);
+                    cookies.push(serializeCookie(REFERRAL_KEPT_COOKIE, token, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge }));
+                } else if (consent !== "denied") {
+                    target = "/signup?partner=1";
+                }
+            }
         }
     } catch (error) {
         console.error("referral click failed", error);
     }
+    const response = NextResponse.redirect(new URL(target, req.url));
+    for (const cookie of cookies) response.headers.append("Set-Cookie", cookie);
     return response;
 }

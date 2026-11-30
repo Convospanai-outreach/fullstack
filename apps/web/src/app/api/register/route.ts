@@ -5,7 +5,7 @@ import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
 import { hashPassword, registerSchema, TERMS_VERSION } from "@/lib/passwordAuth";
 import { allowForEmail, clientIpFromRequest, isBreachedPassword, looksLikeBot, verifyTurnstile } from "@/lib/botCheck";
 import { logger } from "@/lib/logger";
-import { REFERRAL_COOKIE, usableReferralClickId } from "@/lib/referrals";
+import { referralTokenFromCookies, usableReferralClickId } from "@/lib/referrals";
 
 export async function POST(req: NextRequest) {
     const { prisma } = await import("@/lib/db");
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     }
 
     // A partner link clicked in this browser; credited when the team is created after verification.
-    const pendingReferralClickId = await usableReferralClickId(req.cookies.get(REFERRAL_COOKIE)?.value, email);
+    const pendingReferralClickId = await usableReferralClickId(referralTokenFromCookies((name) => req.cookies.get(name)?.value), email);
 
     try {
         const created = await prisma.user.create({

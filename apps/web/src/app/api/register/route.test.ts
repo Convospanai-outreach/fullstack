@@ -23,7 +23,10 @@ vi.mock("@/lib/botCheck", () => ({
     looksLikeBot: () => false,
     verifyTurnstile: vi.fn().mockResolvedValue(true),
 }));
-vi.mock("@/lib/referrals", () => ({ REFERRAL_COOKIE: "cmf-ref", usableReferralClickId: vi.fn(async () => null) }));
+vi.mock("@/lib/referrals", () => ({
+    referralTokenFromCookies: (get: (name: string) => string | undefined) => get("cmf-ref"),
+    usableReferralClickId: vi.fn(async () => null),
+}));
 
 import { POST } from "./route";
 import { usableReferralClickId } from "@/lib/referrals";

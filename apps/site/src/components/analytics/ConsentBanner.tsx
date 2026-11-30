@@ -5,6 +5,22 @@ import { useEffect, useState } from "react";
 const STORAGE_KEY = "cmf_analytics_consent";
 type Choice = "granted" | "denied";
 
+// Separate from analytics: whether the app may keep a partner's referral link for up to 60 days.
+// A cookie on the parent domain, because the app (where the link is used) reads it too.
+const REFERRAL_CONSENT_COOKIE = "cmf_ref_consent";
+
+function readReferralChoice(): Choice | null {
+  const value = document.cookie.split("; ").find((c) => c.startsWith(`${REFERRAL_CONSENT_COOKIE}=`))?.split("=")[1];
+  return value === "granted" || value === "denied" ? value : null;
+}
+
+function writeReferralChoice(choice: Choice) {
+  const host = window.location.hostname;
+  const domain = host.includes(".") && !/^[\d.]+$/.test(host) ? `; domain=${host.split(".").slice(-2).join(".")}` : "";
+  const secure = window.location.protocol === "https:" ? "; secure" : "";
+  document.cookie = `${REFERRAL_CONSENT_COOKIE}=${choice}; path=/; max-age=${365 * 24 * 60 * 60}; samesite=lax${domain}${secure}`;
+}
+
 function readChoice(): Choice | null {
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
@@ -61,12 +77,14 @@ function applyChoice(choice: Choice, measurementId: string) {
 
 export function ConsentBanner({ measurementId }: { measurementId: string }) {
   const [choice, setChoice] = useState<Choice | null>(null);
+  const [referralChoice, setReferralChoice] = useState<Choice | null>(null);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const stored = readChoice();
     setChoice(stored);
+    setReferralChoice(readReferralChoice());
     setOpen(stored === null);
     setReady(true);
     if (stored) applyChoice(stored, measurementId);
@@ -81,6 +99,11 @@ export function ConsentBanner({ measurementId }: { measurementId: string }) {
     setChoice(next);
     setOpen(false);
     applyChoice(next, measurementId);
+  };
+
+  const decideReferral = (next: Choice) => {
+    writeReferralChoice(next);
+    setReferralChoice(next);
   };
 
   if (!ready) return null;
@@ -100,7 +123,7 @@ export function ConsentBanner({ measurementId }: { measurementId: string }) {
   return (
     <div
       role="dialog"
-      aria-label="Analytics cookie preferences"
+      aria-label="Cookie preferences"
       className="fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-xl rounded-xl border border-border bg-background p-4 text-sm text-foreground shadow-2xl"
     >
       <p>
@@ -123,6 +146,31 @@ export function ConsentBanner({ measurementId }: { measurementId: string }) {
         >
           Accept
         </button>
+      </div>
+      <div className="mt-3 border-t border-border pt-3">
+        <p className="text-xs">
+          Partner referrals: if a partner&apos;s link brought you here, may we remember it for up to 60 days so they are
+          credited if you sign up later?{" "}
+          {referralChoice ? `Current choice: ${referralChoice === "granted" ? "yes" : "no"}.` : "Not asked yet; this is separate from analytics."}
+        </p>
+        <div className="mt-2 flex gap-2 text-xs">
+          <button
+            type="button"
+            aria-pressed={referralChoice === "denied"}
+            onClick={() => decideReferral("denied")}
+            className="rounded-lg border border-border px-3 py-1 font-medium hover:bg-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/30"
+          >
+            No
+          </button>
+          <button
+            type="button"
+            aria-pressed={referralChoice === "granted"}
+            onClick={() => decideReferral("granted")}
+            className="rounded-lg border border-border px-3 py-1 font-medium hover:bg-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/30"
+          >
+            Yes, remember it
+          </button>
+        </div>
       </div>
     </div>
   );

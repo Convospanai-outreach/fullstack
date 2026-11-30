@@ -44,6 +44,11 @@ export default function PrivacyPolicyPage() {
             We do not sell user data. We may share limited information with service providers that help us operate hosting, databases, authentication, email delivery, logging, security, and customer support, only as needed to provide the service, comply with law, or protect the service.
           </p>
 
+          <h2>Partner referral links</h2>
+          <p>
+            If you arrive through a partner&apos;s referral link, we record that the link was opened (not your IP address or device details) and keep which link you used in a cookie until you close your browser. If you also agree, separately from analytics, we keep it for up to 60 days so the partner is credited if you sign up on a later visit. You can change that choice any time in Cookie settings. If you create a new workspace, we record which partner link it came from.
+          </p>
+
           <h2>Data security</h2>
           <p>
             We use access controls, encrypted secret storage where applicable, and operational safeguards to protect user information. Users should only connect accounts, domains, and mailboxes they are authorized to use.
