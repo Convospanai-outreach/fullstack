@@ -1,8 +1,7 @@
 import type { Breadcrumb, Event } from "@sentry/nextjs";
 
-// Scrubs personal data and credentials from everything apps/web sends to Sentry (server and
-// browser). Mirrors apps/api/src/lib/sentry.ts. Imported by instrumentation-client.ts, so it
-// must stay free of Node-only modules.
+// Scrubs personal data and credentials from everything the site's server sends to Sentry
+// (src/instrumentation.ts; the site has no browser Sentry). Mirrors apps/api/src/lib/sentry.ts.
 
 const URL_KEYS = new Set(["url", "url.full", "http.url", "http.target", "from", "to"]);
 const DROPPED_KEYS = new Set(["http.query", "url.query", "http.client_ip", "client.address"]);
@@ -89,16 +88,4 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
     if (typeof breadcrumb.message === "string") breadcrumb.message = redactText(breadcrumb.message);
     scrubData(breadcrumb.data);
     return breadcrumb;
-}
-
-/**
- * Session replay custom events (navigation spans, breadcrumbs) carry page URLs, which can hold
- * invite and verification tokens. DOM snapshot events can't be changed by this hook.
- */
-export function scrubRecordingEvent<T>(event: T): T {
-    const record = event as { data?: { payload?: unknown } };
-    if (record?.data && "payload" in record.data) {
-        record.data.payload = redactDeep(record.data.payload);
-    }
-    return event;
 }
