@@ -5,6 +5,9 @@ export const dynamic = "force-dynamic";
 
 // Outreach someone logged or the app sent, per channel (same activity types the home overview counts).
 const TOUCH_TYPES = ["LINKEDIN_OUTREACH_DONE", "LINKEDIN_CONTACTED", "LINKEDIN_REPLIED", "CALL_CONTACTED", "CALL_REPLIED"];
+// Outreach done this week. A logged LinkedIn reply is the lead's action, not a send; a call that became a
+// conversation (CALL_REPLIED) is still a call made.
+const SENT_TYPES = ["LINKEDIN_OUTREACH_DONE", "LINKEDIN_CONTACTED", "CALL_CONTACTED", "CALL_REPLIED"];
 // Pipeline states only move on buyer signals, so these are the reliable funnel stages.
 const ENGAGED_STATES = ["WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED"];
 const MEETING_STATES = ["MEETING_CONFIRMED", "COMPLETED"];
@@ -36,7 +39,7 @@ export async function GET() {
             prisma.lead.count({ where: { teamId, pipelineState: { in: HOT_STATES } } }),
             prisma.email.count({ where: { lead: { teamId }, status: "sent", createdAt: { gte: since } } }),
             prisma.whatsAppMessage.count({ where: { lead: { teamId }, direction: "OUTBOUND", createdAt: { gte: since } } }),
-            prisma.leadActivity.count({ where: { lead: { teamId }, type: { in: TOUCH_TYPES }, createdAt: { gte: since } } }),
+            prisma.leadActivity.count({ where: { lead: { teamId }, type: { in: SENT_TYPES }, createdAt: { gte: since } } }),
             prisma.connectedMailbox.count({ where: { teamId, status: "CONNECTED" } }),
         ]);
 
