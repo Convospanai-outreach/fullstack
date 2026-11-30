@@ -13,6 +13,7 @@
  * - Updated: sidebar offset updated to lg:pl-[232px] (matching the sidebar width)
  * - Kept: Omnibox, ConnectionStatusBar
  * - Added: SectionTabs above every page (the current sidebar section's pages as tabs)
+ * - Added: JourneyBar, fixed under the header on every page (funnel counts + next step)
  * - Removed: clerk-sync auth gate - proxy.ts's own session check (token-based,
  *   provider-agnostic) already covers unauthenticated access; the extra gate
  *   here only ever guarded a Clerk-specific async-webhook race.
@@ -22,6 +23,7 @@ import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
+import { JourneyBar } from "@/components/dashboard/JourneyBar";
 import { Omnibox } from "@/components/dashboard/Omnibox";
 import { SectionTabs } from "@/components/dashboard/SectionTabs";
 import { SiteBanner } from "@/components/dashboard/SiteBanner";
@@ -55,6 +57,7 @@ export default function DashboardShell({
 
                 {/* mt-12 = fixed header height (48px) */}
                 <main id="main-content" className="flex-1 mt-[51px] p-4 lg:px-12 lg:pt-8 lg:pb-20 overflow-y-auto z-10" tabIndex={-1}>
+                    <JourneyBar />
                     <SectionTabs />
                     <div className={`relative z-10 ${wide ? "lg:max-w-[1064px]" : "lg:max-w-[1024px]"}`}>
                         <SiteBanner />
