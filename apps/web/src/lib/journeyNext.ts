@@ -51,6 +51,14 @@ export function journeyNext(counts: JourneyCounts, needs: NeedsYouItem[] | null)
     if (approvals) {
         return { stage: "respond", text: `${plural(approvals.count, "draft is", "drafts are")} waiting for your approval.`, action: { label: "Review drafts", href: approvals.href } };
     }
+    const approvedNotSent = need("approved_not_sent");
+    if (approvedNotSent) {
+        return {
+            stage: "engage",
+            text: `${plural(approvedNotSent.count, "approved message hasn't", "approved messages haven't")} gone out yet.`,
+            action: { label: "Check sends", href: approvedNotSent.href },
+        };
+    }
     // After replies and approvals: a team working only LinkedIn or WhatsApp still gets those nudges.
     if (counts.connectedMailboxes === 0) {
         return { stage: "engage", text: "Connect a mailbox so outreach can go out.", action: { label: "Connect mailbox", href: "/settings/mailboxes" } };
@@ -64,5 +72,7 @@ export function journeyNext(counts: JourneyCounts, needs: NeedsYouItem[] | null)
     if (counts.reached >= counts.leads * 0.8) {
         return { stage: "find", text: "Most of your leads have been reached. Add more to keep the funnel full.", action: { label: "Add leads", href: "/leads/import" } };
     }
+    // Only claim nothing is waiting when the needs-you list actually loaded.
+    if (needs === null) return { stage: null, text: "Your funnel is moving." };
     return { stage: null, text: "Your funnel is moving. Nothing is waiting on you." };
 }
