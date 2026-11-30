@@ -6,7 +6,7 @@ const { mocks } = vi.hoisted(() => ({
         applyRateLimit: vi.fn(),
         referralsEnabled: vi.fn(),
         recordReferralClick: vi.fn(),
-        readReferralToken: vi.fn(),
+        liveReferralClickId: vi.fn(),
     },
 }));
 vi.mock("@/lib/rateLimit", () => ({ applyRateLimit: mocks.applyRateLimit, RATE_LIMITS: { PUBLIC: {} } }));
@@ -14,7 +14,7 @@ vi.mock("@/lib/referrals", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/referrals")>()),
     referralsEnabled: mocks.referralsEnabled,
     recordReferralClick: mocks.recordReferralClick,
-    readReferralToken: mocks.readReferralToken,
+    liveReferralClickId: mocks.liveReferralClickId,
 }));
 
 import { GET } from "./route";
@@ -38,7 +38,7 @@ beforeEach(() => {
     mocks.applyRateLimit.mockResolvedValue(null);
     mocks.referralsEnabled.mockResolvedValue(true);
     mocks.recordReferralClick.mockResolvedValue(token);
-    mocks.readReferralToken.mockReturnValue(null);
+    mocks.liveReferralClickId.mockResolvedValue(null);
 });
 
 describe("GET /r/[code]", () => {
@@ -71,17 +71,25 @@ describe("GET /r/[code]", () => {
         expect(setCookies(res)).toContain("cmf-ref=");
     });
 
-    it("keeps the first partner's link when the browser already has one", async () => {
-        mocks.readReferralToken.mockReturnValue("click-0");
+    it("keeps the first partner's link while it can still credit someone", async () => {
+        mocks.liveReferralClickId.mockResolvedValue("click-0");
         const res = await call({ cmf_ref_consent: "granted", "cmf-ref-kept": "earlier-token" });
-        expect(mocks.readReferralToken).toHaveBeenCalledWith("earlier-token");
+        expect(mocks.liveReferralClickId).toHaveBeenCalledWith("earlier-token");
         expect(mocks.recordReferralClick).toHaveBeenCalled();
         expect(res.headers.get("set-cookie")).toBeNull();
     });
 
+    it("lets a second link win when the first is revoked, suspended or already credited", async () => {
+        mocks.liveReferralClickId.mockResolvedValue(null);
+        const res = await call({ "cmf-ref": "stale-token" });
+        expect(mocks.liveReferralClickId).toHaveBeenCalledWith("stale-token");
+        expect(setCookies(res)).toContain(`cmf-ref=${encodeURIComponent(token)}`);
+    });
+
     it("ignores a kept link once the visitor has withdrawn", async () => {
-        await call({ cmf_ref_consent: "denied", "cmf-ref-kept": "earlier-token" });
-        expect(mocks.readReferralToken).toHaveBeenCalledWith(undefined);
+        const res = await call({ cmf_ref_consent: "denied", "cmf-ref-kept": "earlier-token" });
+        expect(mocks.liveReferralClickId).not.toHaveBeenCalled();
+        expect(setCookies(res)).toContain("cmf-ref=");
     });
 
     it("records nothing while the switch is off", async () => {

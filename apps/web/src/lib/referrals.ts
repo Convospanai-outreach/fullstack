@@ -110,15 +110,29 @@ function mailbox(email: string): string {
     return `${local.split("+")[0]}@${domain}`;
 }
 
-function creditable(click: ClickForBinding | null, email: string, now: Date): click is ClickForBinding {
+// Still able to credit someone: not credited yet, not expired, link active, partner approved.
+function live(click: ClickForBinding | null, now: Date): click is ClickForBinding {
     return Boolean(
         click
         && !click.referral
         && click.expiresAt > now
         && click.link.status === "active"
-        && click.link.partner.status === "approved"
-        && mailbox(click.link.partner.email) !== mailbox(email),
+        && click.link.partner.status === "approved",
     );
+}
+
+function creditable(click: ClickForBinding | null, email: string, now: Date): click is ClickForBinding {
+    return live(click, now) && mailbox(click.link.partner.email) !== mailbox(email);
+}
+
+// The click id behind a token that could still credit someone. A stale one (revoked link,
+// suspended partner, already credited) must not keep a later partner's link from counting.
+export async function liveReferralClickId(token: string | null | undefined, now = new Date()): Promise<string | null> {
+    const clickId = readReferralToken(token, now);
+    if (!clickId) return null;
+    const { prisma } = await import("@/lib/db");
+    const click = (await prisma.referralClick.findUnique({ where: { id: clickId }, select: clickSelect })) as ClickForBinding | null;
+    return live(click, now) ? click.id : null;
 }
 
 // The click id behind a token that could still be credited to a new workspace by this email,

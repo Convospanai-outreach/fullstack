@@ -11,6 +11,7 @@ vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 
 import {
     bindTeamReferral,
+    liveReferralClickId,
     readReferralToken,
     recordReferralClick,
     referralTokenFromCookies,
@@ -101,6 +102,28 @@ describe("usableReferralClickId", () => {
         const token = signReferralToken("click-1", LATER);
         expect(await usableReferralClickId(token, "new@person.com", NOW)).toBe("click-1");
         expect(await usableReferralClickId(token, "Partner+test@Agency.com", NOW)).toBeNull();
+    });
+});
+
+describe("liveReferralClickId", () => {
+    it("keeps a click that can still credit someone", async () => {
+        mockPrisma.referralClick.findUnique.mockResolvedValue(click());
+        expect(await liveReferralClickId(signReferralToken("click-1", LATER), NOW)).toBe("click-1");
+    });
+
+    it.each([
+        ["a click already credited", click({ referral: { id: "ref-1" } })],
+        ["a revoked link", click({ link: { status: "revoked", partner: { status: "approved", email: "partner@agency.com" } } })],
+        ["a suspended partner", click({ link: { status: "active", partner: { status: "suspended", email: "partner@agency.com" } } })],
+        ["a missing click", null],
+    ])("drops %s so a later link can count", async (_name, found) => {
+        mockPrisma.referralClick.findUnique.mockResolvedValue(found);
+        expect(await liveReferralClickId(signReferralToken("click-1", LATER), NOW)).toBeNull();
+    });
+
+    it("does not look up a bad token", async () => {
+        expect(await liveReferralClickId("junk", NOW)).toBeNull();
+        expect(mockPrisma.referralClick.findUnique).not.toHaveBeenCalled();
     });
 });
 

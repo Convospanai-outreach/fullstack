@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { applyRateLimit, RATE_LIMITS } from "@/lib/rateLimit";
 import {
+    liveReferralClickId,
     recordReferralClick,
-    readReferralToken,
     referralsEnabled,
     referralTokenFromCookies,
     verifyReferralToken,
@@ -13,7 +13,8 @@ import {
 import { serializeCookie } from "@/lib/superadmin/cookieHeader";
 
 // A partner's referral link. Always ends on the sign-up page, whatever the code, so the link does
-// not reveal whether a code exists. The first partner link a visitor uses is the one kept. The
+// not reveal whether a code exists. The first partner link a visitor uses is the one kept, while it
+// can still credit someone (a revoked, suspended or already credited one is replaced). The
 // token lasts until the browser closes, and for up to 60 days only if the visitor has agreed;
 // a visitor who hasn't answered yet is asked on the sign-up page.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ code: string }> }) {
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ code
             const { code } = await params;
             const token = await recordReferralClick(code);
             const existing = referralTokenFromCookies((name) => req.cookies.get(name)?.value);
-            if (token && !readReferralToken(existing)) {
+            if (token && !(existing && (await liveReferralClickId(existing)))) {
                 const secure = process.env.NODE_ENV === "production";
                 cookies.push(serializeCookie(REFERRAL_COOKIE, token, { httpOnly: true, secure, sameSite: "lax", path: "/" }));
                 const consent = req.cookies.get(REFERRAL_CONSENT_COOKIE)?.value;

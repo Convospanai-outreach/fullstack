@@ -46,7 +46,7 @@ export default function PrivacyPolicyPage() {
 
           <h2>Partner referral links</h2>
           <p>
-            If you arrive through a partner&apos;s referral link, we record that the link was opened (not your IP address or device details) and keep which link you used in a cookie until you close your browser. If you also agree, separately from analytics, we keep it for up to 60 days so the partner is credited if you sign up on a later visit. You can change that choice any time in Cookie settings. If you create a new workspace, we record which partner link it came from.
+            If you arrive through a partner&apos;s referral link, we record that the link was opened; that record holds no IP address or device details and keep which link you used in a cookie until you close your browser. If you also agree, separately from analytics, we keep it for up to 60 days so the partner is credited if you sign up on a later visit. You can change that choice any time in Cookie settings. If you create a new workspace, we record which partner link it came from.
           </p>
 
           <h2>Data security</h2>
