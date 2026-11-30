@@ -288,7 +288,7 @@ export default function AgentBuilderPage() {
                     </div>
                 </div>
 
-                <div className="h-[calc(100vh-210px)] flex flex-col bg-background rounded-2xl border border-border overflow-hidden relative group">
+                <div className="h-[calc(100vh-254px)] flex flex-col bg-background rounded-2xl border border-border overflow-hidden relative group">
                     {/* Floating Add Node Palette */}
                     <div className="absolute top-4 left-4 z-10">
                         <div className="relative">

@@ -34,7 +34,7 @@ export default function WorkflowEditorPage() {
     if (!workflow || workflow.error) return <div className="p-8 text-destructive">Workflow not found</div>;
 
     return (
-        <div className="h-[calc(100vh-64px)] flex flex-col">
+        <div className="h-[calc(100vh-108px)] flex flex-col">
             <div className="px-8 py-4 border-b border-border bg-card backdrop-blur-md flex justify-between items-center z-10">
                 <div>
                     <h1 className="text-xl font-bold text-foreground">{workflow.name}</h1>
