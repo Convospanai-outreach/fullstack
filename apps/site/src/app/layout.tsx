@@ -5,14 +5,7 @@ import { LayoutShell } from "@/components/layout/LayoutShell";
 import { ClientOverlays } from "@/components/layout/ClientOverlays";
 import { StrictQualityBoundary } from "@/components/StrictQualityBoundary";
 import Script from "next/script";
-import { JetBrains_Mono } from "next/font/google";
 import { siteSans, siteSerif } from "@/components/marketing/home/fonts";
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-jetbrains-mono",
-});
 
 export const metadata = {
   metadataBase: new URL(process.env["NEXT_PUBLIC_SITE_URL"] || "https://craftmyfunnel.live"),
@@ -96,7 +89,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
       <html
         lang="en"
-        className={`${jetbrainsMono.variable} ${siteSans.variable} ${siteSerif.variable}`}
+        className={`${siteSans.variable} ${siteSerif.variable}`}
         data-scroll-behavior="smooth"
         suppressHydrationWarning
       >
