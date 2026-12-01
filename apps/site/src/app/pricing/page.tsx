@@ -61,7 +61,7 @@ const PRESENTATION: Record<PricingTier["name"], PlanPresentation> = {
         features: [
             "Team governance and approval workflows",
             "Custom vertical playbook design",
-            "Optional Covospan EDGE masking node, set up with our team",
+            "Paid add-ons available: personal-data masking, Covospan EDGE node",
             "Advanced reporting",
             "Dedicated success and rollout support",
             "Partner operating model",
@@ -96,6 +96,10 @@ const pricingFaqs = [
     {
         q: "Does anything send without a person approving it?",
         a: "Not by default. AI-written emails and LinkedIn messages wait for an admin to approve them. Admins can turn this off for their workspace.",
+    },
+    {
+        q: "Are personal-data masking and Covospan EDGE included?",
+        a: "No. Each is a paid add-on, set up with our team. Use Talk to Sales for pricing.",
     },
     {
         q: "How do I get Enterprise or the booking add-on?",

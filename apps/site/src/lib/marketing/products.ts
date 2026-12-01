@@ -127,11 +127,11 @@ export const PRODUCTS: Product[] = [
     ],
   },
   {
-    slug: "covospan-edge", name: "Covospan EDGE", short: "Optional node that masks personal data before AI reads it.",
+    slug: "covospan-edge", name: "Covospan EDGE", short: "Paid add-on node that masks personal data before AI reads it.",
     metaTitle: "Covospan EDGE: PII Masking Node for GDPR & DPDP | CraftMyFunnel",
     metaDescription: "An optional node that replaces the names, emails and phone numbers it recognises with placeholders before connected AI steps read the text, and logs counts, never the values.",
     eyebrow: "Product · Covospan EDGE · GDPR · DPDP", title: "Mask personal data before AI reads it.",
-    lead: "Covospan EDGE is an optional node you can run on your own hardware. For the steps connected to it, such as sorting email replies, it replaces the personal data it recognises before the text goes to an AI model.",
+    lead: "Covospan EDGE is a paid add-on: a node you run on your own hardware. For the steps connected to it, such as sorting email replies, it replaces the personal data it recognises before the text goes to an AI model.",
     problem: { title: "GDPR and DPDP buyers ask one question first: what does the AI see?", body: "European buyers under GDPR and Indian buyers preparing for DPDP enforcement in May 2027 want to know which personal data reaches a model. EDGE reduces what the connected steps send, and keeps a record of what was masked." },
     steps: [
       { label: "Mask", title: "Personal data is replaced", body: "Text from a connected step goes to the node, which swaps the names, emails, phone numbers and IDs it recognises for placeholders." },
@@ -146,14 +146,14 @@ export const PRODUCTS: Product[] = [
       { title: "Activity record", body: "A list of what ran on the node, with data types and counts." },
       { title: "Small hardware", body: "Runs in a container, on a server or a Raspberry Pi 5." },
     ],
-    boundaries: ["Optional. CraftMyFunnel runs fully in the cloud without it.", "Your lead records stay in the CraftMyFunnel cloud. EDGE changes what connected AI steps send to a model, not where your records are stored.", "EDGE covers sorting email and WhatsApp replies. Campaign emails are covered by CraftMyFunnel's built-in masking, an optional setting that is off by default.", "Supports GDPR and DPDP data-minimisation duties. It does not make you compliant on its own.", "Enterprise package, set up with our team."],
+    boundaries: ["Optional. CraftMyFunnel runs fully in the cloud without it.", "Your lead records stay in the CraftMyFunnel cloud. EDGE changes what connected AI steps send to a model, not where your records are stored.", "EDGE covers sorting email and WhatsApp replies. Campaign emails are covered by CraftMyFunnel's built-in masking, a separate paid add-on that is off by default.", "Supports GDPR and DPDP data-minimisation duties. It does not make you compliant on its own.", "A paid add-on, set up with our team."],
     faq: [
-      { q: "Is EDGE required?", a: "No. It is an optional enterprise extension for teams that want masking on a node they run." },
+      { q: "Is EDGE required?", a: "No. It is a paid add-on for teams that want masking on a node they run." },
       { q: "Does EDGE make us GDPR or DPDP compliant?", a: "No single tool does. EDGE helps with data minimisation. Consent, notices, lawful basis and erasure requests remain your responsibility. Take legal advice for your situation." },
       { q: "Does our data stay on our hardware?", a: "No. Lead records are stored in the CraftMyFunnel cloud. The node keeps the values it masked, encrypted, so the text a connected step sends to the AI model does not carry them." },
       { q: "Does it find every piece of personal data?", a: "No detector does. It looks for common types such as names, emails, phone numbers, PAN and Aadhaar, and can miss unusual ones." },
       { q: "What happens if the node is offline?", a: "Reply sorting stops instead of sending unmasked text to the model." },
-      { q: "Which steps use it today?", a: "Mainly sorting email and WhatsApp replies. For campaign emails, ask us to turn on built-in masking: emails, Indian mobile numbers, PAN, Aadhaar and known names become placeholders before the text reaches the AI model, and come back in your draft. If masking fails, nothing is sent to the model." },
+      { q: "Which steps use it today?", a: "Mainly sorting email and WhatsApp replies. For campaign emails there is built-in masking, a separate paid add-on: emails, Indian mobile numbers, PAN, Aadhaar and known names become placeholders before the text reaches the AI model, and come back in your draft. If masking fails, nothing is sent to the model." },
     ],
   },
 ];
