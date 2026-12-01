@@ -34,6 +34,7 @@ export async function grantDueYearlyCredits(now: Date = new Date()): Promise<num
             teamId: true,
             currentPeriodEnd: true,
             nextCreditGrantAt: true,
+            seats: true,
             plan: { select: { name: true, creditsPerMonth: true } },
         },
     });
@@ -58,7 +59,8 @@ export async function grantDueYearlyCredits(now: Date = new Date()): Promise<num
                 if (claim.count !== 1) return false;
                 await addCredits(
                     teamId,
-                    subscription.plan.creditsPerMonth,
+                    // Per-seat plans: each paid seat adds a month's credits to the team's one pool.
+                    subscription.plan.creditsPerMonth * subscription.seats,
                     `${subscription.plan.name} plan monthly credits (yearly subscription)`,
                     { paymentId: `yearly_${subscription.id}_${dueAt.toISOString()}` },
                     "subscription",

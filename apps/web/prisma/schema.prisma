@@ -1902,8 +1902,10 @@ model Subscription {
   planId                 String
   status                 String // active, trialing, canceled
   currentPeriodEnd       DateTime
-  gateway                String    @default("RAZORPAY") // RAZORPAY | STRIPE
-  externalSubscriptionId String? // Stripe subscription id ("sub_..."); null for Razorpay
+  gateway                String    @default("RAZORPAY") // RAZORPAY | DODO | MANUAL (older rows may say STRIPE)
+  externalSubscriptionId String? // Dodo subscription id ("sub_..."); null for Razorpay
+  // Seats paid for (owner, admins and team members; human callers are free). Credits per cycle = plan.creditsPerMonth x seats.
+  seats                  Int       @default(1)
   billingInterval        String    @default("MONTH") // MONTH | YEAR
   // Yearly subscriptions are paid once but credited monthly: the next month's credits fall due at this time.
   nextCreditGrantAt      DateTime?
@@ -1922,8 +1924,8 @@ model Subscription {
 model Plan {
   id              String         @id @default(uuid())
   name            String         @unique // FREE, PRO, ENTERPRISE
-  monthlyPrice    Int // INR price, smallest unit (paise) - charged via Razorpay
-  yearlyPrice     Int? // INR price for 12 months billed once, paise, before GST. Null = no yearly billing in INR yet.
+  monthlyPrice    Int // INR price per seat, smallest unit (paise) - charged via Razorpay
+  yearlyPrice     Int? // INR price per seat for 12 months billed once, paise, before GST. Null = no yearly billing in INR yet.
   creditsPerMonth Int
   maxAgents       Int
   features        Json

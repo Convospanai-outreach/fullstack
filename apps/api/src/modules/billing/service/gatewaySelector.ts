@@ -3,7 +3,7 @@
 // Pattern-matched after DbFactory.getClient(region): a small static selector
 // with one safe default, not a general abstraction framework.
 
-export type BillingGateway = "RAZORPAY";
+export type BillingGateway = "RAZORPAY" | "DODO";
 export type BillingCurrency = "INR" | "USD" | "EUR";
 
 const EUR_COUNTRIES = new Set(["DE", "FR", "IT", "ES", "NL", "BE", "AT", "IE", "PT", "FI"]);
@@ -15,7 +15,9 @@ export function resolveBillingCurrency(country: string): BillingCurrency {
     return "USD";
 }
 
-// Plans are sold only in India (INR, through Razorpay) for now; other currencies have no gateway.
-export function resolveGateway(currency: BillingCurrency): BillingGateway | null {
-    return currency === "INR" ? "RAZORPAY" : null;
+// India pays in INR through Razorpay. Elsewhere Dodo sells the plans in USD (EUR countries too: the
+// Dodo products are priced in USD), but only once Dodo checkout is on; until then there is no gateway.
+export function resolveGateway(currency: BillingCurrency, dodoOn = false): BillingGateway | null {
+    if (currency === "INR") return "RAZORPAY";
+    return dodoOn ? "DODO" : null;
 }

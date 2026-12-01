@@ -54,6 +54,7 @@ describe("webhook routes report rejected signatures", () => {
         "routes/webhooks/meta-social/route.ts",
         "routes/webhooks/whatsapp/route.ts",
         "routes/webhooks/razorpay/route.ts",
+        "routes/webhooks/dodo/route.ts",
         "routes/webhooks/mautic/route.ts",
     ])("%s", (file) => {
         const source = readFileSync(path.join(apiRoot, file), "utf8");

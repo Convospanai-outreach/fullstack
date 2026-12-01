@@ -12,6 +12,7 @@ import {
     isAssignableInviteRole,
     maybeSendInviteEmail
 } from "@/lib/invitations";
+import { checkSeatsAvailable, SEATS_FULL_MESSAGE } from "@/lib/teamSeats";
 
 type AdminActor = {
     id: string;
@@ -164,6 +165,11 @@ export async function POST(req: NextRequest) {
     if (existingMember && isTakenSeat(existingMember)) {
         return NextResponse.json({ error: "This person is already a member of the team." }, { status: 409 });
     }
+    // Per-seat plans: a new invite needs a free paid seat. Human callers are free, and a pending
+    // invite being refreshed already holds its seat.
+    if (role !== UserRole.CALLER && !existingMember && !(await checkSeatsAvailable(teamId, 1)).fits) {
+        return NextResponse.json({ error: SEATS_FULL_MESSAGE, code: "SEATS_FULL" }, { status: 402 });
+    }
 
     if (await invitesSentToday(prisma, { teamId }) >= TEAM_DAILY_INVITE_LIMIT) {
         return NextResponse.json({ error: `This team can send up to ${TEAM_DAILY_INVITE_LIMIT} invitations a day. Try again tomorrow.` }, { status: 429 });
@@ -262,6 +268,26 @@ async function handleBulkInvite(actor: AdminActor, body: any) {
     }
 
     const teamRole = role === UserRole.ORG_ADMIN ? "admin" : role === UserRole.VIEWER ? "viewer" : "member";
+
+    // Per-seat plans: the whole list must fit the free seats, or none is sent (callers are free).
+    if (role !== UserRole.CALLER) {
+        const listed = await prisma.teamMember.findMany({
+            where: { teamId, email: { in: emails, mode: "insensitive" } },
+            select: { email: true },
+        });
+        const alreadyListed = new Set(listed.map((m: { email: string }) => m.email.toLowerCase()));
+        const newSeats = emails.filter((email) => !alreadyListed.has(email)).length;
+        if (newSeats > 0) {
+            const seats = await checkSeatsAvailable(teamId, newSeats);
+            if (!seats.fits) {
+                const free = Math.max(0, seats.paidSeats - seats.used);
+                return NextResponse.json({
+                    error: `${SEATS_FULL_MESSAGE} Free seats: ${free}, new people in this list: ${newSeats}.`,
+                    code: "SEATS_FULL",
+                }, { status: 402 });
+            }
+        }
+    }
 
     const results = await Promise.all(emails.map(async (email) => {
         try {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetServerSession, mockPrisma, mockAudit, mockIsSuperAdminRole, mockSendInviteEmail, mockCookieGet } = vi.hoisted(() => ({
+const { mockGetServerSession, mockPrisma, mockAudit, mockIsSuperAdminRole, mockSendInviteEmail, mockCookieGet, mockCheckSeats } = vi.hoisted(() => ({
+    mockCheckSeats: vi.fn().mockResolvedValue({ enforced: false, fits: true, paidSeats: 0, used: 0, needed: 1 }),
     mockCookieGet: vi.fn(),
     mockGetServerSession: vi.fn(),
     mockSendInviteEmail: vi.fn().mockResolvedValue(false),
@@ -11,7 +12,7 @@ const { mockGetServerSession, mockPrisma, mockAudit, mockIsSuperAdminRole, mockS
         inviteRequest: { findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn() },
         team: { create: vi.fn() },
         userInvitation: { create: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), count: vi.fn().mockResolvedValue(0) },
-        teamMember: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
+        teamMember: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
         $transaction: vi.fn(),
     },
 }));
@@ -25,6 +26,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/modules/audit/auditService", () => ({ AuditService: { log: mockAudit } }));
+vi.mock("@/lib/teamSeats", () => ({ checkSeatsAvailable: mockCheckSeats, SEATS_FULL_MESSAGE: "All paid seats are in use." }));
 vi.mock("@/lib/invitations", () => ({
     createInviteToken: () => "raw-token",
     getInviteLink: (token: string) => `https://app.example.com/signup?token=${token}`,
@@ -514,5 +516,76 @@ describe("POST /api/admin/invites - invitation email quotas", () => {
         expect(body.results.find((r: any) => r.email === "fresh@example.com")).toMatchObject({ ok: true });
         expect(mockSendInviteEmail).toHaveBeenCalledTimes(1);
         expect(mockSendInviteEmail).toHaveBeenCalledWith("fresh@example.com", expect.any(String));
+    });
+});
+
+describe("POST /api/admin/invites - paid seats", () => {
+    const full = { enforced: true, fits: false, paidSeats: 3, used: 3, needed: 4 };
+    const roomy = { enforced: true, fits: true, paidSeats: 5, used: 3, needed: 4 };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockIsSuperAdminRole.mockReturnValue(false);
+        mockGetServerSession.mockResolvedValue({ user: { id: "owner-1" } });
+        mockPrisma.user.findUnique.mockResolvedValue({
+            id: "owner-1",
+            enterpriseRole: "ORG_ADMIN",
+            memberships: [{ teamId: "team-1", status: "active", role: "owner" }],
+        });
+        mockPrisma.userInvitation.create.mockImplementation(({ data }: any) =>
+            Promise.resolve({ id: `invite-${data.email}`, ...data })
+        );
+        mockPrisma.teamMember.findFirst.mockResolvedValue(null);
+        mockPrisma.teamMember.findMany.mockResolvedValue([]);
+        mockPrisma.teamMember.create.mockResolvedValue({});
+        mockAudit.mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        mockCheckSeats.mockResolvedValue({ enforced: false, fits: true, paidSeats: 0, used: 0, needed: 1 });
+    });
+
+    it("refuses a single invite with 402 when every paid seat is in use", async () => {
+        mockCheckSeats.mockResolvedValue(full);
+        const { POST } = await import("./route");
+
+        const response = await POST(postRequest({ email: "new@example.com" }));
+
+        expect(response.status).toBe(402);
+        expect((await response.json()).code).toBe("SEATS_FULL");
+        expect(mockPrisma.userInvitation.create).not.toHaveBeenCalled();
+        expect(mockCheckSeats).toHaveBeenCalledWith("team-1", 1);
+    });
+
+    it("lets a human caller in without a seat", async () => {
+        mockCheckSeats.mockResolvedValue(full);
+        const { POST } = await import("./route");
+
+        const response = await POST(postRequest({ email: "caller@example.com", role: "CALLER" }));
+
+        expect(response.status).toBe(201);
+        expect(mockCheckSeats).not.toHaveBeenCalled();
+    });
+
+    it("refuses a whole bulk list that needs more seats than are free, sending none", async () => {
+        mockCheckSeats.mockResolvedValue(full);
+        const { POST } = await import("./route");
+
+        const response = await POST(postRequest({ emails: ["a@example.com", "b@example.com"] }));
+
+        expect(response.status).toBe(402);
+        expect(mockPrisma.userInvitation.create).not.toHaveBeenCalled();
+        expect(mockCheckSeats).toHaveBeenCalledWith("team-1", 2);
+    });
+
+    it("counts only people not already on the team against the free seats", async () => {
+        mockCheckSeats.mockResolvedValue(roomy);
+        mockPrisma.teamMember.findMany.mockResolvedValue([{ email: "A@example.com" }]);
+        const { POST } = await import("./route");
+
+        const response = await POST(postRequest({ emails: ["a@example.com", "b@example.com"] }));
+
+        expect(response.status).toBe(201);
+        expect(mockCheckSeats).toHaveBeenCalledWith("team-1", 1);
     });
 });

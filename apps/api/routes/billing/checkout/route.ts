@@ -5,8 +5,12 @@ import { authorizeRole, TeamRole } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
 import { computeGstExclusive } from "@/lib/gst";
 import { resolveBillingCurrency, resolveGateway } from "@/modules/billing/service/gatewaySelector";
+import { countTeamSeats, getTeamSubscription, isPerSeatBillingOn } from "@/modules/billing/service/seats";
+import { dodo, dodoProductId, isDodoConfigured } from "@/lib/dodo";
+import { appUrl } from "@/lib/appUrl";
 import { parseBody } from "@/lib/validation/parseBody";
 import { z } from "zod";
+import { MAX_SEATS, minSeatsFor } from "../../../../../packages/db/teamSeats";
 
 // Types only - the presence/business checks below keep their existing messages.
 // A non-string priceId used to crash `priceId.includes` into a 500.
@@ -17,6 +21,8 @@ const checkoutSchema = z.object({
     state: z.string().max(64).nullish(),
     // "year" bills 12 months at once at the plan's yearly price; a missing value means monthly.
     interval: z.enum(["month", "year"]).default("month"),
+    // Seats to pay for. Never fewer than the plan minimum or the seats the team already uses.
+    seats: z.coerce.number().int().min(1).max(MAX_SEATS).nullish(),
 });
 
 // Amounts are in the currency's smallest unit (e.g. cents), matching Plan.monthlyPrice.
@@ -104,13 +110,31 @@ export async function POST(req: Request) {
             data: { billingCountry: country, billingState: country === "IN" ? state : null }
         });
 
+        const perSeatOn = await isPerSeatBillingOn();
         const billingCurrency = resolveBillingCurrency(country);
-        const gateway = resolveGateway(billingCurrency);
+        const gateway = resolveGateway(billingCurrency, perSeatOn && isDodoConfigured);
 
-        // Plans are sold only in India for now. Refused here so a non-INR order can never be
-        // priced from the INR plan amounts below.
+        // Outside India there is no gateway until Dodo checkout is on. Refused here so a non-INR
+        // order can never be priced from the INR plan amounts below.
         if (!gateway) {
             return new NextResponse("Plans aren't available outside India yet", { status: 400 });
+        }
+
+        // Plans are priced per seat. With the switch off a plan is bought with its minimum seats
+        // (one, or three for Enterprise); with it on, with at least the seats the team already uses.
+        let seats = 1;
+        if (plan) {
+            const floor = minSeatsFor(plan.name);
+            seats = perSeatOn
+                ? Math.max(floor, body.seats ?? 0, await countTeamSeats(teamId))
+                : floor;
+            if (seats > MAX_SEATS) {
+                return new NextResponse("Too many seats for self-serve checkout; please contact sales", { status: 400 });
+            }
+        }
+
+        if (gateway === "DODO") {
+            return dodoCheckout({ userId, teamId, plan, seats, yearly, country });
         }
 
         // Razorpay prices a yearly order from the plan's yearly INR amount (set with the monthly one in inrPricing.ts);
@@ -121,6 +145,7 @@ export async function POST(req: Request) {
             }
             orderAmount = plan.yearlyPrice;
         }
+        orderAmount *= seats;
 
         // GST is added on top of the plan price for Indian customers; the customer
         // is charged taxableValue + taxAmount, not the bare plan price.
@@ -132,13 +157,14 @@ export async function POST(req: Request) {
             currency,
             `receipt_${Date.now()}`,
             {
-                userId, teamId, priceId, planId: plan?.id, interval: yearly ? "year" : "month", country, state: country === "IN" ? state : undefined,
+                userId, teamId, priceId, planId: plan?.id, interval: yearly ? "year" : "month", seats, country, state: country === "IN" ? state : undefined,
                 taxableValue: gst.taxableValue, taxAmount: gst.taxAmount, taxType: gst.taxType, taxRate: gst.taxRate
             }
         );
 
         return NextResponse.json({
             gateway: "RAZORPAY",
+            seats,
             orderId: order.id,
             amount: order.amount,
             currency: order.currency,
@@ -148,4 +174,56 @@ export async function POST(req: Request) {
         console.error("[RAZORPAY_CHECKOUT]", error);
         return new NextResponse("Internal Error", { status: 500 });
     }
+}
+
+// Outside India: Dodo (Merchant of Record) charges the USD seat price and adds the buyer's sales tax.
+// A team that already has a Dodo subscription changes it in place, so it is never billed twice.
+async function dodoCheckout(params: {
+    userId: string;
+    teamId: string;
+    plan: { id: string; name: string } | null;
+    seats: number;
+    yearly: boolean;
+    country: string;
+}) {
+    const { userId, teamId, plan, seats, yearly, country } = params;
+    if (!plan) {
+        return new NextResponse("A planId is required", { status: 400 });
+    }
+    if (yearly) {
+        return new NextResponse("Yearly billing isn't available outside India yet", { status: 400 });
+    }
+    const productId = dodoProductId(plan.name);
+    if (!productId || !dodo) {
+        return new NextResponse("This plan isn't available outside India yet", { status: 400 });
+    }
+
+    const current = await getTeamSubscription(teamId);
+    if (current?.gateway === "DODO" && current.externalSubscriptionId && current.status === "active" && current.currentPeriodEnd.getTime() > Date.now()) {
+        // The webhook (subscription.plan_changed and the proration payment) records the new plan and seats.
+        await dodo.subscriptions.changePlan(current.externalSubscriptionId, {
+            product_id: productId,
+            quantity: seats,
+            proration_billing_mode: "prorated_immediately",
+            on_payment_failure: "prevent_change",
+        });
+        return NextResponse.json({ gateway: "DODO", changed: true, seats });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
+    if (!user?.email) {
+        return new NextResponse("Your account needs an email address to check out", { status: 400 });
+    }
+    const session = await dodo.checkoutSessions.create({
+        product_cart: [{ product_id: productId, quantity: seats }],
+        customer: { email: user.email, name: user.name || user.email },
+        billing_address: { country: country as any },
+        return_url: appUrl("/billing?checkout=done"),
+        // Copied onto the subscription and every payment, so the webhook knows whom to credit.
+        metadata: { teamId, userId, planId: plan.id },
+    });
+    if (!session.checkout_url) {
+        throw new Error("Dodo returned no checkout URL");
+    }
+    return NextResponse.json({ gateway: "DODO", url: session.checkout_url, seats });
 }

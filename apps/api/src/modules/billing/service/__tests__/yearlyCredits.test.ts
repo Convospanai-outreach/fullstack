@@ -22,6 +22,7 @@ const subscription = (over: Record<string, unknown> = {}) => ({
     teamId: "team-1",
     currentPeriodEnd: new Date(now.getTime() + 300 * DAY),
     nextCreditGrantAt: new Date(now.getTime() - 1000),
+    seats: 1,
     plan: { name: "PRO", creditsPerMonth: 500 },
     ...over,
 });
@@ -64,6 +65,16 @@ describe("grantDueYearlyCredits", () => {
         expect(mockAddCredits).toHaveBeenCalledWith(
             "team-1", 500, expect.stringContaining("yearly subscription"),
             { paymentId: `yearly_sub-1_${due.nextCreditGrantAt.toISOString()}` }, "subscription", mockTx
+        );
+    });
+
+    it("credits a month for every paid seat", async () => {
+        mockPrisma.subscription.findMany.mockResolvedValue([subscription({ seats: 3 })]);
+
+        await grantDueYearlyCredits(now);
+
+        expect(mockAddCredits).toHaveBeenCalledWith(
+            "team-1", 1500, expect.any(String), expect.any(Object), "subscription", mockTx
         );
     });
 
