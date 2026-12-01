@@ -9,6 +9,7 @@ export const metadata: Metadata = {
         canonical: "/docs/deliverability-guardrails",
     },
     openGraph: {
+        images: [{ url: "/images/brand/share-card.jpg", width: 1200, height: 630, alt: "CraftMyFunnel AI: Someone is ready to buy. Are you in the picture?" }],
         title: "Email Deliverability & Compliance Architecture Guide",
         description: "Learn how CraftMyFunnel protects domain reputation using RFC standards, lease-locked mailbox sync, and circuit breakers.",
     },

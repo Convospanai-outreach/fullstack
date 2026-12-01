@@ -9,6 +9,7 @@ export const metadata: Metadata = {
         canonical: "/docs",
     },
     openGraph: {
+        images: [{ url: "/images/brand/share-card.jpg", width: 1200, height: 630, alt: "CraftMyFunnel AI: Someone is ready to buy. Are you in the picture?" }],
         title: "CraftMyFunnel Documentation & Technical Knowledge Hub",
         description: "Explore in-depth technical guides on governed outreach workflows, human review queues, deliverability safeguards, and API integrations.",
     },

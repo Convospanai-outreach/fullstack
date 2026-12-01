@@ -9,6 +9,7 @@ export const metadata: Metadata = {
         canonical: "/docs/security-architecture",
     },
     openGraph: {
+        images: [{ url: "/images/brand/share-card.jpg", width: 1200, height: 630, alt: "CraftMyFunnel AI: Someone is ready to buy. Are you in the picture?" }],
         title: "Security, Outbox & Blind Indexing Architecture",
         description: "Explore the database security, deterministic blind indexing, and transactional outbox patterns powering CraftMyFunnel.",
     },
