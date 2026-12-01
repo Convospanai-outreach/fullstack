@@ -16,10 +16,10 @@ export const metadata: Metadata = {
         url: "https://craftmyfunnel.live/faq",
         images: [
             {
-                url: "/images/platform/governed-workflow.webp",
-                width: 820,
-                height: 460,
-                alt: "Governed Outbound Architecture FAQ",
+                url: "/images/brand/share-faq.jpg",
+                width: 1200,
+                height: 630,
+                alt: "CraftMyFunnel AI: Frequently asked questions",
             }
         ],
     },

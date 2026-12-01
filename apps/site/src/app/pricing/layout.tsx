@@ -13,10 +13,10 @@ export const metadata: Metadata = {
         url: "https://craftmyfunnel.live/pricing",
         images: [
             {
-                url: "/images/platform/pricing-guarantee.webp",
-                width: 820,
-                height: 460,
-                alt: "CraftMyFunnel Governed Pilot and Pricing Tiers",
+                url: "/images/brand/share-pricing.jpg",
+                width: 1200,
+                height: 630,
+                alt: "CraftMyFunnel AI: Choose your plan",
             }
         ],
     },

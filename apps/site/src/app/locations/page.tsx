@@ -17,10 +17,10 @@ export const metadata: Metadata = {
     url: 'https://craftmyfunnel.live/locations',
     images: [
       {
-        url: '/images/platform/regional-corridors.webp',
-        width: 820,
-        height: 460,
-        alt: 'National 10-City Regional B2B Outbound Corridors Map',
+        url: '/images/brand/share-locations.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'CraftMyFunnel AI: Regional B2B outbound sales hubs',
       }
     ],
   },

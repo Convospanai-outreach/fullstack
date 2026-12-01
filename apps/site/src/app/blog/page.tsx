@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: 'B2B Growth Insights | CraftMyFunnel',
   description: 'Practical articles on B2B growth systems, GTM strategy, revenue operations, and governed AI workflows from Siddharth Tewari.',
   openGraph: {
+    images: [{ url: '/images/brand/share-card.jpg', width: 1200, height: 630, alt: 'CraftMyFunnel AI: Someone is ready to buy. Are you in the picture?' }],
     title: 'B2B Growth Insights | CraftMyFunnel',
     description: 'Practical articles on B2B growth systems, GTM strategy, revenue operations, and governed AI workflows.',
     type: 'website',

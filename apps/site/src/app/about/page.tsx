@@ -14,10 +14,10 @@ export const metadata = {
         url: "https://craftmyfunnel.live/about",
         images: [
             {
-                url: "/images/platform/governed-workflow.webp",
-                width: 820,
-                height: 460,
-                alt: "CraftMyFunnel Governed AI Outreach Architecture",
+                url: "/images/brand/share-about.jpg",
+                width: 1200,
+                height: 630,
+                alt: "CraftMyFunnel AI: We help B2B service firms turn buyer signals into real conversations",
             }
         ],
     },

@@ -9,6 +9,7 @@ export const metadata: Metadata = {
         canonical: "/docs/governed-outreach",
     },
     openGraph: {
+        images: [{ url: "/images/brand/share-card.jpg", width: 1200, height: 630, alt: "CraftMyFunnel AI: Someone is ready to buy. Are you in the picture?" }],
         title: "Governed Outreach & Human Approval Queue Guide",
         description: "Explore the core workflow that pairs AI draft generation with human review checkpoints before mailbox dispatch.",
     },

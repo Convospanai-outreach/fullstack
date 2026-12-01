@@ -41,6 +41,7 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
       canonical: canonicalUrl,
     },
     openGraph: {
+      images: [{ url: '/images/brand/share-card.jpg', width: 1200, height: 630, alt: 'CraftMyFunnel AI: Someone is ready to buy. Are you in the picture?' }],
       title: post.title,
       description: post.description,
       type: 'article',
