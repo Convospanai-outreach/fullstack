@@ -182,7 +182,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             </Link>
             <Link href="/products/covospan-edge" className="p-4 rounded-xl border border-[#1A1414]/10 bg-white hover:border-[#5C1A2B] hover:bg-[#E8DFD2] transition-all group">
               <div className="font-semibold text-foreground group-hover:text-[#5C1A2B] text-sm mb-1">Covospan EDGE &rarr;</div>
-              <p className="text-xs text-muted-foreground line-clamp-2">Sub-100ms inference runtime for local tenant data isolation and zero external leakage.</p>
+              <p className="text-xs text-muted-foreground line-clamp-2">An optional node that masks recognised personal data before connected AI steps read it.</p>
             </Link>
             <Link href="/industries" className="p-4 rounded-xl border border-[#1A1414]/10 bg-white hover:border-[#5C1A2B] hover:bg-[#E8DFD2] transition-all group">
               <div className="font-semibold text-foreground group-hover:text-[#5C1A2B] text-sm mb-1">Vertical Playbooks &rarr;</div>

@@ -133,18 +133,18 @@ export function ProsePage({ eyebrow, title, updated, children }: { eyebrow?: str
  */
 export function SovereignBand({ law = "GDPR and DPDP", tone = "navy" }: { law?: string; tone?: "navy" | "teal" }) {
   return (
-    <Section tone={tone} id="data-sovereignty" eyebrow={`Data sovereignty · ${law} · Covospan EDGE`} title="Personal data stays on your hardware. Not in someone else's cloud."
-      lead="Covospan EDGE is an optional node on your own network. It swaps names, emails and identifiers for tokens before any prompt reaches cloud AI, and keeps signed audit logs on-site.">
+    <Section tone={tone} id="data-sovereignty" eyebrow={`Data sovereignty · ${law} · Covospan EDGE`} title="Mask personal data before AI reads it."
+      lead="Covospan EDGE is an optional node you can run on your own hardware. For the steps connected to it, such as sorting email replies, it replaces the personal data it recognises before the text goes to an AI model.">
       <Cards dark items={[
-        { label: "Minimisation", title: "Tokenised before it leaves", body: "Cloud AI writes the message from tokens. It never learns who the prospect is." },
-        { label: "Accountability", title: "An audit trail you hold", body: "Signed logs stay on-site. Stream them to your SIEM or export them for your DPO or auditor." },
-        { label: "Control", title: "Air-gapped if you need it", body: "Local masking and drafting with no internet connection, for the strictest clients." },
+        { label: "Minimisation", title: "Masked before the model", body: "Names, emails and phone numbers it recognises become placeholders. No detector finds everything." },
+        { label: "Accountability", title: "A record without the values", body: "The node logs which kinds of data it masked and how many, never the data itself." },
+        { label: "Control", title: "Stops when it cannot mask", body: "If the node cannot be reached, reply sorting does not send the text to the model." },
       ]} />
       <div className="ph-actions" style={{ marginTop: 40 }}>
         <Link className="ph-btn ph-btn-yellow" href="/products/covospan-edge">Explore Covospan EDGE</Link>
         <Link className="ph-btn ph-btn-ghost" href="/security">Security</Link>
       </div>
-      <p className="ph-source">Optional enterprise add-on. EDGE supports data-minimisation and accountability duties under {law}; it does not make you compliant on its own. Not legal advice.</p>
+      <p className="ph-source">Optional enterprise add-on, set up with our team. Lead records stay in the CraftMyFunnel cloud, and writing email drafts does not use EDGE yet. EDGE supports data-minimisation duties under {law}; it does not make you compliant on its own. Not legal advice.</p>
     </Section>
   );
 }

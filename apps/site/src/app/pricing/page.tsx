@@ -61,7 +61,7 @@ const PRESENTATION: Record<PricingTier["name"], PlanPresentation> = {
         features: [
             "Team governance and approval workflows",
             "Custom vertical playbook design",
-            "Private data / edge execution where applicable",
+            "Optional Covospan EDGE masking node, set up with our team",
             "Advanced reporting",
             "Dedicated success and rollout support",
             "Partner operating model",
