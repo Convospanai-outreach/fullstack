@@ -6,7 +6,8 @@ Text for the store form when uploading `dist/CraftMyFunnel-extension.zip` (archi
 Do not put the reviewer's test account in this file; it goes in the dashboard's "Test instructions".
 
 ## What is new in 1.3.1
-- New maroon and gold CraftMyFunnel icon in the toolbar, the popup and the store. No code or permission changes.
+- New maroon and gold CraftMyFunnel icon in the toolbar, the popup and the store, and popup colours to match
+  craftmyfunnel.live (dark and light). No code or permission changes.
 
 ## What is new in 1.3.0
 
