@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Governed B2B buyer signal detection, AI outreach with human approval, and qualified meeting pipeline management.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#020617',
-    theme_color: '#0284c7',
+    background_color: '#F3EDE4',
+    theme_color: '#5C1A2B',
     icons: [
       {
         src: '/images/brand/favicon-16.png',
