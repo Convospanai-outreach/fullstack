@@ -12,10 +12,10 @@ export const metadata: Metadata = {
         url: "https://craftmyfunnel.live/contact",
         images: [
             {
-                url: "/images/platform/contact-support.webp",
-                width: 820,
-                height: 460,
-                alt: "CraftMyFunnel Enterprise Support Desk",
+                url: "/images/brand/share-contact.jpg",
+                width: 1200,
+                height: 630,
+                alt: "CraftMyFunnel AI: Talk to an expert",
             }
         ],
     },
