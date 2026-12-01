@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { actor, audit, db } = vi.hoisted(() => ({
     actor: vi.fn(),
     audit: vi.fn(),
-    db: { team: { findUnique: vi.fn(), update: vi.fn() }, organizationPolicy: { findUnique: vi.fn(), upsert: vi.fn() }, $executeRaw: vi.fn() },
+    db: { team: { findUnique: vi.fn(), update: vi.fn() }, organizationPolicy: { findUnique: vi.fn(), upsert: vi.fn() }, edgeNode: { findUnique: vi.fn() }, $executeRaw: vi.fn() },
 }));
 vi.mock("@/lib/superadmin/actor", () => ({ getSuperAdminActor: actor, auditSuperAdmin: audit }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
@@ -19,7 +19,8 @@ describe("superadmin: the paid masking add-on for one team", () => {
         vi.clearAllMocks();
         actor.mockResolvedValue({ id: "admin" });
         db.team.findUnique.mockResolvedValue({ id: "team-a", name: "A", credits: 1, enabledFeatures: null });
-        db.organizationPolicy.findUnique.mockResolvedValue({ maxAgents: 5, aiMaskingPurchased: false, maskAiPersonalData: false, edgeNodePurchased: true });
+        db.organizationPolicy.findUnique.mockResolvedValue({ maxAgents: 5, aiMaskingPurchased: false, maskAiPersonalData: false, edgeNodePurchased: true, edgeNodeEndsAt: new Date(0) });
+        db.edgeNode.findUnique.mockResolvedValue({ revokedAt: null });
     });
 
     it("is refused without a superadmin sign-in", async () => {
@@ -32,15 +33,15 @@ describe("superadmin: the paid masking add-on for one team", () => {
         expect((await put({ aiMaskingPurchased: true })).status).toBe(200);
         expect(db.organizationPolicy.upsert).toHaveBeenCalledExactlyOnceWith({
             where: { organizationId: "team-a" },
-            create: { organizationId: "team-a", aiMaskingPurchased: true },
-            update: { aiMaskingPurchased: true },
+            create: { organizationId: "team-a", aiMaskingPurchased: true, aiMaskingEndsAt: null },
+            update: { aiMaskingPurchased: true, aiMaskingEndsAt: null },
         });
         expect(audit.mock.calls[0]![1]).toBe("TEAM_ADD_ONS_SET");
     });
 
     it("grants the edge node separately from masking", async () => {
         await put({ edgeNodePurchased: true });
-        expect(db.organizationPolicy.upsert.mock.calls[0]![0].update).toEqual({ edgeNodePurchased: true });
+        expect(db.organizationPolicy.upsert.mock.calls[0]![0].update).toEqual({ edgeNodePurchased: true, edgeNodeEndsAt: null });
         expect((await put({ edgeNodePurchased: 1 })).status).toBe(400);
     });
 
@@ -57,8 +58,8 @@ describe("superadmin: the paid masking add-on for one team", () => {
 
     it("shows both, apart from the limits", async () => {
         const state = await (await GET(new Request("http://localhost/") as never, params)).json();
-        expect(state.aiMasking).toEqual({ purchased: false, on: false });
-        expect(state.edgeNode).toEqual({ purchased: true });
-        expect(state.policy).toEqual({ maxAgents: 5 });
+        expect(state.aiMasking).toEqual({ purchased: false, on: false, endsAt: null });
+        expect(state.edgeNode).toEqual({ purchased: true, on: true, endsAt: new Date(0).toISOString() });
+        expect(db.organizationPolicy.findUnique.mock.calls[0]![0].select).not.toHaveProperty("aiMaskingPurchased");
     });
 });

@@ -2665,6 +2665,8 @@ model OrganizationPolicy {
   aiMaskingPurchased          Boolean @default(false) // Paid add-on, granted from the superadmin panel: the team may switch masking on
   edgeNodePurchased           Boolean @default(false) // Paid add-on, granted from the superadmin panel: the team may connect its own edge node
   maskAiPersonalData          Boolean @default(false) // Personal data becomes placeholders before this team's text goes to an AI model
+  aiMaskingEndsAt             DateTime? // Notice given: the masking add-on may be switched off from the superadmin panel after this time
+  edgeNodeEndsAt              DateTime? // Notice given: the edge node add-on may be switched off from the superadmin panel after this time
 
   // Compliance Settings
   blockedKeywords String[] @default([])

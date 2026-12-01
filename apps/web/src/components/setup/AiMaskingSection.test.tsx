@@ -34,6 +34,15 @@ describe("masking in setup", () => {
         expect(container.querySelector("a")!.textContent).toBe("ask us to add it");
     });
 
+    it("shows when the add-on ends once notice has been given, and nothing about it before", () => {
+        show(<AiMaskingSection apiBase="/api" purchased initiallyOn endsAt={null} />);
+        expect(container.textContent).not.toContain("This add-on ends on");
+        show(<AiMaskingSection apiBase="/api" purchased initiallyOn endsAt="2026-12-16T06:00:00Z" />);
+        expect(container.textContent).toContain("This add-on ends on");
+        show(<EdgeNodePairingSection apiBase="/api" purchased paired pairingStatus="ONLINE" endsAt="2026-12-16T06:00:00Z" />);
+        expect(container.textContent).toContain("This add-on ends on");
+    });
+
     it("turns it on for a workspace that bought it, sending only that setting", async () => {
         const fetchMock = answer(true, {});
         show(<AiMaskingSection apiBase="/api/" purchased initiallyOn={false} />);
