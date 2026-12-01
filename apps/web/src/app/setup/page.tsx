@@ -71,6 +71,8 @@ type SetupStatus = {
   edgeNodePaired: boolean;
   edgeNodePairingStatus: string;
   edgeNodePurchased: boolean;
+  edgeNodeEndsAt: string | null;
+  aiMaskingEndsAt: string | null;
   aiMaskingPurchased: boolean;
   maskAiPersonalData: boolean;
   readyToLaunch: boolean;
@@ -1482,8 +1484,8 @@ function Handoffs({ status }: { status: SetupStatus }) {
   return (
     <div className="space-y-5">
       <SimpleChecklist items={[["Advanced channels deferred safely", PRODUCT_FLAGS.emailFirstBeta], [`Edge node: ${status.edgeNodeStatus}`, status.edgeNodeOptional || status.edgeNodeStatus === "UP"], [status.edgeNodeMessage || "Core cloud workflow available", true]]} />
-      <EdgeNodePairingSection apiBase={getBrowserApiBase()} purchased={status.edgeNodePurchased} paired={status.edgeNodePaired} pairingStatus={status.edgeNodePairingStatus} />
-      <AiMaskingSection apiBase={getBrowserApiBase()} purchased={status.aiMaskingPurchased} initiallyOn={status.maskAiPersonalData} />
+      <EdgeNodePairingSection apiBase={getBrowserApiBase()} purchased={status.edgeNodePurchased} paired={status.edgeNodePaired} pairingStatus={status.edgeNodePairingStatus} endsAt={status.edgeNodeEndsAt} />
+      <AiMaskingSection apiBase={getBrowserApiBase()} purchased={status.aiMaskingPurchased} initiallyOn={status.maskAiPersonalData} endsAt={status.aiMaskingEndsAt} />
     </div>
   );
 }

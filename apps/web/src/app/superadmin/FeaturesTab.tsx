@@ -21,7 +21,13 @@ type Policy = {
   requiresApprovalForOverage: boolean;
   detectPII: boolean;
 };
-type TeamState = { id: string; name: string; credits: number; storedFeatures: string[] | null; effectiveFeatures: string[]; policy: Policy | null; aiMasking: { purchased: boolean; on: boolean }; edgeNode: { purchased: boolean } };
+type AddOn = { purchased: boolean; on: boolean; endsAt: string | null };
+type TeamState = { id: string; name: string; credits: number; storedFeatures: string[] | null; effectiveFeatures: string[]; policy: Policy | null; aiMasking: AddOn; edgeNode: AddOn };
+
+const ADD_ONS = [
+  { key: "aiMasking", grant: "aiMaskingPurchased", label: "Hide personal data from AI models", off: "switched off", on: "switched on", after: "Their personal data will go to AI models as written." },
+  { key: "edgeNode", grant: "edgeNodePurchased", label: "Covospan EDGE node", off: "no node connected", on: "node connected", after: "Their node will be disconnected." },
+] as const;
 
 // Schema defaults for a team that has no OrganizationPolicy row yet.
 const DEFAULT_POLICY: Policy = {
@@ -136,6 +142,18 @@ export default function FeaturesTab({ teams, onLoggedOut }: { teams: Array<{ id:
     run(async () => {
       showTeam(await call<TeamState>(`/api/superadmin/teams/${teamId}`, { method: "PUT", body: JSON.stringify(body) }, onLoggedOut));
       setMessage("Saved.");
+    });
+
+  const endAddOn = (addOn: "aiMasking" | "edgeNode", action: "notice" | "cancel" | "switchOff", question: string) =>
+    run(async () => {
+      if (!window.confirm(question)) return;
+      const res = await call<{ emailed: number; addOns: Pick<TeamState, "aiMasking" | "edgeNode"> }>(
+        `/api/superadmin/teams/${teamId}/add-ons`,
+        { method: "POST", body: JSON.stringify({ addOn, action }) },
+        onLoggedOut
+      );
+      setTeam((prev) => (prev ? { ...prev, ...res.addOns } : prev));
+      setMessage(`Done. Emailed ${res.emailed} owner(s) and admin(s).`);
     });
 
   const adjustCredits = () =>
@@ -269,33 +287,40 @@ export default function FeaturesTab({ teams, onLoggedOut }: { teams: Array<{ id:
           </div>
         )}
 
-        {team && (
-          <div className="mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 text-xs">
-            <div className="min-w-[14rem] flex-1">
-              <p className="font-semibold text-foreground">Hide personal data from AI models (paid add-on)</p>
-              <p className="text-muted-foreground">
-                {team.aiMasking.purchased ? "Bought" : "Not bought"}, {team.aiMasking.on ? "switched on" : "switched off"}. Their admin switches it on in setup or Workspace policies. Removing it does not switch it off.
-              </p>
+        {team && ADD_ONS.map(({ key, grant, label, off, on, after }) => {
+          const addOn = team[key];
+          const ended = addOn.endsAt !== null && Date.parse(addOn.endsAt) <= Date.now();
+          return (
+            <div key={key} className="mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 text-xs">
+              <div className="min-w-[14rem] flex-1">
+                <p className="font-semibold text-foreground">{label} (paid add-on)</p>
+                <p className="text-muted-foreground">
+                  {addOn.purchased ? "Bought" : "Not bought"}, {addOn.on ? on : off}. To end it, give 14 days&apos; notice, then switch it off.
+                </p>
+                {addOn.endsAt && (
+                  <p className="text-warning">
+                    {ended ? "Notice ended" : "Notice ends"} {new Date(addOn.endsAt).toLocaleString()}.{ended ? " You can switch it off." : ""}
+                  </p>
+                )}
+              </div>
+              {!addOn.purchased && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void saveTeam({ [grant]: true })}>Grant add-on</Button>
+              )}
+              {addOn.purchased && !addOn.on && !addOn.endsAt && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void saveTeam({ [grant]: false })}>Remove add-on</Button>
+              )}
+              {(addOn.purchased || addOn.on) && !addOn.endsAt && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void endAddOn(key, "notice", `Email the owners and admins of ${team.name} that "${label}" ends in 14 days?`)}>Give 14 days&apos; notice</Button>
+              )}
+              {addOn.endsAt && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void endAddOn(key, "cancel", `Cancel the notice and tell ${team.name} that "${label}" continues?`)}>Cancel notice</Button>
+              )}
+              {addOn.endsAt && (
+                <Button size="sm" disabled={busy || !ended} onClick={() => void endAddOn(key, "switchOff", `Switch off "${label}" for ${team.name}? ${after} They will be emailed.`)}>Switch off</Button>
+              )}
             </div>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void saveTeam({ aiMaskingPurchased: !team.aiMasking.purchased })}>
-              {team.aiMasking.purchased ? "Remove add-on" : "Grant add-on"}
-            </Button>
-          </div>
-        )}
-
-        {team && (
-          <div className="mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 text-xs">
-            <div className="min-w-[14rem] flex-1">
-              <p className="font-semibold text-foreground">Covospan EDGE node (paid add-on)</p>
-              <p className="text-muted-foreground">
-                {team.edgeNode.purchased ? "Bought" : "Not bought"}. Their admin connects the node in setup. Removing it does not disconnect a node.
-              </p>
-            </div>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void saveTeam({ edgeNodePurchased: !team.edgeNode.purchased })}>
-              {team.edgeNode.purchased ? "Remove add-on" : "Grant add-on"}
-            </Button>
-          </div>
-        )}
+          );
+        })}
 
         {team && (
           <div className="grid gap-6 lg:grid-cols-2">

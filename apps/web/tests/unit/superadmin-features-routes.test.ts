@@ -9,6 +9,7 @@ const { getSuperAdminUserId, prisma, resolveEnabledFeatureKeys, getCurrentContex
         team: { findUnique: vi.fn(), update: vi.fn() },
         $executeRaw: vi.fn(),
         organizationPolicy: { findUnique: vi.fn(), upsert: vi.fn() },
+        edgeNode: { findUnique: vi.fn().mockResolvedValue(null) },
     },
     resolveEnabledFeatureKeys: vi.fn(),
     getCurrentContext: vi.fn(),

@@ -152,7 +152,7 @@ export async function GET(req: Request) {
         const hasWhatsApp = !!team.whatsappPhoneNumberId;
         const edgeNode = await prisma.edgeNode.findUnique({ where: { teamId: ctx.teamId } });
         const edgeNodeSnapshot = getEdgeNodeStatusSnapshot(edgeNode);
-        const maskingPolicy = await prisma.organizationPolicy.findUnique({ where: { organizationId: ctx.teamId }, select: { aiMaskingPurchased: true, maskAiPersonalData: true, edgeNodePurchased: true } });
+        const maskingPolicy = await prisma.organizationPolicy.findUnique({ where: { organizationId: ctx.teamId }, select: { aiMaskingPurchased: true, maskAiPersonalData: true, edgeNodePurchased: true, aiMaskingEndsAt: true, edgeNodeEndsAt: true } });
         const hasGoogleOAuth = !!process.env['GOOGLE_CLIENT_ID'];
         const hasRedis = !!process.env['REDIS_URL'];
         const hasEdgeNode = edgeAvailability.configured;
@@ -213,6 +213,9 @@ export async function GET(req: Request) {
             edgeNodePaired: !!edgeNode && !edgeNode.revokedAt,
             edgeNodePairingStatus: edgeNodeSnapshot.status,
             edgeNodePurchased: maskingPolicy?.edgeNodePurchased === true,
+            // Set when we have given notice that the add-on ends.
+            edgeNodeEndsAt: maskingPolicy?.edgeNodeEndsAt ?? null,
+            aiMaskingEndsAt: maskingPolicy?.aiMaskingEndsAt ?? null,
             aiMaskingPurchased: maskingPolicy?.aiMaskingPurchased === true,
             maskAiPersonalData: maskingPolicy?.maskAiPersonalData === true,
             readyToLaunch, completionPercent,

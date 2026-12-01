@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 // Onboarding, beside the edge node: a paid add-on we grant per workspace. The server refuses to switch it on without the grant.
-export default function AiMaskingSection({ apiBase, purchased, initiallyOn }: { apiBase: string; purchased: boolean; initiallyOn: boolean }) {
+export default function AiMaskingSection({ apiBase, purchased, initiallyOn, endsAt }: { apiBase: string; purchased: boolean; initiallyOn: boolean; endsAt?: string | null }) {
   const [on, setOn] = useState(initiallyOn);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +33,7 @@ export default function AiMaskingSection({ apiBase, purchased, initiallyOn }: { 
       <p className="mt-2 text-sm text-muted-foreground">
         Emails, Indian mobile numbers, PAN, Aadhaar and known names become placeholders before your text goes to an AI model, and come back in the result. If that fails, nothing is sent.
       </p>
+      {endsAt && <p className="mt-2 text-sm text-warning">This add-on ends on {new Date(endsAt).toLocaleString()}. <a className="underline" href="https://craftmyfunnel.live/contact" target="_blank" rel="noreferrer">Contact us</a> to keep it.</p>}
       {purchased || on ? (
         <div className="mt-4 space-y-3">
           <p className="text-sm text-foreground" role="status">{on ? "On for this workspace." : "Included in your package. Not switched on yet."}</p>
