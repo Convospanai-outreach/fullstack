@@ -39,7 +39,7 @@ describe("the public marketing pages render", () => {
     });
 
     it("the home page claims no feature that is not built", () => {
-        expect(renderToStaticMarkup(<Home />)).not.toMatch(/Pipedrive|Attio|Salesforce|phone number|credits/i);
+        expect(renderToStaticMarkup(<Home />)).not.toMatch(/Pipedrive|Attio|Salesforce|phone number|credits|SIEM|air-gapped|signed (audit )?logs|never learns/i);
     });
 
     it("the affiliate page sends interest to the contact form and promises no commission", () => {

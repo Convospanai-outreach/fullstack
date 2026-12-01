@@ -7,7 +7,6 @@ import { APP_URL } from "../../../../config/appUrl.mjs";
 import { CHANNELS, HOME, type SignupPath } from "./homeContent";
 import { siteSans, siteSerif } from "./fonts";
 import { HomeShowcase, MeetingPhoto, WebsiteStart } from "./HomeShowcase";
-import { SovereignBand } from "../site/kit";
 import "../site/site.css";
 
 const InviteRequestForm = dynamic(
@@ -196,8 +195,6 @@ export default function HomePresidio({ testimonial = null, industryCards }: { te
           <a className="ph-btn ph-btn-navy" href="#start">Talk to our team</a>
         </div>
       </section>
-
-      <SovereignBand />
 
       <section className="ph-section ph-teal" aria-labelledby="turn-title">
         <div className="ph-wrap">

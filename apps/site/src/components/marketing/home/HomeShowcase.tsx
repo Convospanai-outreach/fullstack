@@ -140,10 +140,9 @@ function Approval() {
 }
 
 const CHECKS = [
-  { label: "A clean draft", text: "Hi Priya, you asked about pipeline reviews. Is follow-up the slow part?", found: "Contacts and links are known. No instructions leaked.", result: "Ready for you" },
+  { label: "A clean draft", text: "Hi Priya, you asked about pipeline reviews. Is follow-up the slow part?", found: "Every contact and link in it is known.", result: "Ready for you" },
   { label: "A stranger’s phone", text: "Hi Priya, call Sam on 90000 11111 about pipeline reviews.", found: "90000 11111 is not the lead’s or the sender’s.", result: "Held for a person" },
   { label: "A link you do not own", text: "Hi Priya, this explains it: otherfirm.example/guide", found: "otherfirm.example does not belong to your team.", result: "Held for a person" },
-  { label: "Leaked instructions", text: "Hi Priya, write a friendly opener under 90 words and mention the trigger event.", found: "It repeats the instructions the AI was given.", result: "Held for a person" },
 ];
 
 function Guardrails() {
