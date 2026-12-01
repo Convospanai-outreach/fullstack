@@ -144,7 +144,7 @@ export function SovereignBand({ law = "GDPR and DPDP", tone = "navy" }: { law?: 
         <Link className="ph-btn ph-btn-yellow" href="/products/covospan-edge">Explore Covospan EDGE</Link>
         <Link className="ph-btn ph-btn-ghost" href="/security">Security</Link>
       </div>
-      <p className="ph-source">Optional enterprise add-on, set up with our team. Lead records stay in the CraftMyFunnel cloud, and writing email drafts does not use EDGE yet. EDGE supports data-minimisation duties under {law}; it does not make you compliant on its own. Not legal advice.</p>
+      <p className="ph-source">Optional enterprise add-on, set up with our team. Lead records stay in the CraftMyFunnel cloud, and writing campaign emails does not use EDGE yet. EDGE supports data-minimisation duties under {law}; it does not make you compliant on its own. Not legal advice.</p>
     </Section>
   );
 }

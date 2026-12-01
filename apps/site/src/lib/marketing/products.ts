@@ -146,14 +146,14 @@ export const PRODUCTS: Product[] = [
       { title: "Activity record", body: "A list of what ran on the node, with data types and counts." },
       { title: "Small hardware", body: "Runs in a container, on a server or a Raspberry Pi 5." },
     ],
-    boundaries: ["Optional. CraftMyFunnel runs fully in the cloud without it.", "Your lead records stay in the CraftMyFunnel cloud. EDGE changes what connected AI steps send to a model, not where your records are stored.", "Sorting email replies uses EDGE when it is set up. Writing email drafts does not use it yet.", "Supports GDPR and DPDP data-minimisation duties. It does not make you compliant on its own.", "Enterprise package, set up with our team."],
+    boundaries: ["Optional. CraftMyFunnel runs fully in the cloud without it.", "Your lead records stay in the CraftMyFunnel cloud. EDGE changes what connected AI steps send to a model, not where your records are stored.", "Sorting email and WhatsApp replies uses EDGE when it is set up. Writing campaign emails does not use it yet.", "Supports GDPR and DPDP data-minimisation duties. It does not make you compliant on its own.", "Enterprise package, set up with our team."],
     faq: [
       { q: "Is EDGE required?", a: "No. It is an optional enterprise extension for teams that want masking on a node they run." },
       { q: "Does EDGE make us GDPR or DPDP compliant?", a: "No single tool does. EDGE helps with data minimisation. Consent, notices, lawful basis and erasure requests remain your responsibility. Take legal advice for your situation." },
       { q: "Does our data stay on our hardware?", a: "No. Lead records are stored in the CraftMyFunnel cloud. The node keeps the values it masked, encrypted, so the text a connected step sends to the AI model does not carry them." },
       { q: "Does it find every piece of personal data?", a: "No detector does. It looks for common types such as names, emails, phone numbers, PAN and Aadhaar, and can miss unusual ones." },
       { q: "What happens if the node is offline?", a: "Reply sorting stops instead of sending unmasked text to the model." },
-      { q: "Which steps use it today?", a: "Sorting email replies. Writing email drafts does not use it yet." },
+      { q: "Which steps use it today?", a: "Mainly sorting email and WhatsApp replies. Writing campaign emails does not use it yet." },
     ],
   },
 ];
