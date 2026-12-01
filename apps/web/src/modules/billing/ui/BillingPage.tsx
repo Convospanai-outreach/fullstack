@@ -16,7 +16,8 @@ const PLAN_SLUGS: { slug: string; label: string; features: string[]; popular?: b
 
 const CURRENCY_SYMBOL: Record<string, string> = { USD: "$", EUR: "€", INR: "₹" };
 
-type LivePlan = { id: string; name: string; currency: string; amount: number | null; creditsPerMonth: number };
+type LivePlan = { id: string; name: string; currency: string; amount: number | null; creditsPerMonth: number; minSeats?: number };
+type SeatInfo = { perSeat: boolean; enforced: boolean; paidSeats: number; usedSeats: number; gateway: string | null };
 
 export default function BillingPage() {
     const { data: session } = useSession();
@@ -29,6 +30,20 @@ export default function BillingPage() {
     const [billingCountry, setBillingCountry] = useState("US");
     const [billingCustomCountry, setBillingCustomCountry] = useState("");
     const [billingState, setBillingState] = useState("Delhi");
+    const [seats, setSeats] = useState(1);
+    const [seatInfo, setSeatInfo] = useState<SeatInfo | null>(null);
+    const [seatTotal, setSeatTotal] = useState(1);
+
+    const loadSeats = () => {
+        fetch(getBrowserApiBase() + "/billing/seats")
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: SeatInfo | null) => {
+                setSeatInfo(data);
+                if (data) setSeatTotal(Math.max(data.paidSeats + 1, data.usedSeats));
+            })
+            .catch(() => setSeatInfo(null));
+    };
+    useEffect(loadSeats, []);
 
     useEffect(() => {
         const fetchBalance = async () => {
@@ -72,8 +87,11 @@ export default function BillingPage() {
         });
     };
 
+    const minSeatsFor = (slug: string | null) => livePlans[slug === "enterprise" ? "ENTERPRISE" : "PRO"]?.minSeats ?? 1;
+
     const handleUpgrade = (slug: string) => {
         setPendingSlug(slug);
+        setSeats(Math.max(minSeatsFor(slug), seatInfo?.usedSeats ?? 1));
         setAddressModalOpen(true);
     };
 
@@ -94,11 +112,23 @@ export default function BillingPage() {
                     planId: slug,
                     country: resolvedCountry,
                     state: resolvedCountry === "IN" ? billingState : undefined,
+                    seats,
                 }),
             });
             const data = await res.json();
 
-            if (!res.ok) throw new Error(data.message || "Failed to create order");
+            if (!res.ok) throw new Error(data.error || data.message || "Failed to create order");
+
+            // Outside India the plan is sold through Dodo's hosted checkout.
+            if (data.gateway === "DODO") {
+                if (data.url) {
+                    window.location.href = data.url;
+                } else {
+                    alert("Your plan is being changed. Your card is charged for the rest of this month.");
+                    loadSeats();
+                }
+                return;
+            }
 
             // 2. Open Razorpay
             const isLoaded = await loadRazorpayScript();
@@ -137,6 +167,50 @@ export default function BillingPage() {
         } catch (error) {
             console.error(error);
             alert("Something went wrong");
+        } finally {
+            setLoading(null);
+        }
+    };
+
+    const handleAddSeats = async () => {
+        setLoading("seats");
+        try {
+            const res = await fetch(getBrowserApiBase() + "/billing/seats", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ seats: seatTotal }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Failed to add seats");
+
+            if (data.gateway === "DODO") {
+                alert("Seats requested. Your card is charged for the rest of this month, and the seats appear once the payment goes through.");
+                return;
+            }
+
+            const isLoaded = await loadRazorpayScript();
+            if (!isLoaded) {
+                alert("Failed to load payment gateway");
+                return;
+            }
+            const options = {
+                key: data.key,
+                amount: data.amount,
+                currency: data.currency,
+                name: "CraftMyFunnel AI",
+                description: `Seats (${data.seats} in total)`,
+                order_id: data.orderId,
+                handler: () => {
+                    alert("Payment received. The new seats appear in a moment.");
+                    setTimeout(loadSeats, 3000);
+                },
+                prefill: { name: session?.user?.name || "", email: session?.user?.email || "" },
+                theme: { color: "#3B82F6" },
+            };
+            const rzp = new window.Razorpay(options);
+            rzp.open();
+        } catch (error: any) {
+            alert(error?.message || "Failed to add seats");
         } finally {
             setLoading(null);
         }
@@ -242,6 +316,37 @@ export default function BillingPage() {
                     </div>
                 </div>
 
+                {seatInfo?.perSeat && seatInfo.enforced && (
+                    <div className="glass p-8 rounded-2xl border border-foreground/10">
+                        <div className="flex flex-wrap justify-between items-center gap-4">
+                            <div>
+                                <SectionHeader title="Seats" subtitle="Owner, admins and team members each use a seat. Human callers are free." />
+                                <div className="text-sm text-muted-foreground mt-1">
+                                    {seatInfo.usedSeats} of {seatInfo.paidSeats} paid seats in use (pending invites count).
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <label htmlFor="seat-total" className="text-xs font-semibold text-foreground">Total seats</label>
+                                <input
+                                    id="seat-total"
+                                    type="number"
+                                    min={seatInfo.paidSeats + 1}
+                                    max={1000}
+                                    value={seatTotal}
+                                    onChange={(e) => setSeatTotal(Math.max(seatInfo.paidSeats + 1, Math.min(1000, Number(e.target.value) || 0)))}
+                                    className="w-20 bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
+                                />
+                                <Button onClick={handleAddSeats} disabled={!!loading}>
+                                    {loading === "seats" ? "Processing..." : "Add seats"}
+                                </Button>
+                            </div>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-3">
+                            You pay for the added seats for the rest of this billing period now. To remove seats, contact support.
+                        </p>
+                    </div>
+                )}
+
                 {/* Plans Section */}
                 <div>
                     <h3 className="text-2xl font-bold text-foreground mb-6">Subscription Plans</h3>
@@ -283,8 +388,11 @@ export default function BillingPage() {
 
                                     <h3 className="text-xl font-bold text-foreground mb-2">{plan.label}</h3>
                                     <div className="text-4xl font-bold text-foreground mb-6">
-                                        {price != null ? `${symbol}${price}` : "—"}<span className="text-lg text-muted-foreground font-normal">/mo</span>
+                                        {price != null ? `${symbol}${price}` : "—"}<span className="text-lg text-muted-foreground font-normal">/seat/mo</span>
                                     </div>
+                                    {(live?.minSeats ?? 1) > 1 && (
+                                        <p className="-mt-4 mb-6 text-xs text-muted-foreground">Minimum {live?.minSeats} seats</p>
+                                    )}
 
                                     <ul className="space-y-4 mb-8 flex-1">
                                         {plan.features.map((feature) => (
@@ -355,6 +463,19 @@ export default function BillingPage() {
                             </select>
                         </div>
                     )}
+                    <div>
+                        <label htmlFor="checkout-seats" className="text-xs font-semibold text-foreground block mb-1">Seats</label>
+                        <input
+                            id="checkout-seats"
+                            type="number"
+                            min={minSeatsFor(pendingSlug)}
+                            max={1000}
+                            value={seats}
+                            onChange={(e) => setSeats(Math.max(minSeatsFor(pendingSlug), Math.min(1000, Number(e.target.value) || 0)))}
+                            className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
+                        />
+                        <p className="text-xs text-muted-foreground mt-1">One seat each for the owner, admins and team members. Human callers are free.</p>
+                    </div>
                     {billingCountry === "OTHER" && (
                         <div>
                             <label className="text-xs font-semibold text-foreground block mb-1">Country name</label>

@@ -83,5 +83,13 @@ export const FEATURE_DEFINITIONS: Record<string, FeatureDefinition> = {
         description: "Partner referral links: record clicks and credit new workspaces to the partner",
         layer: CapabilityLayer.ADVANCED_OPS,
         defaultValue: false
+    },
+    // Platform-wide switch, read directly: plans priced per seat (Razorpay in India, Dodo elsewhere)
+    // and invites checked against the seats a team has paid for.
+    "per_seat_billing": {
+        key: "per_seat_billing",
+        description: "Per-seat plans: seat counts at checkout, Dodo checkout outside India, invites limited to paid seats",
+        layer: CapabilityLayer.ADVANCED_OPS,
+        defaultValue: false
     }
 };

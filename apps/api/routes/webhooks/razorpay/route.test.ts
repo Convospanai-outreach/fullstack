@@ -604,8 +604,8 @@ describe("/webhooks/razorpay yearly subscriptions", () => {
 
     // Values of the Subscription upsert, in the order they appear in the SQL.
     const upsertValues = () => {
-        const [, userId, planId, periodDays, interval, isYearly, grantDays, teamId, renewDays] = mockTx.$queryRaw.mock.calls[0];
-        return { userId, planId, periodDays, interval, isYearly, grantDays, teamId, renewDays };
+        const [, userId, planId, periodDays, interval, isYearly, grantDays, teamId, seats, renewDays] = mockTx.$queryRaw.mock.calls[0];
+        return { userId, planId, periodDays, interval, isYearly, grantDays, teamId, seats, renewDays };
     };
 
     it("extends a yearly order by 365 days, grants only the first month's credits, and schedules the next grant", async () => {
@@ -626,5 +626,86 @@ describe("/webhooks/razorpay yearly subscriptions", () => {
         await POST(payment() as any);
 
         expect(upsertValues()).toMatchObject({ periodDays: 30, renewDays: 30, interval: "MONTH", isYearly: false });
+    });
+
+    it("treats an order from before per-seat pricing (no seats in its notes) as one seat", async () => {
+        const { POST } = await import("./route");
+        await POST(payment() as any);
+
+        expect(upsertValues().seats).toBe(1);
+        expect(mockTx.team.update).toHaveBeenCalledWith(expect.objectContaining({ data: { credits: { increment: 500 } } }));
+    });
+});
+
+describe("/webhooks/razorpay per-seat plans", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.useRealTimers();
+        process.env["RAZORPAY_WEBHOOK_SECRET"] = WEBHOOK_SECRET;
+        mockPrisma.creditTransaction.findFirst.mockResolvedValue(null);
+        mockPrisma.invoice.findFirst.mockResolvedValue(null);
+        mockPrisma.order.findFirst.mockResolvedValue(null);
+        mockPrisma.$transaction.mockImplementation((cb: any) => cb(mockTx));
+        mockTx.team.update.mockResolvedValue({});
+        mockTx.creditTransaction.create.mockResolvedValue({});
+        mockTx.invoice.create.mockResolvedValue({});
+        (mockTx as any).subscription = { update: vi.fn().mockResolvedValue({}) };
+        mockPrisma.plan.findUnique.mockResolvedValue({ id: "plan-growth", name: "GROWTH", creditsPerMonth: 2500 });
+    });
+
+    const captured = (notes: Record<string, unknown>) => signedRequest({
+        event: "payment.captured",
+        payload: { payment: { entity: { id: "pay_seat", order_id: "order_seat", amount: 35046, currency: "INR", notes } } },
+    });
+
+    it("grants a month's credits for every seat paid for and records the seats on the subscription", async () => {
+        mockTx.$queryRaw.mockResolvedValue([{ id: "sub-1" }]);
+        const { POST } = await import("./route");
+
+        const response = await POST(captured({
+            teamId: "team-1", userId: "user-1", planId: "plan-growth", country: "IN", state: "Delhi", seats: "3",
+            taxableValue: 29700, taxAmount: 5346, taxType: "CGST_SGST", taxRate: 18,
+        }) as any);
+
+        expect(response.status).toBe(200);
+        expect(mockTx.team.update).toHaveBeenCalledWith(expect.objectContaining({ data: { credits: { increment: 7500 } } }));
+        const values = mockTx.$queryRaw.mock.calls[0];
+        expect(values[8]).toBe(3);
+    });
+
+    it("adds paid seats to the running subscription with the rest of the month's share of their credits", async () => {
+        const periodEnd = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000); // half of a 30-day month left
+        mockTx.$queryRaw.mockResolvedValue([{ id: "sub-1", seats: 2, currentPeriodEnd: periodEnd, nextCreditGrantAt: null, creditsPerMonth: 2500, planName: "GROWTH" }]);
+        const { POST } = await import("./route");
+
+        const response = await POST(captured({
+            type: "seats", teamId: "team-1", userId: "user-1", planId: "plan-growth", subscriptionId: "sub-1", seats: "4",
+            country: "IN", state: "Delhi", taxableValue: 9900, taxAmount: 1782, taxType: "CGST_SGST", taxRate: 18,
+        }) as any);
+
+        expect(response.status).toBe(200);
+        expect((mockTx as any).subscription.update).toHaveBeenCalledWith({ where: { id: "sub-1" }, data: { seats: 4 } });
+        const granted = mockTx.team.update.mock.calls[0][0].data.credits.increment;
+        // Two added seats x 2500 credits x about half a month, rounded down.
+        expect(granted).toBeGreaterThanOrEqual(2499);
+        expect(granted).toBeLessThanOrEqual(2500);
+        expect(mockTx.invoice.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ type: "seats", subscriptionId: "sub-1", amount: 35046, taxableValue: 9900 }),
+        }));
+    });
+
+    it("records the payment but adds nothing when the subscription already has those seats", async () => {
+        mockTx.$queryRaw.mockResolvedValue([{ id: "sub-1", seats: 4, currentPeriodEnd: new Date(Date.now() + 86400000), nextCreditGrantAt: null, creditsPerMonth: 2500, planName: "GROWTH" }]);
+        const { POST } = await import("./route");
+
+        const response = await POST(captured({
+            type: "seats", teamId: "team-1", userId: "user-1", subscriptionId: "sub-1", seats: "4", country: "IN", state: "Delhi",
+            taxableValue: 9900, taxAmount: 1782, taxType: "CGST_SGST", taxRate: 18,
+        }) as any);
+
+        expect(response.status).toBe(200);
+        expect((mockTx as any).subscription.update).not.toHaveBeenCalled();
+        expect(mockTx.team.update).not.toHaveBeenCalled();
+        expect(mockTx.invoice.create).toHaveBeenCalledTimes(1);
     });
 });

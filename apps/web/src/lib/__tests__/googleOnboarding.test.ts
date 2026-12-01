@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { findValidInvitation } from "@/lib/invitations";
 import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
 import { bindTeamReferral, usableReferralClickId } from "@/lib/referrals";
+import { checkSeatsAvailable } from "@/lib/teamSeats";
 import { UserRole } from "@/types/prisma-safe";
 
 vi.mock("@/lib/db", () => ({
@@ -27,6 +28,8 @@ vi.mock("@/lib/invitations", async (importOriginal) => {
 vi.mock("@/lib/sso/oidc", () => ({ isSsoEnforcedForEmail: vi.fn() }));
 
 vi.mock("@/lib/referrals", () => ({ usableReferralClickId: vi.fn(async () => null), bindTeamReferral: vi.fn() }));
+
+vi.mock("@/lib/teamSeats", () => ({ checkSeatsAvailable: vi.fn(async () => ({ fits: true })) }));
 
 describe("syncGoogleUserToApp - SSO enforcement", () => {
     beforeEach(() => {
@@ -244,6 +247,20 @@ describe("syncGoogleUserToApp - Google Workspace hd auto-join", () => {
             expect.objectContaining({ data: expect.objectContaining({ teamId: "team-verified", role: "member", status: "active" }) })
         );
         expect(result).toEqual({ id: "user-1", memberships: [{ teamId: "team-verified", status: "active" }] });
+    });
+
+    it("does not auto-join a team whose paid seats are all in use; the person gets their own team", async () => {
+        (prisma.domainAuthenticationCheck.findFirst as Mock).mockResolvedValue({ teamId: "team-verified" });
+        (checkSeatsAvailable as Mock).mockResolvedValueOnce({ fits: false });
+        (prisma.inviteRequest.findFirst as Mock).mockResolvedValue(null);
+        const fallbackTx = { user: { create: vi.fn().mockResolvedValue({ id: "user-3" }), findUnique: vi.fn().mockResolvedValue({ id: "user-3", memberships: [] }) }, team: { create: vi.fn() }, inviteRequest: { update: vi.fn() } };
+        (prisma.$transaction as Mock).mockImplementation((cb: any) => cb(fallbackTx));
+
+        await syncGoogleUserToApp({ email: "newhire@smcindia.com", hostedDomain: "smcindia.com" });
+
+        expect(checkSeatsAvailable).toHaveBeenCalledWith("team-verified");
+        expect(mockTx.teamMember.create).not.toHaveBeenCalled();
+        expect(fallbackTx.team.create).toHaveBeenCalled();
     });
 
     it("does not auto-join when no team has verified the hosted domain", async () => {

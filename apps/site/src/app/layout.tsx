@@ -160,7 +160,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                       "@type": "AggregateOffer",
                       "priceCurrency": "USD",
                       "lowPrice": "49",
-                      "highPrice": "499",
+                      "highPrice": "149",
                       "offerCount": "3",
                       "offers": [
                         {
@@ -180,7 +180,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                         {
                           "@type": "Offer",
                           "name": "Enterprise",
-                          "price": "499",
+                          "price": "149",
                           "priceCurrency": "USD",
                           "description": "Custom vertical playbooks, governance, and private-data execution options"
                         }

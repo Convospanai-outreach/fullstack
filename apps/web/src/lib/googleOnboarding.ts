@@ -3,6 +3,7 @@ import { UserRole } from "@/types/prisma-safe";
 import { findValidInvitation, isAssignableInviteRole } from "@/lib/invitations";
 import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
 import { bindTeamReferral, usableReferralClickId } from "@/lib/referrals";
+import { checkSeatsAvailable } from "@/lib/teamSeats";
 
 // Credits a brand-new self-signup team starts with. Signup is open (any verified
 // Google account gets its own team), so this is the one-time free-tier grant and
@@ -146,7 +147,14 @@ export async function syncGoogleUserToApp(input: { email: string; name?: string 
 
         console.log(`[GoogleOnboarding:hd-auto-join] domain=${hostedDomain} owningTeamId=${owningDomainCheck?.teamId ?? "none-verified"}`);
 
-        if (owningDomainCheck) {
+        // Per-seat plans: auto-join takes a seat. With none free, the person signs up on their own
+        // team instead, and an admin can add a seat and invite them.
+        const seatFree = owningDomainCheck ? (await checkSeatsAvailable(owningDomainCheck.teamId)).fits : false;
+        if (owningDomainCheck && !seatFree) {
+            console.log(`[GoogleOnboarding:hd-auto-join] skipped, no free seat on teamId=${owningDomainCheck.teamId}`);
+        }
+
+        if (owningDomainCheck && seatFree) {
             return prisma.$transaction(async (tx: any) => {
                 const user = await tx.user.create({
                     data: {

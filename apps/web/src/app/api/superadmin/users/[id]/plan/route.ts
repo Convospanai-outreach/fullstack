@@ -23,6 +23,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         prisma.subscription.findUnique({ where: { userId }, select: { planId: true, status: true, gateway: true } }),
     ]);
     if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    // Dodo keeps charging the card for a plan it bills, whatever is stored here, and its
+    // next payment would put the plan back. Such a plan is changed or cancelled in Dodo.
+    if (current?.gateway === "DODO" && current.status === "active") {
+        return NextResponse.json({ error: "This plan is billed through Dodo Payments. Cancel or change it in Dodo first." }, { status: 409 });
+    }
 
     if (input.planId === null) {
         if (!current) return NextResponse.json({ error: "The user has no plan to end." }, { status: 400 });

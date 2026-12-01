@@ -60,7 +60,7 @@ const PRESENTATION: Record<PricingTier["name"], PlanPresentation> = {
         outcome: "Support buyer-signal follow-up and meeting tracking",
     },
     Enterprise: {
-        annualPrice: 399,
+        annualPrice: 119,
         features: [
             "Team governance and approval workflows",
             "Custom vertical playbook design",
@@ -204,7 +204,14 @@ export default function PricingPage() {
                 }),
             });
             const data = await res.json();
-            if (!res.ok) throw new Error(data.message || "Failed to create order");
+            if (!res.ok) throw new Error(data.error || data.message || "Failed to create order");
+
+            // Outside India the plan is sold through Dodo's hosted checkout.
+            if (data.gateway === "DODO") {
+                if (data.url) window.location.href = data.url;
+                else toast.success("Your plan is being changed.");
+                return;
+            }
 
             const isLoaded = await loadRazorpayScript();
             if (!isLoaded) {
@@ -283,7 +290,7 @@ export default function PricingPage() {
                         Start with a focused pilot, then scale the buyer-signal-to-meeting workflow with managed campaigns, follow-ups, and governance.
                     </p>
                     <p className="mx-auto max-w-2xl text-sm text-[#1A1414]/60">
-                        {plans.map((plan) => `${plan.displayName} $${plan.usdMonthly}/month`).join(", ")} (USD list prices; customers in India are billed in INR).
+                        {plans.map((plan) => `${plan.displayName} $${plan.usdMonthly}/seat/month`).join(", ")} (USD list prices per seat; Enterprise starts at 3 seats; human callers are free; customers in India are billed in INR).
                     </p>
 
                     {ANNUAL_BILLING_AVAILABLE ? (
@@ -360,7 +367,7 @@ export default function PricingPage() {
                                     <div className="mb-6">
                                         <div className="flex items-baseline gap-1">
                                             <span className="text-4xl font-semibold text-[#1A1414]">{priceLabel(plan)}</span>
-                                            <span className="text-sm font-medium text-[#1A1414]/60">/month</span>
+                                            <span className="text-sm font-medium text-[#1A1414]/60">/seat/month</span>
                                         </div>
                                         <p className="mt-2 text-[10px] font-bold uppercase tracking-widest text-[#1A1414]/55">
                                             Billed {isAnnual ? "annually" : "monthly"}
@@ -408,7 +415,7 @@ export default function PricingPage() {
                                         <th key={plan.name} scope="col" className="sticky top-0 p-5 align-bottom">
                                             <div className="text-lg font-bold text-[#1A1414]">{plan.displayName}</div>
                                             <div className="mt-1 text-2xl font-semibold text-[#1A1414]">
-                                                {priceLabel(plan)}<span className="ml-1 text-sm font-medium text-[#1A1414]/60">/month</span>
+                                                {priceLabel(plan)}<span className="ml-1 text-sm font-medium text-[#1A1414]/60">/seat/month</span>
                                             </div>
                                             <Button
                                                 variant={plan.highlight ? "default" : "outline"}

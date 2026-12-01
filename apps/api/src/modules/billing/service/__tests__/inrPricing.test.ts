@@ -57,7 +57,7 @@ describe("refreshInrPlanPrices", () => {
         expect(mockPrisma.plan.updateMany).toHaveBeenCalledTimes(3);
         expect(mockPrisma.plan.updateMany).toHaveBeenCalledWith({ where: { name: "PRO" }, data: { monthlyPrice: 559900, yearlyPrice: 5309900 } });
         expect(mockPrisma.plan.updateMany).toHaveBeenCalledWith({ where: { name: "GROWTH" }, data: { monthlyPrice: 1129900, yearlyPrice: 10749900 } });
-        expect(mockPrisma.plan.updateMany).toHaveBeenCalledWith({ where: { name: "ENTERPRISE" }, data: { monthlyPrice: 5659900, yearlyPrice: 54279900 } });
+        expect(mockPrisma.plan.updateMany).toHaveBeenCalledWith({ where: { name: "ENTERPRISE" }, data: { monthlyPrice: 1689900, yearlyPrice: 16189900 } });
     });
 
     it("writes all plan prices in one transaction", async () => {

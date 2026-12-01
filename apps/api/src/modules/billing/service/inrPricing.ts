@@ -1,20 +1,21 @@
 import { prisma } from "@/lib/db";
 
-// Plans are priced in USD. Indian buyers pay in INR through Razorpay: the INR plan price is the
-// USD price at the day's rate plus 20%, and checkout adds GST on top (computeGstExclusive).
+// Plans are priced in USD per seat. Indian buyers pay in INR through Razorpay: the INR seat price
+// is the USD price at the day's rate plus 20%, and checkout adds GST on top (computeGstExclusive).
+// Outside India the USD price is charged through Dodo, whose products carry the same amounts.
 
-/** Monthly USD list price per Plan.name, in cents. */
+/** Monthly USD list price per seat per Plan.name, in cents. */
 export const PLAN_USD_MONTHLY_CENTS: Record<string, number> = {
     PRO: 4900,
     GROWTH: 9900,
-    ENTERPRISE: 49900,
+    ENTERPRISE: 14900,
 };
 
-/** Yearly USD list price per Plan.name, in cents: 12 months billed once at the discounted monthly rate ($39, $79, $399 a month). */
+/** Yearly USD list price per seat per Plan.name, in cents: 12 months billed once at the discounted monthly rate ($39, $79, $119 a month). */
 export const PLAN_USD_YEARLY_CENTS: Record<string, number> = {
     PRO: 46800,
     GROWTH: 94800,
-    ENTERPRISE: 478800,
+    ENTERPRISE: 142800,
 };
 
 const INDIA_UPLIFT = 1.2;
@@ -31,12 +32,12 @@ export function roundUpToNinetyNine(rupees: number): number {
     return Math.ceil((rupees + 1) / 100) * 100 - 1;
 }
 
-/** Monthly INR plan price in paise (Plan.monthlyPrice) for a USD price in cents. */
+/** Monthly INR seat price in paise (Plan.monthlyPrice) for a USD price in cents. */
 export function inrMonthlyPaise(usdCents: number, usdInrRate: number): number {
     return roundUpToNinetyNine((usdCents / 100) * usdInrRate * INDIA_UPLIFT) * 100;
 }
 
-/** Yearly INR plan price in paise (Plan.yearlyPrice): the whole year converted and rounded once, not twelve rounded months. */
+/** Yearly INR seat price in paise (Plan.yearlyPrice): the whole year converted and rounded once, not twelve rounded months. */
 export function inrYearlyPaise(usdCents: number, usdInrRate: number): number {
     return roundUpToNinetyNine((usdCents / 100) * usdInrRate * INDIA_UPLIFT) * 100;
 }

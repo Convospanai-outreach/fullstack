@@ -32,4 +32,10 @@ describe("resolveGateway", () => {
         expect(resolveGateway("USD")).toBeNull();
         expect(resolveGateway("EUR")).toBeNull();
     });
+
+    it("sells outside India through Dodo once Dodo checkout is on", () => {
+        expect(resolveGateway("USD", true)).toBe("DODO");
+        expect(resolveGateway("EUR", true)).toBe("DODO");
+        expect(resolveGateway("INR", true)).toBe("RAZORPAY");
+    });
 });

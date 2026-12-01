@@ -8,6 +8,7 @@ import { addCredits } from "@/lib/credits";
 import { computeGstInclusive } from "@/lib/gst";
 import { OutboxService } from "@/lib/outboxService";
 import { MONTHLY_PERIOD_DAYS, YEARLY_PERIOD_DAYS } from "@/modules/billing/service/yearlyCredits";
+import { MAX_SEATS, proratedShare } from "../../../../../packages/db/teamSeats";
 
 // Order notes are written server-side at checkout, but they reach the database layer through this
 // webhook, so their shape is checked before any branch uses them. Ids are restricted to a safe
@@ -23,6 +24,9 @@ const WebhookNotesSchema = z.object({
     credits: z.coerce.number().int().positive().max(1_000_000).optional(),
     type: z.string().max(32).optional(),
     interval: z.string().max(16).optional(),
+    // Seats paid for (per-seat plans). Orders from before per-seat pricing carry none and are one seat.
+    seats: z.coerce.number().int().min(1).max(MAX_SEATS).optional(),
+    subscriptionId: NoteId.optional(),
     country: z.string().max(3).optional(),
     state: z.string().max(100).optional(),
     taxableValue: NoteNumber.nullable().optional(),
@@ -282,6 +286,56 @@ export async function POST(req: Request) {
                                 if (error?.code !== "P2002") throw error;
                             }
                         }
+                    } else if (notes.type === "seats" && notes.subscriptionId && notes.userId && notes.seats) {
+                        // Seats added to a running subscription (routes/billing/seats). The order was priced for the
+                        // rest of the period; the new seats also get that share of a month's credits.
+                        const seatNotes = { ...notes, userId: notes.userId, subscriptionId: notes.subscriptionId, seats: notes.seats };
+                        try {
+                            await prisma.$transaction(async (tx) => {
+                                const [row] = await tx.$queryRaw<{ id: string; seats: number; currentPeriodEnd: Date; nextCreditGrantAt: Date | null; creditsPerMonth: number; planName: string }[]>`
+                                    SELECT s.id, s.seats, s."currentPeriodEnd", s."nextCreditGrantAt", p."creditsPerMonth", p.name AS "planName"
+                                    FROM "Subscription" s JOIN "Plan" p ON p.id = s."planId"
+                                    WHERE s.id = ${seatNotes.subscriptionId}
+                                    FOR UPDATE OF s
+                                `;
+                                const added = row ? Math.max(0, seatNotes.seats - row.seats) : 0;
+                                const shown = added || seatNotes.seats;
+                                const description = `${shown} seat${shown === 1 ? "" : "s"} added${row ? ` to ${row.planName} plan` : ""} via Razorpay (ID: ${payment.id})`;
+                                if (row && added > 0) {
+                                    await tx.subscription.update({ where: { id: row.id }, data: { seats: seatNotes.seats } });
+                                    const credits = proratedShare(row.creditsPerMonth * added, row.nextCreditGrantAt ?? row.currentPeriodEnd, MONTHLY_PERIOD_DAYS);
+                                    if (credits > 0) {
+                                        await addCredits(notes.teamId, credits, description, { paymentId: payment.id, orderId: payment.order_id }, "subscription", tx);
+                                    }
+                                }
+                                // Recorded even when nothing was added (e.g. a retry raced another payment), since the money was taken.
+                                // Its unique invoice number also makes a repeat delivery fail here and roll back.
+                                await createInvoice(tx, {
+                                    teamId: notes.teamId,
+                                    userId: seatNotes.userId,
+                                    subscriptionId: row?.id,
+                                    type: "seats",
+                                    description,
+                                    amount: payment.amount,
+                                    currency: payment.currency,
+                                    paymentId: payment.id,
+                                    orderId: payment.order_id,
+                                    country: notes.country,
+                                    state: notes.state,
+                                    ...resolveTax(payment, notes)
+                                });
+                                await OutboxService.publishEvent({
+                                    teamId: notes.teamId,
+                                    eventType: "PAYMENT_CAPTURED",
+                                    aggregateType: "Subscription",
+                                    aggregateId: row?.id ?? seatNotes.subscriptionId,
+                                    payload: { type: "seats", seats: seatNotes.seats, added, paymentId: payment.id, userId: seatNotes.userId },
+                                    idempotencyKey: `razorpay_payment_${payment.id}`,
+                                }, tx);
+                            });
+                        } catch (error: any) {
+                            if (error?.code !== "P2002") throw error;
+                        }
                     } else if (notes.planId && notes.userId) {
                         const notes = { ...notesParsed.data, teamId: notesParsed.data.teamId!, userId: notesParsed.data.userId! };
                         const plan = await prisma.plan.findUnique({ where: { id: notes.planId } });
@@ -291,7 +345,8 @@ export async function POST(req: Request) {
                             // yearly billing existed, is monthly.
                             const yearly = notes.interval === "year";
                             const periodDays = yearly ? YEARLY_PERIOD_DAYS : MONTHLY_PERIOD_DAYS;
-                            const description = `${plan.name} plan ${yearly ? "yearly " : ""}subscription via Razorpay (ID: ${payment.id})`;
+                            const seats = notes.seats ?? 1;
+                            const description = `${plan.name} plan ${yearly ? "yearly " : ""}subscription${seats > 1 ? `, ${seats} seats,` : ""} via Razorpay (ID: ${payment.id})`;
                             try {
                                 // Same all-or-nothing transaction as the top-up branch,
                                 // covering the credit grant, the subscription extension, and
@@ -306,7 +361,7 @@ export async function POST(req: Request) {
                                 await prisma.$transaction(async (tx) => {
                                     await addCredits(
                                         notes.teamId,
-                                        plan.creditsPerMonth,
+                                        plan.creditsPerMonth * seats,
                                         description,
                                         { paymentId: payment.id, orderId: payment.order_id },
                                         "subscription",
@@ -314,11 +369,12 @@ export async function POST(req: Request) {
                                     );
 
                                     const [subscription] = await tx.$queryRaw<{ id: string }[]>`
-                                        INSERT INTO "Subscription" (id, "userId", "planId", status, "currentPeriodEnd", "billingInterval", "nextCreditGrantAt", "teamId", "createdAt", "updatedAt")
-                                        VALUES (gen_random_uuid(), ${notes.userId}, ${plan.id}, 'active', NOW() + ${periodDays}::int * INTERVAL '1 day', ${yearly ? "YEAR" : "MONTH"}, CASE WHEN ${yearly}::boolean THEN NOW() + ${MONTHLY_PERIOD_DAYS}::int * INTERVAL '1 day' ELSE NULL END, ${notes.teamId}, NOW(), NOW())
+                                        INSERT INTO "Subscription" (id, "userId", "planId", status, "currentPeriodEnd", "billingInterval", "nextCreditGrantAt", "teamId", seats, "createdAt", "updatedAt")
+                                        VALUES (gen_random_uuid(), ${notes.userId}, ${plan.id}, 'active', NOW() + ${periodDays}::int * INTERVAL '1 day', ${yearly ? "YEAR" : "MONTH"}, CASE WHEN ${yearly}::boolean THEN NOW() + ${MONTHLY_PERIOD_DAYS}::int * INTERVAL '1 day' ELSE NULL END, ${notes.teamId}, ${seats}, NOW(), NOW())
                                         ON CONFLICT ("userId") DO UPDATE SET
                                             "planId" = EXCLUDED."planId",
                                             status = 'active',
+                                            seats = EXCLUDED.seats,
                                             "currentPeriodEnd" = GREATEST("Subscription"."currentPeriodEnd", NOW()) + ${periodDays}::int * INTERVAL '1 day',
                                             "billingInterval" = EXCLUDED."billingInterval",
                                             "nextCreditGrantAt" = EXCLUDED."nextCreditGrantAt",

@@ -15,7 +15,7 @@ export type PricingTier = {
     /** Customer-facing tier name (shown on the page and in JSON-LD). */
     displayName: string;
     description: string;
-    /** Monthly list price in whole US dollars. */
+    /** Monthly list price per seat in whole US dollars. */
     usdMonthly: number;
     credits: number;
 };
@@ -42,7 +42,7 @@ export const PRICING_TIERS: PricingTier[] = [
         dbName: "ENTERPRISE",
         displayName: "Enterprise / Partner",
         description: "Custom vertical playbooks, governance, and private-data execution options",
-        usdMonthly: 499,
+        usdMonthly: 149,
         credits: 15000,
     },
 ];

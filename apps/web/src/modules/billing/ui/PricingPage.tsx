@@ -23,12 +23,6 @@ export default function PricingPage() {
     const handleSubscribe = async (planId: string) => {
         setLoading(true);
         try {
-            const isLoaded = await loadRazorpayScript();
-            if (!isLoaded) {
-                alert("Failed to load payment gateway");
-                return;
-            }
-
             const res = await fetch(getBrowserApiBase() + "/billing/checkout", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -36,6 +30,19 @@ export default function PricingPage() {
             });
             const json = await res.json();
             if (!res.ok) throw new Error(json.error || "Failed to start checkout");
+
+            // Outside India the plan is sold through Dodo's hosted checkout.
+            if (json.gateway === "DODO") {
+                if (json.url) window.location.href = json.url;
+                else alert("Your plan is being changed.");
+                return;
+            }
+
+            const isLoaded = await loadRazorpayScript();
+            if (!isLoaded) {
+                alert("Failed to load payment gateway");
+                return;
+            }
 
             const options = {
                 key: json.key,
