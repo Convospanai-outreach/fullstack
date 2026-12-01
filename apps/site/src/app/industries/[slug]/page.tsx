@@ -50,7 +50,7 @@ export default async function IndustryPage({ params }: Props) {
         <div className="ph-split">
           <div><p className="ph-label">Limits</p><p className="ph-lead">{i.limits}</p></div>
           <div><p className="ph-label">Not a fit for</p><p className="ph-lead">{i.notFit}</p>
-            <Checklist items={["Every draft reviewed by a person before sending", "Your team owns recipient eligibility and consent", "Activity and approvals logged"]} />
+            <Checklist items={["AI-written drafts wait for a person to review them by default", "Your team owns recipient eligibility and consent", "Activity and approvals logged"]} />
           </div>
         </div>
       </Section>

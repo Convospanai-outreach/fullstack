@@ -21,12 +21,12 @@ CraftMyFunnel asks you what you want, then gets out of your way.
 ### Why not let AI send everything autonomously?
 Autonomous outreach burns sending domains and kills credibility.
 
-Signals disappear. Follow-ups stall. Deals die between unreviewed messages. When a manager clears the draft before dispatch, deal quality stays protected.
+Signals disappear. Follow-ups stall. Deals die between unreviewed messages. So AI-written messages wait for a manager by default, which protects deal quality. Admins can turn this off for their workspace.
 
 ### How does the Human-in-the-Loop approval queue work?
-Every draft surfaces in a single batch review queue with the prospect's live LinkedIn snapshot and signal context.
+By default, AI-written drafts surface in a single batch review queue with the prospect's live LinkedIn snapshot and signal context.
 
-You approve, edit inline, adjust the sending mailbox, or reject in seconds. When cleared, the Transactional Outbox dispatches the email. Nothing leaves your mailbox unchecked.
+You approve, edit inline, adjust the sending mailbox, or reject in seconds. When cleared, the Transactional Outbox dispatches the email.
 
 ### Can reps edit AI drafts before sending?
 Yes. Every word is editable.

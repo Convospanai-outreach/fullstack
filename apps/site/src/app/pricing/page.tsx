@@ -61,7 +61,7 @@ const PRESENTATION: Record<PricingTier["name"], PlanPresentation> = {
         features: [
             "Team governance and approval workflows",
             "Custom vertical playbook design",
-            "Private data / edge execution where applicable",
+            "Optional Covospan EDGE masking node, set up with our team",
             "Advanced reporting",
             "Dedicated success and rollout support",
             "Partner operating model",
@@ -95,7 +95,7 @@ const pricingFaqs = [
     },
     {
         q: "Does anything send without a person approving it?",
-        a: "Approval-first sending and governance controls are part of the plans, so campaigns are reviewed before they go out.",
+        a: "Not by default. AI-written emails and LinkedIn messages wait for an admin to approve them. Admins can turn this off for their workspace.",
     },
     {
         q: "How do I get Enterprise or the booking add-on?",

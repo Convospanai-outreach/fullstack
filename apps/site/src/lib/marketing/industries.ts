@@ -226,11 +226,11 @@ export const INDUSTRIES: Industry[] = [
     ],
     example: ["Pick one product line and one customer profile.", "Prepare messages about each account's own context.", "Review every draft, then send.", "Sort replies and move stages as buyers respond."],
     pilot: "One product line, one customer profile and a small researched account set.",
-    limits: "CraftMyFunnel does not guarantee replies or meetings, and nothing is sent without your review.",
+    limits: "CraftMyFunnel does not guarantee replies or meetings, and AI-written messages wait for your review by default.",
     notFit: "Teams wanting high-volume unreviewed sending, or a self-serve product-led funnel tool.",
     faq: [
       { q: "Does it book meetings automatically?", a: "No. It records meetings against the lead. Booking through your calendar is a separate step." },
-      { q: "Can it send without review?", a: "No. Every draft is reviewed by a person first." },
+      { q: "Can it send without review?", a: "Not by default. AI-written messages wait for an admin to approve them. Admins can turn this off for their workspace." },
     ],
   },
   {
@@ -287,7 +287,7 @@ export const INDUSTRIES: Industry[] = [
     market: "global",
     more: true,
     title: "Grow employer and referral partnerships without losing track of a conversation.",
-    lead: "For clinics, diagnostics and healthcare groups that sell services to businesses and referrers. Every message is reviewed by a person.",
+    lead: "For clinics, diagnostics and healthcare groups that sell services to businesses and referrers. AI-written messages wait for a person to review them by default.",
     whyNow: { title: "Partnership deals are slow, and every conversation needs a clear owner.", stats: [], source: "" },
     buyer: "Business-development and operations leads at clinics, diagnostics groups and multi-site providers.",
     challenge: "Employer and referral conversations run over weeks. Nobody sees where each one stands.",

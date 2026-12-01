@@ -7,7 +7,7 @@ import { INDUSTRIES, MARKET_LABEL } from "@/lib/marketing/industries";
 export const metadata = {
   title: "CraftMyFunnel AI — Fluid Funnel Engine",
   description:
-    "CraftMyFunnel AI turns live buyer signals into governed outreach, structured human follow-up, sovereign processing, and qualified revenue.",
+    "CraftMyFunnel AI turns live buyer signals into governed outreach, structured human follow-up, and qualified revenue.",
   alternates: {
     canonical: "/",
   },

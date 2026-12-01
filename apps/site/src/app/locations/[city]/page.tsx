@@ -145,7 +145,7 @@ export default async function LocationCityPage({ params }: LocationPageProps) {
             "name": `How does CraftMyFunnel support B2B outreach in ${location.name}?`,
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": `CraftMyFunnel helps enterprise teams in ${location.name} ingest localized buyer intent signals across ${location.corridors.slice(0, 3).join(', ')}, generates compliant multi-touch email drafts, and routes them through a human review approval queue before dispatch.`
+              "text": `CraftMyFunnel helps enterprise teams in ${location.name} ingest localized buyer intent signals across ${location.corridors.slice(0, 3).join(', ')}, generates compliant multi-touch email drafts, and, by default, routes AI-written messages through a human approval queue before dispatch.`
             }
           },
           {
@@ -286,7 +286,7 @@ export default async function LocationCityPage({ params }: LocationPageProps) {
               <Users className="w-6 h-6 text-blue-400" />
               <h3 className="text-base font-bold text-[#1A1414]">Human Approval Queue</h3>
               <p className="text-xs text-[#1A1414]/65 leading-relaxed">
-                Every outreach email is generated with verified context and awaits explicit one-click operator approval before send.
+                AI-written outreach emails wait for one-click operator approval before they send. This is on by default.
               </p>
             </div>
             <div className="p-6 rounded-xl bg-white border border-[#1A1414]/10 space-y-3">

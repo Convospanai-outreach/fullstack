@@ -20,7 +20,7 @@ CraftMyFunnel helps B2B revenue teams, marketing agencies, and enterprise sales 
 - [Buyer Signals — NetJana](https://craftmyfunnel.live/products/buyer-signals): Intent signal engine monitoring hiring, tenders, expansions, procurement, and technology adoption.
 - [AI Outreach — CMF Core](https://craftmyfunnel.live/products/ai-outreach): Multi-model AI drafting (OpenAI/Anthropic/Gemini) with mandatory human approval queue before send.
 - [Human Layer](https://craftmyfunnel.live/products/human-layer): Caller task tracking with full outreach context, stage controls, and follow-up suggestions.
-- [Covospan EDGE](https://craftmyfunnel.live/products/covospan-edge): Optional Raspberry Pi 5 sovereign edge node for on-premise PII tokenisation and AI processing.
+- [Covospan EDGE](https://craftmyfunnel.live/products/covospan-edge): Optional node, run on your own hardware, that masks recognised personal data before connected AI steps read it.
 
 ## Target Audience
 
