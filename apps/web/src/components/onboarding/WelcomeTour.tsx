@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { SETUP_INTRO_DONE_EVENT, SETUP_INTRO_SEEN_KEY } from "@/components/setup/SetupIntro";
 
@@ -46,10 +46,15 @@ const TOUR_STEPS = [
     },
 ];
 
+// Room kept free at the bottom of the window for the fixed "Cookie settings" button (ConsentBanner).
+const BOTTOM_GAP = 48;
+
 export default function WelcomeTour() {
     const [stepIndex, setStepIndex] = useState(0);
     const [visible, setVisible] = useState(false);
     const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
+    const [tooltipHeight, setTooltipHeight] = useState(0);
+    const tooltipRef = useRef<HTMLDivElement>(null);
 
     // Show once per browser: gated by localStorage, cleared only by handleClose below.
     useEffect(() => {
@@ -84,6 +89,10 @@ export default function WelcomeTour() {
         }
     }, [stepIndex, visible]);
 
+    useLayoutEffect(() => {
+        setTooltipHeight(tooltipRef.current?.offsetHeight ?? 0);
+    }, [targetRect, visible]);
+
     const handleNext = () => {
         if (stepIndex < TOUR_STEPS.length - 1) {
             setStepIndex(stepIndex + 1);
@@ -100,13 +109,14 @@ export default function WelcomeTour() {
     if (!visible || !targetRect) return null;
 
     const step = TOUR_STEPS[stepIndex];
+    const beside = step?.position === "right";
 
     // Simple positioning logic
     let top = targetRect.bottom + 10;
     let left = targetRect.left;
 
     // Adjust based on position preference (very basic)
-    if (step && step.position === "right") {
+    if (beside) {
         top = targetRect.top;
         left = targetRect.right + 10;
     }
@@ -115,7 +125,14 @@ export default function WelcomeTour() {
     const tooltipWidth = 264; // w-64
     if (typeof window !== "undefined") {
         left = Math.min(left, window.innerWidth - tooltipWidth - 16);
+        // And above the bottom edge for targets low in the sidebar, like Settings.
+        // First-time visitors usually still have the cookie dialog open, which would cover the Next button.
+        const cookieDialog = document.querySelector("[role='dialog'][aria-label='Analytics cookie preferences']");
+        const bottomLimit = cookieDialog ? cookieDialog.getBoundingClientRect().top - 8 : window.innerHeight - BOTTOM_GAP;
+        top = Math.max(16, Math.min(top, bottomLimit - tooltipHeight));
     }
+    // Beside a sidebar item the arrow sits on the left edge, level with the item (the arrow is 12px tall).
+    const arrowTop = Math.max(12, Math.min(targetRect.top + targetRect.height / 2 - top - 6, tooltipHeight - 24));
 
     return createPortal(
         <div className="fixed inset-0 z-50 pointer-events-none">
@@ -123,8 +140,10 @@ export default function WelcomeTour() {
 
             {/* Tooltip */}
             <div
+                ref={tooltipRef}
+                data-testid="tour-tooltip"
                 className="absolute bg-card text-foreground p-4 rounded-xl shadow-2xl w-64 pointer-events-auto border-2 border-primary/30 animate-in fade-in zoom-in duration-300"
-                style={{ top: top + window.scrollY, left: left + window.scrollX }}
+                style={{ top, left }}
             >
                 <div className="text-[11px] font-medium text-primary mb-1">
                     Step {stepIndex + 1} of {TOUR_STEPS.length}
@@ -137,7 +156,11 @@ export default function WelcomeTour() {
                     </button>
                 </div>
                 {/* Arrow */}
-                <div className="absolute w-3 h-3 bg-card border-t border-l border-primary/30 transform -rotate-45 -top-1.5 left-4" />
+                <div
+                    data-testid="tour-arrow"
+                    className={`absolute w-3 h-3 bg-card border-t border-l border-primary/30 transform ${beside ? "-rotate-45 -left-1.5" : "-rotate-45 -top-1.5 left-4"}`}
+                    style={beside ? { top: arrowTop } : undefined}
+                />
             </div>
         </div>,
         document.body
