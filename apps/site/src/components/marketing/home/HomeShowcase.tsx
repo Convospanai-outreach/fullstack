@@ -166,6 +166,36 @@ function Guardrails() {
   );
 }
 
+const MASKED = [
+  { label: "Masking on", reads: "Write to <NAME_1> at <EMAIL_1>. Asked about pipeline reviews.", draft: "Hi Priya, you asked about pipeline reviews. Is follow-up the slow part?" },
+  { label: "Masking off", reads: "Write to Priya Nair at priya@fieldstone.example. Asked about pipeline reviews.", draft: "Hi Priya, you asked about pipeline reviews. Is follow-up the slow part?" },
+];
+
+function Masking() {
+  const [pick, setPick] = useState(0);
+  const view = MASKED[pick]!;
+  return (
+    <section className="ph-section ph-beige" aria-labelledby="mask-title">
+      <div className="ph-wrap phx-split">
+        <div>
+          <h2 id="mask-title">The AI sees a placeholder. Your buyer sees their name.</h2>
+          <p className="ph-lead">Personal-data masking swaps emails, Indian mobile numbers, PAN, Aadhaar and known names for placeholders before text reaches the AI model, then puts them back in your draft. If masking fails, nothing is sent to the model.</p>
+          <Choices label="Masking" options={MASKED.map((m) => m.label)} selected={pick} onPick={setPick} />
+          <p className="phx-small">An optional setting, off by default. <a href="/contact">Ask us to turn it on</a>. For reply sorting, <a href="/products/covospan-edge">Covospan EDGE</a> can mask on a node you run.</p>
+        </div>
+        <div>
+          <dl className="phx-result" aria-live="polite">
+            <dt>Your record</dt><dd>Priya Nair, priya@fieldstone.example</dd>
+            <dt>What the AI model reads</dt><dd>{view.reads}</dd>
+            <dt>The draft you approve</dt><dd>{view.draft}</dd>
+          </dl>
+          <Sample />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const PROFILES = [
   { label: "B2B software", rows: [["Industry", "B2B software"], ["Role", "Head of Growth"], ["Size", "50 to 200 people"], ["Where", "India, United States"], ["Hook", "New in the role and asked to show pipeline"]] },
   { label: "Managed IT", rows: [["Industry", "Manufacturing"], ["Role", "IT Director"], ["Size", "200 to 1,000 people"], ["Where", "United Kingdom"], ["Hook", "Support contract up for renewal"]] },
@@ -175,7 +205,7 @@ const PROFILES = [
 function IdealCustomer() {
   const [pick, setPick] = useState(0);
   return (
-    <section className="ph-section ph-beige" aria-labelledby="icp-title">
+    <section className="ph-section ph-light" aria-labelledby="icp-title">
       <div className="ph-wrap phx-split">
         <div>
           <h2 id="icp-title">Describe your best customer once.</h2>
@@ -246,6 +276,7 @@ export function HomeShowcase() {
       <Jobs />
       <Approval />
       <Guardrails />
+      <Masking />
       <IdealCustomer />
       <AskClaude />
       <Extension />
