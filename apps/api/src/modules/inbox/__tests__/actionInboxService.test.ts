@@ -99,10 +99,10 @@ describe("getInbox", () => {
     it("attaches the AI suggestion for each reply, read through the caller's team", async () => {
         mockDb.message.findMany.mockResolvedValue([{
             id: "msg-1", leadId: "lead-1", content: "Stop emailing me", platform: "EMAIL", isRead: false, sentimentScore: null,
-            createdAt: new Date(), lead: { fullName: "A", company: null, email: "a@x.test", replyOutcome: null }, emailEvent: null,
+            createdAt: new Date("2026-12-01T10:00:01Z"), lead: { fullName: "A", company: null, email: "a@x.test", replyOutcome: null }, emailEvent: null,
         }, {
             id: "msg-2", leadId: "lead-2", content: "hello", platform: "EMAIL", isRead: false, sentimentScore: null,
-            createdAt: new Date(), lead: { fullName: "B", company: null, email: "b@x.test", replyOutcome: null }, emailEvent: null,
+            createdAt: new Date("2026-12-01T10:00:00Z"), lead: { fullName: "B", company: null, email: "b@x.test", replyOutcome: null }, emailEvent: null,
         }]);
         mockDb.replyTracker.findMany.mockResolvedValue([
             { emailId: "msg-1", aiClassification: "DNC", aiConfidence: 0.95, aiReasoning: "asked to stop", replyDraft: null },
