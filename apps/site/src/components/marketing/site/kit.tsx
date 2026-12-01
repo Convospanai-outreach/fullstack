@@ -134,7 +134,7 @@ export function ProsePage({ eyebrow, title, updated, children }: { eyebrow?: str
 export function SovereignBand({ law = "GDPR and DPDP", tone = "navy" }: { law?: string; tone?: "navy" | "teal" }) {
   return (
     <Section tone={tone} id="data-sovereignty" eyebrow={`Data sovereignty · ${law} · Covospan EDGE`} title="Mask personal data before AI reads it."
-      lead="Covospan EDGE is an optional node you can run on your own hardware. For the steps connected to it, such as sorting email replies, it replaces the personal data it recognises before the text goes to an AI model.">
+      lead="Covospan EDGE is a paid add-on: a node you run on your own hardware. For the steps connected to it, such as sorting email replies, it replaces the personal data it recognises before the text goes to an AI model.">
       <Cards dark items={[
         { label: "Minimisation", title: "Masked before the model", body: "Names, emails and phone numbers it recognises become placeholders. No detector finds everything." },
         { label: "Accountability", title: "A record without the values", body: "The node logs which kinds of data it masked and how many, never the data itself." },
@@ -144,7 +144,7 @@ export function SovereignBand({ law = "GDPR and DPDP", tone = "navy" }: { law?: 
         <Link className="ph-btn ph-btn-yellow" href="/products/covospan-edge">Explore Covospan EDGE</Link>
         <Link className="ph-btn ph-btn-ghost" href="/security">Security</Link>
       </div>
-      <p className="ph-source">Optional enterprise add-on, set up with our team. Lead records stay in the CraftMyFunnel cloud. Campaign emails use built-in masking instead, an optional setting that is off by default. EDGE supports data-minimisation duties under {law}; it does not make you compliant on its own. Not legal advice.</p>
+      <p className="ph-source">Paid add-on, set up with our team. Lead records stay in the CraftMyFunnel cloud. Campaign emails use built-in masking instead, a separate paid add-on that is off by default. EDGE supports data-minimisation duties under {law}; it does not make you compliant on its own. Not legal advice.</p>
     </Section>
   );
 }

@@ -64,7 +64,7 @@ const PRESENTATION: Record<PricingTier["name"], PlanPresentation> = {
         features: [
             "Team governance and approval workflows",
             "Custom vertical playbook design",
-            "Private data / edge execution where applicable",
+            "Paid add-ons available: personal-data masking, Covospan EDGE node",
             "Advanced reporting",
             "Dedicated success and rollout support",
             "Partner operating model",
@@ -99,6 +99,10 @@ const pricingFaqs = [
     {
         q: "Does anything send without a person approving it?",
         a: "Approval-first sending and governance controls are part of the plans, so campaigns are reviewed before they go out.",
+    },
+    {
+        q: "Are personal-data masking and Covospan EDGE included?",
+        a: "No. Each is a paid add-on, set up with our team and billed separately. Masking is $15.75 per seat a month, with a 3-seat minimum. Covospan EDGE is $523.95 for setup and $208.95 a month; you provide the hardware. In India: masking ₹1,799 per seat a month, with a 3-seat minimum; EDGE ₹58,199 for setup and ₹23,199 a month, plus 18% GST.",
     },
     {
         q: "How do I get Enterprise or the booking add-on?",
