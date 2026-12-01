@@ -21,7 +21,7 @@ export class TOON {
      */
     static async process(prompt: string, teamId: string): Promise<TOONResult> {
         // 1. Data Sterilization (PII Masking)
-        const { safeContext: sterilized, tokenMap } = await SovereignFirewall.mask(prompt, 'GLOBAL', undefined, { teamId });
+        const { safeContext: sterilized, tokenMap } = await SovereignFirewall.mask(prompt, 'GLOBAL', { teamId });
 
         const { optimizedPrompt, estimatedCost } = runTOONCore(sterilized);
 

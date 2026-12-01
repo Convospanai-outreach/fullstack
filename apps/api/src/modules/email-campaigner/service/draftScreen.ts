@@ -48,7 +48,7 @@ export async function screenDraft(
     try {
         const facts = Object.fromEntries(Object.entries(prospect).filter(([, v]) => typeof v === "string" && v.trim()) as [string, string][]);
         // Masked as one document so the same value gets the same token in the facts and the draft.
-        const masked = await SovereignFirewall.mask(JSON.stringify({ prospect: facts, draft: draft.subject === undefined ? { body: draft.body } : { subject: draft.subject, body: draft.body } }), "GLOBAL", undefined, { alwaysMask: true });
+        const masked = await SovereignFirewall.mask(JSON.stringify({ prospect: facts, draft: draft.subject === undefined ? { body: draft.body } : { subject: draft.subject, body: draft.body } }), "GLOBAL", { alwaysMask: true, teamId });
         const state = JSON.parse(masked.safeContext);
         const judgment = await judgeOutreachDraft(state, teamId);
         return Math.max(judgment.inventsFact, judgment.readsAsPitch, judgment.hardAsk) <= NOUL_NO;

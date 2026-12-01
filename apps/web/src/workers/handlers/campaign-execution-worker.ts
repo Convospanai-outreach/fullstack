@@ -2,8 +2,11 @@ import { logger, logCriticalAlert } from "@/lib/logger";
 import { JobPayload } from "@/lib/queue";
 import { PROCESSED_LEAD_STATUSES } from "@/lib/campaignLeadStatus";
 import { maskForLLM, PiiMaskingError } from "@/lib/ai/piiMask";
+import { aiMaskingOn } from "@/lib/ai/maskingPolicy";
 
 export interface DraftGenOptions {
+    /** The team the lead belongs to: decides whether its data is masked. */
+    teamId: string | null | undefined;
     provider?: "gemini" | "openai" | "anthropic";
 }
 
@@ -11,7 +14,7 @@ export async function generateEmailDraftWithAI(
     campaignName: string,
     campaignDesc: string,
     lead: any,
-    options?: DraftGenOptions
+    options: DraftGenOptions
 ): Promise<{ subject: string; body: string; providerUsed: string; estimatedCostUsd: number }> {
     const provider = options?.provider || (process.env["AI_PROVIDER"] as any) || "gemini";
     const apiKey = process.env["GEMINI_API_KEY"] || process.env["GOOGLE_API_KEY"];
@@ -41,7 +44,7 @@ Do not include markdown backticks or extra commentary.`;
 
                 // DPDP: the model sees placeholders, not the lead's name, email or phone. Throws if masking fails,
                 // and then nothing is sent to the model.
-                const masked = maskForLLM({ prompt }, lead.fullName ? [String(lead.fullName)] : undefined);
+                const masked = maskForLLM({ prompt }, lead.fullName ? [String(lead.fullName)] : undefined, await aiMaskingOn(options?.teamId));
                 const result = await model.generateContent(masked.prompt);
                 const text = result.response.text().trim();
                 const cleanJson = text.replace(/^```json\s*/i, "").replace(/\s*```$/i, "");
@@ -170,7 +173,8 @@ export async function handleCampaignExecution(payload: JobPayload) {
             const { subject, body, providerUsed, estimatedCostUsd } = await generateEmailDraftWithAI(
                 campaign.name,
                 campaign.description || "",
-                lead
+                lead,
+                { teamId: activeTeamId }
             );
 
             // Atomic: email + lead status + approval request all succeed or all roll back

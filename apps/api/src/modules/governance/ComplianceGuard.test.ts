@@ -8,13 +8,13 @@ const { mockPrisma } = vi.hoisted(() => ({
         auditLog: { create: vi.fn() },
     },
 }));
-const { classifyReply } = vi.hoisted(() => ({ classifyReply: vi.fn() }));
+const { classifyReply, maskOptions } = vi.hoisted(() => ({ classifyReply: vi.fn(), maskOptions: [] as unknown[] }));
 vi.mock("@/modules/inbox/replySubsequenceService", () => ({ onLeadHumanAction: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/ai/jev", () => ({ classifyReply }));
 vi.mock("@/lib/ai/SovereignFirewall", () => ({
     SovereignFirewall: {
-        mask: async (t: string) => ({ safeContext: t, tokenMap: new Map() }),
+        mask: async (t: string, _region: string, options: unknown) => { maskOptions.push(options); return { safeContext: t, tokenMap: new Map() }; },
         maskKnownNames: (t: string) => ({ safeContext: t }),
     },
 }));
@@ -26,6 +26,14 @@ beforeEach(() => {
     mockPrisma.lead.updateMany.mockResolvedValue({ count: 0 });
     mockPrisma.consentLedger.updateMany.mockResolvedValue({ count: 0 });
     mockPrisma.auditLog.create.mockResolvedValue({});
+});
+
+it("masks an inbound message as the lead's own team's text, so it can only reach that team's edge node", async () => {
+    maskOptions.length = 0;
+    mockPrisma.lead.findFirst.mockResolvedValue({ teamId: "t1", fullName: "Jane Doe", company: "Acme" });
+    classifyReply.mockResolvedValue({ classification: "OOO" });
+    await complianceGuard.checkInboundMessage("l1", "I am thinking it over");
+    expect(maskOptions).toEqual([{ alwaysMask: true, teamId: "t1" }, { alwaysMask: true, teamId: "t1" }]);
 });
 
 describe("ComplianceGuard.enforceOptOut", () => {

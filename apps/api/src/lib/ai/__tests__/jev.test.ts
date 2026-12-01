@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { mockSystemOne, mockClientConfig, mockPrisma } = vi.hoisted(() => ({
     mockSystemOne: vi.fn(),
     mockClientConfig: vi.fn(),
-    mockPrisma: { lLMUsageLog: { create: vi.fn() } },
+    mockPrisma: { lLMUsageLog: { create: vi.fn() }, organizationPolicy: { findUnique: vi.fn() } },
 }));
 
 vi.mock("@typesafe-ai/sdk", async (importOriginal) => ({
@@ -321,5 +321,12 @@ describe("jev - personal data and TypeSafe (DPDP)", () => {
         vi.stubEnv("LLM_PII_MASKING", "");
         await classifyReply({ subject: "Re: hello", body: "mail asha.rao@acme.example" }, "team-1");
         expect(JSON.stringify(mockSystemOne.mock.calls[0][0].state)).toContain("asha.rao@acme.example");
+    });
+
+    it("masks for the team that switched it on and not for another", async () => {
+        vi.stubEnv("LLM_PII_MASKING", "");
+        mockPrisma.organizationPolicy.findUnique.mockImplementation(async ({ where }: any) => ({ maskAiPersonalData: where.organizationId === "team-on" }));
+        for (const team of ["team-on", "team-off"]) await classifyReply({ subject: "Re: hello", body: "mail asha.rao@acme.example" }, team);
+        expect(mockSystemOne.mock.calls.map(([req]) => JSON.stringify(req.state).includes("asha.rao"))).toEqual([false, true]);
     });
 });

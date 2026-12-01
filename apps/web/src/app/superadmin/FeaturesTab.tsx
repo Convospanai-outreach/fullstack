@@ -21,7 +21,7 @@ type Policy = {
   requiresApprovalForOverage: boolean;
   detectPII: boolean;
 };
-type TeamState = { id: string; name: string; credits: number; storedFeatures: string[] | null; effectiveFeatures: string[]; policy: Policy | null };
+type TeamState = { id: string; name: string; credits: number; storedFeatures: string[] | null; effectiveFeatures: string[]; policy: Policy | null; aiMasking: { purchased: boolean; on: boolean }; edgeNode: { purchased: boolean } };
 
 // Schema defaults for a team that has no OrganizationPolicy row yet.
 const DEFAULT_POLICY: Policy = {
@@ -265,6 +265,34 @@ export default function FeaturesTab({ teams, onLoggedOut }: { teams: Array<{ id:
               onClick={() => void adjustCredits()}
             >
               Adjust credits
+            </Button>
+          </div>
+        )}
+
+        {team && (
+          <div className="mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 text-xs">
+            <div className="min-w-[14rem] flex-1">
+              <p className="font-semibold text-foreground">Hide personal data from AI models (paid add-on)</p>
+              <p className="text-muted-foreground">
+                {team.aiMasking.purchased ? "Bought" : "Not bought"}, {team.aiMasking.on ? "switched on" : "switched off"}. Their admin switches it on in setup or Workspace policies. Removing it does not switch it off.
+              </p>
+            </div>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void saveTeam({ aiMaskingPurchased: !team.aiMasking.purchased })}>
+              {team.aiMasking.purchased ? "Remove add-on" : "Grant add-on"}
+            </Button>
+          </div>
+        )}
+
+        {team && (
+          <div className="mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 text-xs">
+            <div className="min-w-[14rem] flex-1">
+              <p className="font-semibold text-foreground">Covospan EDGE node (paid add-on)</p>
+              <p className="text-muted-foreground">
+                {team.edgeNode.purchased ? "Bought" : "Not bought"}. Their admin connects the node in setup. Removing it does not disconnect a node.
+              </p>
+            </div>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void saveTeam({ edgeNodePurchased: !team.edgeNode.purchased })}>
+              {team.edgeNode.purchased ? "Remove add-on" : "Grant add-on"}
             </Button>
           </div>
         )}

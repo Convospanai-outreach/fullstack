@@ -2662,6 +2662,9 @@ model OrganizationPolicy {
   requiresApprovalForCampaign Boolean @default(false)
   requiresMessageApproval     Boolean @default(true) // AI-written outreach is held for approval before it is sent; teams may opt out
   mcpShareLeadDetails         Boolean @default(false) // Connected AI apps (MCP) get real lead details and message text; hidden unless an admin allows it
+  aiMaskingPurchased          Boolean @default(false) // Paid add-on, granted from the superadmin panel: the team may switch masking on
+  edgeNodePurchased           Boolean @default(false) // Paid add-on, granted from the superadmin panel: the team may connect its own edge node
+  maskAiPersonalData          Boolean @default(false) // Personal data becomes placeholders before this team's text goes to an AI model
 
   // Compliance Settings
   blockedKeywords String[] @default([])
@@ -2863,7 +2866,8 @@ model EdgeNode {
   hardwareId              String    @unique // Legacy compatibility with HARDWARE_SIGNATURE; do not expose publicly.
   hardwareFingerprintHash String?   @unique
   publicKey               String?   @db.Text
-  ipAddress               String? // e.g., "http://192.168.1.50:8000"
+  ipAddress               String? // The node's public https address
+  apiKeyEncrypted         Json? // This node's own key (lib/security/credentialVault)
   status                  String    @default("OFFLINE") // ONLINE, DEGRADED, DISCONNECTED, REVOKED
   attestationStatus       String    @default("PENDING") // PENDING, TRUSTED, FAILED
   runtimeVersion          String?

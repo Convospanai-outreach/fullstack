@@ -19,25 +19,7 @@ export class IntentScoringService {
     }
 
     private async calculateKarmicFriction(sentiment: any, textContent: string = ""): Promise<number> {
-        // 1. Primary: Edge Node (Deep Learning)
-        try {
-            const edgeUri = process.env['EDGE_NODE_URI'] || "http://localhost:8000";
-            const res = await fetch(`${edgeUri}/v1/score_intent`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ text: textContent || "Neutral context" }),
-                signal: AbortSignal.timeout(3000)
-            });
-
-            if (res.ok) {
-                const json = await res.json();
-                return json.score;
-            }
-        } catch (e) {
-            logger.warn("[IntentScoring] Edge Node offline or timeout.");
-        }
-
-        // 2. Secondary: Jev judges each kind of friction (anger, rejection, spam); the score is
+        // 1. Primary: Jev judges each kind of friction (anger, rejection, spam); the score is
         // the strongest of them, so any one that is near-certain crosses the alert threshold.
         try {
             const friction = await judgeFriction(textContent);
@@ -48,7 +30,7 @@ export class IntentScoringService {
             logger.error("[IntentScoring] Jev fallback failed:", jevErr);
         }
 
-        // 3. Tertiary: Simple Heuristic Fallback
+        // 2. Secondary: Simple Heuristic Fallback
         if (typeof sentiment.score === 'number') {
             if (sentiment.score < 0) return Math.abs(sentiment.score) * 100;
         }

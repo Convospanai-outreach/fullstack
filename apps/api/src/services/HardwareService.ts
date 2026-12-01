@@ -1,44 +1,30 @@
 import { logger } from "@/lib/logger";
-import { prisma } from "@/lib/db";
+import { callEdgeNode, getTeamEdgeNode } from "@/lib/edgeNode";
 
-const EDGE_NODE_URI = process.env['EDGE_NODE_URL'] || process.env['EDGE_NODE_URI'] || 'http://localhost:8000';
+const SHARED_EDGE_URI = process.env['EDGE_NODE_URL'] || process.env['EDGE_NODE_URI'] || 'http://localhost:8000';
 
-function edgeHeaders(extra: Record<string, string> = {}) {
-    // NOTE: still a single shared secret across every physical node, unlike the
-    // per-node signed heartbeats in edgeRuntime.ts. Per-node data-plane auth
-    // (e.g. a per-team API key or the node's own signing key) is a separate,
-    // larger change - not attempted here. This fix only resolves *which* node a
-    // team's data-plane calls are routed to.
-    const apiKey = process.env['EDGE_API_KEY'];
-    return {
-        ...extra,
-        ...(apiKey ? { 'x-api-key': apiKey } : {}),
-    };
+// A call that carries a customer's text or tokens: that customer's own node, or nothing.
+async function callTeamNode(teamId: string | undefined, path: string, options: { body?: unknown; timeoutMs: number }): Promise<any> {
+    const node = teamId ? await getTeamEdgeNode(teamId) : null;
+    if (!node) throw new Error("No edge node is connected to this workspace");
+    return callEdgeNode(node, path, options);
 }
 
-/**
- * Resolves which physical edge node a data-plane call should target.
- * A team's own paired EdgeNode.ipAddress wins when one exists and isn't
- * revoked; otherwise falls back to the single global EDGE_NODE_URI env var,
- * preserving today's single-node behavior for teams that haven't paired a
- * device (and for every call site that doesn't have a teamId in scope yet,
- * e.g. the boot-time verification in instrumentation.ts).
- */
-async function resolveEdgeBaseUrl(teamId?: string): Promise<string> {
-    if (teamId) {
-        try {
-            const node = await prisma.edgeNode.findUnique({
-                where: { teamId },
-                select: { ipAddress: true, revokedAt: true },
-            });
-            if (node?.ipAddress && !node.revokedAt) {
-                return node.ipAddress.replace(/\/+$/, "");
-            }
-        } catch (error) {
-            logger.error("[HardwareService] Failed to resolve team edge node, falling back to global endpoint", error);
-        }
-    }
-    return EDGE_NODE_URI;
+// The server-wide device (EDGE_NODE_URI, the only place EDGE_API_KEY is sent), for calls that carry no customer text:
+// the hardware check at startup, and a platform operator acting on no particular team.
+async function callSharedNode(path: string, options: { body?: unknown; timeoutMs: number }): Promise<any> {
+    const apiKey = process.env['EDGE_API_KEY'];
+    const response = await fetch(`${SHARED_EDGE_URI}${path}`, {
+        method: options.body === undefined ? 'GET' : 'POST',
+        headers: {
+            ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...(apiKey ? { 'x-api-key': apiKey } : {}),
+        },
+        ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+        signal: AbortSignal.timeout(options.timeoutMs),
+    });
+    if (!response.ok) throw new Error(`Edge Node HTTP error: ${response.status}`);
+    return response.json();
 }
 
 export interface SanitizeResponse {
@@ -100,21 +86,10 @@ export class HardwareService {
         try {
             // detailed connection log removed for security
 
-            const baseUrl = await resolveEdgeBaseUrl(teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 2000);
-
-            const response = await fetch(`${baseUrl}/health`, {
-                headers: edgeHeaders(),
-                signal: controller.signal,
-            });
-            clearTimeout(timeoutId);
-
-            if (!response.ok) {
-                 throw new Error(`Edge Node HTTP error: ${response.status}`);
-            }
-            
-            const data = await response.json();
+            const node = teamId ? await getTeamEdgeNode(teamId) : null;
+            const data = node
+                ? await callEdgeNode(node, "/health", { timeoutMs: 2000 })
+                : await callSharedNode("/health", { timeoutMs: 2000 });
             const { status, hardware_id } = data;
 
             if (status !== 'ONLINE') {
@@ -127,9 +102,9 @@ export class HardwareService {
                 throw new Error('No hardware signature received from Edge Node.');
             }
 
-            // Strict Attestation: Check against env var
+            // Strict Attestation: the env var names the server-wide device (a team's node is attested by its signed heartbeat)
             const expectedSig = process.env['HARDWARE_SIGNATURE'];
-            if (expectedSig && hardware_id !== expectedSig) {
+            if (!node && expectedSig && hardware_id !== expectedSig) {
                 logger.error(`[HardwareService] CRITICAL: Signature Mismatch! Expected ${expectedSig}, got ${hardware_id}`);
                 throw new Error("Hardware Attestation Failed: Signature Mismatch. Potential Rogue Edge Node.");
             }
@@ -149,22 +124,11 @@ export class HardwareService {
     static async getStatus(teamId?: string): Promise<EdgeNodeStatus> {
         const startedAt = Date.now();
         try {
-            const baseUrl = await resolveEdgeBaseUrl(teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 2000);
-            const response = await fetch(`${baseUrl}/health`, {
-                headers: edgeHeaders(),
-                signal: controller.signal,
-            });
-            clearTimeout(timeoutId);
+            const data = teamId
+                ? await callTeamNode(teamId, "/health", { timeoutMs: 2000 })
+                : await callSharedNode("/health", { timeoutMs: 2000 });
             const latencyMs = Date.now() - startedAt;
-
-            if (!response.ok) {
-                return { connected: false, latencyMs, error: `HTTP ${response.status}` };
-            }
-
-            const data = await response.json();
-            const expectedSig = process.env['HARDWARE_SIGNATURE'];
+            const expectedSig = teamId ? undefined : process.env['HARDWARE_SIGNATURE'];
             return {
                 connected: data.status === 'ONLINE',
                 hardwareId: data.hardware_id,
@@ -182,16 +146,7 @@ export class HardwareService {
      */
     static async getActivity(limit = 50, teamId?: string): Promise<ActivityEntry[]> {
         try {
-            const baseUrl = await resolveEdgeBaseUrl(teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 3000);
-            const response = await fetch(`${baseUrl}/activity?limit=${limit}`, {
-                headers: edgeHeaders(),
-                signal: controller.signal,
-            });
-            clearTimeout(timeoutId);
-            if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
-            const data = await response.json();
+            const data = await callTeamNode(teamId, `/activity?limit=${limit}`, { timeoutMs: 3000 });
             return data.map((entry: any) => ({
                 id: entry.id,
                 function: entry.function,
@@ -208,18 +163,7 @@ export class HardwareService {
 
     static async sanitize(text: string, teamId?: string): Promise<SanitizeResponse> {
         try {
-            const baseUrl = await resolveEdgeBaseUrl(teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            const response = await fetch(`${baseUrl}/v1/sanitize`, {
-                method: 'POST',
-                headers: edgeHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ text, tenant_id: teamId }),
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
-            return await response.json();
+            return await callTeamNode(teamId, `/v1/sanitize`, { body: { text, tenant_id: teamId }, timeoutMs: 5000 });
         } catch (error: any) {
             throw new Error(`Edge Sanitization Failed: ${error.message}`);
         }
@@ -227,18 +171,7 @@ export class HardwareService {
 
     static async critique(text: string, context?: string, teamId?: string): Promise<CritiqueResponse> {
         try {
-            const baseUrl = await resolveEdgeBaseUrl(teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            const response = await fetch(`${baseUrl}/v1/critique`, {
-                method: 'POST',
-                headers: edgeHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ text, context }),
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
-            return await response.json();
+            return await callTeamNode(teamId, `/v1/critique`, { body: { text, context }, timeoutMs: 5000 });
         } catch (error: any) {
             // "Failsafe - if Edge is offline, Agent MUST fail."
             throw new Error(`Edge Critique Failed: ${error.message}`);
@@ -247,18 +180,7 @@ export class HardwareService {
 
     static async search(query: string, teamId?: string): Promise<SearchResult[]> {
         try {
-            const baseUrl = await resolveEdgeBaseUrl(teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            const response = await fetch(`${baseUrl}/search`, {
-                method: 'POST',
-                headers: edgeHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ query, limit: 3 }),
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
-            const data = await response.json();
+            const data = await callTeamNode(teamId, `/search`, { body: { query, limit: 3 }, timeoutMs: 5000 });
             return data.results;
         } catch (error: any) {
             logger.error("Hardware Search Error:", error);
@@ -269,17 +191,7 @@ export class HardwareService {
 
     static async execute(action: string, payload: Record<string, any>, teamId?: string): Promise<boolean> {
         try {
-            const baseUrl = await resolveEdgeBaseUrl(teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            const response = await fetch(`${baseUrl}/execute`, {
-                method: 'POST',
-                headers: edgeHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ action, payload }),
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
+            await (teamId ? callTeamNode(teamId, `/execute`, { body: { action, payload }, timeoutMs: 5000 }) : callSharedNode(`/execute`, { body: { action, payload }, timeoutMs: 5000 }));
             return true;
         } catch (error: any) {
             logger.error("Hardware Execution Error:", error);
@@ -292,17 +204,7 @@ export class HardwareService {
     static async saveWorkflow(workflow: Workflow, teamId?: string): Promise<void> {
         try {
             logger.info("[HardwareService] Saving Workflow to Sovereign Edge Storage...");
-            const baseUrl = await resolveEdgeBaseUrl(teamId ?? workflow.teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            const response = await fetch(`${baseUrl}/workflows/save`, {
-                method: 'POST',
-                headers: edgeHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ workflow }),
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
+            await callTeamNode(teamId ?? workflow.teamId, `/workflows/save`, { body: { workflow }, timeoutMs: 5000 });
         } catch (error: any) {
             logger.error("Failed to save workflow to Edge Node", error);
             // Non-blocking in dev but critical in prod
@@ -312,13 +214,7 @@ export class HardwareService {
 
     static async getWorkflows(teamId?: string): Promise<Workflow[]> {
         try {
-            const baseUrl = await resolveEdgeBaseUrl(teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            const res = await fetch(`${baseUrl}/workflows`, { headers: edgeHeaders(), signal: controller.signal });
-            clearTimeout(timeoutId);
-            if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
-            return await res.json();
+            return await callTeamNode(teamId, `/workflows`, { timeoutMs: 5000 });
         } catch (error) {
             return [];
         }
@@ -327,17 +223,7 @@ export class HardwareService {
     static async setComplianceMode(region: 'INDIA' | 'EU', teamId?: string): Promise<void> {
         try {
             logger.info(`[HardwareService] Enforcing Region Compliance: ${region}`);
-            const baseUrl = await resolveEdgeBaseUrl(teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            const response = await fetch(`${baseUrl}/compliance/mode`, {
-                method: 'POST',
-                headers: edgeHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ region }),
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
+            await (teamId ? callTeamNode(teamId, `/compliance/mode`, { body: { region }, timeoutMs: 5000 }) : callSharedNode(`/compliance/mode`, { body: { region }, timeoutMs: 5000 }));
         } catch (error) {
             logger.error("Failed to set compliance mode on Edge Node");
         }
@@ -364,18 +250,7 @@ export class HardwareService {
     static async reIdentify(maskedId: string, purpose: string, teamId?: string): Promise<IdentityResponse> {
         try {
             logger.info(`[HardwareService] Re-identifying a token for purpose: ${purpose}`);
-            const baseUrl = await resolveEdgeBaseUrl(teamId);
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            const response = await fetch(`${baseUrl}/v1/reidentify`, {
-                method: 'POST',
-                headers: edgeHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ token: maskedId, tenant_id: teamId }),
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
-            const data = await response.json();
+            const data = await callTeamNode(teamId, `/v1/reidentify`, { body: { token: maskedId, tenant_id: teamId }, timeoutMs: 5000 });
             return { original: data.original };
         } catch (error: any) {
             logger.error(`[HardwareService] Re-identification failed: ${error.message}`);

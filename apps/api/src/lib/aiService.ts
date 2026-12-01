@@ -28,7 +28,8 @@ import {
 } from "@/lib/aiInputGuardrails";
 import { RequestContext } from "@/lib/requestContext";
 import { buildLegacyDraftPrompt } from "@/lib/ai/legacyDraftPrompt";
-import { maskForLLM, piiMaskingEnabled, PiiMaskingError } from "@/lib/ai/piiMask";
+import { maskForLLM, PiiMaskingError } from "@/lib/ai/piiMask";
+import { aiMaskingOn } from "@/lib/ai/maskingPolicy";
 import { buildConnectionPrompt } from "@/lib/ai/linkedinDraftPrompt";
 import { fitLinkedinText } from "@/lib/ai/linkedinLength";
 
@@ -629,12 +630,14 @@ async function callLLM(
         chargeCredits?: boolean;
         /** Names of people in the prompt, so they are masked even where no field label gives them away. */
         piiNames?: string[];
+        /** Whose data this is, for masking, on a call that is not billed to a team. */
+        dataTeamId?: string;
     }
 ) {
     const addendum = promptAddendumStore.getStore();
     if (addendum && options.taskTypeLabel === "EMAIL_DRAFT") prompt = `${prompt}\n\n## ADDITIONAL STYLE RULES\n${addendum}`;
     // DPDP: mask before anything is reserved or sent. Throws (fail closed) if masking cannot be done.
-    const masked = maskForLLM({ prompt, systemPrompt: options.systemPrompt }, options.piiNames);
+    const masked = maskForLLM({ prompt, systemPrompt: options.systemPrompt }, options.piiNames, await aiMaskingOn(options.teamId || options.dataTeamId));
     const actorId = options.actorId || RequestContext.get()?.userId;
     const observability = createAIObservabilityContext(actorId);
     const providers = await loadTeamProviders(options.teamId);
@@ -782,6 +785,8 @@ export class AIService {
             systemPrompt?: string;
             /** Names of people in the prompt, masked before the model sees them (DPDP). */
             piiNames?: string[];
+            /** Whose data this is, for masking, when the call is not billed to a team. Ignored when teamId is set. */
+            dataTeamId?: string;
             /**
              * Defaults to STRATEGIC. Pass TRIVIAL for calls whose entire
              * output is a single classification label/score with no prose
@@ -815,7 +820,8 @@ export class AIService {
             systemPrompt: safeSystemPrompt,
             preferOpenModel: taskContext?.preferOpenModel,
             chargeCredits: taskContext?.chargeCredits,
-            ...(taskContext?.piiNames ? { piiNames: taskContext.piiNames } : {})
+            ...(taskContext?.piiNames ? { piiNames: taskContext.piiNames } : {}),
+            ...(taskContext?.dataTeamId ? { dataTeamId: taskContext.dataTeamId } : {})
         });
 
         const expectsJson = !!taskContext?.expectsJson;
@@ -859,7 +865,7 @@ export class AIService {
         }
         // DPDP: a batch is read back later, by another job, so there is no request left to hold the placeholders
         // that would put the personal data back. While masking is on, nothing is sent rather than sent unmasked.
-        if (piiMaskingEnabled()) {
+        if (await aiMaskingOn(teamId)) {
             throw new PiiMaskingError("Batch drafting is not available while personal-data masking is on, so the batch was not sent.");
         }
         const surface = options.surface || "EMAIL";
@@ -981,7 +987,7 @@ export class AIService {
                 label: "Embedding input",
                 maxChars: EMBEDDING_MAX_INPUT_CHARS,
             }),
-        }).prompt;
+        }, undefined, await aiMaskingOn(teamId)).prompt;
         const providers = await loadTeamProviders(teamId);
         const resolved = resolveProvider(providers, TaskComplexity.ROUTINE);
         const billedTeamId = isChargeableTeamId(teamId) ? teamId : undefined;
@@ -1150,7 +1156,7 @@ export class AIService {
 
     async generateImage(prompt: string, teamId?: string): Promise<Buffer> {
         const resolvedActorId = RequestContext.get()?.userId;
-        const safePrompt = maskForLLM({ prompt: enforceAIPromptPolicy(prompt, { surface: "HELPER", label: "Image prompt" }) }).prompt;
+        const safePrompt = maskForLLM({ prompt: enforceAIPromptPolicy(prompt, { surface: "HELPER", label: "Image prompt" }) }, undefined, await aiMaskingOn(teamId)).prompt;
         const providers = await loadTeamProviders(teamId);
         if (!providers.openai?.apiKey) {
             throw new Error("No image provider configured. Set OpenAI API key.");

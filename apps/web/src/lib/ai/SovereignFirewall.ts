@@ -1,5 +1,4 @@
 import crypto from 'crypto';
-import axios from 'axios';
 import { IdentityService } from '@/modules/identity/IdentityService';
 
 interface SanitizedPayload {
@@ -13,90 +12,24 @@ interface CriticVerdict {
     reason?: string;
 }
 
-class HardwareCircuitBreaker {
-    private failureCount = 0;
-    private lastFailure = 0;
-    private readonly THRESHOLD = 3;
-    private readonly RESET_MS = 30000;
-
-    isOpen(): boolean {
-        if (this.failureCount >= this.THRESHOLD) {
-            if (Date.now() - this.lastFailure > this.RESET_MS) {
-                this.reset();
-                return false;
-            }
-            return true;
-        }
-        return false;
-    }
-
-    recordFailure() {
-        this.failureCount++;
-        this.lastFailure = Date.now();
-    }
-
-    reset() {
-        this.failureCount = 0;
-    }
-}
-
 export class SovereignFirewall {
-    private static readonly PI_ENDPOINT = process.env['PHI3_LOCAL_ENDPOINT'] || 'http://localhost:8000';
     private static readonly SENSITIVE_KEYS = ['email', 'phone', 'name', 'linkedin', 'ssn', 'credit_card'];
-    private static breaker = new HardwareCircuitBreaker();
 
     /**
-     * Replaces sensitive data with deterministic UUIDs.
-     * Hits Edge Node (Async) if available, falls back to Local (Sync) if not.
+     * Replaces sensitive data with deterministic UUIDs, in this process. Edge nodes belong to one customer each and
+     * are only called by the API (apps/api lib/edgeNode.ts), so this app calls none.
      */
     static async mask(
-        data: string | Record<string, unknown> | unknown[], 
-        region: 'UAE' | 'GLOBAL' = 'GLOBAL',
-        overrideEndpoint?: string
+        data: string | Record<string, unknown> | unknown[],
+        region: 'UAE' | 'GLOBAL' = 'GLOBAL'
     ): Promise<SanitizedPayload> {
-        const text = typeof data === 'string' ? data : JSON.stringify(data);
-        const endpoint = overrideEndpoint || this.PI_ENDPOINT;
-
         // Pre-Send Regex Audit (Logging only, masking still happens)
-        this.auditText(text);
+        this.auditText(typeof data === 'string' ? data : JSON.stringify(data));
 
-        // Fail-Closed Circuit Breaker
-        if (this.breaker.isOpen()) {
-            // ... strict check omitted for brevity in targetContent but I will keep it in ReplacementContent
-            if (process.env['STRICT_SOVEREIGNTY'] === 'true') {
-                console.error("[SovereignFirewall] CRITICAL: Circuit Breaker OPEN. STRICT_SOVEREIGNTY is TRUE. Failing closed.");
-                throw new Error("Sovereign Node Offline (Breaker Open). PII Exposure Risk Blocked.");
-            }
-            console.warn("[SovereignFirewall] Circuit Breaker OPEN. Using Local Masking.");
-            return this.maskLocal(data, region);
+        if (process.env['STRICT_SOVEREIGNTY'] === 'true') {
+            throw new Error("Sovereign Node Unreachable. PII Exposure Risk Blocked.");
         }
-
-        try {
-            // Attempt Hardware Sanitization (Edge Node)
-            const response = await axios.post(`${endpoint}/v1/sanitize`, {
-                text: text,
-                session_id: crypto.randomUUID()
-            }, { timeout: 2000 });
-
-            this.breaker.reset();
-
-            return {
-                safeContext: response.data.sanitized_text,
-                tokenMap: new Map() // Edge Node holds the map
-            };
-
-        } catch (error: any) {
-            this.breaker.recordFailure();
-
-            // FAIL-CLOSED Logic for Strict Sovereignty
-            if (process.env['STRICT_SOVEREIGNTY'] === 'true') {
-                console.error("[SovereignFirewall] CRITICAL: Edge Node unreachable. STRICT_SOVEREIGNTY is TRUE. Failing closed.");
-                throw new Error("Sovereign Node Unreachable. PII Exposure Risk Blocked.");
-            }
-
-            console.warn("[SovereignFirewall] Edge Node failed, falling back to local masking.", error.message);
-            return this.maskLocal(data, region);
-        }
+        return this.maskLocal(data, region);
     }
 
     /**
@@ -214,21 +147,10 @@ export class SovereignFirewall {
     }
 
     /**
-     * Bot-Likeness scoring (Adversarial Judge)
+     * Bot-Likeness scoring (Adversarial Judge): runs on an edge node, which this app never calls.
      */
-    static async critique(draft: string, overrideEndpoint?: string): Promise<CriticVerdict> {
-        const endpoint = overrideEndpoint || this.PI_ENDPOINT;
-        try {
-            const response = await axios.post(`${endpoint}/v1/critique`, { text: draft }, { timeout: 3000 });
-            return {
-                score: response.data.score,
-                approved: response.data.score >= 0.8, // Logic: >0.8 similar to golden records
-                reason: response.data.reason
-            };
-        } catch (error: any) {
-            console.error("CRITICAL_IO_ERROR: Sovereign Firewall Connection Failed", error.message);
-            throw new Error(`Local Sovereign Node Unreachable. Halting to prevent leakage.`);
-        }
+    static async critique(_draft: string): Promise<CriticVerdict> {
+        throw new Error(`Local Sovereign Node Unreachable. Halting to prevent leakage.`);
     }
 
     private static isSensitive(key: string): boolean {

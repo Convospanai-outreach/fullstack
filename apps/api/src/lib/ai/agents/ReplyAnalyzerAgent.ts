@@ -59,8 +59,8 @@ export class ReplyAnalyzerAgent {
 
         // 1. Mask PII in incoming content (Sovereign Firewall)
         logger.info(`[ReplyAnalyzer] Masking ingress PII for Lead ${leadId}...`);
-        const { safeContext: maskedSubject, tokenMap: subjectMap } = await SovereignFirewall.mask(subject, 'GLOBAL', undefined, { alwaysMask: true });
-        const { safeContext: maskedBody, tokenMap: bodyMap } = await SovereignFirewall.mask(body, 'GLOBAL', undefined, { alwaysMask: true });
+        const { safeContext: maskedSubject, tokenMap: subjectMap } = await SovereignFirewall.mask(subject, 'GLOBAL', { alwaysMask: true, teamId });
+        const { safeContext: maskedBody, tokenMap: bodyMap } = await SovereignFirewall.mask(body, 'GLOBAL', { alwaysMask: true, teamId });
 
         // Merge maps for later detokenization
         const combinedTokenMap = new Map([...subjectMap, ...bodyMap]);

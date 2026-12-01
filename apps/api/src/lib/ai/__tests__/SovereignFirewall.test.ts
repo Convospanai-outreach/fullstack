@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("axios", () => ({ default: { post: vi.fn().mockRejectedValue(new Error("connect ECONNREFUSED")) } }));
+const { post, getNode } = vi.hoisted(() => ({ post: vi.fn(), getNode: vi.fn() }));
+vi.mock("@/lib/edgeNode", () => ({ getTeamEdgeNode: getNode, callEdgeNode: post }));
 vi.mock("@/modules/identity/IdentityService", () => ({ IdentityService: {} }));
 
-import axios from "axios";
 import { SovereignFirewall } from "../SovereignFirewall";
 
-const post = vi.mocked(axios.post);
+const NODE = { baseUrl: "https://edge.test:8000", apiKey: "k-test" };
 const ENDPOINT_ENVS = ["EDGE_NODE_URI", "EDGE_NODE_URL", "ON_PREM_AI_ENDPOINT", "PHI3_LOCAL_ENDPOINT", "EDGE_API_KEY", "STRICT_SOVEREIGNTY"];
 const clearEdgeEnv = () => {
     for (const k of ENDPOINT_ENVS) delete process.env[k];
-    (SovereignFirewall as any).breaker.reset();
+    (SovereignFirewall as any).breakers.clear();
+    getNode.mockReset().mockResolvedValue(null);
 };
 
 const TEXT = "Call me on +91 98765 43210 or write to jane.doe@acme.com, thanks";
@@ -28,7 +29,7 @@ describe("SovereignFirewall.mask when the Edge Node is unavailable", () => {
     });
 
     it("masks emails and phone numbers locally with alwaysMask, and can restore them", async () => {
-        const { safeContext, tokenMap } = await SovereignFirewall.mask(TEXT, "GLOBAL", undefined, { alwaysMask: true });
+        const { safeContext, tokenMap } = await SovereignFirewall.mask(TEXT, "GLOBAL", { alwaysMask: true });
 
         expect(safeContext).not.toContain("jane.doe@acme.com");
         expect(safeContext).not.toContain("98765 43210");
@@ -69,7 +70,7 @@ describe("SovereignFirewall.mask with no edge node set up", () => {
     afterEach(() => vi.restoreAllMocks());
 
     it("does not call out at all, and still masks locally when asked", async () => {
-        const { safeContext, tokenMap } = await SovereignFirewall.mask(TEXT, "GLOBAL", undefined, { alwaysMask: true });
+        const { safeContext, tokenMap } = await SovereignFirewall.mask(TEXT, "GLOBAL", { alwaysMask: true });
         expect(post).not.toHaveBeenCalled();
         expect(safeContext).not.toContain("jane.doe@acme.com");
         expect(SovereignFirewall.unmask(safeContext, tokenMap)).toBe(TEXT);
@@ -78,7 +79,7 @@ describe("SovereignFirewall.mask with no edge node set up", () => {
     it("never opens the breaker, however many calls it sees", async () => {
         for (let i = 0; i < 5; i++) await SovereignFirewall.mask(TEXT);
         expect(post).not.toHaveBeenCalled();
-        expect((SovereignFirewall as any).breaker.isOpen()).toBe(false);
+        expect((SovereignFirewall as any).breakers.size).toBe(0);
     });
 });
 
@@ -87,8 +88,7 @@ describe("SovereignFirewall.mask with an edge node set up", () => {
 
     beforeEach(() => {
         clearEdgeEnv();
-        process.env["EDGE_NODE_URI"] = "http://edge.test:8000/";
-        process.env["EDGE_API_KEY"] = "k-test";
+        getNode.mockResolvedValue(NODE);
         post.mockReset();
         vi.spyOn(console, "warn").mockImplementation(() => {});
         vi.spyOn(console, "error").mockImplementation(() => {});
@@ -99,19 +99,20 @@ describe("SovereignFirewall.mask with an edge node set up", () => {
     });
 
     it("sanitizes on the edge with the api key and tenant, and restores the reply from the edge's map", async () => {
-        post.mockImplementation(async (url: string, body: any) => {
-            if (url.endsWith("/v1/sanitize")) return { data: { sanitized_text: SANITIZED, token_map_id: "sess-1", stats: {} } };
-            return { data: { original: body.token.endsWith("NAME_1") ? "Jane" : "jane@acme.com" } };
+        post.mockImplementation(async (_node: any, path: string, { body }: any) => {
+            if (path === "/v1/sanitize") return { sanitized_text: SANITIZED, token_map_id: "sess-1", stats: {} };
+            return { original: body.token.endsWith("NAME_1") ? "Jane" : "jane@acme.com" };
         });
 
-        const { safeContext, tokenMap } = await SovereignFirewall.mask("Hi Jane, mail jane@acme.com", "GLOBAL", undefined, { teamId: "team-1" });
+        const { safeContext, tokenMap } = await SovereignFirewall.mask("Hi Jane, mail jane@acme.com", "GLOBAL", { teamId: "team-1" });
 
         expect(safeContext).toBe(SANITIZED);
-        const [url, body, config] = post.mock.calls[0] as any[];
-        expect(url).toBe("http://edge.test:8000/v1/sanitize");
-        expect(body).toMatchObject({ tenant_id: "team-1" });
-        expect(config.headers).toMatchObject({ "X-API-Key": "k-test" });
-        const reid = post.mock.calls.filter((c) => String(c[0]).endsWith("/v1/reidentify")).map((c: any) => c[1]);
+        expect(getNode).toHaveBeenCalledWith("team-1");
+        const [node, path, options] = post.mock.calls[0] as any[];
+        expect(node).toBe(NODE);
+        expect(path).toBe("/v1/sanitize");
+        expect(options.body).toMatchObject({ tenant_id: "team-1" });
+        const reid = post.mock.calls.filter((c) => c[1] === "/v1/reidentify").map((c: any) => c[2].body);
         expect(reid).toEqual(expect.arrayContaining([
             expect.objectContaining({ token: "sess-1_NAME_1", session_id: "sess-1", tenant_id: "team-1" }),
             expect.objectContaining({ token: "sess-1_EMAIL_1", session_id: "sess-1", tenant_id: "team-1" }),
@@ -121,22 +122,22 @@ describe("SovereignFirewall.mask with an edge node set up", () => {
 
     it("fails closed when the edge is down: nothing is returned for the provider, even with alwaysMask", async () => {
         post.mockRejectedValue(new Error("connect ECONNREFUSED"));
-        await expect(SovereignFirewall.mask(TEXT, "GLOBAL", undefined, { alwaysMask: true })).rejects.toThrow(/PII/);
+        await expect(SovereignFirewall.mask(TEXT, "GLOBAL", { alwaysMask: true, teamId: "team-1" })).rejects.toThrow(/PII/);
     });
 
     it("fails closed when a token cannot be read back from the edge", async () => {
-        post.mockImplementation(async (url: string) => {
-            if (url.endsWith("/v1/sanitize")) return { data: { sanitized_text: SANITIZED, token_map_id: "sess-1", stats: {} } };
+        post.mockImplementation(async (_node: any, path: string) => {
+            if (path === "/v1/sanitize") return { sanitized_text: SANITIZED, token_map_id: "sess-1", stats: {} };
             throw new Error("404");
         });
-        await expect(SovereignFirewall.mask("Hi Jane")).rejects.toThrow(/PII/);
+        await expect(SovereignFirewall.mask("Hi Jane", "GLOBAL", { teamId: "team-1" })).rejects.toThrow(/PII/);
     });
 
     it("fails closed while the breaker is open, without calling the edge", async () => {
         post.mockRejectedValue(new Error("down"));
-        for (let i = 0; i < 3; i++) await SovereignFirewall.mask(TEXT).catch(() => {});
+        for (let i = 0; i < 3; i++) await SovereignFirewall.mask(TEXT, "GLOBAL", { teamId: "team-1" }).catch(() => {});
         post.mockClear();
-        await expect(SovereignFirewall.mask(TEXT)).rejects.toThrow(/PII/);
+        await expect(SovereignFirewall.mask(TEXT, "GLOBAL", { teamId: "team-1" })).rejects.toThrow(/PII/);
         expect(post).not.toHaveBeenCalled();
     });
 });

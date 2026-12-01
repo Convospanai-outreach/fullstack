@@ -130,7 +130,7 @@ export class BullsEyeRAG {
             console.log("[BullsEye] High confidence signal. Triggering Cowork Agent...");
 
             // 1. Safety Check via Firewall (simulate PII check on the signal metadata)
-            const isSafe = await SovereignFirewall.evaluate(JSON.stringify(signal.metadata));
+            const isSafe = await SovereignFirewall.evaluate(JSON.stringify(signal.metadata), signal.metadata?.teamId);
             if (!isSafe) {
                 console.warn("[BullsEye] Signal blocked by Sovereign Firewall.");
                 return;

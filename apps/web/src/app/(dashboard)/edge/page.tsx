@@ -117,7 +117,7 @@ export default function EdgeRuntimePage() {
                         Private edge server
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        Local inference endpoint used as a fallback/offload target for on-prem hardware.
+                        A node you run that masks replies before they reach an AI model. A paid add-on, connected for your workspace only.
                     </p>
                 </div>
                 <Button
@@ -209,12 +209,12 @@ export default function EdgeRuntimePage() {
                 <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                         <Terminal className="w-4 h-4 text-primary" />
-                        Configure your edge endpoint
+                        Connect your node
                     </h3>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                    Set <code className="text-primary">ON_PREM_AI_ENDPOINT</code> (or <code className="text-primary">EDGE_NODE_URL</code>) on
-                    your deployment to point at a locally hosted inference server exposing a <code className="text-primary">/health</code> endpoint.
+                    Once the add-on is on your workspace, connect the node in <a className="text-primary underline" href="/setup?step=11">Setup</a>.
+                    The node needs a public https address, such as a tunnel to it.
                 </p>
             </div>
         </div>
