@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withSentryConfig } from '@sentry/nextjs';
+import { withSentryConfig } from '@sentry/nextjs/config';
 import { APP_URL } from './config/appUrl.mjs';
 import { appRewriteSources } from './config/appRewrites.mjs';
 import { appPaths } from './config/appPaths.mjs';

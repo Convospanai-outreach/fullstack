@@ -82,6 +82,16 @@ export function scrubEvent<T extends Event>(event: T): T {
     return event;
 }
 
+/**
+ * Sentry 11 streams spans one by one instead of sending transactions, so trace data is
+ * scrubbed here (beforeSendSpan) rather than in beforeSendTransaction, which v11 ignores.
+ */
+export function scrubSpan<T extends { name?: string; attributes?: Record<string, unknown> }>(span: T): T {
+    if (typeof span.name === "string") span.name = redactText(span.name);
+    scrubData(span.attributes);
+    return span;
+}
+
 /** Console output is free text full of ids, emails and phone numbers: never sent. */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
     if (breadcrumb.category === "console") return null;

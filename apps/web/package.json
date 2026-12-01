@@ -82,7 +82,7 @@
         "@radix-ui/react-tooltip": "^1.2.8",
         "@react-three/drei": "^10.7.7",
         "@react-three/fiber": "^9.4.2",
-        "@sentry/nextjs": "^10.75.2",
+        "@sentry/nextjs": "^11.21.0",
         "@supabase/supabase-js": "^2.116.0",
         "@types/three": "^0.182.0",
         "axios": "^1.20.0",

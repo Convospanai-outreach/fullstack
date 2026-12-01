@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.4",
-    "@sentry/nextjs": "^10.75.2",
+    "@sentry/nextjs": "^11.21.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.556.0",

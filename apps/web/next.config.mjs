@@ -2,7 +2,7 @@
 import { loadSiteRedirects, toNextRedirects } from './config/siteRedirects.mjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { withSentryConfig } from '@sentry/nextjs';
+import { withSentryConfig } from '@sentry/nextjs/config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..');
