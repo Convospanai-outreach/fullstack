@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { appBaseUrl } from "@/lib/appUrl";
+import { emailLogoHtml } from "@/lib/brandEmail";
 import { DEFAULT_TIMEZONE, localDate, localDayRange, localHour, localMonth } from "./localDay";
 import { collectNeedsYou, type NeedsYouType } from "./needsYouService";
 import { meetingPace } from "./meetingGoalService";
@@ -186,6 +187,7 @@ ${body}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;padding:24px">
 <tr><td>
+${emailLogoHtml()}
 <p style="margin:0 0 4px;font-size:18px;font-weight:600;color:#0f172a">${greeting}</p>
 <p style="margin:0;font-size:14px;color:#475569">${intro}</p>
 </td></tr>

@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { sendViaSMTP } from "@/lib/email/smtpClient";
 import { SYSTEM_FROM_EMAIL } from "@/lib/systemSender";
+import { emailLogoHtml } from "@/lib/brandEmail";
 import { referralsEnabled } from "@/lib/referrals";
 
 // Partner sign-in (AFF-01). Partners are not app users: they sign in with a one-use email link
@@ -97,7 +98,7 @@ export async function sendPartnerLoginEmail(to: string, name: string, token: str
     const result = await sendViaSMTP(config, {
         to,
         subject: "Your CraftMyFunnel partner sign-in link",
-        html: `<p>Hi ${safeName},</p><p><a href="${url}">Sign in to your partner page</a></p><p>Or copy this link into your browser:<br>${url}</p><p>The link works once and expires in ${LOGIN_LINK_MINUTES} minutes. If you didn't ask for it, you can ignore this email.</p>`,
+        html: `${emailLogoHtml()}<p>Hi ${safeName},</p><p><a href="${url}">Sign in to your partner page</a></p><p>Or copy this link into your browser:<br>${url}</p><p>The link works once and expires in ${LOGIN_LINK_MINUTES} minutes. If you didn't ask for it, you can ignore this email.</p>`,
         text: [`Hi ${name || "there"},`, "", "Sign in to your partner page:", url, "", `The link works once and expires in ${LOGIN_LINK_MINUTES} minutes. If you didn't ask for it, you can ignore this email.`].join("\n"),
     });
     if (!result.success) throw new Error(`Partner sign-in email was not sent: ${result.error ?? "unknown error"}`);

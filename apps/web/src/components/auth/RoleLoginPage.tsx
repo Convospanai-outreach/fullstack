@@ -34,7 +34,7 @@ export function RoleLoginPage({ title, subtitle, emailLabel, callbackUrl, accent
                 <GlassCard>
                     <div className="mb-7 text-center">
                         <Link href="/" className="mb-6 inline-flex items-center gap-2 text-lg font-black text-foreground">
-                            <LogoMark className="h-8 w-8" />
+                            <LogoMark variant="cream" className="h-8 w-8" />
                             CraftMyFunnel
                         </Link>
                         <h1 className="text-3xl font-bold text-foreground">{title}</h1>

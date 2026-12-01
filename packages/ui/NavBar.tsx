@@ -79,7 +79,7 @@ export function NavBar({ groups, siteUrl, appUrl }: { groups: NavGroup[]; siteUr
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6">
         {/* Logo */}
         <Link href={siteUrl + "/"} className="group flex items-center gap-2">
-          <LogoMark priority className="h-8 w-8" />
+          <LogoMark priority variant="cream" className="h-8 w-8" />
           <span className="text-lg font-semibold tracking-tight text-[#1A1414]">
             CraftMyFunnel AI
           </span>
