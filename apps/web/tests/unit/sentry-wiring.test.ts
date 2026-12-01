@@ -52,9 +52,13 @@ describe("both Sentry entry points scrub personal data", () => {
     it.each(["src/instrumentation.ts", "src/instrumentation-client.ts"])("%s wires the scrubbing hooks", (file) => {
         const source = read(file);
         expect(source).toContain("return scrubEvent(event)");
-        expect(source).toContain("beforeSendTransaction: scrubEvent");
+        // Sentry 11 streams spans, so trace scrubbing runs in beforeSendSpan.
+        expect(source).toContain("beforeSendSpan: scrubSpan");
         expect(source).toContain("beforeBreadcrumb: scrubBreadcrumb");
-        expect(source).toContain("sendDefaultPii: false");
+        // Sentry 11 collects more when dataCollection is unset; it must stay pinned to the v10 default.
+        expect(source).toMatch(/userInfo: false,\s+cookies: false,/);
+        expect(source).toContain("httpBodies: [],");
+        expect(source).toContain("databaseQueryData: false,");
     });
 
     it("scrubs session replay custom events", () => {
