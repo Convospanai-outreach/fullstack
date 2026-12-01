@@ -5,7 +5,6 @@ import { authorizeRole, TeamRole } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
 import { computeGstExclusive } from "@/lib/gst";
 import { resolveBillingCurrency, resolveGateway } from "@/modules/billing/service/gatewaySelector";
-import { createSubscriptionCheckoutSession } from "@/modules/billing/service/stripeSubscriptionGateway";
 import { parseBody } from "@/lib/validation/parseBody";
 import { z } from "zod";
 
@@ -65,7 +64,7 @@ export async function POST(req: Request) {
         }
 
         let orderAmount = 0;
-        let plan: { id: string; monthlyPrice: number; yearlyPrice: number | null; name: string; stripePrices: unknown } | null = null;
+        let plan: { id: string; monthlyPrice: number; yearlyPrice: number | null; name: string } | null = null;
 
         // 1. Plan-based pricing (server-side lookup) - the primary path used by /pricing
         if (planId) {
@@ -108,39 +107,14 @@ export async function POST(req: Request) {
         const billingCurrency = resolveBillingCurrency(country);
         const gateway = resolveGateway(billingCurrency);
 
-        // Stripe path: only available via the plan-based lookup above (needs Plan.stripePrices).
-        // GST is India-only and doesn't apply outside it, so it's skipped entirely here.
-        if (gateway === "STRIPE") {
-            if (!plan) {
-                return new NextResponse("Stripe checkout requires a planId", { status: 400 });
-            }
-            type StripeCurrencyPrice = { amount: number; stripePriceId: string; yearly?: { amount: number; stripePriceId: string } };
-            const stripePrices = (plan.stripePrices as Record<string, StripeCurrencyPrice> | null) || {};
-            const currencyPrices = stripePrices[billingCurrency];
-            const priceForCurrency = yearly ? currencyPrices?.yearly : currencyPrices;
-            if (!priceForCurrency?.stripePriceId) {
-                return new NextResponse(
-                    yearly ? `This plan is not yet available with yearly billing in ${billingCurrency}` : `This plan is not yet available in ${billingCurrency}`,
-                    { status: 400 }
-                );
-            }
-
-            const baseUrl = (process.env["WEB_BASE_URL"] || process.env["NEXTAUTH_URL"] || process.env["NEXT_PUBLIC_APP_URL"] || "").replace(/\/$/, "");
-            const session = await createSubscriptionCheckoutSession({
-                stripePriceId: priceForCurrency.stripePriceId,
-                teamId,
-                userId,
-                planId: plan.id,
-                interval: yearly ? "year" : "month",
-                successUrl: `${baseUrl}/dashboard/billing?checkout=success`,
-                cancelUrl: `${baseUrl}/pricing?checkout=cancelled`,
-            });
-
-            return NextResponse.json({ gateway: "STRIPE", url: session.url });
+        // Plans are sold only in India for now. Refused here so a non-INR order can never be
+        // priced from the INR plan amounts below.
+        if (!gateway) {
+            return new NextResponse("Plans aren't available outside India yet", { status: 400 });
         }
 
         // Razorpay prices a yearly order from the plan's yearly INR amount (set with the monthly one in inrPricing.ts);
-        // a plan without it is not sold yearly. Stripe's yearly price is checked above, in stripePrices.
+        // a plan without it is not sold yearly.
         if (yearly) {
             if (!plan?.yearlyPrice || plan.yearlyPrice <= 0) {
                 return new NextResponse("This plan is not available with yearly billing", { status: 400 });

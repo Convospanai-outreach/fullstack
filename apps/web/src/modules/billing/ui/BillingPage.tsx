@@ -100,11 +100,6 @@ export default function BillingPage() {
 
             if (!res.ok) throw new Error(data.message || "Failed to create order");
 
-            if (data.gateway === "STRIPE") {
-                window.location.href = data.url;
-                return;
-            }
-
             // 2. Open Razorpay
             const isLoaded = await loadRazorpayScript();
             if (!isLoaded) {

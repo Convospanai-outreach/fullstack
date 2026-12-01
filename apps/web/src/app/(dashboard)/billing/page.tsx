@@ -49,23 +49,6 @@ export default function BillingPage() {
     const [billingCountry, setBillingCountry] = useState("IN");
     const [billingCustomCountry, setBillingCustomCountry] = useState("");
     const [billingState, setBillingState] = useState("Delhi");
-    const [portalLoading, setPortalLoading] = useState(false);
-    const [portalError, setPortalError] = useState<string | null>(null);
-
-    // Stripe's hosted portal: cancel, change card, invoices (Stripe subscriptions only).
-    const openBillingPortal = async () => {
-        setPortalLoading(true);
-        setPortalError(null);
-        try {
-            const response = await fetch(getBrowserApiUrl("/billing/portal"), { method: "POST" });
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok || !data.url) throw new Error(data.error || "Could not open billing management.");
-            window.location.href = data.url;
-        } catch (portalFailure: any) {
-            setPortalError(portalFailure.message || "Could not open billing management.");
-            setPortalLoading(false);
-        }
-    };
 
     const invoices = invoiceData?.invoices || [];
 
@@ -247,19 +230,6 @@ export default function BillingPage() {
                                     >
                                         Manage Subscription
                                     </Button>
-                                    {subscription?.manageInStripe && (
-                                        <>
-                                            <Button
-                                                variant="outline"
-                                                className="w-full mt-3 border-border"
-                                                onClick={openBillingPortal}
-                                                disabled={portalLoading}
-                                            >
-                                                {portalLoading ? "Opening..." : "Manage billing and cancel"}
-                                            </Button>
-                                            {portalError && <p role="alert" className="mt-2 text-xs text-destructive">{portalError}</p>}
-                                        </>
-                                    )}
                                 </div>
                             )}
                         </CardContent>

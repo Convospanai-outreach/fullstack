@@ -64,7 +64,7 @@ describe("sendRenewalReminders", () => {
         mockSend.mockResolvedValue(undefined);
     });
 
-    it("only considers active Razorpay subscriptions of paid plans, since Stripe renews itself", async () => {
+    it("only considers active Razorpay subscriptions of paid plans", async () => {
         mockPrisma.subscription.findMany.mockResolvedValue([]);
         await sendRenewalReminders(now);
         expect(mockPrisma.subscription.findMany).toHaveBeenCalledWith(expect.objectContaining({

@@ -8,9 +8,9 @@ export async function POST(req: Request) {
     try {
         const body = await req.json().catch(() => ({}));
         const productId = typeof body?.productId === "string" ? body.productId : "";
-        const gateway = body?.gateway === "STRIPE" || body?.gateway === "RAZORPAY" ? body.gateway : null;
+        const gateway = body?.gateway === "RAZORPAY" ? body.gateway : null;
         if (!productId || !gateway) {
-            throw new APIError("productId and gateway (STRIPE|RAZORPAY) are required", 400, "VALIDATION_ERROR");
+            throw new APIError("productId and gateway (RAZORPAY) are required", 400, "VALIDATION_ERROR");
         }
 
         const utm = (key: string) => (typeof body?.[key] === "string" ? body[key].trim().slice(0, 200) || undefined : undefined);

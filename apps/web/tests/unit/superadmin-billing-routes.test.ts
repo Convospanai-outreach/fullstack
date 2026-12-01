@@ -82,13 +82,9 @@ describe("superadmin billing controls", () => {
         expect((await setPlan(req("PUT", { planId: "nope", days: 30, reason: "x" }), params("u-1"))).status).toBe(400);
     });
 
-    it("ends a plan, and refuses to touch one billed through Stripe", async () => {
-        prisma.subscription.findUnique.mockResolvedValue({ planId: "plan-pro", status: "active", gateway: "MANUAL", externalSubscriptionId: null });
+    it("ends a plan", async () => {
+        prisma.subscription.findUnique.mockResolvedValue({ planId: "plan-pro", status: "active", gateway: "MANUAL" });
         expect((await setPlan(req("PUT", { planId: null, reason: "trial over" }), params("u-1"))).status).toBe(200);
         expect(prisma.subscription.update).toHaveBeenCalledWith({ where: { userId: "u-1" }, data: { status: "canceled", currentPeriodEnd: expect.any(Date) } });
-
-        prisma.subscription.findUnique.mockResolvedValue({ planId: "plan-pro", status: "active", gateway: "STRIPE", externalSubscriptionId: "sub_123" });
-        expect((await setPlan(req("PUT", { planId: "plan-pro", days: 30, reason: "x" }), params("u-1"))).status).toBe(409);
-        expect(prisma.subscription.upsert).not.toHaveBeenCalled();
     });
 });

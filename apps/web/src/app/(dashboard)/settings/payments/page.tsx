@@ -13,7 +13,7 @@ import { ProductAutomations } from "@/components/checkout/ProductAutomations";
 const API_BASE = getBrowserApiBase();
 
 interface PaymentAccountStatus {
-    gateway: "STRIPE" | "RAZORPAY";
+    gateway: "RAZORPAY";
     status: string;
     connected: boolean;
     createdAt: string;
@@ -32,7 +32,6 @@ export default function PaymentsSettingsPage() {
     const [accounts, setAccounts] = useState<PaymentAccountStatus[]>([]);
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
-    const [connectingStripe, setConnectingStripe] = useState(false);
     const [showRazorpayModal, setShowRazorpayModal] = useState(false);
     const [showProductModal, setShowProductModal] = useState(false);
 
@@ -55,26 +54,9 @@ export default function PaymentsSettingsPage() {
 
     useEffect(() => {
         load();
-        const params = new URLSearchParams(window.location.search);
-        if (params.get("stripe") === "connected") toast.success("Stripe account connected");
-        if (params.get("stripe") === "error") toast.error("Stripe connection failed — try again");
     }, []);
 
-    const stripeAccount = accounts.find((a) => a.gateway === "STRIPE");
     const razorpayAccount = accounts.find((a) => a.gateway === "RAZORPAY");
-
-    const connectStripe = async () => {
-        setConnectingStripe(true);
-        try {
-            const res = await fetch(`${API_BASE}/checkout/accounts/stripe/connect`);
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || !data?.url) throw new Error(data?.error || "Failed to start Stripe connection");
-            window.location.href = data.url;
-        } catch (err: any) {
-            toast.error(err?.message || "Failed to start Stripe connection");
-            setConnectingStripe(false);
-        }
-    };
 
     return (
         <div className="space-y-8 max-w-4xl">
@@ -89,27 +71,6 @@ export default function PaymentsSettingsPage() {
                 <>
                     <GlassCard className="p-6 space-y-4">
                         <h3 className="text-lg font-bold text-foreground">Connected Accounts</h3>
-
-                        <div className="flex items-center justify-between p-4 rounded-lg border border-border bg-muted/20">
-                            <div className="flex items-center gap-3">
-                                {/* palette-ok: Stripe brand mark */}<div className="w-8 h-8 rounded bg-[#635bff] flex items-center justify-center text-foreground text-xs font-bold">S</div>
-                                <div>
-                                    <div className="font-medium text-foreground">Stripe</div>
-                                    <div className="text-xs text-muted-foreground flex items-center gap-1">
-                                        {stripeAccount?.connected ? (
-                                            <><CheckCircle2 className="w-3 h-3 text-success" /> Connected</>
-                                        ) : (
-                                            <><XCircle className="w-3 h-3" /> Not connected</>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                            {!stripeAccount?.connected && (
-                                <Button size="sm" onClick={connectStripe} disabled={connectingStripe}>
-                                    {connectingStripe ? "Redirecting..." : "Connect Stripe"}
-                                </Button>
-                            )}
-                        </div>
 
                         <div className="flex items-center justify-between p-4 rounded-lg border border-border bg-muted/20">
                             <div className="flex items-center gap-3">

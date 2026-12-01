@@ -8,19 +8,19 @@ vi.mock("@/lib/logger", () => ({ logger: { warn: mockWarn, error: vi.fn(), info:
 import { logWebhookRejected } from "../webhookRejection";
 
 function webhookRequest(headers: Record<string, string> = {}) {
-    return new Request("https://api.example.com/webhooks/stripe-billing?token=abc123", { method: "POST", headers });
+    return new Request("https://api.example.com/webhooks/razorpay?token=abc123", { method: "POST", headers });
 }
 
 describe("logWebhookRejected", () => {
     beforeEach(() => vi.clearAllMocks());
 
     it("logs the provider, reason, path, caller IP and body length", () => {
-        logWebhookRejected(webhookRequest({ "x-forwarded-for": "203.0.113.9, 10.0.0.1" }), "stripe-billing", "invalid_signature", 412);
+        logWebhookRejected(webhookRequest({ "x-forwarded-for": "203.0.113.9, 10.0.0.1" }), "razorpay", "invalid_signature", 412);
 
         expect(mockWarn).toHaveBeenCalledWith("webhook.signature_invalid", {
-            provider: "stripe-billing",
+            provider: "razorpay",
             reason: "invalid_signature",
-            path: "/webhooks/stripe-billing",
+            path: "/webhooks/razorpay",
             ip: "203.0.113.9",
             bodyLength: 412,
         });
@@ -35,9 +35,9 @@ describe("logWebhookRejected", () => {
     });
 
     it("never logs the query string, the signature header or the body", () => {
-        const req = webhookRequest({ "stripe-signature": "t=1,v1=secretsignature" });
+        const req = webhookRequest({ "x-razorpay-signature": "secretsignature" });
 
-        logWebhookRejected(req, "stripe-billing", "invalid_signature", 10);
+        logWebhookRejected(req, "razorpay", "invalid_signature", 10);
 
         const logged = JSON.stringify(mockWarn.mock.calls);
         expect(logged).not.toContain("abc123");
@@ -50,8 +50,6 @@ describe("logWebhookRejected", () => {
 describe("webhook routes report rejected signatures", () => {
     const apiRoot = path.resolve(__dirname, "../../..");
     it.each([
-        "routes/webhooks/stripe-billing/route.ts",
-        "src/modules/checkout/api/stripeWebhook.ts",
         "routes/webhooks/resend/route.ts",
         "routes/webhooks/meta-social/route.ts",
         "routes/webhooks/whatsapp/route.ts",

@@ -56,7 +56,7 @@ export async function onCheckoutStarted(orderId: string) {
     await applyFunnelEvent(order.teamId, lead.id, "checkout_started");
 }
 
-/** Called by the order_captured job (payment verified by the Stripe/Razorpay webhook). Never throws. */
+/** Called by the order_captured job (payment verified by the Razorpay webhook). Never throws. */
 export async function onOrderCaptured(teamId: string, orderId: string) {
     try {
         if (!(await flagOn(teamId))) {

@@ -230,7 +230,7 @@ async function runHandler(jobType: string, payload: JobPayload, claim: JobClaim)
         }
 
         case "order_captured": {
-            // Published by the Stripe Connect and Razorpay webhooks once a checkout order is
+            // Published by the Razorpay webhook once a checkout order is
             // paid. Recorded as an audit trail, then the creator funnel hooks run for teams
             // with the flag on (POST stage, stop nurture, delivery email; never throws).
             const teamId = asString(payload.teamId);
