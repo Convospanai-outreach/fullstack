@@ -55,6 +55,7 @@ export async function PUT(req: Request) {
             allowUploads,
             requiresApprovalForCampaign,
             requiresMessageApproval,
+            mcpShareLeadDetails,
             blockedKeywords,
             detectPII,
             restrictedTone
@@ -69,6 +70,7 @@ export async function PUT(req: Request) {
         if (typeof allowUploads === 'boolean') updateData.allowUploads = allowUploads;
         if (typeof requiresApprovalForCampaign === 'boolean') updateData.requiresApprovalForCampaign = requiresApprovalForCampaign;
         if (typeof requiresMessageApproval === 'boolean') updateData.requiresMessageApproval = requiresMessageApproval;
+        if (typeof mcpShareLeadDetails === 'boolean') updateData.mcpShareLeadDetails = mcpShareLeadDetails;
         if (Array.isArray(blockedKeywords)) updateData.blockedKeywords = blockedKeywords;
         if (typeof detectPII === 'boolean') updateData.detectPII = detectPII;
         if (typeof restrictedTone === 'string') updateData.restrictedTone = restrictedTone;

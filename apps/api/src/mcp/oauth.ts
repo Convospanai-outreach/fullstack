@@ -53,6 +53,13 @@ export async function authenticateMcpToken(token: string, config: McpConfig): Pr
   } : null;
 }
 
+async function teamsSharingLeadDetails(teamIds: string[]) {
+  const policies = await prisma.organizationPolicy.findMany({ where: { organizationId: { in: teamIds }, mcpShareLeadDetails: true }, select: { organizationId: true } })
+    // The column is not there yet (API deployed before its migration): nothing can be shared, so this page keeps working.
+    .catch((error: unknown) => { if ((error as { code?: string }).code === 'P2022') return []; throw error; });
+  return new Set(policies.map(policy => policy.organizationId));
+}
+
 async function browserUser(req: FastifyRequest) {
   const session = process.env.NEXTAUTH_SECRET
     ? await getToken({ req: req.raw as any, secret: process.env.NEXTAUTH_SECRET }) : null;
@@ -136,8 +143,9 @@ export function registerMcpOAuth(app: FastifyInstance, config: McpConfig) {
           prisma.mcpOAuthClient.findUniqueOrThrow({ where: { id: auth.client_id } }),
           prisma.teamMember.findMany({ where: { userId, status: 'active' }, select: { teamId: true, role: true, team: { select: { name: true } } } }),
         ]);
+        const sharing = await teamsSharingLeadDetails(memberships.map(m => m.teamId));
         return { client: { name: client.name, redirectUri: auth.redirect_uri }, scopes: parseScopes(auth.scope),
-          workspaces: memberships.map(m => ({ id: m.teamId, name: m.team.name, role: m.role })) };
+          workspaces: memberships.map(m => ({ id: m.teamId, name: m.team.name, role: m.role, leadDetailsShared: sharing.has(m.teamId) })) };
       } catch { return reply.code(400).send({ error: 'Invalid connection request. Start again from your agent.' }); }
     });
 
@@ -262,12 +270,13 @@ export function registerMcpOAuth(app: FastifyInstance, config: McpConfig) {
         select: { id: true, teamId: true, scopes: true, createdAt: true, expiresAt: true, client: { select: { name: true } } },
         orderBy: { createdAt: 'desc' }, take: 100 });
       const teams = await prisma.team.findMany({ where: { id: { in: connections.map(connection => connection.teamId) } }, select: { id: true, name: true } });
+      const sharing = await teamsSharingLeadDetails(connections.map(connection => connection.teamId));
       const actions = await prisma.mcpToolAction.findMany({ where: { grant: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
         status: { in: ['PENDING', 'APPROVED', 'RUNNING', 'UNKNOWN'] }, retainUntil: { gt: new Date() } },
         select: { id: true, grantId: true, operation: true, argumentsJson: true, status: true, expiresAt: true,
           grant: { select: { teamId: true, client: { select: { name: true } } } } }, orderBy: { createdAt: 'desc' }, take: 50 });
       return { serverUrl: config.resource, connections: connections.map(connection => ({ ...connection,
-        teamName: teams.find(team => team.id === connection.teamId)?.name || 'Workspace' })), actions };
+        teamName: teams.find(team => team.id === connection.teamId)?.name || 'Workspace', leadDetailsShared: sharing.has(connection.teamId) })), actions };
     });
     oauth.post('/mcp/actions/:id', limits, async (req, reply) => {
       if (req.headers.origin !== config.webOrigin) return reply.code(403).send({ error: 'Invalid origin' });

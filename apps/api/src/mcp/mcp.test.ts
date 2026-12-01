@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
     mcpOAuthGrant: { create: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     mcpOAuthCode: { findUnique: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
     mcpOAuthRefreshUse: { create: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn() },
-    team: { findMany: vi.fn() },
+    team: { findMany: vi.fn() }, organizationPolicy: { findUnique: vi.fn(), findMany: vi.fn() },
     teamMember: { findFirst: vi.fn(), findMany: vi.fn() }, user: { findUnique: vi.fn() },
     mcpToolAction: { findMany: vi.fn(), findUnique: vi.fn(), count: vi.fn(), create: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     mcpRelayClaim: { deleteMany: vi.fn() },
@@ -61,6 +61,7 @@ beforeEach(() => {
   mocks.db.user.findUnique.mockResolvedValue({ email: principal.email, enterpriseRole: 'SALES_USER', suspendedAt: null, sessionVersion: 0 });
   mocks.db.teamMember.findFirst.mockResolvedValue({ role: 'member' });
   mocks.db.teamMember.findMany.mockResolvedValue([{ teamId: 'team-1', role: 'member', team: { name: 'Team' } }]);
+  mocks.db.organizationPolicy.findMany.mockResolvedValue([]);
   mocks.db.auditLog.create.mockResolvedValue({});
   mocks.db.mcpOAuthRefreshUse.create.mockResolvedValue({});
   mocks.db.mcpOAuthRefreshUse.findUnique.mockResolvedValue(null);
@@ -127,9 +128,14 @@ describe('remote MCP protocol and authorization', () => {
   it('uses the existing API path with a verified identity and a pinned workspace', async () => {
     const instance = Fastify(); apps.push(instance);
     await instance.register(rateLimit, { max: 60, timeWindow: '1 minute' });
-    instance.get('/pipeline/stats', async req => ({ identity: verifyInternalAuthHeaders(req.headers, { method: 'GET', path: '/pipeline/stats' })?.sub, cookie: req.headers.cookie }));
+    let seen: unknown;
+    instance.get('/pipeline/stats', async req => {
+      seen = { identity: verifyInternalAuthHeaders(req.headers, { method: 'GET', path: '/pipeline/stats' })?.sub, cookie: req.headers.cookie };
+      return { success: true, data: { totalValue: 4200 } };
+    });
     const result = await executeMcpTool(instance, config, principal, 'get_pipeline_stats', {});
-    expect(result.structuredContent).toMatchObject({ status: 200, data: { identity: 'user-1', cookie: 'convo-workspace-id=team-1' } });
+    expect(seen).toEqual({ identity: 'user-1', cookie: 'convo-workspace-id=team-1' });
+    expect(result.structuredContent).toMatchObject({ status: 200, data: { totalValue: 4200 } });
   });
   it('rejects privilege escalation and caller-supplied team IDs', async () => {
     const instance = await app();
@@ -456,6 +462,20 @@ describe('OAuth connection lifecycle', () => {
     expect(query.where.userId).toBe('user-1');
     expect(query.select.accessTokenHash).toBeUndefined();
     expect(query.select.refreshTokenHash).toBeUndefined();
+  });
+  it('says which workspaces share lead details, and works before the column exists', async () => {
+    mocks.getToken.mockResolvedValue({ sub: 'user-1', sessionVersion: 0 });
+    mocks.db.mcpOAuthGrant.findMany.mockResolvedValue([{ id: 'grant-1', teamId: 'team-1', client: { name: 'Agent' } }]);
+    mocks.db.team.findMany.mockResolvedValue([{ id: 'team-1', name: 'Team' }]);
+    const instance = await app();
+    const read = async () => { const response = await instance.inject({ url: '/mcp/connections' }); return [response.statusCode, response.json().connections?.[0]?.leadDetailsShared]; };
+    expect(await read()).toEqual([200, false]);
+    mocks.db.organizationPolicy.findMany.mockResolvedValue([{ organizationId: 'team-1' }]);
+    expect(await read()).toEqual([200, true]);
+    mocks.db.organizationPolicy.findMany.mockRejectedValue(Object.assign(new Error('no column'), { code: 'P2022' }));
+    expect(await read()).toEqual([200, false]);
+    mocks.db.organizationPolicy.findMany.mockRejectedValue(new Error('database unavailable'));
+    expect((await read())[0]).toBe(500);
   });
   it('requires a signed-in user to manage connections', async () => {
     const instance = await app(); mocks.getToken.mockResolvedValue(null);

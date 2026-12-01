@@ -34,4 +34,12 @@ describe("PUT /settings/governance", () => {
         expect(mockAudit).toHaveBeenCalledTimes(1);
         expect(mockAudit.mock.calls[0]![0].metadata).toEqual({ allowUploads: false, maxAgents: 3 });
     });
+
+    it("records who lets connected AI apps see lead details, and accepts only true or false", async () => {
+        const put = (value: unknown) => PUT(new Request("http://localhost/settings/governance", { method: "PUT", body: JSON.stringify({ mcpShareLeadDetails: value }) }));
+        await put(true);
+        expect(mockAudit.mock.calls[0]![0]).toMatchObject({ actorId: "user-1", metadata: { mcpShareLeadDetails: true } });
+        await put("true");
+        expect(mockPrisma.organizationPolicy.update.mock.calls[1]![0].data).toEqual({});
+    });
 });

@@ -212,6 +212,22 @@ export default function GovernancePage() {
                             onChange={(val) => handleUpdate("requiresMessageApproval", val)}
                         />
                     </div>
+
+                    <div className="flex items-center justify-between p-4 bg-warning/20 rounded-xl border border-warning/10">
+                        <div className="flex items-center gap-4">
+                            <div className="bg-warning/10 p-2 rounded-lg text-warning">
+                                <Eye className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-foreground font-medium">Share lead details with connected AI apps</div>
+                                <div className="text-xs text-muted-foreground">Off: Claude, ChatGPT and other connected apps do not get lead names, contact details, notes or message text. On: every app any member has connected gets them, and so does its AI provider.</div>
+                            </div>
+                        </div>
+                        <Toggle
+                            checked={policy.mcpShareLeadDetails === true}
+                            onChange={(val) => handleUpdate("mcpShareLeadDetails", val)}
+                        />
+                    </div>
                 </GlassCard>
 
                 {/* Identity & Access */}

@@ -4,12 +4,12 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
 type Consent = { client: { name: string; redirectUri: string }; scopes: string[];
-  workspaces: { id: string; name: string; role: string }[] };
-type Connection = { id: string; teamId: string; teamName: string; scopes: string[]; expiresAt: string; client: { name: string } };
+  workspaces: { id: string; name: string; role: string; leadDetailsShared: boolean }[] };
+type Connection = { id: string; teamId: string; teamName: string; leadDetailsShared: boolean; scopes: string[]; expiresAt: string; client: { name: string } };
 type Action = { id: string; grantId: string; operation: string; argumentsJson: string; status: string; expiresAt: string;
   grant: { teamId: string; client: { name: string } } };
 const permissions: Record<string, string> = {
-  'cmf:read': 'Read permitted campaigns, leads (names, emails, phone numbers, LinkedIn links), conversations, analytics and workspace records.',
+  'cmf:read': 'Read permitted campaigns, leads, conversation activity, analytics and workspace records.',
   'cmf:write': 'Create drafts, leads, templates and tasks; update lead details and recorded progress. No sending or approval decisions.',
   'cmf:generate': 'Generate message previews using your workspace’s CraftMyFunnel credits.',
 };
@@ -99,7 +99,9 @@ export default function McpConnectPage() {
       <fieldset className="space-y-3"><legend className="mb-3 font-medium">Choose permissions</legend>{consent.scopes.map(scope => <label key={scope} className="flex items-start gap-3 text-foreground/80">
         <input type="checkbox" className="mt-1" checked={selectedScopes.includes(scope)} onChange={event => setSelectedScopes(items => event.target.checked ? [...items, scope] : items.filter(item => item !== scope))} />
         <span>{permissions[scope] || scope}</span></label>)}</fieldset>
-      <p className="text-sm text-foreground/80">This app and its AI provider receive your leads’ real details and message text. They are not hidden. Connect it only if you are allowed to share that data with them.</p>
+      <p className="text-sm text-foreground/80">{consent.workspaces.find(team => team.id === teamId)?.leadDetailsShared
+        ? 'An admin of this workspace allows connected apps to receive real lead names, contact details, notes and message text. They will go to this app and its AI provider.'
+        : 'Lead names, contact details, notes and message text are hidden from this app. It and its AI provider still receive job titles, companies, statuses and text your team wrote, such as templates. A workspace admin can change this later.'}</p>
       <p className="text-sm text-foreground/80">Every proposed change and credit-consuming preview requires a separate review here before the agent can run it.</p>
       <p className="text-sm text-muted-foreground">Your password is never shared. Access lasts up to 30 days; you can revoke it here at any time. Connect each workspace separately.</p>
       <div className="flex gap-4"><button type="button" disabled={busy || !teamId || !selectedScopes.length} onClick={connect} className="rounded-lg bg-primary/20 px-5 py-3 font-semibold text-foreground disabled:opacity-50">{busy ? 'Connecting…' : 'Allow connection'}</button>
@@ -126,6 +128,7 @@ export default function McpConnectPage() {
       {!connections.length && !error && <p className="text-muted-foreground">No active connections. Add the server URL in ChatGPT, Claude or another MCP client to get started.</p>}
       {connections.map(item => <article key={item.id} className="rounded-xl border border-border p-5">
         <h3 className="font-medium">{item.client.name}</h3><p className="mt-1 break-all text-sm text-muted-foreground">Workspace: {item.teamName}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{item.leadDetailsShared ? 'Receives real lead details and message text' : 'Lead details and message text are hidden'}</p>
         <p className="mt-2 text-sm text-foreground/80">{item.scopes.map(scope => permissions[scope] || scope).join(' ')}</p>
         <p className="mt-2 text-sm text-muted-foreground">Expires {new Date(item.expiresAt).toLocaleDateString()}</p>
         <button type="button" disabled={busy} onClick={() => disconnect(item.id)} className="mt-4 rounded-lg border border-destructive/50 px-4 py-2 text-destructive disabled:opacity-50">Disconnect</button>
