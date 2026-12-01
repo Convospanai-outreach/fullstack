@@ -463,6 +463,20 @@ describe('OAuth connection lifecycle', () => {
     expect(query.select.accessTokenHash).toBeUndefined();
     expect(query.select.refreshTokenHash).toBeUndefined();
   });
+  it('says which workspaces share lead details, and works before the column exists', async () => {
+    mocks.getToken.mockResolvedValue({ sub: 'user-1', sessionVersion: 0 });
+    mocks.db.mcpOAuthGrant.findMany.mockResolvedValue([{ id: 'grant-1', teamId: 'team-1', client: { name: 'Agent' } }]);
+    mocks.db.team.findMany.mockResolvedValue([{ id: 'team-1', name: 'Team' }]);
+    const instance = await app();
+    const read = async () => { const response = await instance.inject({ url: '/mcp/connections' }); return [response.statusCode, response.json().connections?.[0]?.leadDetailsShared]; };
+    expect(await read()).toEqual([200, false]);
+    mocks.db.organizationPolicy.findMany.mockResolvedValue([{ organizationId: 'team-1' }]);
+    expect(await read()).toEqual([200, true]);
+    mocks.db.organizationPolicy.findMany.mockRejectedValue(Object.assign(new Error('no column'), { code: 'P2022' }));
+    expect(await read()).toEqual([200, false]);
+    mocks.db.organizationPolicy.findMany.mockRejectedValue(new Error('database unavailable'));
+    expect((await read())[0]).toBe(500);
+  });
   it('requires a signed-in user to manage connections', async () => {
     const instance = await app(); mocks.getToken.mockResolvedValue(null);
     expect((await instance.inject('/mcp/connections')).statusCode).toBe(401);

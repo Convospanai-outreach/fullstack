@@ -54,7 +54,9 @@ export async function authenticateMcpToken(token: string, config: McpConfig): Pr
 }
 
 async function teamsSharingLeadDetails(teamIds: string[]) {
-  const policies = await prisma.organizationPolicy.findMany({ where: { organizationId: { in: teamIds }, mcpShareLeadDetails: true }, select: { organizationId: true } });
+  const policies = await prisma.organizationPolicy.findMany({ where: { organizationId: { in: teamIds }, mcpShareLeadDetails: true }, select: { organizationId: true } })
+    // The column is not there yet (API deployed before its migration): nothing can be shared, so this page keeps working.
+    .catch((error: unknown) => { if ((error as { code?: string }).code === 'P2022') return []; throw error; });
   return new Set(policies.map(policy => policy.organizationId));
 }
 
