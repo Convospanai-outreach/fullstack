@@ -237,9 +237,9 @@
           }
         ],
         "image": {
-          "desktop": "",
-          "mobile": "",
-          "alt": ""
+          "desktop": "/uploads/home-step-1-signals-desktop.webp",
+          "mobile": "/uploads/home-step-1-signals-mobile.webp",
+          "alt": "Maya reading a new enquiry on her laptop at her desk, with leads gathered into one neat stack beside her"
         }
       },
       {
@@ -273,9 +273,9 @@
           }
         ],
         "image": {
-          "desktop": "",
-          "mobile": "",
-          "alt": ""
+          "desktop": "/uploads/home-step-2-drafts-desktop.webp",
+          "mobile": "/uploads/home-step-2-drafts-mobile.webp",
+          "alt": "Maya editing a printed draft message with a pen, her laptop open beside it"
         }
       },
       {
@@ -309,9 +309,9 @@
           }
         ],
         "image": {
-          "desktop": "",
-          "mobile": "",
-          "alt": ""
+          "desktop": "/uploads/home-step-3-channels-desktop.webp",
+          "mobile": "/uploads/home-step-3-channels-mobile.webp",
+          "alt": "Maya and Dev looking at the same contact on one laptop, with a phone and notebook in front of them"
         }
       },
       {
@@ -345,9 +345,9 @@
           }
         ],
         "image": {
-          "desktop": "",
-          "mobile": "",
-          "alt": ""
+          "desktop": "/uploads/home-step-4-tracking-desktop.webp",
+          "mobile": "/uploads/home-step-4-tracking-mobile.webp",
+          "alt": "Maya smiling at her phone as a reply arrives, a notebook open in front of her"
         }
       },
       {
@@ -381,9 +381,9 @@
           }
         ],
         "image": {
-          "desktop": "",
-          "mobile": "",
-          "alt": ""
+          "desktop": "/uploads/home-step-5-review-desktop.webp",
+          "mobile": "/uploads/home-step-5-review-mobile.webp",
+          "alt": "Dev holding one page back to ask Maya a question before it goes out"
         }
       },
       {
@@ -417,9 +417,9 @@
           }
         ],
         "image": {
-          "desktop": "",
-          "mobile": "",
-          "alt": ""
+          "desktop": "/uploads/home-step-6-advance-desktop.webp",
+          "mobile": "/uploads/home-step-6-advance-mobile.webp",
+          "alt": "Maya and Priya in conversation at their first meeting"
         }
       }
     ]

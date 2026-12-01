@@ -111,15 +111,6 @@ const nextConfig = {
                     },
                 ],
             },
-            {
-                source: '/(craftmyfunnel-logo.png|favicon.svg|favicon.ico|apple-touch-icon.png|favicon-16x16.png|favicon-32x32.png)',
-                headers: [
-                    {
-                        key: 'Cache-Control',
-                        value: 'public, max-age=31536000, immutable',
-                    },
-                ],
-            },
         ];
     },
     // Public marketing pages have moved to the site. Keep app flows temporary

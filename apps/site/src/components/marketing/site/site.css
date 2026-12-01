@@ -34,7 +34,7 @@
 /* hero */
 .ph-hero { position: relative; min-height: 600px; display: flex; align-items: flex-end; overflow: hidden; color: var(--ph-off);
   background: radial-gradient(120% 90% at 85% 10%, rgb(var(--brand-burgundy-glow)), transparent 55%), linear-gradient(135deg, rgb(var(--brand-burgundy-shadow)), rgb(var(--brand-burgundy-mid)) 55%, rgb(var(--brand-burgundy-glow)) 130%); }
-.ph-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ph-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
 .ph-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(var(--brand-ink),.78) 0%, rgba(var(--brand-ink),.35) 60%, rgba(var(--brand-ink),0) 100%); }
 .ph-hero-inner { position: relative; z-index: 1; width: 100%; padding-top: 140px; padding-bottom: 72px; }
 .ph-hero h1 { color: var(--ph-off); max-width: 720px; }
@@ -117,6 +117,7 @@
   .ph-tabpanel, .ph-closing-grid { grid-template-columns: 1fr; gap: 32px; }
   .ph-tabpanel { grid-template-rows: none; grid-template-areas: "copy" "art" "more"; }
   .ph-tp-copy p:last-child { margin-bottom: 0; }
+  .ph-hero h1, .ph-hero p { max-width: 500px; }
   .ph-imgslot { max-width: 720px; }
   .ph-imgslot-filled { aspect-ratio: 4 / 3; }
   .ph-imgslot:not(.ph-imgslot-filled) { aspect-ratio: auto; min-height: 240px; }
@@ -126,7 +127,8 @@
   .ph h1, .ph h2 { font-size: 34px; }
   .ph-lead, .ph-hero p { font-size: 17px; }
   .ph-section { padding: 64px 0; }
-  .ph-hero { min-height: 520px; }
+  .ph-hero { min-height: 640px; }
+  .ph-hero-inner { padding-top: 140px; padding-bottom: 40px; }
   .ph-stats, .ph-grid-2, .ph-grid-3, .ph-grid-4 { grid-template-columns: 1fr; gap: 20px; }
   .ph-step { padding: 24px; gap: 20px; }
   .ph-step-n { font-size: 34px; min-width: 48px; }
@@ -307,6 +309,7 @@
 .ph-card-dark,.ph-stat{padding:28px !important}
 .ph-faq details{padding:20px 24px !important;margin-bottom:12px}
 .ph-tabpanel > *{padding:28px}
+.ph-tabpanel > .ph-imgslot-filled{padding:0}
 .ph-card,.ph-card-dark,.ph-stat,.ph-step,.ph-faq details,.ph-tabpanel > *{color:var(--g-text)}
 .ph-section .ph-card p,.ph-section .ph-card-dark p:not(.ph-label),.ph-section .ph-step p,.ph-section .ph-faq details p{color:var(--g-sub) !important}
 .ph-section .ph-card h3,.ph-section .ph-card-dark h3,.ph-section .ph-step h3,.ph-section .ph-faq summary{color:var(--g-text) !important}

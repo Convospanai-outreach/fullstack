@@ -20,15 +20,13 @@ export const metadata = {
   },
   icons: {
     icon: [
-      { url: "/favicon.svg", type: "image/svg+xml" },
-      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
-      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
-      { url: "/favicon.ico" },
+      { url: "/images/brand/favicon-48.png", sizes: "48x48", type: "image/png" },
+      { url: "/images/brand/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/images/brand/favicon-16.png", sizes: "16x16", type: "image/png" },
     ],
     apple: [
-      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+      { url: "/images/brand/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
-    shortcut: "/favicon.ico",
   },
   openGraph: {
     type: "website",
@@ -39,10 +37,10 @@ export const metadata = {
     locale: "en_US",
     images: [
       {
-        url: "/images/og-branded.png",
+        url: "/images/brand/share-card.jpg",
         width: 1200,
         height: 630,
-        alt: "CraftMyFunnel AI — Governed B2B Funnel Workflows & AI Outreach",
+        alt: "CraftMyFunnel AI: Someone is ready to buy. Are you in the picture?",
       },
     ],
   },
@@ -50,7 +48,7 @@ export const metadata = {
     card: "summary_large_image",
     title: "B2B Funnel Workflows & AI Outreach | CraftMyFunnel",
     description: "Manage buyer signals, approved outreach, follow-ups, and qualified meetings in one governed workflow.",
-    images: ["/images/og-branded.png"],
+    images: ["/images/brand/share-card.jpg"],
   },
   verification: {
     google: process.env["NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION"] || undefined,
@@ -116,7 +114,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     "@id": "https://craftmyfunnel.live/#organization",
                     "name": "CraftMyFunnel AI",
                     "url": "https://craftmyfunnel.live",
-                    "logo": "https://craftmyfunnel.live/craftmyfunnel-logo.png",
+                    "logo": "https://craftmyfunnel.live/images/brand/logo-512.png",
                     "parentOrganization": {
                       "@type": "Organization",
                       "name": "Sudhisha Digital Private Limited"
