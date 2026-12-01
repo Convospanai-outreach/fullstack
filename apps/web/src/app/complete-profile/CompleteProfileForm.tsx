@@ -48,7 +48,7 @@ export default function CompleteProfileForm({ initial, nextPath }: { initial: Fi
         <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground">
             <form onSubmit={submit} className="w-full max-w-md space-y-4">
                 <div className="mb-2 flex items-center justify-center gap-2 text-xl font-black">
-                    <LogoMark priority className="h-9 w-9" />
+                    <LogoMark priority variant="cream" className="h-9 w-9" />
                     CraftMyFunnel AI
                 </div>
                 <h1 className="text-center text-lg font-semibold">Finish setting up your profile</h1>

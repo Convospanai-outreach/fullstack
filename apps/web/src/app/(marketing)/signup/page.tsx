@@ -117,7 +117,7 @@ export default function SignupPage() {
         <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground">
             <div className="w-full max-w-md">
                 <Link href="/" className="mb-8 flex items-center justify-center gap-2 text-xl font-black text-foreground">
-                    <LogoMark priority className="h-9 w-9" />
+                    <LogoMark priority variant="cream" className="h-9 w-9" />
                     CraftMyFunnel AI
                 </Link>
                 <PartnerReferralConsent fromPartner={searchParams.get("partner") === "1"} />

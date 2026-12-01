@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { sendViaSMTP } from "@/lib/email/smtpClient";
 import { SYSTEM_FROM_EMAIL } from "@/lib/systemSender";
 import { prisma } from "@/lib/db";
+import { emailLogoHtml } from "@/lib/brandEmail";
 
 const API_URL = (process.env['NEXT_PUBLIC_API_URL'] || "/api/proxy");
 const isServer = typeof window === "undefined";
@@ -87,7 +88,7 @@ export class EmailService {
             const fromEmail = process.env["SMTP_FROM_EMAIL"] || SYSTEM_FROM_EMAIL;
             const baseUrl = process.env["NEXTAUTH_URL"] || "http://localhost:3000";
             const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(token)}`;
-            const html = `
+            const html = `${emailLogoHtml()}
                 <p>Hi ${(name || "there").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)},</p>
                 <p>Please verify your email to finish creating your ${fromName} account:</p>
                 <p><a href="${verifyUrl}">Verify Email</a></p>

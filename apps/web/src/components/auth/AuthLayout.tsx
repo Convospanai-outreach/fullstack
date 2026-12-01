@@ -19,7 +19,7 @@ export default function AuthLayout({ children, heading, subheading, showLogo = t
                 {showLogo && (
                     <div className="flex justify-center mb-2">
                         <Link href="/" className="flex items-center gap-2 text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-card to-secondary">
-                            <LogoMark className="h-8 w-8" />
+                            <LogoMark variant="cream" className="h-8 w-8" />
                             CraftMyFunnel
                         </Link>
                     </div>

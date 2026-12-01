@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/db";
 import { sendViaSMTP } from "@/lib/email/smtpClient";
 import { SYSTEM_FROM_EMAIL } from "@/lib/systemSender";
+import { emailLogoHtml } from "@/lib/brandEmail";
 import { UserRole } from "@/types/prisma-safe";
 
 export const INVITE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
@@ -53,7 +54,7 @@ export async function maybeSendInviteEmail(email: string, inviteLink: string) {
     await sendViaSMTP({ host, port, secure, user, password, fromName, fromEmail }, {
         to: email,
         subject: "You have been invited to CraftMyFunnel",
-        html: `<p>You have been invited to join CraftMyFunnel.</p><p><a href="${inviteLink}">Accept your invite</a></p>`
+        html: `${emailLogoHtml()}<p>You have been invited to join CraftMyFunnel.</p><p><a href="${inviteLink}">Accept your invite</a></p>`
     });
 
     return true;

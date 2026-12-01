@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { emailLogoHtml } from "@/lib/brandEmail";
 import { sendViaSMTP } from "@/lib/email/smtpClient";
 import { SYSTEM_FROM_EMAIL } from "@/lib/systemSender";
 
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
     const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
     const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(token)}`;
 
-    const html = `
+    const html = `${emailLogoHtml()}
         <p>Hi ${(name || "there").replace(/[&<>"']/g, (c: string) => `&#${c.charCodeAt(0)};`)},</p>
         <p>Please verify your email to activate your CraftMyFunnel account:</p>
         <p><a href="${verifyUrl}">Verify Email</a></p>

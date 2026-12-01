@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher";
 import { EdgeStatusPlate } from "@/components/dashboard/EdgeStatusPlate";
+import { LogoMark } from "@/components/brand/LogoMark";
 import { NAV_SECTIONS, SETTINGS_PREFIXES, isLinkActive, matchesPath } from "@/lib/navSections";
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
@@ -157,7 +158,11 @@ export function DashboardSidebar({ isOpen, onClose }: DashboardSidebarProps) {
         {/* Logo row */}
         <div className="flex items-center justify-between px-4 pt-4 pb-4">
           <Link href="/dashboard" className="flex items-center gap-2.5">
-            <i aria-hidden className="block h-[26px] w-[26px] bg-[linear-gradient(135deg,#DCC392,#A8884F)] [clip-path:polygon(0_0,100%_0,60%_55%,60%_100%,40%_100%,40%_55%)]" />
+            {/* Cream logo in the light theme, maroon in the dark theme. */}
+            <span aria-hidden className="contents">
+              <LogoMark variant="cream" className="h-[30px] w-[30px] dark:hidden" />
+              <LogoMark className="hidden h-[30px] w-[30px] dark:block" />
+            </span>
             <span className="text-[22px] font-semibold text-sidebar-foreground font-display">CraftMyFunnel</span>
           </Link>
           {/* Mobile close */}
