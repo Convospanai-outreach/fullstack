@@ -46,7 +46,7 @@ export default function PrivacyPolicyPage() {
 
           <h2>AI apps you connect</h2>
           <p>
-            If you connect an AI app such as Claude or ChatGPT to your workspace, the app and its provider receive the records it asks for, which can include lead names, email addresses, phone numbers, LinkedIn links, notes and message text. Your agreement with that provider covers how it uses them. You can disconnect an app at any time on the Agent connections page, which stops new access but does not remove what the app has already received. Change requests from an app are kept, with their results, and deleted after 7 days.
+            If you connect an AI app such as Claude or ChatGPT to your workspace, the app and its provider receive the records it asks for. Lead names, email addresses, phone numbers, LinkedIn links, notes and message text are left out, but job title, company, status and dates are included, so a person may still be recognisable. Text your team wrote, such as templates, is included with contact details removed. Your agreement with that provider covers how it uses them. You can disconnect an app at any time on the Agent connections page, which stops new access but does not remove what the app has already received. Change requests from an app are kept, with their results, and deleted after 7 days.
           </p>
 
           <h2>Partner referral links</h2>

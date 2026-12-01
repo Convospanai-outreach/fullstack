@@ -17,7 +17,7 @@ const READ_TOOLS: Tool[] = [
     { name: "list_campaigns", does: "Find campaigns by name or status." },
     { name: "get_campaign", does: "Campaign details, attached leads and draft-generation state." },
     { name: "get_campaign_analytics", does: "Analytics for one campaign." },
-    { name: "list_leads", does: "Search leads by name, company, status or pipeline stage." },
+    { name: "list_leads", does: "Search leads by company, status or pipeline stage, or by a full name or email address you give." },
     { name: "get_lead", does: "One lead and its current context." },
     { name: "get_lead_timeline", does: "A lead's activity timeline." },
     { name: "get_pipeline_stats", does: "Pipeline value for the workspace." },
@@ -145,7 +145,9 @@ export default function McpDocPage() {
                     <section className="space-y-3">
                         <h2 className="text-2xl font-bold text-[#1A1414]">Data handling</h2>
                         <ul className="list-disc pl-5 space-y-1">
-                            <li>Tool results contain personal data: lead names, email addresses, phone numbers, LinkedIn links, notes and message text. They go to the AI app you connect and its provider, under your agreement with them.</li>
+                            <li>Lead names, email addresses, phone numbers, LinkedIn links, notes and message text are left out of tool results. Agents see job title, company, status and dates, so a person may still be recognisable.</li>
+                            <li>Text your team wrote, such as templates, campaign names and ICPs, is returned with contact details removed. A name written inside it is not removed.</li>
+                            <li>What an agent does receive, and anything you type to it, goes to the AI app you connect and its provider, under your agreement with them.</li>
                             <li>Disconnecting stops new access. It cannot remove what the app has already received.</li>
                             <li>Tool results are bounded excerpts. Large records are not returned in full.</li>
                             <li>Audit entries record which tool ran and when. They do not store prompts, lead details or results.</li>

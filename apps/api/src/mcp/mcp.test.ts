@@ -127,9 +127,14 @@ describe('remote MCP protocol and authorization', () => {
   it('uses the existing API path with a verified identity and a pinned workspace', async () => {
     const instance = Fastify(); apps.push(instance);
     await instance.register(rateLimit, { max: 60, timeWindow: '1 minute' });
-    instance.get('/pipeline/stats', async req => ({ identity: verifyInternalAuthHeaders(req.headers, { method: 'GET', path: '/pipeline/stats' })?.sub, cookie: req.headers.cookie }));
+    let seen: unknown;
+    instance.get('/pipeline/stats', async req => {
+      seen = { identity: verifyInternalAuthHeaders(req.headers, { method: 'GET', path: '/pipeline/stats' })?.sub, cookie: req.headers.cookie };
+      return { success: true, data: { totalValue: 4200 } };
+    });
     const result = await executeMcpTool(instance, config, principal, 'get_pipeline_stats', {});
-    expect(result.structuredContent).toMatchObject({ status: 200, data: { identity: 'user-1', cookie: 'convo-workspace-id=team-1' } });
+    expect(seen).toEqual({ identity: 'user-1', cookie: 'convo-workspace-id=team-1' });
+    expect(result.structuredContent).toMatchObject({ status: 200, data: { totalValue: 4200 } });
   });
   it('rejects privilege escalation and caller-supplied team IDs', async () => {
     const instance = await app();

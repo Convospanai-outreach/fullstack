@@ -28,11 +28,12 @@ export async function readMcpWeb(name: string, teamId: string, args: Args): Prom
         FROM "Lead" WHERE "teamId"=${teamId} AND "campaignId"=${id} ORDER BY "createdAt" DESC,"id" DESC LIMIT ${take} OFFSET ${offset}`;
       return Response.json({ campaign: campaigns[0], leads: page(leads, limit, offset) });
     }
+    // Names and emails are hidden from connected apps, so they match only in full: a partial match could be used to spell one out.
     case 'list_leads': return Response.json(page(await prisma.$queryRaw<Row[]>`
       SELECT "id",LEFT("fullName",200) AS "fullName",LEFT("company",200) AS "company",LEFT("email",320) AS "email",LEFT("linkedIn",500) AS "linkedIn","status","pipelineState","campaignId","createdAt","updatedAt"
       FROM "Lead" WHERE "teamId"=${teamId} AND (${status}::text IS NULL OR "status"::text=${status})
         AND (${pipeline}::text IS NULL OR "pipelineState"::text=${pipeline})
-        AND (${search}::text IS NULL OR "fullName" ILIKE ${search} OR "company" ILIKE ${search} OR "email" ILIKE ${search})
+        AND (${search}::text IS NULL OR "company" ILIKE ${search} OR LOWER("fullName")=LOWER(${args['search'] ?? null}::text) OR LOWER("email")=LOWER(${args['search'] ?? null}::text))
       ORDER BY "updatedAt" DESC,"id" DESC LIMIT ${take} OFFSET ${offset}`, limit, offset));
     case 'get_lead': {
       const leads = await prisma.$queryRaw<Row[]>`
