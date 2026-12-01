@@ -49,7 +49,7 @@ export default function SubprocessorsPage() {
             </table>
           </div>
           <p>
-            Services a customer connects themselves, such as their own mailbox, WhatsApp or LinkedIn account, are the customer's choice and are not listed here. <LawyerReview />
+            Services a customer connects themselves, such as their own mailbox, WhatsApp or LinkedIn account, or an AI app connected over MCP, are the customer's choice and are not listed here. <LawyerReview />
           </p>
           <p>
             Questions about this list: <a className="text-cyan-300 underline" href={`mailto:${PRIVACY_CONTACT_EMAIL}`}>{PRIVACY_CONTACT_EMAIL}</a>.

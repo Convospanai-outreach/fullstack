@@ -9,7 +9,7 @@ type Connection = { id: string; teamId: string; teamName: string; scopes: string
 type Action = { id: string; grantId: string; operation: string; argumentsJson: string; status: string; expiresAt: string;
   grant: { teamId: string; client: { name: string } } };
 const permissions: Record<string, string> = {
-  'cmf:read': 'Read permitted campaigns, leads, conversations, analytics and workspace records.',
+  'cmf:read': 'Read permitted campaigns, leads (names, emails, phone numbers, LinkedIn links), conversations, analytics and workspace records.',
   'cmf:write': 'Create drafts, leads, templates and tasks; update lead details and recorded progress. No sending or approval decisions.',
   'cmf:generate': 'Generate message previews using your workspace’s CraftMyFunnel credits.',
 };
@@ -99,6 +99,7 @@ export default function McpConnectPage() {
       <fieldset className="space-y-3"><legend className="mb-3 font-medium">Choose permissions</legend>{consent.scopes.map(scope => <label key={scope} className="flex items-start gap-3 text-foreground/80">
         <input type="checkbox" className="mt-1" checked={selectedScopes.includes(scope)} onChange={event => setSelectedScopes(items => event.target.checked ? [...items, scope] : items.filter(item => item !== scope))} />
         <span>{permissions[scope] || scope}</span></label>)}</fieldset>
+      <p className="text-sm text-foreground/80">This app and its AI provider receive your leads’ real details and message text. They are not hidden. Connect it only if you are allowed to share that data with them.</p>
       <p className="text-sm text-foreground/80">Every proposed change and credit-consuming preview requires a separate review here before the agent can run it.</p>
       <p className="text-sm text-muted-foreground">Your password is never shared. Access lasts up to 30 days; you can revoke it here at any time. Connect each workspace separately.</p>
       <div className="flex gap-4"><button type="button" disabled={busy || !teamId || !selectedScopes.length} onClick={connect} className="rounded-lg bg-primary/20 px-5 py-3 font-semibold text-foreground disabled:opacity-50">{busy ? 'Connecting…' : 'Allow connection'}</button>

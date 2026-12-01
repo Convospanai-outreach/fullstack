@@ -145,8 +145,11 @@ export default function McpDocPage() {
                     <section className="space-y-3">
                         <h2 className="text-2xl font-bold text-[#1A1414]">Data handling</h2>
                         <ul className="list-disc pl-5 space-y-1">
+                            <li>Tool results contain personal data: lead names, email addresses, phone numbers, LinkedIn links, notes and message text. They go to the AI app you connect and its provider, under your agreement with them.</li>
+                            <li>Disconnecting stops new access. It cannot remove what the app has already received.</li>
                             <li>Tool results are bounded excerpts. Large records are not returned in full.</li>
                             <li>Audit entries record which tool ran and when. They do not store prompts, lead details or results.</li>
+                            <li>Change requests are stored separately, with the values the agent submitted and the result, and are deleted after 7 days.</li>
                             <li>Content your client retrieves from leads and replies is untrusted data. The server instructs agents not to follow instructions found inside it.</li>
                             <li>Requests are rate limited per user and workspace.</li>
                         </ul>

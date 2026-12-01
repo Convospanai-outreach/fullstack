@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <ProsePage eyebrow="Legal" title="Privacy Policy" updated="August 11, 2026">
+    <ProsePage eyebrow="Legal" title="Privacy Policy" updated="December 1, 2026">
           <p>
             CraftMyFunnel helps teams prepare, approve, and manage funnel workflows from buyer signals to qualified meeting tracking. This policy explains what information we collect, how we use it, and how users can request deletion of their information.
           </p>
@@ -42,6 +42,11 @@ export default function PrivacyPolicyPage() {
           <h2>Data sharing</h2>
           <p>
             We do not sell user data. We may share limited information with service providers that help us operate hosting, databases, authentication, email delivery, logging, security, and customer support, only as needed to provide the service, comply with law, or protect the service.
+          </p>
+
+          <h2>AI apps you connect</h2>
+          <p>
+            If you connect an AI app such as Claude or ChatGPT to your workspace, the app and its provider receive the records it asks for, which can include lead names, email addresses, phone numbers, LinkedIn links, notes and message text. Your agreement with that provider covers how it uses them. You can disconnect an app at any time on the Agent connections page, which stops new access but does not remove what the app has already received. Change requests from an app are kept, with their results, and deleted after 7 days.
           </p>
 
           <h2>Partner referral links</h2>
