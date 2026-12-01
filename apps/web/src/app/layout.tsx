@@ -28,15 +28,13 @@ export const metadata = {
   },
   icons: {
     icon: [
-      { url: "/favicon.svg", type: "image/svg+xml" },
-      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
-      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
-      { url: "/favicon.ico" },
+      { url: "/images/brand/favicon-48.png", sizes: "48x48", type: "image/png" },
+      { url: "/images/brand/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/images/brand/favicon-16.png", sizes: "16x16", type: "image/png" },
     ],
     apple: [
-      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+      { url: "/images/brand/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
-    shortcut: "/favicon.ico",
   },
   openGraph: {
     type: "website",
@@ -126,7 +124,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     "@id": "https://craftmyfunnel.live/#organization",
                     "name": "CraftMyFunnel AI",
                     "url": "https://craftmyfunnel.live",
-                    "logo": "https://craftmyfunnel.live/craftmyfunnel-logo.png",
+                    "logo": "https://craftmyfunnel.live/images/brand/logo-512.png",
                     "parentOrganization": {
                       "@type": "Organization",
                       "name": "Sudhisha Digital Private Limited"

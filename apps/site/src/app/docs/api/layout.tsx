@@ -27,7 +27,7 @@ const apiSchema = {
         "name": "CraftMyFunnel",
         "logo": {
             "@type": "ImageObject",
-            "url": "https://craftmyfunnel.live/craftmyfunnel-logo.png"
+            "url": "https://craftmyfunnel.live/images/brand/logo-512.png"
         }
     },
     "mainEntityOfPage": "https://craftmyfunnel.live/docs/api"

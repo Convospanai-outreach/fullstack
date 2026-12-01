@@ -51,7 +51,7 @@ export default function AboutPage() {
                 "@id": `${siteUrl}/#organization`,
                 "name": "CraftMyFunnel",
                 "url": siteUrl,
-                "logo": `${siteUrl}/craftmyfunnel-logo.png`,
+                "logo": `${siteUrl}/images/brand/logo-512.png`,
                 "founder": {
                     "@type": "Person",
                     "name": "CraftMyFunnel Engineering & Outreach Architecture Group",

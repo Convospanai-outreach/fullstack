@@ -17,13 +17,19 @@ test("homepage industry links name their destinations", async ({ page }) => {
     await expect(links.first()).toHaveAttribute("href", "/industries/cybersecurity");
 });
 
-test("homepage workflow exposes a native figure when showing the caption", async ({ page }) => {
+test("homepage workflow shows each step's photo in a native figure", async ({ page }) => {
     await page.goto("/");
     const panel = page.getByRole("tabpanel");
-    await expect(panel.getByRole("figure")).toContainText("Maya's Monday morning");
-    await page.getByRole("tab").nth(1).click();
-    await expect(panel).toHaveAccessibleName(await page.getByRole("tab").nth(1).innerText());
-    await expect(panel.getByRole("figure")).toContainText("A first draft, still hers to change");
+    const tabs = page.getByRole("tab");
+    await expect(tabs).toHaveCount(6);
+    for (let i = 0; i < 6; i++) {
+        await tabs.nth(i).click();
+        await expect(panel).toHaveAccessibleName(await tabs.nth(i).innerText());
+        const photo = panel.getByRole("figure").getByRole("img");
+        await expect(photo).toHaveAttribute("alt", /\S/);
+        await photo.scrollIntoViewIfNeeded();
+        await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    }
 });
 
 test("homepage pilot form opens with the entered email", async ({ page }) => {

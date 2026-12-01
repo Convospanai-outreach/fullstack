@@ -15,8 +15,8 @@ const InviteRequestForm = dynamic(
   { loading: () => <p className="ph-note" role="status">Loading pilot form…</p> },
 );
 
-/** Drop a photo in /public (e.g. "/images/home-hero.jpg") to replace the gradient. */
-const HERO_IMAGE: string | null = null;
+/** Files in /public. The mobile one is portrait (3:4) and is used where the hero gets narrow. */
+const HERO_IMAGE = { desktop: "/images/home-hero-desktop.webp", mobile: "/images/home-hero-mobile.webp" };
 
 /** Harvard Business Review, "The Short Life of Online Sales Leads" (Oldroyd, McElheran & Elkington, 2011). */
 const STATS = [
@@ -172,7 +172,10 @@ export default function HomePresidio({ testimonial = null, industryCards }: { te
   return (
     <div className={`ph ${siteSans.variable} ${siteSerif.variable}`}>
       <section className="ph-hero" aria-labelledby="hero-title">
-        {HERO_IMAGE && <img className="ph-hero-img" src={HERO_IMAGE} alt="" />}
+        <picture>
+          <source media="(max-width: 760px)" srcSet={HERO_IMAGE.mobile} />
+          <img className="ph-hero-img" src={HERO_IMAGE.desktop} alt="" fetchPriority="high" />
+        </picture>
         <div className="ph-wrap ph-hero-inner">
           <h1 id="hero-title">{hero!.title} {hero!.accent}</h1>
           <p>{hero!.body}</p>
