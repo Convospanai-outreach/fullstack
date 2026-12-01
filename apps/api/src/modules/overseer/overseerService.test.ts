@@ -48,7 +48,7 @@ vi.mock("./stallJudgment", async (importOriginal) => ({
 // Masking stand-in: emails become [EMAIL], the lead's name becomes [PERSON].
 vi.mock("@/lib/ai/SovereignFirewall", () => ({
     SovereignFirewall: {
-        mask: async (text: string) => ({ safeContext: text.replace(/\S+@\S+/g, "[EMAIL]"), tokenMap: new Map() }),
+        mask: async (text: string, _region: string, options: { teamId?: string }) => ({ safeContext: options.teamId !== "team-1" ? "[WRONG TEAM]" : text.replace(/\S+@\S+/g, "[EMAIL]"), tokenMap: new Map() }),
         maskKnownNames: (text: string, names: { person?: string | null }) => ({
             safeContext: names.person ? text.split(names.person).join("[PERSON]") : text,
             tokenMap: new Map(),

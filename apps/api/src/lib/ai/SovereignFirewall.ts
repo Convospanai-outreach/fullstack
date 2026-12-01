@@ -1,7 +1,6 @@
 import crypto from 'crypto';
-import axios from 'axios';
 import { IdentityService } from '@/modules/identity/IdentityService';
-import { getConfiguredEdgeRuntimeEndpoint } from '@/lib/edgeRuntime';
+import { callEdgeNode, getTeamEdgeNode, type TeamEdgeNode } from '@/lib/edgeNode';
 
 interface SanitizedPayload {
     safeContext: string;
@@ -42,41 +41,44 @@ class HardwareCircuitBreaker {
 }
 
 export class SovereignFirewall {
-    // The edge node is optional: with no endpoint set up there is no node to call, so nothing is attempted.
-    private static edgeEndpoint(override?: string): string | undefined {
-        return override?.trim().replace(/\/$/, '') || getConfiguredEdgeRuntimeEndpoint();
-    }
-
-    private static edgeHeaders() {
-        const key = process.env['EDGE_API_KEY'];
-        return key ? { 'X-API-Key': key } : {};
-    }
-
     private static readonly SENSITIVE_KEYS = ['email', 'phone', 'name', 'linkedin', 'ssn', 'credit_card'];
-    private static breaker = new HardwareCircuitBreaker();
+    private static breakers = new Map<string, HardwareCircuitBreaker>();
+
+    private static breakerFor(teamId: string) {
+        let breaker = this.breakers.get(teamId);
+        if (!breaker) this.breakers.set(teamId, breaker = new HardwareCircuitBreaker());
+        return breaker;
+    }
 
     /**
      * Replaces sensitive data before it leaves for a third-party model.
-     * With an edge node set up, the edge masks the text and every token is read back from it so the
-     * reply can be restored; if the edge cannot be used, this throws rather than let the text out.
-     * With no edge node set up, it masks locally and never waits on a node that does not exist.
+     * When the team has connected its own edge node, that node masks the text and every token is read back
+     * from it so the reply can be restored; if it cannot be used, this throws rather than let the text out.
+     * With no node of its own (or no team known), it masks locally. No other node is ever called.
      */
     static async mask(
         data: string | Record<string, unknown> | unknown[], 
         region: 'UAE' | 'GLOBAL' = 'GLOBAL',
-        overrideEndpoint?: string,
         // alwaysMask: with no edge node, still apply the local pattern masking (emails, phone
         // numbers) instead of passing the text through unchanged. For text that leaves for a third-party model.
-        // teamId: bound to the edge's token map, so one team cannot read back another team's tokens.
+        // teamId: whose text this is. It picks that team's node, and is bound to the node's token map.
         options: { alwaysMask?: boolean; teamId?: string } = {}
     ): Promise<SanitizedPayload> {
         const text = typeof data === 'string' ? data : JSON.stringify(data);
-        const endpoint = this.edgeEndpoint(overrideEndpoint);
+        const { teamId } = options;
 
         // Pre-Send Regex Audit (Logging only, masking still happens)
         this.auditText(text);
 
-        if (!endpoint) {
+        let node: TeamEdgeNode | null;
+        try {
+            node = teamId ? await getTeamEdgeNode(teamId) : null;
+        } catch (error: any) {
+            console.error("[SovereignFirewall] CRITICAL: The team's edge node cannot be used. Failing closed.", error.message);
+            throw new Error("Sovereign Node Unreachable. PII Exposure Risk Blocked.");
+        }
+
+        if (!node || !teamId) {
             // STRICT_SOVEREIGNTY is an explicit "no node, no sending" choice by the operator.
             if (process.env['STRICT_SOVEREIGNTY'] === 'true') {
                 console.error("[SovereignFirewall] CRITICAL: No edge node set up. STRICT_SOVEREIGNTY is TRUE. Failing closed.");
@@ -86,41 +88,39 @@ export class SovereignFirewall {
         }
 
         // A node is set up: fail closed.
-        if (this.breaker.isOpen()) {
+        const breaker = this.breakerFor(teamId);
+        if (breaker.isOpen()) {
             console.error("[SovereignFirewall] CRITICAL: Circuit Breaker OPEN. Failing closed.");
             throw new Error("Sovereign Node Offline (Breaker Open). PII Exposure Risk Blocked.");
         }
 
         try {
-            const tenant = options.teamId ? { tenant_id: options.teamId } : {};
-            const headers = { headers: this.edgeHeaders(), timeout: 2000 };
-            const response = await axios.post(`${endpoint}/v1/sanitize`, {
-                text: text,
-                session_id: crypto.randomUUID(),
-                ...tenant,
-            }, headers);
+            const edge = node;
+            const response = await callEdgeNode(edge, "/v1/sanitize", {
+                body: { text, session_id: crypto.randomUUID(), tenant_id: teamId },
+                timeoutMs: 2000,
+            });
 
-            const sanitized: string = response.data.sanitized_text;
-            const sessionId: string = response.data.token_map_id;
+            const sanitized: string = response.sanitized_text;
+            const sessionId: string = response.token_map_id;
 
             // The edge keeps the originals; read each token back so the model's reply can be restored.
             const tokenMap = new Map<string, string>();
             const labels = Array.from(new Set(sanitized.match(/<([A-Z_]+)_(\d+) confidence='[^']*'>/g) ?? []));
             await Promise.all(labels.map(async (label) => {
                 const [, type, n] = label.match(/<([A-Z_]+)_(\d+) /) as RegExpMatchArray;
-                const result = await axios.post(`${endpoint}/v1/reidentify`, {
-                    token: `${sessionId}_${type}_${n}`,
-                    session_id: sessionId,
-                    ...tenant,
-                }, headers);
-                tokenMap.set(label, result.data.original);
+                const result = await callEdgeNode(edge, "/v1/reidentify", {
+                    body: { token: `${sessionId}_${type}_${n}`, session_id: sessionId, tenant_id: teamId },
+                    timeoutMs: 2000,
+                });
+                tokenMap.set(label, result.original);
             }));
 
-            this.breaker.reset();
+            breaker.reset();
             return { safeContext: sanitized, tokenMap };
 
         } catch (error: any) {
-            this.breaker.recordFailure();
+            breaker.recordFailure();
             console.error("[SovereignFirewall] CRITICAL: Edge Node could not mask the text. Failing closed.", error.message);
             throw new Error("Sovereign Node Unreachable. PII Exposure Risk Blocked.");
         }
@@ -292,15 +292,15 @@ export class SovereignFirewall {
     /**
      * Bot-Likeness scoring (Adversarial Judge)
      */
-    static async critique(draft: string, overrideEndpoint?: string): Promise<CriticVerdict> {
-        const endpoint = this.edgeEndpoint(overrideEndpoint);
-        if (!endpoint) throw new Error(`Local Sovereign Node Unreachable. Halting to prevent leakage.`);
+    static async critique(draft: string, teamId?: string): Promise<CriticVerdict> {
         try {
-            const response = await axios.post(`${endpoint}/v1/critique`, { text: draft }, { timeout: 3000 });
+            const node = teamId ? await getTeamEdgeNode(teamId) : null;
+            if (!node) throw new Error("No edge node for this team");
+            const response = await callEdgeNode(node, "/v1/critique", { body: { text: draft }, timeoutMs: 3000 });
             return {
-                score: response.data.score,
-                approved: response.data.score >= 0.8, // Logic: >0.8 similar to golden records
-                reason: response.data.reason
+                score: response.score,
+                approved: response.score >= 0.8, // Logic: >0.8 similar to golden records
+                reason: response.reason
             };
         } catch (error: any) {
             console.error("CRITICAL_IO_ERROR: Sovereign Firewall Connection Failed", error.message);
@@ -330,9 +330,9 @@ export class SovereignFirewall {
     /**
      * Evaluate a prompt for safety (used by BullsEyeRAG)
      */
-    static async evaluate(prompt: string, overrideEndpoint?: string): Promise<{ safe: boolean; reason?: string | undefined }> {
+    static async evaluate(prompt: string, teamId?: string): Promise<{ safe: boolean; reason?: string | undefined }> {
         try {
-            const verdict = await this.critique(prompt, overrideEndpoint);
+            const verdict = await this.critique(prompt, teamId);
             return { safe: verdict.approved, reason: verdict.reason };
         } catch {
             return { safe: false, reason: 'Evaluation failed' };

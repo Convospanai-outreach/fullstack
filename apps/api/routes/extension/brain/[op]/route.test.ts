@@ -71,6 +71,7 @@ describe("POST /extension/brain/:op", () => {
         expect(await res.json()).toMatchObject({ isLead: true, need: "a web developer", comment: expect.any(String) });
         const [screen, writeCall] = mockAskAI.mock.calls;
         expect(screen[1]).toBeUndefined();           // screening: no team, so unbilled
+        expect(screen[2].dataTeamId).toBe("team-1"); // but masked by this team's setting
         expect(screen[2]).toMatchObject({ preferOpenModel: true, expectsJson: true });
         expect(writeCall[1]).toBe("team-1");          // the comment: billed to the team
         expect(writeCall[2].groundingContext).toContain("I need a developer");

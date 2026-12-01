@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { generateContent } = vi.hoisted(() => ({ generateContent: vi.fn() }));
+const { generateContent, findPolicy } = vi.hoisted(() => ({ generateContent: vi.fn(), findPolicy: vi.fn() }));
 
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }, logCriticalAlert: vi.fn() }));
+vi.mock("@/lib/db", () => ({ prisma: { organizationPolicy: { findUnique: findPolicy } } }));
 vi.mock("@google/generative-ai", () => ({
     GoogleGenerativeAI: class {
         getGenerativeModel() { return { generateContent }; }
@@ -36,7 +37,7 @@ describe("generateEmailDraftWithAI - personal data and the cloud model (DPDP)", 
     });
 
     it("sends the model a placeholder instead of the lead's name, and the draft comes back with the real name", async () => {
-        const draft = await generateEmailDraftWithAI("Spring push", "Offer a free audit. Call +91 98765 43210 or asha.rao@acme.example", LEAD);
+        const draft = await generateEmailDraftWithAI("Spring push", "Offer a free audit. Call +91 98765 43210 or asha.rao@acme.example", LEAD, { teamId: null });
 
         const sent = String(generateContent.mock.calls[0][0]);
         expect(sent).not.toMatch(/Asha|Rao/);
@@ -51,7 +52,7 @@ describe("generateEmailDraftWithAI - personal data and the cloud model (DPDP)", 
         const piiMask = await import("@/lib/ai/piiMask");
         const spy = vi.spyOn(piiMask, "maskForLLM").mockImplementationOnce(() => { throw new PiiMaskingError(); });
 
-        await expect(generateEmailDraftWithAI("Spring push", "x", LEAD)).rejects.toThrow(PiiMaskingError);
+        await expect(generateEmailDraftWithAI("Spring push", "x", LEAD, { teamId: null })).rejects.toThrow(PiiMaskingError);
 
         expect(generateContent).not.toHaveBeenCalled();
         spy.mockRestore();
@@ -60,8 +61,15 @@ describe("generateEmailDraftWithAI - personal data and the cloud model (DPDP)", 
     it("sends the prompt as it always did when masking is not switched on", async () => {
         delete process.env["LLM_PII_MASKING"];
 
-        await generateEmailDraftWithAI("Spring push", "x", LEAD);
+        await generateEmailDraftWithAI("Spring push", "x", LEAD, { teamId: null });
 
         expect(String(generateContent.mock.calls[0][0])).toContain("Asha");
+    });
+
+    it("masks for a team that switched it on and not for another", async () => {
+        delete process.env["LLM_PII_MASKING"];
+        findPolicy.mockImplementation(async ({ where }: any) => ({ maskAiPersonalData: where.organizationId === "team-on" }));
+        for (const teamId of ["team-on", "team-off"]) await generateEmailDraftWithAI("Spring push", "x", LEAD, { teamId });
+        expect(generateContent.mock.calls.map(([prompt]) => /Asha/.test(String(prompt)))).toEqual([false, true]);
     });
 });

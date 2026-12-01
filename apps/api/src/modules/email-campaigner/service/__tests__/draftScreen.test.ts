@@ -81,7 +81,7 @@ describe("screenDraft", () => {
         await screenDraft({ ...prospect, empty: "  " }, draft, "team");
         const sent = JSON.parse(mockMask.mock.calls[0][0]);
         expect(sent).toEqual({ prospect, draft });
-        expect(mockMask.mock.calls[0][3]).toEqual({ alwaysMask: true });
+        expect(mockMask.mock.calls[0][2]).toEqual({ alwaysMask: true, teamId: "team" });
         expect(mockJudge).toHaveBeenCalledWith({ prospect, draft }, "team");
     });
 });

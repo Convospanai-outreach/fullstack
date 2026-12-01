@@ -43,7 +43,7 @@ export async function classifyWhatsAppReply(teamId: string, messageId: string) {
     // The text goes to TypeSafe, so mask it exactly as the email reply analyzer does: patterns first, then the
     // lead's own name and company (pattern masking cannot see names).
     const { SovereignFirewall } = await import("@/lib/ai/SovereignFirewall");
-    const { safeContext: masked, tokenMap } = await SovereignFirewall.mask(message.body.slice(0, MAX_CLASSIFIED_CHARS), "GLOBAL", undefined, { alwaysMask: true });
+    const { safeContext: masked, tokenMap } = await SovereignFirewall.mask(message.body.slice(0, MAX_CLASSIFIED_CHARS), "GLOBAL", { alwaysMask: true, teamId });
     const safeBody = SovereignFirewall.maskKnownNames(masked, { person: message.lead.fullName, company: message.lead.company }, tokenMap).safeContext;
 
     const { classifyReply } = await import("@/lib/ai/jev");

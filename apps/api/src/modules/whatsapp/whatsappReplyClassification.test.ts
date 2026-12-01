@@ -82,7 +82,7 @@ describe("classifyWhatsAppReply", () => {
     it("sends only masked text to the classifier, with no subject", async () => {
         await classifyWhatsAppReply("team-a", "wa-1");
 
-        expect(mockMask).toHaveBeenCalledWith(message.body, "GLOBAL", undefined, { alwaysMask: true });
+        expect(mockMask).toHaveBeenCalledWith(message.body, "GLOBAL", { alwaysMask: true, teamId: "team-a" });
         expect(mockMaskNames).toHaveBeenCalledWith("Yes please call me on [PHONE_1]", { person: "Asha Rao", company: "Acme" }, expect.any(Map));
         expect(mockClassify).toHaveBeenCalledWith({ subject: "", body: "Yes please call me on [PHONE_1]" }, "team-a");
         expect(JSON.stringify(mockClassify.mock.calls)).not.toContain("98765");

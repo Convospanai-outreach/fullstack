@@ -27,9 +27,10 @@ async function teamState(teamId: string) {
     const team = await prisma.team.findUnique({ where: { id: teamId }, select: { id: true, name: true, credits: true, enabledFeatures: true } });
     if (!team) return null;
     const [policy, { resolveEnabledFeatureKeys }] = await Promise.all([
-        prisma.organizationPolicy.findUnique({ where: { organizationId: teamId }, select: POLICY_SELECT }),
+        prisma.organizationPolicy.findUnique({ where: { organizationId: teamId }, select: { ...POLICY_SELECT, aiMaskingPurchased: true, maskAiPersonalData: true, edgeNodePurchased: true } }),
         import("@/lib/hiddenFeaturesReadiness"),
     ]);
+    const { aiMaskingPurchased = false, maskAiPersonalData = false, edgeNodePurchased = false, ...limits } = policy ?? {};
     return {
         id: team.id,
         name: team.name,
@@ -37,7 +38,10 @@ async function teamState(teamId: string) {
         // null = the team never customized, so readiness decides.
         storedFeatures: Array.isArray(team.enabledFeatures) ? team.enabledFeatures.map(String) : null,
         effectiveFeatures: Array.from(await resolveEnabledFeatureKeys(teamId)),
-        policy,
+        policy: policy ? limits : null,
+        // Paid add-ons: granted here; the team's admin then switches masking on, or connects the node.
+        aiMasking: { purchased: aiMaskingPurchased, on: maskAiPersonalData },
+        edgeNode: { purchased: edgeNodePurchased },
     };
 }
 
@@ -50,7 +54,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 }
 
 // { enabledFeatures?: string[] | null, policy?: {...} }. enabledFeatures null resets the
-// team to readiness-based defaults.
+// team to readiness-based defaults. aiMaskingPurchased and edgeNodePurchased (true or false) grant or remove the paid add-ons;
+// removing one does not turn masking off or disconnect a node, so a team's data is never unmasked without its admin choosing that.
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const actor = await getSuperAdminActor();
     if (!actor) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -58,8 +63,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const before = await teamState(teamId);
     if (!before) return NextResponse.json({ error: "Team not found" }, { status: 404 });
 
-    const input = (await req.json().catch(() => null)) as { enabledFeatures?: unknown; policy?: Record<string, unknown> } | null;
+    const input = (await req.json().catch(() => null)) as { enabledFeatures?: unknown; policy?: Record<string, unknown>; aiMaskingPurchased?: unknown; edgeNodePurchased?: unknown } | null;
     if (!input) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+
+    const grants: { aiMaskingPurchased?: boolean; edgeNodePurchased?: boolean } = {};
+    for (const field of ["aiMaskingPurchased", "edgeNodePurchased"] as const) {
+        const value = input[field];
+        if (value === undefined) continue;
+        if (typeof value !== "boolean") return NextResponse.json({ error: `${field} must be true or false` }, { status: 400 });
+        grants[field] = value;
+    }
 
     let features: HiddenFeatureKey[] | null | undefined;
     if (input.enabledFeatures === null) features = null;
@@ -111,6 +124,18 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
             await prisma.team.update({ where: { id: teamId }, data: { enabledFeatures: features } });
         }
         await auditSuperAdmin(actor, "TEAM_FEATURES_SET", req, { teamId, before: before.storedFeatures, after: features });
+    }
+    if (Object.keys(grants).length > 0) {
+        await prisma.organizationPolicy.upsert({
+            where: { organizationId: teamId },
+            create: { organizationId: teamId, ...grants },
+            update: grants,
+        });
+        await auditSuperAdmin(actor, "TEAM_ADD_ONS_SET", req, {
+            teamId,
+            before: { aiMaskingPurchased: before.aiMasking.purchased, edgeNodePurchased: before.edgeNode.purchased },
+            changes: grants,
+        });
     }
     if (Object.keys(policy).length > 0) {
         await prisma.organizationPolicy.upsert({

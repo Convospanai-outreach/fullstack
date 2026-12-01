@@ -115,7 +115,7 @@ describe("maskForLLM - the wrapper the model call goes through", () => {
         expect(piiMaskingEnabled()).toBe(false);
         process.env["LLM_PII_MASKING"] = "true";
         expect(piiMaskingEnabled()).toBe(false);
-        const out = maskForLLM({ prompt: `mail ${EMAIL}`, systemPrompt: "sys" });
+        const out = maskForLLM({ prompt: `mail ${EMAIL}`, systemPrompt: "sys" }, undefined, piiMaskingEnabled());
         expect(out.prompt).toBe(`mail ${EMAIL}`);
         expect(out.systemPrompt).toBe("sys");
         expect(out.restore("same")).toBe("same");
@@ -123,7 +123,7 @@ describe("maskForLLM - the wrapper the model call goes through", () => {
 
     it("when on, masks the prompt and the system prompt with one shared set of tokens", () => {
         process.env["LLM_PII_MASKING"] = "on";
-        const out = maskForLLM({ prompt: `mail ${EMAIL}`, systemPrompt: `never write to ${EMAIL}` }, ["Asha"]);
+        const out = maskForLLM({ prompt: `mail ${EMAIL}`, systemPrompt: `never write to ${EMAIL}` }, ["Asha"], piiMaskingEnabled());
         expect(out.prompt).not.toContain(EMAIL);
         expect(out.systemPrompt).not.toContain(EMAIL);
         const token = out.prompt.replace("mail ", "");
@@ -133,14 +133,14 @@ describe("maskForLLM - the wrapper the model call goes through", () => {
 
     it("fails closed: when masking throws, it throws a PiiMaskingError instead of returning the raw text", () => {
         process.env["LLM_PII_MASKING"] = "on";
-        expect(() => maskForLLM({ prompt: 12345 as unknown as string })).toThrow(PiiMaskingError);
-        expect(() => maskForLLM({ prompt: "x", systemPrompt: {} as unknown as string })).toThrow(PiiMaskingError);
+        expect(() => maskForLLM({ prompt: 12345 as unknown as string }, undefined, piiMaskingEnabled())).toThrow(PiiMaskingError);
+        expect(() => maskForLLM({ prompt: "x", systemPrompt: {} as unknown as string }, undefined, piiMaskingEnabled())).toThrow(PiiMaskingError);
     });
 
     it("the error says what happened and carries none of the text", () => {
         process.env["LLM_PII_MASKING"] = "on";
         const bad = vi.fn();
-        try { maskForLLM({ prompt: 12345 as unknown as string }); } catch (e) { bad((e as Error).message); }
+        try { maskForLLM({ prompt: 12345 as unknown as string }, undefined, piiMaskingEnabled()); } catch (e) { bad((e as Error).message); }
         expect(bad.mock.calls[0]![0]).toMatch(/not sent/i);
         expect(bad.mock.calls[0]![0]).not.toContain("12345");
     });

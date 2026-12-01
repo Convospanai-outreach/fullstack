@@ -246,11 +246,11 @@ async function loadStallThread(teamId: string, leadId: string): Promise<StallThr
         .slice(-STALL_THREAD_MESSAGES);
 
     const names = { person: lead.fullName, company: lead.company };
-    return Promise.all(entries.map(async (e) => ({ from: e.from, text: await maskForJev(e.text, names) })));
+    return Promise.all(entries.map(async (e) => ({ from: e.from, text: await maskForJev(e.text, teamId, names) })));
 }
 
 // Same masking as the reply analyzer: this text goes to a third-party model.
-async function maskForJev(text: string, names: { person?: string | null; company?: string | null }): Promise<string> {
-    const { safeContext } = await SovereignFirewall.mask(text, "GLOBAL", undefined, { alwaysMask: true });
+async function maskForJev(text: string, teamId: string, names: { person?: string | null; company?: string | null }): Promise<string> {
+    const { safeContext } = await SovereignFirewall.mask(text, "GLOBAL", { alwaysMask: true, teamId });
     return SovereignFirewall.maskKnownNames(safeContext, names).safeContext;
 }

@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 
 // DPDP: personal data is replaced with reversible placeholders before text goes to a cloud model, and put back
 // in the model's output. The placeholder map lives only inside one masker, for one request: it is never logged,
-// stored or put in an error. Off unless LLM_PII_MASKING is exactly "on", so enabling it is a deliberate step.
+// stored or put in an error. On for a team that switched it on (see maskingPolicy.ts), or for every team when
+// LLM_PII_MASKING is exactly "on".
 //
 // Mirrored byte for byte in apps/web/src/lib/ai/piiMask.ts (a parity test keeps the two equal).
 
@@ -96,8 +97,8 @@ export type LLMMasked = { prompt: string; systemPrompt: string | undefined; rest
 
 // The one wrapper every cloud model call goes through. Fails closed: if masking cannot be done, nothing is
 // returned to send, and the caller must not call the model.
-export function maskForLLM(input: { prompt: string; systemPrompt?: string | undefined }, names?: string[]): LLMMasked {
-    if (!piiMaskingEnabled()) {
+export function maskForLLM(input: { prompt: string; systemPrompt?: string | undefined }, names: string[] | undefined, enabled: boolean): LLMMasked {
+    if (!enabled) {
         return { prompt: input.prompt, systemPrompt: input.systemPrompt, restore: (text) => text };
     }
     try {

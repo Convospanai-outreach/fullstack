@@ -56,6 +56,7 @@ export async function PUT(req: Request) {
             requiresApprovalForCampaign,
             requiresMessageApproval,
             mcpShareLeadDetails,
+            maskAiPersonalData,
             blockedKeywords,
             detectPII,
             restrictedTone
@@ -71,9 +72,18 @@ export async function PUT(req: Request) {
         if (typeof requiresApprovalForCampaign === 'boolean') updateData.requiresApprovalForCampaign = requiresApprovalForCampaign;
         if (typeof requiresMessageApproval === 'boolean') updateData.requiresMessageApproval = requiresMessageApproval;
         if (typeof mcpShareLeadDetails === 'boolean') updateData.mcpShareLeadDetails = mcpShareLeadDetails;
+        if (typeof maskAiPersonalData === 'boolean') updateData.maskAiPersonalData = maskAiPersonalData;
         if (Array.isArray(blockedKeywords)) updateData.blockedKeywords = blockedKeywords;
         if (typeof detectPII === 'boolean') updateData.detectPII = detectPII;
         if (typeof restrictedTone === 'string') updateData.restrictedTone = restrictedTone;
+
+        // A paid add-on: only a team we granted it to can switch it on. It is granted in the superadmin panel, never here.
+        if (updateData.maskAiPersonalData === true) {
+            const granted = await prisma.organizationPolicy.findUnique({ where: { organizationId: teamId }, select: { aiMaskingPurchased: true } });
+            if (granted?.aiMaskingPurchased !== true) {
+                return handleAPIError(new APIError("Hiding personal data from AI models is a paid add-on. Contact us to add it to your workspace.", 403, "PAID_FEATURE"));
+            }
+        }
 
         const updatedPolicy = await prisma.organizationPolicy.update({
             where: { organizationId: teamId },

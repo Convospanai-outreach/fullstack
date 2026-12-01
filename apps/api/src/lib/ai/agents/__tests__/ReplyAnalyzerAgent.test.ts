@@ -116,7 +116,7 @@ describe("ReplyAnalyzerAgent classification and draft", () => {
 
         const calls = vi.mocked(SovereignFirewall.mask).mock.calls;
         expect(calls).toHaveLength(2);
-        for (const call of calls) expect(call[3]).toEqual({ alwaysMask: true });
+        for (const call of calls) expect(call[2]).toEqual({ alwaysMask: true, teamId: "team-1" });
     });
 
     it.each([

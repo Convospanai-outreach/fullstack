@@ -87,7 +87,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ op:
             // The post or profile is the grounding: without it the output guardrail drops every claim.
             groundingContext: user,
             taskType: `EXTENSION_${op.toUpperCase().replace(/\W/g, "_")}`,
-            actorId: userId
+            actorId: userId,
+            dataTeamId: teamId
         });
         if (charge) billed = true;
         return text;

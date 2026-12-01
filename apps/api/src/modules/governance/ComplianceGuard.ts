@@ -41,8 +41,8 @@ export class ComplianceGuard {
         try {
             const lead = await prisma.lead.findFirst({ where: { id: leadId }, select: { teamId: true, fullName: true, company: true } });
             if (!lead?.teamId) return "UNSURE";
-            const masked = await SovereignFirewall.mask(body, "GLOBAL", undefined, { alwaysMask: true });
-            const maskedSubject = await SovereignFirewall.mask(subject, "GLOBAL", undefined, { alwaysMask: true });
+            const masked = await SovereignFirewall.mask(body, "GLOBAL", { alwaysMask: true, teamId: lead.teamId });
+            const maskedSubject = await SovereignFirewall.mask(subject, "GLOBAL", { alwaysMask: true, teamId: lead.teamId });
             const names = { person: lead.fullName, company: lead.company };
             const safeBody = SovereignFirewall.maskKnownNames(masked.safeContext, names, masked.tokenMap).safeContext;
             const safeSubject = SovereignFirewall.maskKnownNames(maskedSubject.safeContext, names, maskedSubject.tokenMap).safeContext;
