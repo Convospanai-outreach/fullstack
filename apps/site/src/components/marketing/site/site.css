@@ -309,6 +309,7 @@
 .ph-card-dark,.ph-stat{padding:28px !important}
 .ph-faq details{padding:20px 24px !important;margin-bottom:12px}
 .ph-tabpanel > *{padding:28px}
+.ph-tabpanel > .ph-imgslot-filled{padding:0}
 .ph-card,.ph-card-dark,.ph-stat,.ph-step,.ph-faq details,.ph-tabpanel > *{color:var(--g-text)}
 .ph-section .ph-card p,.ph-section .ph-card-dark p:not(.ph-label),.ph-section .ph-step p,.ph-section .ph-faq details p{color:var(--g-sub) !important}
 .ph-section .ph-card h3,.ph-section .ph-card-dark h3,.ph-section .ph-step h3,.ph-section .ph-faq summary{color:var(--g-text) !important}
