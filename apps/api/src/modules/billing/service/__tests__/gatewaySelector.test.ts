@@ -28,8 +28,8 @@ describe("resolveGateway", () => {
         expect(resolveGateway("INR")).toBe("RAZORPAY");
     });
 
-    it("routes USD and EUR to Stripe", () => {
-        expect(resolveGateway("USD")).toBe("STRIPE");
-        expect(resolveGateway("EUR")).toBe("STRIPE");
+    it("has no gateway for USD or EUR", () => {
+        expect(resolveGateway("USD")).toBeNull();
+        expect(resolveGateway("EUR")).toBeNull();
     });
 });

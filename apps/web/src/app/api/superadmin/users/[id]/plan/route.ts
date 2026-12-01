@@ -4,8 +4,7 @@ import { auditSuperAdmin, getSuperAdminActor } from "@/lib/superadmin/actor";
 const MAX_DAYS = 3650;
 
 // Puts a user on a plan without payment ({ planId, days }), or ends their plan
-// ({ planId: null }). Stored with gateway "MANUAL". A subscription billed through
-// Stripe is refused: changing it here would not change what Stripe charges.
+// ({ planId: null }). Stored with gateway "MANUAL".
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const actor = await getSuperAdminActor();
     if (!actor) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -21,12 +20,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const { prisma } = await import("@/lib/db");
     const [user, current] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId }, select: { id: true } }),
-        prisma.subscription.findUnique({ where: { userId }, select: { planId: true, status: true, gateway: true, externalSubscriptionId: true } }),
+        prisma.subscription.findUnique({ where: { userId }, select: { planId: true, status: true, gateway: true } }),
     ]);
     if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
-    if (current?.gateway === "STRIPE" && current.externalSubscriptionId && current.status !== "canceled") {
-        return NextResponse.json({ error: "This plan is billed through Stripe. Change or cancel it in Stripe first." }, { status: 409 });
-    }
 
     if (input.planId === null) {
         if (!current) return NextResponse.json({ error: "The user has no plan to end." }, { status: 400 });

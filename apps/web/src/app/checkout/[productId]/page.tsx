@@ -39,7 +39,6 @@ export default function CheckoutPage() {
     const [notFound, setNotFound] = useState(false);
     const [email, setEmail] = useState("");
     const [name, setName] = useState("");
-    const [gateway, setGateway] = useState<"STRIPE" | "RAZORPAY">("STRIPE");
     const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
@@ -67,7 +66,7 @@ export default function CheckoutPage() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     productId,
-                    gateway,
+                    gateway: "RAZORPAY",
                     customerEmail: email.trim(),
                     customerName: name.trim() || undefined,
                     // This page's UTM, so the order can be traced to the post/DM/email (attribution).
@@ -76,12 +75,6 @@ export default function CheckoutPage() {
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data?.error || "Failed to start checkout");
-
-            if (gateway === "STRIPE") {
-                if (!data.url) throw new Error("Missing checkout URL");
-                window.location.href = data.url;
-                return;
-            }
 
             const loaded = await loadRazorpayScript();
             if (!loaded) throw new Error("Failed to load payment gateway");
@@ -157,23 +150,6 @@ export default function CheckoutPage() {
                             onChange={(e) => setEmail(e.target.value)}
                             className="glass w-full px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
                         />
-                    </div>
-
-                    <div className="flex gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setGateway("STRIPE")}
-                            className={`flex-1 py-2 rounded-md text-sm font-medium border transition-colors ${gateway === "STRIPE" ? "bg-primary border-primary/30" : "bg-card border-border text-muted-foreground"}`}
-                        >
-                            Card (Stripe)
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setGateway("RAZORPAY")}
-                            className={`flex-1 py-2 rounded-md text-sm font-medium border transition-colors ${gateway === "RAZORPAY" ? "bg-primary border-primary/30" : "bg-card border-border text-muted-foreground"}`}
-                        >
-                            Razorpay
-                        </button>
                     </div>
                 </div>
 

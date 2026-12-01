@@ -5,7 +5,7 @@ import crypto from "crypto";
 // the auto-reply went to, instead of creating a second one. The token names only the auto-reply
 // (KeywordTriggerReply id) and an expiry: no personal data, and the lead is looked up from the
 // reply at intake. It's an HMAC over the payload with NEXTAUTH_SECRET (domain-separated), the
-// same secret the Stripe Connect and Gmail OAuth states use.
+// same secret the Gmail OAuth state uses.
 
 export const LINK_TOKEN_TTL_MS = 72 * 60 * 60 * 1000;
 /** Longest token signLinkToken makes for a uuid reply id (for sizing replies before they exist). */

@@ -16,16 +16,14 @@ export async function GET(req: Request) {
             if (currency === "INR") {
                 return { id: plan.id, name: plan.name, currency, amount: plan.monthlyPrice, yearlyAmount: plan.yearlyPrice ?? null, available: true, creditsPerMonth: plan.creditsPerMonth, maxAgents: plan.maxAgents, features: plan.features };
             }
-            const stripePrices = (plan.stripePrices as Record<string, { amount: number; stripePriceId: string; yearly?: { amount: number; stripePriceId: string } }> | null) || {};
-            const priceForCurrency = stripePrices[currency];
+            // Plans are sold only in India for now (see gatewaySelector.ts).
             return {
                 id: plan.id,
                 name: plan.name,
                 currency,
-                amount: priceForCurrency?.amount ?? null,
-                // Total for 12 months billed once; null until a yearly Stripe price is set for this currency.
-                yearlyAmount: priceForCurrency?.yearly?.stripePriceId ? priceForCurrency.yearly.amount : null,
-                available: Boolean(priceForCurrency),
+                amount: null,
+                yearlyAmount: null,
+                available: false,
                 creditsPerMonth: plan.creditsPerMonth,
                 maxAgents: plan.maxAgents,
                 features: plan.features,

@@ -2,8 +2,8 @@ import { prisma } from "@/lib/db";
 import { NotificationDispatcher } from "@/lib/notifications";
 
 // Razorpay subscriptions are one-off orders: nothing renews them, so a customer who does not come back simply
-// lapses. A reminder goes out once per paid period, with the yearly price as the offer. Stripe subscriptions renew
-// on their own and get no reminder. The list price is the offer: no extra discount is invented here.
+// lapses. A reminder goes out once per paid period, with the yearly price as the offer. The list price is the
+// offer: no extra discount is invented here.
 export const MONTHLY_REMINDER_DAYS = 3;
 export const YEARLY_REMINDER_DAYS = 14;
 

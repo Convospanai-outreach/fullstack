@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/db";
 import { productService } from "./productService";
 import { paymentAccountService, type Gateway } from "./paymentAccountService";
-import { createStripeCheckoutSession } from "../gateways/stripeConnect";
 import { createRazorpayRouteOrder } from "../gateways/razorpayRoute";
 
 interface CreateSessionInput {
@@ -29,7 +28,7 @@ class CheckoutService {
 
         const account = await paymentAccountService.getActive(product.teamId, input.gateway);
         if (!account?.externalAccountId) {
-            throw new Error(`This seller has not connected a ${input.gateway === "STRIPE" ? "Stripe" : "Razorpay"} account`);
+            throw new Error("This seller has not connected a Razorpay account");
         }
 
         const order = await prisma.order.create({
@@ -51,28 +50,6 @@ class CheckoutService {
                 utmContent: input.utmContent,
             },
         });
-
-        if (input.gateway === "STRIPE") {
-            const appOrigin = process.env["NEXT_PUBLIC_APP_URL"] || "http://localhost:3000";
-            const session = await createStripeCheckoutSession({
-                connectedAccountId: account.externalAccountId,
-                productName: product.name,
-                amount: product.priceAmount,
-                currency: product.currency,
-                orderId: order.id,
-                successUrl: input.successUrl || `${appOrigin}/checkout/${product.id}/success?order=${order.id}`,
-                cancelUrl: input.cancelUrl || `${appOrigin}/checkout/${product.id}`,
-                customerEmail: input.customerEmail,
-            });
-
-            await prisma.order.update({
-                where: { id: order.id },
-                data: { gatewaySessionId: session.sessionId },
-            });
-            await checkoutStarted(order.id);
-
-            return { orderId: order.id, gateway: "STRIPE" as const, url: session.url };
-        }
 
         const rpOrder = await createRazorpayRouteOrder({
             linkedAccountId: account.externalAccountId,

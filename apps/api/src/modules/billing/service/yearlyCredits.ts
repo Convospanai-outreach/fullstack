@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { addCredits } from "@/lib/credits";
 
-// A monthly subscription is one 30-day period (see the Razorpay and Stripe billing webhooks). A yearly one is paid
+// A monthly subscription is one 30-day period (see the Razorpay billing webhook). A yearly one is paid
 // once for 365 days and credited monthly: the first month's credits arrive with the payment, then one more every 30
 // days until the paid period ends, 12 grants in all. Credits do not roll over, so a yearly subscriber never holds
 // more than a month ahead and a refund or cancellation cannot leave a year of unused credits behind.

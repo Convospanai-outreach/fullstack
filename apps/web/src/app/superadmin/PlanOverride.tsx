@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/button";
 
 type Plan = { id: string; name: string; monthlyPrice: number; creditsPerMonth: number };
 
-// Puts a user on a plan without payment, or ends their plan. Stripe-billed plans are
-// refused by the API, since changing them here wouldn't change what Stripe charges.
+// Puts a user on a plan without payment, or ends their plan.
 export default function PlanOverride({
   userId,
   subscription,

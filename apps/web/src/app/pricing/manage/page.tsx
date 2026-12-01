@@ -206,12 +206,6 @@ export default function PricingPage() {
             const data = await res.json();
             if (!res.ok) throw new Error(data.message || "Failed to create order");
 
-            if (data.gateway === "STRIPE") {
-                // Stripe Checkout is hosted - redirect instead of opening a client-side popup.
-                window.location.href = data.url;
-                return;
-            }
-
             const isLoaded = await loadRazorpayScript();
             if (!isLoaded) {
                 toast.error("Failed to load payment gateway");

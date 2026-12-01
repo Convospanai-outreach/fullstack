@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 
-export type Gateway = "STRIPE" | "RAZORPAY";
+export type Gateway = "RAZORPAY";
 
 class PaymentAccountService {
     async list(teamId: string) {

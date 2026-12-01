@@ -146,7 +146,7 @@ export default function PartnersTab({ onLoggedOut }: { onLoggedOut: () => void }
           </Button>
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">
-          Record refunds and chargebacks made in Stripe or Razorpay here; the app doesn&apos;t pick them up on its own. Enter the
+          Record refunds and chargebacks made in Razorpay here; the app doesn&apos;t pick them up on its own. Enter the
           total refunded so far in the invoice&apos;s currency. A commission not yet paid out shrinks or is cancelled; one
           already paid out comes off the partner&apos;s next payout.
         </p>

@@ -3,7 +3,7 @@
 // Pattern-matched after DbFactory.getClient(region): a small static selector
 // with one safe default, not a general abstraction framework.
 
-export type BillingGateway = "RAZORPAY" | "STRIPE";
+export type BillingGateway = "RAZORPAY";
 export type BillingCurrency = "INR" | "USD" | "EUR";
 
 const EUR_COUNTRIES = new Set(["DE", "FR", "IT", "ES", "NL", "BE", "AT", "IE", "PT", "FI"]);
@@ -15,6 +15,7 @@ export function resolveBillingCurrency(country: string): BillingCurrency {
     return "USD";
 }
 
-export function resolveGateway(currency: BillingCurrency): BillingGateway {
-    return currency === "INR" ? "RAZORPAY" : "STRIPE";
+// Plans are sold only in India (INR, through Razorpay) for now; other currencies have no gateway.
+export function resolveGateway(currency: BillingCurrency): BillingGateway | null {
+    return currency === "INR" ? "RAZORPAY" : null;
 }

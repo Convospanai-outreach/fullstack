@@ -172,8 +172,8 @@ async function appProxy(req: NextRequest) {
         "/api/referrals/consent",
         "/api/proxy/landing-agent/public", "/api/landing-agent/public", "/api/email/unsubscribe", "/api/proxy/email/unsubscribe",
         // Anonymous funnel-visitor checkout - see apps/api/server.ts's own publicPaths for the
-        // same routes (they carry no CraftMyFunnel session by design; security boundary is the
-        // Stripe/Razorpay state token, not a Clerk cookie).
+        // same routes (they carry no CraftMyFunnel session by design; the seller is resolved from
+        // the public, active-only product, not from a Clerk cookie).
         "/api/proxy/checkout", "/api/checkout",
         // Public pricing shown on /pricing before signup.
         "/api/proxy/billing/plans", "/api/billing/plans",

@@ -177,7 +177,7 @@ export function isWebOwnedPath(pathParts: string[]): boolean {
     }
 
     // "webhooks" has zero apps/web routes now (Clerk's webhook was the only one) - all
-    // webhook receivers (razorpay, stripe, etc.) forward to apps/api, same as "workflows".
+    // webhook receivers (razorpay, etc.) forward to apps/api, same as "workflows".
 
     return false;
 }
