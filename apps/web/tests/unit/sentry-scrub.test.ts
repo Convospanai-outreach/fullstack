@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redactText, scrubBreadcrumb, scrubEvent, scrubRecordingEvent } from "../../src/lib/sentryScrub";
+import { redactText, scrubBreadcrumb, scrubEvent, scrubRecordingEvent, scrubSpan } from "../../src/lib/sentryScrub";
 
 // Same cases as apps/api/src/lib/__tests__/sentry.test.ts: both apps redact the same way.
 describe("sentryScrub", () => {
@@ -48,6 +48,26 @@ describe("sentryScrub", () => {
             category: "fetch",
             message: "to [email]",
             data: { url: "/api/x" },
+        });
+    });
+
+    it("scrubs streamed spans: name, URL query strings, headers and client IPs", () => {
+        const span = scrubSpan({
+            name: "GET /invite?code=XYZ123 for jane.doe@example.com",
+            attributes: {
+                "url.full": "https://app.example.com/verify?token=abc",
+                "url.query": "token=abc",
+                "client.address": "203.0.113.9",
+                "http.request.header.cookie": "session=abc",
+                "db.query.text": "select * from lead where email = 'jane.doe@example.com'",
+                "http.response.status_code": 200,
+            },
+        });
+        expect(span.name).toBe("GET /invite?code=[redacted] for [email]");
+        expect(span.attributes).toEqual({
+            "url.full": "https://app.example.com/verify",
+            "db.query.text": "select * from lead where email = '[email]'",
+            "http.response.status_code": 200,
         });
     });
 
