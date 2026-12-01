@@ -36,7 +36,7 @@ Unlike legacy cold email tools that blast unverified automated messages, CraftMy
     "tiers": [
       { "name": "Pilot", "price_usd": 49, "billing": "one-time 30-day package", "target": "Proof-of-concept testing for 1 ICP and 1 offer" },
       { "name": "Growth Autopilot", "price_usd": 99, "billing": "monthly", "target": "Scaling pipeline operations and managed campaigns" },
-      { "name": "Enterprise", "price_usd": 499, "billing": "monthly", "target": "Custom playbooks, private edge runtime, and dedicated SLAs" }
+      { "name": "Enterprise", "price_usd": 499, "billing": "monthly", "target": "Custom playbooks, optional EDGE masking node, and dedicated SLAs" }
     ]
   }
 }

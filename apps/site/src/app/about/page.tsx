@@ -98,7 +98,7 @@ export default function AboutPage() {
             <Section tone="white" eyebrow="Why CraftMyFunnel" title="Four things we won't compromise on.">
                 <Cards cols={4} items={[
                     { title: "Signals first", body: "Every campaign starts with a reason to talk now: fit, timing and context." },
-                    { title: "A person approves", body: "AI drafts. A human signs off before anything goes out." },
+                    { title: "A person approves", body: "AI drafts. By default, a person signs off before it goes out." },
                     { title: "Privacy by design", body: "Consent handling, approval logs and an optional on-premise node for sensitive data." },
                     { title: "Outcomes, not activity", body: "We measure replies, meetings and follow-up quality, not emails sent." },
                 ]} />

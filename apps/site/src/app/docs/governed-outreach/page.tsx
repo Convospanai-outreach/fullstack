@@ -81,7 +81,7 @@ export default function GovernedOutreachDocPage() {
                         Governed Outreach & Human Approval Queue
                     </h1>
                     <p className="text-base sm:text-lg text-[#1A1414]/65 leading-relaxed">
-                        How CraftMyFunnel combines generative AI draft synthesis with a strict human approval gate to eliminate AI hallucinations, protect domain health, and maintain high reply rates.
+                        How CraftMyFunnel combines generative AI draft synthesis with a human approval gate, on by default, to eliminate AI hallucinations, protect domain health, and maintain high reply rates.
                     </p>
                 </div>
 
@@ -122,7 +122,7 @@ export default function GovernedOutreachDocPage() {
                     <div className="space-y-4">
                         <h2 className="text-2xl font-bold text-[#1A1414]">The Governed Outreach Lifecycle</h2>
                         <p>
-                            CraftMyFunnel enforces a five-stage state machine that keeps human sales reps in control of every message sent on their behalf:
+                            CraftMyFunnel enforces a five-stage state machine that keeps human sales reps in control of AI-written messages sent on their behalf:
                         </p>
                         <div className="space-y-3 pt-2">
                             {[

@@ -58,7 +58,7 @@ export const HOME_DEFAULTS: HomeText = {
     kicker: "WHAT IT LOOKS LIKE",
     title: "Every next move,",
     accent: "ready for your say.",
-    body: "Drafts, replies and follow-ups wait in one queue. You approve, edit or pause before anything goes out.",
+    body: "Drafts, replies and follow-ups wait in one queue. By default, AI-written messages wait for you to approve, edit or pause them.",
     note: "Illustrative preview with invented sample data. Not a live account.",
   },
   audiences: {
