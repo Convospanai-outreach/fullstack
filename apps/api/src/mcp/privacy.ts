@@ -1,4 +1,5 @@
 import { createPiiMasker } from '@/lib/ai/piiMask';
+import { prisma } from '@/lib/db';
 import type { McpOutcome } from './actions';
 
 // What a connected AI app may see of a tool's result. Each tool lists the fields it returns and everything else is
@@ -95,6 +96,19 @@ function failure(status: number) {
   if (status >= 500) return 'The operation failed. Check the app state before retrying a change.';
   if (status >= 400) return `${REASONS[status] ?? 'The request failed.'} Open CraftMyFunnel for details.`;
   return 'Result exceeds the agent response limit. Use narrower filters or inspect this record in CraftMyFunnel.';
+}
+
+/** Whether this workspace's admin lets connected apps see real lead details. Anything but a clear yes means hidden. */
+async function leadDetailsShared(teamId: string): Promise<boolean> {
+  try {
+    const policy = await prisma.organizationPolicy.findUnique({ where: { organizationId: teamId }, select: { mcpShareLeadDetails: true } });
+    return policy?.mcpShareLeadDetails === true;
+  } catch { return false; }
+}
+
+/** The outcome a connected app may see. Read on every call, so turning sharing off takes effect at once, saved results included. */
+export async function applyLeadPrivacy(teamId: string, tool: string, webOrigin: string, outcome: McpOutcome): Promise<McpOutcome> {
+  return (await leadDetailsShared(teamId)) ? outcome : hideLeadDetails(tool, webOrigin, outcome);
 }
 
 /** A tool's outcome with personal data left out. Fails closed: if that cannot be done, no data is returned. */

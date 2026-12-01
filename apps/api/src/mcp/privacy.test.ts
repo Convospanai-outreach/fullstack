@@ -3,7 +3,7 @@ import Fastify from 'fastify';
 
 const db = vi.hoisted(() => ({
   auditLog: { create: vi.fn() }, $queryRaw: vi.fn(), $transaction: vi.fn(), $executeRaw: vi.fn(),
-  knowledgeBase: { findFirst: vi.fn() },
+  organizationPolicy: { findUnique: vi.fn() },
   mcpToolAction: { findUnique: vi.fn(), count: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
 }));
 vi.mock('@/lib/db', () => ({ prisma: db }));
@@ -115,6 +115,19 @@ describe('executeMcpTool', () => {
     db.mcpToolAction.findUnique.mockResolvedValue({ id: 'action-1', status: 'SUCCEEDED', operation: 'update_lead', result: ok(row),
       argumentsHash: actionHash('update_lead', JSON.stringify(args)), expiresAt: new Date(Date.now() + 60_000) });
     expect(JSON.stringify(await call('update_lead', { requestId, ...args }))).not.toMatch(/priya/i);
+  });
+  it('returns details only while this workspace’s admin allows it', async () => {
+    vi.mocked(readMcpApi).mockResolvedValue({ status: 200, payload: JSON.stringify({ lead: row, messages: list }) });
+    const thread = async () => JSON.stringify(await call('get_lead_thread', { leadId: id }));
+    db.organizationPolicy.findUnique.mockResolvedValue({ mcpShareLeadDetails: true });
+    expect(await thread()).toContain('Priya Nair');
+    expect(db.organizationPolicy.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: 'team-1' } }));
+    for (const policy of [null, { mcpShareLeadDetails: false }, { mcpShareLeadDetails: null }]) {
+      db.organizationPolicy.findUnique.mockResolvedValue(policy);
+      expect(await thread()).not.toMatch(/priya/i);
+    }
+    db.organizationPolicy.findUnique.mockRejectedValue(new Error('database unavailable'));
+    expect(await thread()).not.toMatch(/priya/i);
   });
   it('refuses to save a hidden value back over the real one, before anything is stored', async () => {
     const result = await call('update_lead', { requestId, id: 'lead-1', changes: { company: `${HIDDEN} Textiles` } });

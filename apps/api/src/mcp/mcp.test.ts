@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
     mcpOAuthGrant: { create: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     mcpOAuthCode: { findUnique: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
     mcpOAuthRefreshUse: { create: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn() },
-    team: { findMany: vi.fn() },
+    team: { findMany: vi.fn() }, organizationPolicy: { findUnique: vi.fn(), findMany: vi.fn() },
     teamMember: { findFirst: vi.fn(), findMany: vi.fn() }, user: { findUnique: vi.fn() },
     mcpToolAction: { findMany: vi.fn(), findUnique: vi.fn(), count: vi.fn(), create: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     mcpRelayClaim: { deleteMany: vi.fn() },
@@ -61,6 +61,7 @@ beforeEach(() => {
   mocks.db.user.findUnique.mockResolvedValue({ email: principal.email, enterpriseRole: 'SALES_USER', suspendedAt: null, sessionVersion: 0 });
   mocks.db.teamMember.findFirst.mockResolvedValue({ role: 'member' });
   mocks.db.teamMember.findMany.mockResolvedValue([{ teamId: 'team-1', role: 'member', team: { name: 'Team' } }]);
+  mocks.db.organizationPolicy.findMany.mockResolvedValue([]);
   mocks.db.auditLog.create.mockResolvedValue({});
   mocks.db.mcpOAuthRefreshUse.create.mockResolvedValue({});
   mocks.db.mcpOAuthRefreshUse.findUnique.mockResolvedValue(null);

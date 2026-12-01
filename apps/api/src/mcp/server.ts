@@ -12,7 +12,7 @@ import { authenticateMcpToken, registerMcpOAuth, type McpPrincipal } from './oau
 import { checkRateLimit } from '@/lib/rateLimit';
 import { executeReviewedAction, type McpOutcome } from './actions';
 import { cleanupMcpRecords } from './maintenance';
-import { hideLeadDetails, HIDDEN } from './privacy';
+import { applyLeadPrivacy, HIDDEN } from './privacy';
 import { readMcpApi } from './reads';
 import { boundedResponseText } from './response';
 
@@ -119,7 +119,7 @@ export async function executeMcpTool(app: FastifyInstance, config: McpConfig, pr
     if (response.status >= 500) data = { error: 'The operation failed. Check the app state before retrying a change.' };
     const oversized = Buffer.byteLength(JSON.stringify(data)) > 128_000;
     if (oversized) data = { error: 'Result exceeds the agent response limit. Use narrower filters or inspect this record in CraftMyFunnel.', operationStatus: response.status };
-    return hideLeadDetails(op.name, config.webOrigin, { isError: response.status >= 400 || oversized, content: [{ type: 'text' as const, text: JSON.stringify(data) }], structuredContent: { status: response.status, data } });
+    return await applyLeadPrivacy(principal.teamId, op.name, config.webOrigin, { isError: response.status >= 400 || oversized, content: [{ type: 'text' as const, text: JSON.stringify(data) }], structuredContent: { status: response.status, data } });
   } catch {
     app.log.warn({ tool: op.name }, 'MCP tool failed; arguments and credentials omitted');
     return { isError: true, content: [{ type: 'text' as const, text: 'Operation outcome is uncertain. Inspect CraftMyFunnel before retrying a change.' }],
@@ -128,7 +128,7 @@ export async function executeMcpTool(app: FastifyInstance, config: McpConfig, pr
   };
   if (op.method === 'GET') return perform();
   // Again here, because a repeated request returns a saved result, which may be older than this rule.
-  return hideLeadDetails(op.name, config.webOrigin, await executeReviewedAction(config, principal, op.name, requestId, args, perform));
+  return applyLeadPrivacy(principal.teamId, op.name, config.webOrigin, await executeReviewedAction(config, principal, op.name, requestId, args, perform));
 }
 
 export function registerMcp(app: FastifyInstance, config: McpConfig = getMcpConfig()) {

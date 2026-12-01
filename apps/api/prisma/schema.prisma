@@ -2661,6 +2661,7 @@ model OrganizationPolicy {
 
   requiresApprovalForCampaign Boolean @default(false)
   requiresMessageApproval     Boolean @default(true) // AI-written outreach is held for approval before it is sent; teams may opt out
+  mcpShareLeadDetails         Boolean @default(false) // Connected AI apps (MCP) get real lead details and message text; hidden unless an admin allows it
 
   // Compliance Settings
   blockedKeywords String[] @default([])
