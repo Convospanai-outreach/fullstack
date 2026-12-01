@@ -45,6 +45,7 @@ import DomainsStep from "@/components/setup/DomainsStep";
 import EdgeNodePairingSection from "@/components/setup/EdgeNodePairingSection";
 import AiMaskingSection from "@/components/setup/AiMaskingSection";
 import WebsiteScanStep, { websiteScanPayload } from "@/components/setup/WebsiteScanStep";
+import { signupWebsite } from "@/lib/signupWebsite";
 import { HourglassBuddy } from "@/components/setup/HourglassBuddy";
 import { SetupIntro } from "@/components/setup/SetupIntro";
 
@@ -214,7 +215,7 @@ export default function SetupWizardPage() {
           signOff: data.aiConfig?.signOff || "Best regards,",
         },
         step6: { geminiKey: data.aiConfig?.apiKey || "" },
-        step15: { url: data.aiConfig?.companyProfile?.sourceUrl || "", profile: null, createIcp: false },
+        step15: { url: data.aiConfig?.companyProfile?.sourceUrl || signupWebsite(), profile: null, createIcp: false },
         step9: {
           calendarLink: data.aiConfig?.calendarLink || "",
           demoUrl: data.aiConfig?.mediaKit?.demoUrl || "",

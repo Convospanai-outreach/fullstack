@@ -6,7 +6,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { APP_URL } from "../../../../config/appUrl.mjs";
 import { CHANNELS, HOME, type SignupPath } from "./homeContent";
 import { siteSans, siteSerif } from "./fonts";
-import { cleanImagePath, STEP_IMAGE } from "@/lib/siteImages";
+import { HomeShowcase, MeetingPhoto, WebsiteStart } from "./HomeShowcase";
 import { SovereignBand } from "../site/kit";
 import "../site/site.css";
 
@@ -33,76 +33,6 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function Eyebrow({ children }: { children: ReactNode }) {
   return <p className="ph-eyebrow">{children}</p>;
-}
-
-/**
- * One connected story told across the six steps, so the images read as a single day in the life of a small team:
- * Maya (founder, sells the firm's services) and Dev (her colleague who reviews what goes out), and one fictional
- * prospect, Priya. Briefs for whoever makes the images: real-looking people at work, warm daylight, no logos, no
- * readable screen text, no real people or brands. Show the people and the moment, not a dashboard.
- */
-const STORY = [
-  { scene: "Maya's Monday morning", brief: "Maya at her desk with coffee, a laptop and a few sticky notes. An enquiry has just come in and she is reading it, calm for once instead of hunting through tabs." },
-  { scene: "A first draft, still hers to change", brief: "Over Maya's shoulder: she reads a short drafted message to Priya and changes one line with her pen. The draft is a starting point; she is the author." },
-  { scene: "Everything about Priya in one place", brief: "Maya and Dev side by side at one screen, both looking at the same contact, one talking, one pointing. A phone beside them for the call hand-off." },
-  { scene: "The reply lands", brief: "Maya's phone lights up on the desk. She glances at it and smiles. Priya has answered, and she knows what it means and what to do next." },
-  { scene: "Dev checks before it goes out", brief: "Dev at a meeting table with a notebook, reviewing what is queued. He pauses one message to ask Maya a question: a second pair of eyes, not a bottleneck." },
-  { scene: "Maya meets Priya", brief: "Maya and Priya meet for the first time, in person or on a video call, both mid-conversation and relaxed. The point of the six steps: a real conversation with a real person." },
-] as const;
-
-function HowWeHelp() {
-  const steps = HOME.workflow.steps;
-  const [tab, setTab] = useState(0);
-  const step = steps[tab]!;
-  const chapter = STORY[tab]!;
-  const desktop = cleanImagePath(step.image.desktop);
-  const mobile = desktop ? cleanImagePath(step.image.mobile) : "";
-  return (
-    <section className="ph-section ph-light" id="how" aria-labelledby="how-title">
-      <div className="ph-wrap">
-        <Eyebrow>{HOME.workflow.kicker}</Eyebrow>
-        <h2 id="how-title">{HOME.workflow.heading}</h2>
-        <p className="ph-lead">{HOME.workflow.intro}</p>
-        <div className="ph-tabs" role="tablist" aria-label="Workflow steps">
-          {steps.map((s, i) => (
-            <button key={s.node} type="button" role="tab" id={`ph-tab-${i}`} aria-selected={tab === i} aria-controls="ph-tabpanel" className={tab === i ? "active" : ""} onClick={() => setTab(i)}>
-              {s.node}
-            </button>
-          ))}
-        </div>
-        <div className="ph-tabpanel" id="ph-tabpanel" role="tabpanel" aria-labelledby={`ph-tab-${tab}`}>
-          <div className="ph-tp-copy">
-            <p className="ph-label">{step.meta}</p>
-            <h3>{step.title}</h3>
-            <p>{step.text}</p>
-          </div>
-          {/* Image for this step: the one uploaded in the CMS, else a placeholder carrying the scene brief. */}
-          {desktop ? (
-            <figure className="ph-imgslot ph-imgslot-filled">
-              <picture>
-                {mobile && <source media="(max-width: 1024px)" srcSet={mobile} width={STEP_IMAGE.mobile.width} height={STEP_IMAGE.mobile.height} />}
-                <img src={desktop} alt={step.image.alt} width={STEP_IMAGE.desktop.width} height={STEP_IMAGE.desktop.height} loading="lazy" decoding="async" />
-              </picture>
-            </figure>
-          ) : (
-            <figure className="ph-imgslot">
-              <figcaption>
-                <span className="ph-label">Image placeholder · Chapter {tab + 1} of {steps.length}</span>
-                <strong>{chapter.scene}</strong>
-                <span>{chapter.brief}</span>
-              </figcaption>
-            </figure>
-          )}
-          <div className="ph-tp-more">
-            <ul>
-              {step.bullets.map((b) => <li key={b}>{b}</li>)}
-            </ul>
-            <a className="ph-btn ph-btn-yellow" href="#start">Get started</a>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
 }
 
 function Closing() {
@@ -168,7 +98,7 @@ type Quote = { quote: string; name: string; role: string; company: string };
 type IndustryCard = { slug: string; name: string; marketLabel: string; title: string };
 
 export default function HomePresidio({ testimonial = null, industryCards }: { testimonial?: Quote | null; industryCards: IndustryCard[] }) {
-  const [hero, problem, guide] = HOME.story;
+  const [hero, problem] = HOME.story;
   return (
     <div className={`ph ${siteSans.variable} ${siteSerif.variable}`}>
       <section className="ph-hero" aria-labelledby="hero-title">
@@ -179,7 +109,8 @@ export default function HomePresidio({ testimonial = null, industryCards }: { te
         <div className="ph-wrap ph-hero-inner">
           <h1 id="hero-title">{hero!.title} {hero!.accent}</h1>
           <p>{hero!.body}</p>
-          <a className="ph-btn ph-btn-yellow" href="#how">See how it works</a>
+          <WebsiteStart />
+          <a className="phx-how" href="#how">See how it works</a>
         </div>
       </section>
 
@@ -196,21 +127,7 @@ export default function HomePresidio({ testimonial = null, industryCards }: { te
         </div>
       </section>
 
-      <section className="ph-section ph-light" aria-labelledby="plan-title">
-        <div className="ph-wrap">
-          <Eyebrow>{guide!.eyebrow.replace(/^\d+\s*\/\s*/, "")}</Eyebrow>
-          <h2 id="plan-title">{guide!.title} {guide!.accent}</h2>
-          <p className="ph-lead">{guide!.body}</p>
-          <div className="ph-steps">
-            {HOME.plan.map((p) => (
-              <article key={p.n} className="ph-step">
-                <span className="ph-step-n">{p.n}</span>
-                <div><p className="ph-label">{p.title}</p><h3>{p.body}</h3></div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
+      <HomeShowcase />
 
       {testimonial && (
         <section className="ph-section ph-light ph-quote">
@@ -220,8 +137,6 @@ export default function HomePresidio({ testimonial = null, industryCards }: { te
           </div>
         </section>
       )}
-
-      <HowWeHelp />
 
       {PROOF.length > 0 && (
         <section className="ph-section ph-navy" aria-labelledby="proof-title">
@@ -288,6 +203,7 @@ export default function HomePresidio({ testimonial = null, industryCards }: { te
         <div className="ph-wrap">
           <h2 id="turn-title">{HOME.closing.title} {HOME.closing.accent}</h2>
           <p className="ph-lead">{HOME.closing.bridge} {HOME.closing.bridgeBold}</p>
+          <MeetingPhoto />
         </div>
       </section>
 
