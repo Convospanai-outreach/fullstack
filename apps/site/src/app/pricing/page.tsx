@@ -99,11 +99,30 @@ const pricingFaqs = [
     },
     {
         q: "Are personal-data masking and Covospan EDGE included?",
-        a: "No. Each is a paid add-on, set up with our team. Use Talk to Sales for pricing.",
+        a: "No. Each is a paid add-on, set up with our team and billed separately. Masking is $15.75 per seat a month, with a 3-seat minimum. Covospan EDGE is $523.95 for setup and $208.95 a month; you provide the hardware. In India: masking ₹1,799 per seat a month, with a 3-seat minimum; EDGE ₹58,199 for setup and ₹23,199 a month, plus 18% GST.",
     },
     {
         q: "How do I get Enterprise or the booking add-on?",
         a: "Both are quoted individually. Use Talk to Sales and we will scope quotas, playbooks and caller support with you.",
+    },
+];
+
+// Sold and billed by our team, not through checkout, so these are list prices rather than live quotes. The FAQ above
+// and apps/web's pricing/manage page state the same numbers.
+const PAID_ADD_ONS = [
+    {
+        name: "Personal-data masking",
+        description: "Emails, Indian mobile numbers, PAN, Aadhaar and known names become placeholders before your text goes to an AI model, and come back in the result.",
+        usd: "$15.75 per seat/month",
+        inr: "₹1,799 per seat/month",
+        note: "3-seat minimum.",
+    },
+    {
+        name: "Covospan EDGE node",
+        description: "A node you run that masks email and WhatsApp replies before they reach an AI model.",
+        usd: "$208.95/month + $523.95 setup",
+        inr: "₹23,199/month + ₹58,199 setup",
+        note: "You provide the hardware.",
     },
 ];
 
@@ -386,6 +405,20 @@ export default function PricingPage() {
                         </div>
                     </div>
                 </div>
+
+                <section aria-labelledby="paid-add-ons" className="mt-14">
+                    <h2 id="paid-add-ons" className="mb-6 text-center text-2xl font-semibold text-[#1A1414] md:text-3xl">Paid add-ons</h2>
+                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                        {PAID_ADD_ONS.map((addOn) => (
+                            <div key={addOn.name} className="space-y-3 rounded-2xl border border-[#1A1414]/10 bg-white p-6">
+                                <h3 className="text-lg font-bold text-[#1A1414]">{addOn.name}</h3>
+                                <p className="text-xl font-semibold text-[#5C1A2B]">{billingCountry === "IN" ? addOn.inr : addOn.usd}</p>
+                                <p className="text-sm text-[#1A1414]/75">{addOn.description}</p>
+                                <p className="text-sm text-[#1A1414]/75">{addOn.note} Set up with our team and billed separately.{billingCountry === "IN" ? " Plus 18% GST." : ""}</p>
+                            </div>
+                        ))}
+                    </div>
+                </section>
 
                 <div className="mt-14 grid grid-cols-1 gap-6 md:grid-cols-3">
 
