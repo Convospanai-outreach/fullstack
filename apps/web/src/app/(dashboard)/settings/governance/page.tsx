@@ -241,6 +241,7 @@ export default function GovernancePage() {
                             <div>
                                 <div className="text-foreground font-medium">Hide personal data from AI models</div>
                                 <div className="text-xs text-muted-foreground">On: emails, Indian mobile numbers, PAN, Aadhaar and known names become placeholders before this workspace&apos;s text goes to an AI model, and come back in the result. If that fails, nothing is sent. Batch drafting is not available while this is on.</div>
+                                {policy.aiMaskingEndsAt && <div className="text-xs text-warning">This add-on ends on {new Date(policy.aiMaskingEndsAt).toLocaleString()}. After that, personal data goes to AI models as written.</div>}
                             </div>
                         </div>
                         {policy.aiMaskingPurchased === true || policy.maskAiPersonalData === true ? (

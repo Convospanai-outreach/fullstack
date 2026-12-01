@@ -7,7 +7,7 @@ const labelClass = "mb-2 block text-xs font-medium text-muted-foreground";
 const buttonClass = "rounded-lg bg-primary/90 px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-primary/80 disabled:opacity-60";
 
 // A paid add-on we grant per workspace. The server refuses to connect a node without the grant.
-export default function EdgeNodePairingSection({ apiBase, purchased, paired, pairingStatus }: { apiBase: string; purchased: boolean; paired: boolean; pairingStatus: string }) {
+export default function EdgeNodePairingSection({ apiBase, purchased, paired, pairingStatus, endsAt }: { apiBase: string; purchased: boolean; paired: boolean; pairingStatus: string; endsAt?: string | null }) {
   const [fingerprint, setFingerprint] = useState("");
   const [publicKey, setPublicKey] = useState("");
   const [endpoint, setEndpoint] = useState("");
@@ -41,6 +41,7 @@ export default function EdgeNodePairingSection({ apiBase, purchased, paired, pai
       <p className="mt-2 text-sm text-muted-foreground">
         A node you run that masks replies before they reach an AI model. Your text goes to your node only. If it is offline, that text is not sent to an AI model.
       </p>
+      {endsAt && <p className="mt-2 text-sm text-warning">This add-on ends on {new Date(endsAt).toLocaleString()}. <a className="underline" href="https://craftmyfunnel.live/contact" target="_blank" rel="noreferrer">Contact us</a> to keep it.</p>}
       {nodeApiKey ? (
         <div className="mt-4 space-y-2 rounded-lg border border-success/30 bg-success/10 p-4 text-sm text-foreground" role="status">
           <p>Node connected. Set this as <code>EDGE_API_KEY</code> on the node and restart it. It is shown only once.</p>
