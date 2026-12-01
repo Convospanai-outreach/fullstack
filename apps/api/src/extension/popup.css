@@ -2,60 +2,60 @@
   box-sizing: border-box;
 }
 
-/* Palette follows craftmyfunnel.live: navy base, cyan accent, violet secondary.
-   Dark is the default (the site is dark-first); a light variant follows the system setting. */
+/* Palette follows craftmyfunnel.live: ink base, gold accent, burgundy secondary.
+   Dark is the default; a light cream variant follows the system setting. */
 :root {
   color-scheme: dark light;
-  --bg: #07111f;
-  --panel: #0c1a2e;
-  --panel-2: #112540;
-  --text: #e8f1fb;
-  --muted: #a5bfd6;
-  --label: #bcd0e3;
-  --line: #1c3452;
-  --soft: rgba(103, 232, 249, 0.1);
-  --brand: #67e8f9;
-  --brand-dark: #22d3ee;
-  --brand-2: #a78bfa;
-  --accent: #5eead4;
+  --bg: #1a1414;
+  --panel: #241a1b;
+  --panel-2: #302325;
+  --text: #f3ede4;
+  --muted: #c9bcae;
+  --label: #ddd0c0;
+  --line: #4a3637;
+  --soft: rgba(194, 163, 107, 0.12);
+  --brand: #dcc392;
+  --brand-dark: #c2a36b;
+  --brand-2: #c98a9a;
+  --accent: #dcc392;
   --danger: #fca5a5;
-  --on-grad: #07111f;
-  --grad: linear-gradient(135deg, #67e8f9 0%, #22d3ee 100%);
-  --grad-hover: linear-gradient(135deg, #8cf0fb 0%, #3fdcf2 100%);
-  --grad-soft: linear-gradient(135deg, rgba(103, 232, 249, 0.1) 0%, rgba(167, 139, 250, 0.1) 100%);
-  --hero-grad: linear-gradient(135deg, #0b2a4a 0%, #16296a 60%, #3a1d78 100%);
-  --glow: 0 4px 16px rgba(34, 211, 238, 0.28);
+  --on-grad: #1a1414;
+  --grad: linear-gradient(135deg, #dcc392 0%, #c2a36b 100%);
+  --grad-hover: linear-gradient(135deg, #e8d4ab 0%, #d0b27c 100%);
+  --grad-soft: linear-gradient(135deg, rgba(194, 163, 107, 0.1) 0%, rgba(122, 42, 61, 0.16) 100%);
+  --hero-grad: linear-gradient(135deg, #2e0c15 0%, #5c1a2b 60%, #7a2a3d 100%);
+  --glow: 0 4px 16px rgba(194, 163, 107, 0.22);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 8px 22px rgba(0, 0, 0, 0.45);
-  --ring: 0 0 0 3px rgba(103, 232, 249, 0.3);
+  --ring: 0 0 0 3px rgba(220, 195, 146, 0.35);
   --radius: 16px;
   --radius-sm: 12px;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f1f6fb;
-    --panel: #ffffff;
-    --panel-2: #f6fafe;
-    --text: #0b1a2b;
-    --muted: #526a82;
-    --label: #3d556e;
-    --line: #d9e6f2;
-    --soft: #e6f6fb;
-    --brand: #0e7490;
-    --brand-dark: #0b5f76;
-    --brand-2: #7c4dff;
-    --accent: #0f766e;
+    --bg: #f3ede4;
+    --panel: #fbf8f3;
+    --panel-2: #f6f0e6;
+    --text: #1a1414;
+    --muted: #6b5a50;
+    --label: #54443c;
+    --line: #e0d3c0;
+    --soft: #f1e6e6;
+    --brand: #5c1a2b;
+    --brand-dark: #46121f;
+    --brand-2: #7a2a3d;
+    --accent: #5c1a2b;
     --danger: #b42318;
-    --on-grad: #ffffff;
-    --grad: linear-gradient(135deg, #2563eb 0%, #0891b2 100%);
-    --grad-hover: linear-gradient(135deg, #1d4fd0 0%, #0a7893 100%);
-    --grad-soft: linear-gradient(135deg, #e8f1ff 0%, #e6f8fb 100%);
-    --hero-grad: linear-gradient(135deg, #0b2a4a 0%, #16296a 60%, #3a1d78 100%);
-    --glow: 0 4px 14px rgba(37, 99, 235, 0.3);
-    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
-    --shadow-md: 0 8px 20px rgba(15, 41, 82, 0.14);
-    --ring: 0 0 0 3px rgba(37, 99, 235, 0.25);
+    --on-grad: #f3ede4;
+    --grad: linear-gradient(135deg, #5c1a2b 0%, #7a2a3d 100%);
+    --grad-hover: linear-gradient(135deg, #46121f 0%, #5c1a2b 100%);
+    --grad-soft: linear-gradient(135deg, #f6ecdf 0%, #f4e7e8 100%);
+    --hero-grad: linear-gradient(135deg, #2e0c15 0%, #5c1a2b 60%, #7a2a3d 100%);
+    --glow: 0 4px 14px rgba(92, 26, 43, 0.25);
+    --shadow-sm: 0 1px 2px rgba(26, 20, 20, 0.06), 0 1px 3px rgba(26, 20, 20, 0.04);
+    --shadow-md: 0 8px 20px rgba(46, 12, 21, 0.14);
+    --ring: 0 0 0 3px rgba(92, 26, 43, 0.25);
   }
 }
 
@@ -68,8 +68,8 @@ body {
   color: var(--text);
   background-color: var(--bg);
   background-image:
-    radial-gradient(360px 200px at 100% -40px, rgba(103, 232, 249, 0.12), transparent 70%),
-    radial-gradient(360px 220px at -40px 0, rgba(167, 139, 250, 0.1), transparent 70%);
+    radial-gradient(360px 200px at 100% -40px, rgba(194, 163, 107, 0.12), transparent 70%),
+    radial-gradient(360px 220px at -40px 0, rgba(122, 42, 61, 0.1), transparent 70%);
   background-repeat: no-repeat;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
@@ -87,7 +87,7 @@ body {
   align-items: flex-start;
   padding: 16px;
   margin-bottom: 12px;
-  border: 1px solid rgba(103, 232, 249, 0.18);
+  border: 1px solid rgba(194, 163, 107, 0.18);
   border-radius: var(--radius);
   color: #fff;
   background: var(--hero-grad);
@@ -103,7 +103,7 @@ body {
   width: 160px;
   height: 160px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(103, 232, 249, 0.28), transparent 70%);
+  background: radial-gradient(circle, rgba(194, 163, 107, 0.28), transparent 70%);
   pointer-events: none;
 }
 
@@ -128,7 +128,7 @@ body {
 
 .eyebrow {
   margin: 0 0 4px;
-  color: #67e8f9;
+  color: #dcc392;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -217,7 +217,7 @@ summary:focus-visible {
   border-color: var(--brand);
   color: var(--brand);
   background: var(--soft);
-  box-shadow: 0 0 12px rgba(103, 232, 249, 0.12);
+  box-shadow: 0 0 12px rgba(194, 163, 107, 0.12);
 }
 
 .chip.active {
@@ -269,7 +269,7 @@ summary:focus-visible {
   align-items: center;
   min-height: 22px;
   white-space: nowrap;
-  border: 1px solid rgba(103, 232, 249, 0.3);
+  border: 1px solid rgba(194, 163, 107, 0.3);
   border-radius: 999px;
   padding: 3px 10px;
   color: var(--brand);
@@ -279,9 +279,9 @@ summary:focus-visible {
 }
 
 .badge.accent {
-  border-color: rgba(94, 234, 212, 0.35);
+  border-color: rgba(220, 195, 146, 0.35);
   color: var(--accent);
-  background: rgba(94, 234, 212, 0.1);
+  background: rgba(220, 195, 146, 0.1);
 }
 
 .badge.muted {
@@ -299,8 +299,8 @@ summary:focus-visible {
 }
 
 .hero .badge.accent {
-  border-color: rgba(94, 234, 212, 0.55);
-  color: #5eead4;
+  border-color: rgba(220, 195, 146, 0.55);
+  color: #dcc392;
 }
 
 .actions {
@@ -451,8 +451,8 @@ dd .confidence-badge {
 }
 
 .confidence-badge.user {
-  color: #5eead4;
-  background: rgba(94, 234, 212, 0.16);
+  color: #e7b9c5;
+  background: rgba(122, 42, 61, 0.45);
 }
 
 .debug-details {
@@ -653,8 +653,8 @@ input[type="range"] {
   }
 
   .confidence-badge.user {
-    color: #0f766e;
-    background: #ccfbf1;
+    color: #74253a;
+    background: #f3dfe4;
   }
 
   .status.success {
