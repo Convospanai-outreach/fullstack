@@ -126,7 +126,10 @@ export default function WelcomeTour() {
     if (typeof window !== "undefined") {
         left = Math.min(left, window.innerWidth - tooltipWidth - 16);
         // And above the bottom edge for targets low in the sidebar, like Settings.
-        top = Math.max(16, Math.min(top, window.innerHeight - BOTTOM_GAP - tooltipHeight));
+        // First-time visitors usually still have the cookie dialog open, which would cover the Next button.
+        const cookieDialog = document.querySelector("[role='dialog'][aria-label='Analytics cookie preferences']");
+        const bottomLimit = cookieDialog ? cookieDialog.getBoundingClientRect().top - 8 : window.innerHeight - BOTTOM_GAP;
+        top = Math.max(16, Math.min(top, bottomLimit - tooltipHeight));
     }
     // Beside a sidebar item the arrow sits on the left edge, level with the item (the arrow is 12px tall).
     const arrowTop = Math.max(12, Math.min(targetRect.top + targetRect.height / 2 - top - 6, tooltipHeight - 24));
@@ -155,7 +158,7 @@ export default function WelcomeTour() {
                 {/* Arrow */}
                 <div
                     data-testid="tour-arrow"
-                    className={`absolute w-3 h-3 bg-card border-t border-l border-primary/30 transform ${beside ? "-rotate-45 -left-1.5" : "rotate-45 -top-1.5 left-4"}`}
+                    className={`absolute w-3 h-3 bg-card border-t border-l border-primary/30 transform ${beside ? "-rotate-45 -left-1.5" : "-rotate-45 -top-1.5 left-4"}`}
                     style={beside ? { top: arrowTop } : undefined}
                 />
             </div>

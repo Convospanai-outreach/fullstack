@@ -66,6 +66,27 @@ describe("WelcomeTour", () => {
         vi.unstubAllGlobals();
     });
 
+    it("stays above the cookie dialog while it is open", () => {
+        const aside = document.createElement("aside");
+        aside.id = "sb";
+        aside.innerHTML = `<nav><a href="/dashboard">Home</a></nav><div role="dialog" aria-label="Analytics cookie preferences"></div>`;
+        document.body.appendChild(aside);
+        const heightSpy = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(180);
+        const rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 590, bottom: 620, left: 12, right: 220, height: 30, width: 208 } as DOMRect);
+        aside.querySelector("[role='dialog']")!.getBoundingClientRect = () => ({ top: 500 }) as DOMRect;
+        vi.stubGlobal("innerHeight", 690);
+
+        act(() => root.render(<WelcomeTour />));
+        act(() => { vi.advanceTimersByTime(1100); });
+
+        const tooltip = document.querySelector<HTMLElement>("[data-testid='tour-tooltip']")!;
+        expect(parseFloat(tooltip.style.top) + 180).toBeLessThanOrEqual(500);
+
+        heightSpy.mockRestore();
+        rectSpy.mockRestore();
+        vi.unstubAllGlobals();
+    });
+
     it("on /setup waits for Tick's intro to finish", () => {
         window.history.pushState({}, "", "/setup");
         const aside = document.createElement("aside");
