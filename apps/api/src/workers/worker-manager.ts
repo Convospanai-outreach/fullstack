@@ -304,6 +304,14 @@ export class WorkerManager {
                     console.log(`[Worker] Auto-denied ${deniedCount} expired QUEUED-tier approval request(s).`);
                 }
             });
+            // Its own sweep: a failed email must not hold back auto-deny.
+            await this.runSweep("ApprovalNudge", async () => {
+                const { sendApprovalNudges } = await import("@/modules/governance/approvalNudges");
+                const result = await sendApprovalNudges();
+                if (result.emails || result.failed) {
+                    console.log(`[Worker] Approval reminders: ${result.teams} team(s), ${result.emails} email(s), ${result.failed} failed.`);
+                }
+            });
         }
 
         if (now - this.lastOverseerTick >= this.overseerInterval) {

@@ -2709,6 +2709,7 @@ model ApprovalRequest {
   reviewNote String?
   reviewedAt DateTime?
   autoDenyAt DateTime? // QUEUED tier only - swept and auto-rejected once past this time; null for AUTO/HARD_BLOCK
+  nudgedAt   DateTime? // when approvers were reminded it had waited 18 hours (approvalNudges.ts); null = not yet
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

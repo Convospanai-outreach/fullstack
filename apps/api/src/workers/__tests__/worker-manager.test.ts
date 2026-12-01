@@ -68,6 +68,10 @@ vi.mock("@/modules/governance/ApprovalService", () => ({
     },
 }));
 
+vi.mock("@/modules/governance/approvalNudges", () => ({
+    sendApprovalNudges: vi.fn().mockResolvedValue({ teams: 0, emails: 0, failed: 0 }),
+}));
+
 vi.mock("../handlers/overseerHandler", () => ({
     processOverseerTick: vi.fn().mockResolvedValue({ candidates: 0, nudgesCreated: 0 }),
 }));
@@ -249,6 +253,22 @@ describe("WorkerManager maintenance tick", () => {
         expect(syncDueGoogleMailboxes).toHaveBeenCalledTimes(1);
         expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("MailboxSync sweep failed"));
         errorLog.mockRestore();
+    });
+
+    it("runs approval reminders after auto-deny, and a failing reminder does not stop auto-deny", async () => {
+        const { sendApprovalNudges } = await import("@/modules/governance/approvalNudges");
+        const { ApprovalService } = await import("@/modules/governance/ApprovalService");
+        (sendApprovalNudges as Mock).mockRejectedValueOnce(new Error("down"));
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await (new WorkerManager() as any).handleMaintenanceTick();
+        expect(sendApprovalNudges).toHaveBeenCalledTimes(1);
+        expect(ApprovalService.autoDenyExpiredApprovals).toHaveBeenCalledTimes(1);
+
+        // And the other way round: a failing auto-deny does not stop the reminders.
+        vi.clearAllMocks();
+        (ApprovalService.autoDenyExpiredApprovals as Mock).mockRejectedValueOnce(new Error("down"));
+        await (new WorkerManager() as any).handleMaintenanceTick();
+        expect(sendApprovalNudges).toHaveBeenCalledTimes(1);
     });
 
     it("keeps dequeuing jobs when the scheduler sweep throws", async () => {
