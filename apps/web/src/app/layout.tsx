@@ -45,10 +45,10 @@ export const metadata = {
     locale: "en_US",
     images: [
       {
-        url: "/images/og-branded.png",
+        url: "/images/brand/share-card.jpg",
         width: 1200,
         height: 630,
-        alt: "CraftMyFunnel AI — Governed B2B Funnel Workflows & AI Outreach",
+        alt: "CraftMyFunnel AI: Someone is ready to buy. Are you in the picture?",
       },
     ],
   },
@@ -56,7 +56,7 @@ export const metadata = {
     card: "summary_large_image",
     title: "B2B Funnel Workflows & AI Outreach | CraftMyFunnel",
     description: "Manage buyer signals, approved outreach, follow-ups, and qualified meetings in one governed workflow.",
-    images: ["/images/og-branded.png"],
+    images: ["/images/brand/share-card.jpg"],
   },
   verification: {
     google: process.env["NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION"] || undefined,

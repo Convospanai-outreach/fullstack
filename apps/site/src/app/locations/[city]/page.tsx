@@ -49,7 +49,7 @@ export async function generateMetadata({ params }: LocationPageProps): Promise<M
       locale: 'en_IN',
       images: [
         {
-          url: '/images/og-branded.png',
+          url: '/images/brand/share-card.jpg',
           width: 1200,
           height: 630,
           alt: `CraftMyFunnel B2B Outreach in ${location.name}`,
@@ -60,7 +60,7 @@ export async function generateMetadata({ params }: LocationPageProps): Promise<M
       card: 'summary_large_image',
       title,
       description,
-      images: ['/images/og-branded.png'],
+      images: ['/images/brand/share-card.jpg'],
     },
     other: {
       'geo.region': location.stateCode,
