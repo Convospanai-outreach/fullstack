@@ -7,7 +7,7 @@ export type Comparison = {
 };
 
 const COMMON_US = [
-  "Every AI draft must be approved by a person before it sends.",
+  "AI-written messages wait for a person to approve them by default.",
   "You sell a considered B2B service and need fewer, more relevant conversations.",
   "You want buyer signals, outreach, approvals and caller follow-up in one workflow.",
   "You sell in India and need consent-aware WhatsApp and DPDP-ready handling alongside email.",
@@ -22,10 +22,10 @@ export const COMPARISONS: Comparison[] = [
     pickUs: COMMON_US,
     rows: [
       ["Core idea", "Signal-led, approved outreach and follow-up", "Contact data plus sequences"],
-      ["Human approval before send", "Required for every AI draft", "Optional; depends on your setup"],
+      ["Human approval before send", "On by default for AI-written messages", "Optional; depends on your setup"],
       ["Buyer timing signals", "Hiring, expansion, tender and procurement signals (NetJana)", "Intent and job-change data"],
       ["Caller follow-up", "Context-rich caller queue (Human Layer)", "Built-in dialer"],
-      ["Multi-step sequences", "Timed steps across email and WhatsApp, each reviewed", "Mature, high-volume sequence builder"],
+      ["Multi-step sequences", "Timed steps across email and WhatsApp; AI-written emails reviewed by default", "Mature, high-volume sequence builder"],
       ["India: WhatsApp + DPDP", "Consent-aware WhatsApp where configured", "Not a focus"],
     ],
   },
@@ -37,7 +37,7 @@ export const COMPARISONS: Comparison[] = [
     pickUs: COMMON_US,
     rows: [
       ["Core idea", "Quality and governance", "Volume and inbox scale"],
-      ["Human approval before send", "Required for every AI draft", "Not the default workflow"],
+      ["Human approval before send", "On by default for AI-written messages", "Not the default workflow"],
       ["Sender protection", "Daily caps, bounce circuit breakers, one-click unsubscribe", "Warm-up and inbox rotation"],
       ["Buyer timing signals", "Built in (NetJana)", "Lead data add-ons"],
       ["Caller follow-up", "Built in (Human Layer)", "Not a focus"],
@@ -51,7 +51,7 @@ export const COMPARISONS: Comparison[] = [
     pickUs: COMMON_US,
     rows: [
       ["Core idea", "Governed workflow for service sales", "Multichannel sequences"],
-      ["Human approval before send", "Required for every AI draft", "Optional"],
+      ["Human approval before send", "On by default for AI-written messages", "Optional"],
       ["Industry playbooks", "Built for MSSPs, MSPs, SAP partners, GCC services, staffing", "General templates"],
       ["Buyer timing signals", "Built in (NetJana)", "Lead database add-on"],
       ["Caller follow-up", "Built in (Human Layer)", "Calls via integrations"],

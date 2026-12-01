@@ -12,7 +12,7 @@ const STEPS = [
   { id: "capture", name: "Capture", what: "The lead is saved with where it came from." },
   { id: "fit", name: "ICP fit", what: "The lead is checked against the profile of the customer you want." },
   { id: "draft", name: "AI draft", what: "A message is prepared from the account's own context." },
-  { id: "approve", name: "Human approval", what: "A person reviews the draft. Nothing goes out until they approve it." },
+  { id: "approve", name: "Human approval", what: "A person reviews the draft. By default, it waits until they approve it." },
   { id: "reply", name: "Reply sorted", what: "An incoming reply gets a suggested label that a person can correct." },
   { id: "stage", name: "Pipeline stage", what: "Stages move on buyer signals such as a reply, not on how much you sent." },
   { id: "meeting", name: "Meeting", what: "The meeting is recorded against the lead. Calendar booking is separate." },

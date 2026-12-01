@@ -20,7 +20,7 @@ export const PRODUCTS: Product[] = [
     problem: { title: "Interest is easy to get. Follow-through is where deals die.", body: "Leads arrive from forms, imports and social. Then they sit in inboxes, spreadsheets and DMs. Nobody owns the next move, and the buyer moves on." },
     steps: [
       { label: "Capture", title: "Import or capture leads", body: "Forms, CSV imports and supported sources land in one queue with source context." },
-      { label: "Draft & approve", title: "AI drafts, a person approves", body: "Drafts wait in a review queue. Nothing is sent until someone signs off." },
+      { label: "Draft & approve", title: "AI drafts, a person approves", body: "By default, AI-written messages wait in a review queue until someone signs off." },
       { label: "Advance", title: "Track, flag and move forward", body: "Replies and status are tracked. Stuck leads are flagged with their history." },
     ],
     capabilities: [
@@ -31,7 +31,7 @@ export const PRODUCTS: Product[] = [
       { title: "Team roles", body: "Owner, Admin, Member and Viewer roles with shared visibility and audit trails." },
       { title: "Works with your CRM", body: "Complements HubSpot or Salesforce. It runs the active workflow; your CRM keeps the record." },
     ],
-    boundaries: ["Does not replace your CRM.", "Does not send without approval.", "Channel availability depends on your workspace's live integrations."],
+    boundaries: ["Does not replace your CRM.", "AI-written messages wait for approval by default.", "Channel availability depends on your workspace's live integrations."],
     faq: [
       { q: "Does the Fluid Funnel Engine replace a CRM?", a: "No. It governs active outreach, approvals and sending, and complements CRMs such as HubSpot or Salesforce." },
       { q: "Which channels are supported?", a: "Google Workspace/Gmail and authenticated SMTP/IMAP mailboxes are live. LinkedIn, WhatsApp and calling depend on the integrations enabled for your workspace." },
@@ -72,9 +72,9 @@ export const PRODUCTS: Product[] = [
   {
     slug: "ai-outreach", name: "AI Outreach", short: "AI writes the draft. Your team clears it.",
     metaTitle: "AI Outreach with Human Approval | CraftMyFunnel",
-    metaDescription: "CMF Core drafts personalised outreach with multiple AI models, routes every message through human approval and keeps one activity timeline.",
-    eyebrow: "Product · AI Outreach (CMF Core)", title: "AI writes the draft. Your team clears it. Then, and only then, it goes out.",
-    lead: "CMF Core drafts outreach grounded in your own case studies and the account's context, then puts every message in front of a person before it sends.",
+    metaDescription: "CMF Core drafts personalised outreach with multiple AI models, routes AI-written messages through human approval by default and keeps one activity timeline.",
+    eyebrow: "Product · AI Outreach (CMF Core)", title: "AI writes the draft. Your team clears it. Then it goes out.",
+    lead: "CMF Core drafts outreach grounded in your own case studies and the account's context, then, by default, puts it in front of a person before it sends.",
     problem: { title: "Autopilot outreach is fast. It's also how brands get burned.", body: "Fully automated sequences send hallucinated claims and off-tone messages at scale. Manual writing doesn't scale at all. You need speed with a brake." },
     steps: [
       { label: "Ground", title: "Pull context", body: "Account signals plus matching case studies from your knowledge base." },
@@ -82,16 +82,16 @@ export const PRODUCTS: Product[] = [
       { label: "Approve & send", title: "Human review, then governed sending", body: "Approve, edit or reject. Approved messages send from your connected mailbox." },
     ],
     capabilities: [
-      { title: "Mandatory approval", body: "No message sends without explicit operator review." },
+      { title: "Approval on by default", body: "AI-written emails and LinkedIn messages wait for an admin. Admins can turn this off for their workspace." },
       { title: "Grounded drafting (RAG)", body: "Drafts reference your real case studies that match the prospect's industry and size." },
       { title: "Provider-agnostic AI", body: "Routes across OpenAI, Anthropic and Google models with fallback." },
       { title: "Sender protection", body: "Daily caps, bounce circuit breakers and RFC 8058 one-click unsubscribe." },
       { title: "Learns from rejections", body: "Reviewer feedback is logged to avoid similar phrasing next time." },
       { title: "Google Workspace OAuth", body: "Connects with granular scopes under the Google API Services User Data Policy." },
     ],
-    boundaries: ["Never sends autonomously.", "AI generation uses credits on draft creation; send credits settle only on approved, sent messages."],
+    boundaries: ["AI-written messages wait for approval unless an admin turns that off.", "AI generation uses credits on draft creation; send credits settle only on approved, sent messages."],
     faq: [
-      { q: "Can it send without approval?", a: "No. Every message requires explicit operator review." },
+      { q: "Can it send without approval?", a: "Not by default. AI-written emails and LinkedIn messages wait for an admin to approve them. Admins can turn this off for their workspace." },
       { q: "Which AI models does it use?", a: "Models from OpenAI, Anthropic and Google through a provider-agnostic router with automatic fallback." },
       { q: "Can managers approve in batches?", a: "Yes. Approve verified drafts together or flag individual ones for edits." },
       { q: "What happens to a rejected draft?", a: "Reviewers can adjust the context or edit it manually. Feedback is logged to improve future drafts." },
