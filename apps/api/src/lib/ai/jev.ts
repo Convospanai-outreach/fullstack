@@ -2,7 +2,8 @@ import { TypeSafeClient, choice, noul, type EntryType, type Questions, type Requ
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { readOptOut } from "@/lib/optOutReader";
-import { createPiiMasker, piiMaskingEnabled, PiiMaskingError } from "@/lib/ai/piiMask";
+import { createPiiMasker, PiiMaskingError } from "@/lib/ai/piiMask";
+import { aiMaskingOn } from "@/lib/ai/maskingPolicy";
 
 // Jev (TypeSafe's System One model) answers typed questions about text with calibrated
 // probabilities. It only supplies judgments: the callers of these helpers decide what to do
@@ -62,8 +63,8 @@ async function logUsage(teamId: string | undefined, taskType: string, model: str
 }
 
 // DPDP: every string in the state is masked before it leaves. Answers are labels and probabilities, so nothing is restored.
-function maskState<T>(state: T): T {
-    if (!piiMaskingEnabled()) return state;
+function maskState<T>(state: T, enabled: boolean): T {
+    if (!enabled) return state;
     try {
         const masker = createPiiMasker();
         const walk = (value: unknown): unknown => {
@@ -80,7 +81,7 @@ function maskState<T>(state: T): T {
 
 async function ask<Q extends Questions>(taskType: string, teamId: string | undefined, state: NonNullable<EntryType>, questions: Q, options?: RequestOptions): Promise<SystemOneResult<Q>["answers"]> {
     const client = getClient();
-    const safeState = maskState(state);
+    const safeState = maskState(state, await aiMaskingOn(teamId));
     const start = Date.now();
     try {
         const result = await client.systemOne({ state: safeState, questions }, options);

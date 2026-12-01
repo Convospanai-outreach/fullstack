@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { mockPrisma, mockDeductCredits, mockRefundCredits, mockBatchesCreate, mockBatchesRetrieve, mockBatchesResults } = vi.hoisted(() => ({
     mockPrisma: {
         team: { findUnique: vi.fn() },
+        organizationPolicy: { findUnique: vi.fn() },
         lLMUsageLog: { create: vi.fn().mockResolvedValue({}) },
     },
     mockDeductCredits: vi.fn().mockResolvedValue(true),
@@ -154,5 +155,17 @@ describe("AIService.submitMessageBatch - personal-data masking (DPDP)", () => {
 
         expect(mockBatchesCreate).not.toHaveBeenCalled();
         expect(mockDeductCredits).not.toHaveBeenCalled();
+    });
+
+    it("refuses a batch only for the team that switched masking on", async () => {
+        delete process.env["LLM_PII_MASKING"];
+        mockPrisma.organizationPolicy.findUnique.mockImplementation(async ({ where }: any) => ({ maskAiPersonalData: where.organizationId === TEAM }));
+        const submit = (team: string) => aiService.submitMessageBatch([{ customId: "lead-1", prompt: "Write to asha.rao@acme.example" }], team, { taskType: "EMAIL_DRAFT_BATCH" });
+
+        mockBatchesCreate.mockResolvedValue({ id: "batch-1" });
+        await expect(submit(TEAM)).rejects.toThrow(/not sent/i);
+        expect(mockBatchesCreate).not.toHaveBeenCalled();
+        await submit("another-team");
+        expect(mockBatchesCreate).toHaveBeenCalledTimes(1);
     });
 });

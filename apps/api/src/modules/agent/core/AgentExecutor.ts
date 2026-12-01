@@ -478,7 +478,7 @@ RESPONSE:
                     await this.log(taskId, "WARNING", `[MicroLLM] Checks unavailable: ${microErr.message}. Falling back to Sovereign Firewall critique.`);
                     // Fallback: use the SovereignFirewall critique (the old behaviour)
                     try {
-                        const verdict = await SovereignFirewall.critique(draft);
+                        const verdict = await SovereignFirewall.critique(draft, task.teamId);
                         await this.log(taskId, "OBSERVATION", `Fallback Critic Verdict: ${verdict.approved ? "APPROVED" : "REJECTED"} (score: ${verdict.score})`);
                         if (!verdict.approved) {
                             return await this.transition(taskId, AgentState.FAILED);

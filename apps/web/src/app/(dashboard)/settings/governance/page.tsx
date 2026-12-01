@@ -26,6 +26,8 @@ export default function GovernancePage() {
     const [policy, setPolicy] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    // Only these are saved: sending the whole policy from a tab opened earlier would undo changes made since.
+    const [changes, setChanges] = useState<Record<string, any>>({});
 
     useEffect(() => {
         fetchPolicy();
@@ -46,6 +48,7 @@ export default function GovernancePage() {
 
     const handleUpdate = (field: string, value: any) => {
         setPolicy((prev: any) => ({ ...prev, [field]: value }));
+        setChanges((prev) => ({ ...prev, [field]: value }));
     };
 
     const handleSave = async () => {
@@ -54,9 +57,10 @@ export default function GovernancePage() {
             const res = await fetch(getBrowserApiBase() + "/settings/governance", {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(policy)
+                body: JSON.stringify(changes)
             });
             if (res.ok) {
+                setChanges({});
                 toast.success("Governance policy updated successfully");
             } else {
                 const data = await res.json();
@@ -227,6 +231,26 @@ export default function GovernancePage() {
                             checked={policy.mcpShareLeadDetails === true}
                             onChange={(val) => handleUpdate("mcpShareLeadDetails", val)}
                         />
+                    </div>
+
+                    <div className="flex items-center justify-between p-4 bg-warning/20 rounded-xl border border-warning/10">
+                        <div className="flex items-center gap-4">
+                            <div className="bg-warning/10 p-2 rounded-lg text-warning">
+                                <LockIcon className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-foreground font-medium">Hide personal data from AI models</div>
+                                <div className="text-xs text-muted-foreground">On: emails, Indian mobile numbers, PAN, Aadhaar and known names become placeholders before this workspace&apos;s text goes to an AI model, and come back in the result. If that fails, nothing is sent. Batch drafting is not available while this is on.</div>
+                            </div>
+                        </div>
+                        {policy.aiMaskingPurchased === true || policy.maskAiPersonalData === true ? (
+                            <Toggle
+                                checked={policy.maskAiPersonalData === true}
+                                onChange={(val) => handleUpdate("maskAiPersonalData", val)}
+                            />
+                        ) : (
+                            <a className="text-xs underline text-muted-foreground" href="https://craftmyfunnel.live/contact" target="_blank" rel="noreferrer">Paid add-on: ask us to add it</a>
+                        )}
                     </div>
                 </GlassCard>
 

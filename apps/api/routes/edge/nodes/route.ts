@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentContext } from "@/lib/auth";
 import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { AuditService } from "@/modules/audit/auditService";
+import { createEdgeNodeKey, EdgeNodeUnavailableError, parseEdgeEndpoint } from "@/lib/edgeNode";
 import {
     getEdgeNodeStatusSnapshot,
     hashHardwareFingerprint,
@@ -66,14 +67,28 @@ export async function POST(req: Request) {
     const auth = await requireAdminContext();
     if ("error" in auth) return auth.error;
 
+    // A paid add-on, granted per team from the superadmin panel. Revoking a node (PATCH) never needs it.
+    const policy = await prisma.organizationPolicy.findUnique({ where: { organizationId: auth.ctx.teamId }, select: { edgeNodePurchased: true } });
+    if (policy?.edgeNodePurchased !== true) {
+        return NextResponse.json({ error: "Connecting an edge node is a paid add-on. Contact us to add it to your workspace.", code: "PAID_FEATURE" }, { status: 403 });
+    }
+
     const body = await req.json();
     const hardwareFingerprint = typeof body.hardwareFingerprint === "string" ? body.hardwareFingerprint.trim() : "";
     const publicKey = typeof body.publicKey === "string" ? body.publicKey.trim() : "";
-    const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim().replace(/\/$/, "") : null;
 
-    if (!hardwareFingerprint || !publicKey) {
-        return NextResponse.json({ error: "hardwareFingerprint and publicKey are required" }, { status: 400 });
+    if (!hardwareFingerprint || !publicKey || typeof body.endpoint !== "string" || !body.endpoint.trim()) {
+        return NextResponse.json({ error: "hardwareFingerprint, publicKey and endpoint are required" }, { status: 400 });
     }
+
+    let endpoint: string;
+    try {
+        endpoint = parseEdgeEndpoint(body.endpoint.trim());
+    } catch (error) {
+        if (error instanceof EdgeNodeUnavailableError) return NextResponse.json({ error: error.message }, { status: 400 });
+        throw error;
+    }
+    const { apiKey, encrypted } = await createEdgeNodeKey();
 
     const hardwareFingerprintHash = hashHardwareFingerprint(hardwareFingerprint);
     const now = new Date();
@@ -85,6 +100,7 @@ export async function POST(req: Request) {
             hardwareFingerprintHash,
             publicKey,
             ipAddress: endpoint,
+            apiKeyEncrypted: encrypted,
             status: "ONLINE",
             attestationStatus: "PENDING",
             runtimeVersion: typeof body.runtimeVersion === "string" ? body.runtimeVersion : null,
@@ -101,6 +117,7 @@ export async function POST(req: Request) {
             hardwareFingerprintHash,
             publicKey,
             ipAddress: endpoint,
+            apiKeyEncrypted: encrypted,
             status: "ONLINE",
             attestationStatus: "PENDING",
             runtimeVersion: typeof body.runtimeVersion === "string" ? body.runtimeVersion : null,
@@ -121,7 +138,8 @@ export async function POST(req: Request) {
         piiStorageMode: node.piiStorageMode,
     });
 
-    return NextResponse.json({ ok: true, node: safeNode(node) }, { status: 201 });
+    // The only time the key is shown: the admin sets it as EDGE_API_KEY on the node.
+    return NextResponse.json({ ok: true, node: safeNode(node), nodeApiKey: apiKey }, { status: 201 });
 }
 
 export async function PATCH(req: Request) {

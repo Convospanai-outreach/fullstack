@@ -4,6 +4,7 @@ const { mockPrisma, mockDeductCredits, mockRefundCredits, mockOpenAICreate, mock
     llmCtorOptions: { openai: undefined as any, anthropic: undefined as any },
     mockPrisma: {
         team: { findUnique: vi.fn() },
+        organizationPolicy: { findUnique: vi.fn() },
         lLMUsageLog: { create: vi.fn().mockResolvedValue({}) },
     },
     mockDeductCredits: vi.fn().mockResolvedValue(true),
@@ -560,5 +561,56 @@ describe("AIService - a reply that cannot be restored is final (DPDP)", () => {
         await expect(aiService.askAI("write to asha.rao@acme.example", "team-1", { disableGuardrails: true })).rejects.toThrow(PiiMaskingError);
 
         expect(mockOpenAICreate).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("AIService - masking is each team's own setting", () => {
+    const EMAIL = "asha.rao@acme.example";
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.stubEnv("LLM_PII_MASKING", "");
+        vi.stubEnv("OPENAI_API_KEY", "test-key");
+        mockPrisma.organizationPolicy.findUnique.mockImplementation(async ({ where }: any) => ({ maskAiPersonalData: where.organizationId === "team-on" }));
+        mockPrisma.team.findUnique.mockResolvedValue({ aiConfig: { providers: { openai: { apiKey: "test-key", model: "gpt-4o-mini" } } } });
+        mockOpenAICreate.mockImplementation(async ({ messages }: any) => ({
+            choices: [{ message: { content: `Draft for ${messages[messages.length - 1].content}` } }],
+            usage: { prompt_tokens: 10, completion_tokens: 5 },
+        }));
+        mockOpenAIEmbeddingsCreate.mockResolvedValue({ data: [{ embedding: [0.1] }], usage: { prompt_tokens: 5 } });
+        mockOpenAIImagesGenerate.mockResolvedValue({ data: [{ b64_json: Buffer.from("img").toString("base64") }] });
+    });
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        mockPrisma.organizationPolicy.findUnique.mockReset();
+    });
+
+    it("masks for the team that switched it on and not for the other, in overlapping calls, and both drafts read normally", async () => {
+        const out = await Promise.all(["team-on", "team-off"].map((team) => aiService.askAI(`For ${team}: write to ${EMAIL}`, team, { disableGuardrails: true })));
+        const sent = mockOpenAICreate.mock.calls.map(([req]: any) => JSON.stringify(req.messages));
+        expect(sent.find((s: string) => s.includes("team-on"))).not.toContain(EMAIL);
+        expect(sent.find((s: string) => s.includes("team-off"))).toContain(EMAIL);
+        for (const text of out) expect(text).toContain(EMAIL);
+    });
+
+    it("masks an unbilled call for the team whose data it is, and a billed call always follows the billed team", async () => {
+        await aiService.askAI(`write to ${EMAIL}`, undefined, { disableGuardrails: true, dataTeamId: "team-on" });
+        await aiService.askAI(`write to ${EMAIL}`, "team-on", { disableGuardrails: true, dataTeamId: "team-off" });
+        for (const [req] of mockOpenAICreate.mock.calls) expect(JSON.stringify(req.messages)).not.toContain(EMAIL);
+        expect(mockOpenAICreate).toHaveBeenCalledTimes(2);
+    });
+
+    it("follows the same setting for embeddings and images", async () => {
+        for (const team of ["team-on", "team-off"]) {
+            await aiService.getEmbeddings(`mail ${EMAIL}`, team);
+            await aiService.generateImage(`A poster for ${EMAIL}`, team);
+        }
+        expect(mockOpenAIEmbeddingsCreate.mock.calls.map(([req]: any) => String(req.input).includes(EMAIL))).toEqual([false, true]);
+        expect(mockOpenAIImagesGenerate.mock.calls.map(([req]: any) => String(req.prompt).includes(EMAIL))).toEqual([false, true]);
+    });
+
+    it("sends nothing unmasked when the setting cannot be read", async () => {
+        mockPrisma.organizationPolicy.findUnique.mockRejectedValue(new Error("database unavailable"));
+        await aiService.askAI(`write to ${EMAIL}`, "team-off", { disableGuardrails: true });
+        expect(JSON.stringify(mockOpenAICreate.mock.calls[0][0].messages)).not.toContain(EMAIL);
     });
 });

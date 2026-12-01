@@ -32,7 +32,7 @@ export function isBlockedAddress(address: string): boolean {
 
 export class UnsafeUrlError extends Error {}
 
-const guardedLookup: typeof dns.lookup = ((hostname: string, options: any, callback: any) => {
+export const guardedLookup: typeof dns.lookup = ((hostname: string, options: any, callback: any) => {
     dns.lookup(hostname, { ...options, all: true }, (err, addresses: any) => {
         if (err) return callback(err);
         const list = addresses as dns.LookupAddress[];

@@ -1,4 +1,4 @@
-import { vi, Mock, beforeEach, describe, it, expect } from "vitest";
+import { vi, Mock, afterEach, beforeEach, describe, it, expect } from "vitest";
 import { IntentScoringService } from "../IntentScoring";
 import { prisma } from "@/lib/db";
 import { NotificationDispatcher } from "@/lib/notifications";
@@ -28,10 +28,7 @@ describe("IntentScoringService.processWebhookData", () => {
     });
 
     it("dispatches a SYSTEM notification to every ADMIN user when friction score exceeds 80", async () => {
-        (global.fetch as Mock).mockResolvedValueOnce({
-            ok: true,
-            json: async () => ({ score: 95 }),
-        });
+        mockJudgeFriction.mockResolvedValueOnce({ hostile: 0.95, rejecting: 0, spam: 0 });
         (prisma.user.findMany as Mock).mockResolvedValueOnce([
             { id: "admin-1" },
             { id: "admin-2" },
@@ -52,10 +49,7 @@ describe("IntentScoringService.processWebhookData", () => {
     });
 
     it("does not dispatch a notification when friction score is at or below 80", async () => {
-        (global.fetch as Mock).mockResolvedValueOnce({
-            ok: true,
-            json: async () => ({ score: 50 }),
-        });
+        mockJudgeFriction.mockResolvedValueOnce({ hostile: 0.5, rejecting: 0, spam: 0 });
 
         const service = new IntentScoringService();
         await service.processWebhookData({ content: "looking forward to the demo" });
@@ -64,9 +58,11 @@ describe("IntentScoringService.processWebhookData", () => {
         expect(NotificationDispatcher.send).not.toHaveBeenCalled();
     });
 
-    describe("when the edge node is unavailable", () => {
+    describe("scoring", () => {
+        // Scraped text arrives without a team we can trust, so no edge node may see it.
+        afterEach(() => expect(global.fetch).not.toHaveBeenCalled());
+
         beforeEach(() => {
-            (global.fetch as Mock).mockRejectedValueOnce(new Error("ECONNREFUSED"));
             (prisma.user.findMany as Mock).mockResolvedValue([{ id: "admin-1" }]);
         });
 
