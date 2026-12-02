@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { pageLink } from '@/components/landing-agent/landingPageAddress';
 import { Palette, Globe, Upload, MailPlus } from 'lucide-react';
 import { PostalAddressBanner } from '@/components/settings/PostalAddressBanner';
+import { DomainDnsStatus } from '@/components/settings/DomainDnsStatus';
 
 const DEFAULT_EMAIL_FOOTER_TEXT = "Thanks for your time.";
 
@@ -417,6 +418,7 @@ export default function BrandingSettingsPage() {
                                                 (no www) only works if your DNS provider allows a CNAME or ALIAS at the
                                                 root; otherwise connect www.yourdomain.com.
                                             </p>
+                                            <DomainDnsStatus id={d.id} domain={d.domain} target={cnameTarget} onActive={loadDomains} />
                                             {d.ownershipVerificationName && (
                                                 <>
                                                     <p>If your DNS is hosted on Cloudflare, also add this TXT record:</p>
