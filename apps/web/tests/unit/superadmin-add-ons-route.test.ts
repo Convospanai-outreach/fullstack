@@ -102,6 +102,9 @@ describe.each([["aiMasking", "aiMaskingEndsAt"], ["edgeNode", "edgeNodeEndsAt"]]
         expect(sent.text).toContain("16 December 2026");
         expect(sent.text).toContain(addOn === "aiMasking" ? "no longer replaced with placeholders" : "node is disconnected");
         expect(sent.html).not.toContain("<b>");
+        // Replies to the sender may go unread, so customers are sent to the contact form.
+        expect(sent.text).toContain("https://craftmyfunnel.live/contact");
+        expect(sent.text).not.toMatch(/reply to this email/i);
         expect(h.notify.mock.calls.map((c) => c[0].data.userId)).toEqual(["u1", "u2"]);
     });
 
