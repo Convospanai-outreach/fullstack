@@ -3,10 +3,9 @@ import { noteEmailFailed, noteEmailSent } from "@/lib/emailHealth";
 import { appUrl } from "@/lib/appUrl";
 import { SYSTEM_EMAIL_FROM } from "@/lib/notifications";
 import { logger } from "@/lib/logger";
-import { getTeamSubscription } from "@/modules/billing/service/seats";
 import { DEFAULT_TIMEZONE } from "@/modules/inbox/localDay";
 
-// Emails a Pilot team's approvers when approvals have waited more than 18 hours. Each approval is reminded about once
+// Emails a team's approvers (any plan) when approvals have waited more than 18 hours. Each approval is reminded about once
 // (ApprovalRequest.nudgedAt). The email carries counts and times only, never lead names or draft text: it leaves the
 // app, and some teams pay to keep that data masked.
 
@@ -16,15 +15,7 @@ export const NUDGE_AFTER_MS = 18 * HOUR_MS;
 // approval before the shortest (24-hour) deadline.
 export const NUDGE_GAP_MS = 4 * HOUR_MS;
 
-// "Pilot" is the customer-facing name of the PRO plan.
-const PILOT_PLAN = "PRO";
-
 type Queue = { count: number; oldestHours: number; nextExpiry: Date | null };
-
-async function isPilotTeam(teamId: string, now: Date): Promise<boolean> {
-    const subscription = await getTeamSubscription(teamId);
-    return subscription?.plan.name === PILOT_PLAN && subscription.status === "active" && subscription.currentPeriodEnd > now;
-}
 
 export function nudgeEmail(queue: Queue) {
     const one = queue.count === 1;
@@ -62,7 +53,6 @@ export async function sendApprovalNudges(now: Date = new Date()) {
         let failed = 0;
         // One team's failure must not stop the rest.
         try {
-            if (!(await isPilotTeam(teamId, now))) continue;
             const recent = await prisma.approvalRequest.findFirst({
                 where: { teamId, nudgedAt: { gt: new Date(now.getTime() - NUDGE_GAP_MS) } },
                 select: { id: true },

@@ -38,6 +38,7 @@ vi.mock("@/lib/db", () => ({
 vi.mock("resend", () => ({ Resend: class { emails = { send: h.email }; } }));
 vi.mock("@/lib/notifications", () => ({ SYSTEM_EMAIL_FROM: "CraftMyFunnel <system@example.com>" }));
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn() } }));
+// Plans are not looked at: a team on any plan, or none, is reminded. The mock lets a test prove that.
 vi.mock("@/modules/billing/service/seats", () => ({ getTeamSubscription: async (teamId: string) => h.subs[teamId] ?? null }));
 
 import { nudgeEmail, sendApprovalNudges } from "./approvalNudges";
@@ -77,11 +78,12 @@ describe("which queues get a reminder", () => {
         ["another plan", pilot({ plan: { name: "GROWTH" } })],
         ["a canceled plan", pilot({ status: "canceled" })],
         ["an ended plan", pilot({ currentPeriodEnd: hours(-1) })],
-    ])("skips a team with %s, and leaves its approvals unclaimed", async (_name, sub) => {
+        ["a trial", pilot({ status: "trialing" })],
+    ])("reminds a team with %s too: every plan gets reminders", async (_name, sub) => {
         h.subs = { t1: sub };
         await sendApprovalNudges(now);
-        expect(h.email).not.toHaveBeenCalled();
-        expect(h.rows[0].nudgedAt).toBeNull();
+        expect(h.email).toHaveBeenCalledTimes(1);
+        expect(h.rows[0].nudgedAt).toEqual(now);
     });
 
     it("reminds once: a second worker at the same moment, or a later sweep, sends nothing", async () => {
@@ -109,8 +111,10 @@ describe("which queues get a reminder", () => {
         h.rows = [row({ createdAt: hours(-30) }), row({ id: "b", createdAt: hours(-2), autoDenyAt: hours(22) }), row({ id: "c", teamId: "t2" })];
         await sendApprovalNudges(now);
         expect(h.email.mock.calls[0]![0].text).toMatch(/The next one expires on 1 Dec, 8:30\s?pm IST/);
-        expect(h.email).toHaveBeenCalledTimes(1);
+        // Team t2 has no plan and is reminded too, with its own count.
+        expect(h.email).toHaveBeenCalledTimes(2);
         expect(h.email.mock.calls[0]![0].text).toContain("2 approvals are waiting for you. The oldest has waited 30 hours.");
+        expect(h.email.mock.calls[1]![0].text).toContain("1 approval is waiting for you.");
     });
 });
 
