@@ -26,9 +26,8 @@ describe("the public marketing pages render", () => {
         expect(renderToStaticMarkup(<Home />)).toContain("<h1");
     });
 
-    it("the home page asks for a website and shows all six workflow photos with their descriptions", () => {
+    it("the home page shows all six workflow photos with their descriptions", () => {
         const html = renderToStaticMarkup(<Home />);
-        expect(html).toContain('for="ph-website"');
         for (const { image } of HOME.workflow.steps) {
             expect(html).toContain(image.desktop);
             expect(html).toContain(image.mobile);

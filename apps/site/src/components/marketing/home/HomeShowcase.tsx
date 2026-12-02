@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
-import { APP_URL } from "../../../../config/appUrl.mjs";
+import { useState, type ReactNode } from "react";
 import { HOME } from "./homeContent";
 import { cleanImagePath, STEP_IMAGE } from "@/lib/siteImages";
 
@@ -34,42 +33,10 @@ function Choices({ label, options, selected, onPick }: { label: string; options:
   );
 }
 
-const WEBSITE = /^(https?:\/\/)?([\p{L}\p{N}-]+\.)+\p{L}{2,}(\/\S*)?$/iu;
-
-/** Takes the visitor's website to signup, which offers it in the setup step that reads it. */
-export function WebsiteStart() {
-  const [website, setWebsite] = useState("");
-  const [error, setError] = useState("");
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const value = website.trim();
-    if (!WEBSITE.test(value)) {
-      setError("Enter a website, such as yourcompany.com.");
-      document.getElementById("ph-website")?.focus();
-      return;
-    }
-    window.location.assign(`${APP_URL}/signup?website=${encodeURIComponent(value)}`);
-  }
-
-  return (
-    <form className="phx-start" onSubmit={submit} noValidate>
-      <label htmlFor="ph-website">Your website</label>
-      <div className="ph-inputrow">
-        <input id="ph-website" type="text" inputMode="url" autoComplete="url" placeholder="yourcompany.com" value={website} onChange={(e) => setWebsite(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby="ph-website-status" />
-        <button className="ph-btn ph-btn-yellow" type="submit">Read my website</button>
-      </div>
-      <span id="ph-website-status" className="phx-status" role="status" aria-live="polite">
-        {error || "Create your account, then we read it and draft who you sell to and what to say. You correct it before anything is saved."}
-      </span>
-    </form>
-  );
-}
-
 const JOBS: { step: number; title: string; text: string; panel: ReactNode }[] = [
   {
-    step: 0, title: "Reads your site", text: "No long form. Your own pages become a first profile that you check and correct.",
-    panel: <ul className="phx-rows"><li><strong>You sell to</strong><span>Head of Growth</span></li><li><strong>They are ready when</strong><span>A new sales leader joins</span></li><li><strong>Opening line</strong><span>“Who picks up inbound replies today?”</span></li></ul>,
+    step: 0, title: "Gathers your leads", text: "Form fills, imports and LinkedIn profiles land in one list, each with where it came from.",
+    panel: <ul className="phx-rows"><li><strong>Landing page form</strong><span>New enquiry</span></li><li><strong>CSV import</strong><span>42 leads</span></li><li><strong>LinkedIn extension</strong><span>Profile saved</span></li></ul>,
   },
   {
     step: 2, title: "Ranks your leads", text: "Each lead gets a score, so you know who to write to first.",

@@ -346,13 +346,9 @@
 .phx-ask { justify-self: end; background: var(--ph-beige); padding: 10px 16px; font-weight: 500; }
 .phx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .phx-list li { background: rgb(var(--brand-card)); padding: 18px 20px; font-weight: 500; }
-.phx-start { max-width: 560px; }
-.phx-start label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
-.phx-status { display: block; margin-top: 10px; font-size: 14px; line-height: 1.45; }
-.phx-how { display: inline-block; margin-top: 12px; padding: 12px 0; color: var(--ph-off); font-size: 14px; font-weight: 600; }
 /* Burgundy on the light surfaces (gold is only about 2:1 there); gold on the dark ones. */
 .phx-actions button:focus-visible, .phx-choices button:focus-visible, .phx-link:focus-visible { outline: 3px solid var(--ph-teal); outline-offset: 3px; }
-.phx-ink .phx-choices button:focus-visible, .phx-how:focus-visible { outline: 3px solid var(--ph-yellow); outline-offset: 3px; }
+.phx-ink .phx-choices button:focus-visible { outline: 3px solid var(--ph-yellow); outline-offset: 3px; }
 @media (max-width: 1024px) { .phx-split { grid-template-columns: 1fr; gap: 32px; } }
 @media (max-width: 760px) {
   .phx-copy { padding: 0 20px 24px; }

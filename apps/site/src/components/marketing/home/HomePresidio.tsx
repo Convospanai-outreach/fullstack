@@ -6,7 +6,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { APP_URL } from "../../../../config/appUrl.mjs";
 import { CHANNELS, HOME, type SignupPath } from "./homeContent";
 import { siteSans, siteSerif } from "./fonts";
-import { HomeShowcase, MeetingPhoto, WebsiteStart } from "./HomeShowcase";
+import { HomeShowcase, MeetingPhoto } from "./HomeShowcase";
 import "../site/site.css";
 
 const InviteRequestForm = dynamic(
@@ -108,8 +108,7 @@ export default function HomePresidio({ testimonial = null, industryCards }: { te
         <div className="ph-wrap ph-hero-inner">
           <h1 id="hero-title">{hero!.title} {hero!.accent}</h1>
           <p>{hero!.body}</p>
-          <WebsiteStart />
-          <a className="phx-how" href="#how">See how it works</a>
+          <a className="ph-btn ph-btn-yellow" href="#how">See how it works</a>
         </div>
       </section>
 
