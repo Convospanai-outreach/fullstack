@@ -181,7 +181,7 @@ function Masking() {
           <h2 id="mask-title">The AI sees a placeholder. Your buyer sees their name.</h2>
           <p className="ph-lead">Personal-data masking swaps emails, Indian mobile numbers, PAN, Aadhaar and known names for placeholders before text reaches the AI model, then puts them back in your draft. If masking fails, nothing is sent to the model.</p>
           <Choices label="Masking" options={MASKED.map((m) => m.label)} selected={pick} onPick={setPick} />
-          <p className="phx-small">An optional setting, off by default. <a href="/contact">Ask us to turn it on</a>. For reply sorting, <a href="/products/covospan-edge">Covospan EDGE</a> can mask on a node you run.</p>
+          <p className="phx-small">A paid add-on, off unless your workspace has it. <a href="/pricing#paid-add-ons">See the price</a> or <a href="/contact">ask us to set it up</a>. For reply sorting, <a href="/products/covospan-edge">Covospan EDGE</a>, a separate paid add-on, can mask on a node you run.</p>
         </div>
         <div>
           <dl className="phx-result" aria-live="polite">

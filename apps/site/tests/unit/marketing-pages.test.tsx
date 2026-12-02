@@ -38,10 +38,11 @@ describe("the public marketing pages render", () => {
         expect(html).toContain('id="start"');
     });
 
-    it("the home page offers masking as a setting that is off by default", () => {
+    it("the home page offers masking as a paid add-on", () => {
         const html = renderToStaticMarkup(<Home />);
         expect(html).toContain("The AI sees a placeholder.");
-        expect(html).toContain("An optional setting, off by default.");
+        expect(html).toContain("A paid add-on, off unless your workspace has it.");
+        expect(html).not.toContain("An optional setting");
     });
 
     it("the home page claims no feature that is not built", () => {
