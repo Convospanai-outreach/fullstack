@@ -7,6 +7,7 @@ import AffiliatesPage from "@/app/affiliates/page";
 import ContactPage from "@/app/contact/page";
 import IndustryPage, { generateMetadata as industryMetadata } from "@/app/industries/[slug]/page";
 import RegionPage, { generateMetadata as regionMetadata } from "@/app/regions/[slug]/page";
+import { HOME } from "@/components/marketing/home/homeContent";
 import { INDUSTRIES } from "@/lib/marketing/industries";
 import { PRODUCTS } from "@/lib/marketing/products";
 import { REGIONS } from "@/lib/marketing/regions";
@@ -23,6 +24,28 @@ const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
 describe("the public marketing pages render", () => {
     it("the home page", () => {
         expect(renderToStaticMarkup(<Home />)).toContain("<h1");
+    });
+
+    it("the home page shows all six workflow photos with their descriptions", () => {
+        const html = renderToStaticMarkup(<Home />);
+        for (const { image } of HOME.workflow.steps) {
+            expect(html).toContain(image.desktop);
+            expect(html).toContain(image.mobile);
+        }
+        expect(html.match(/<h1/g)).toHaveLength(1);
+        expect(html).toContain('id="how"');
+        expect(html).toContain('id="start"');
+    });
+
+    it("the home page offers masking as a paid add-on", () => {
+        const html = renderToStaticMarkup(<Home />);
+        expect(html).toContain("The AI sees a placeholder.");
+        expect(html).toContain("A paid add-on, off unless your workspace has it.");
+        expect(html).not.toContain("An optional setting");
+    });
+
+    it("the home page claims no feature that is not built", () => {
+        expect(renderToStaticMarkup(<Home />)).not.toMatch(/Pipedrive|Attio|Salesforce|phone number|credits|SIEM|air-gapped|signed (audit )?logs|never learns/i);
     });
 
     it("the affiliate page sends interest to the contact form and promises no commission", () => {
