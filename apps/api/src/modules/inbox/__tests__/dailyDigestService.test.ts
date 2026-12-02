@@ -23,6 +23,7 @@ vi.mock("resend", () => ({
 
 import { collectDigestData, isDigestEmpty, renderDigestEmail, runDailyDigest, type DigestData } from "../dailyDigestService";
 import { localDate, localDayRange, localHour } from "../localDay";
+import { emailStats } from "@/lib/emailHealth";
 
 // 08:15 IST on 2026-09-30.
 const eightFifteenIst = new Date("2026-09-30T02:45:00Z");
@@ -272,6 +273,24 @@ describe("runDailyDigest", () => {
 
         expect(mockDb.digestLog.delete).toHaveBeenCalledWith({ where: { userId_sentOn: { userId: "user-1", sentOn: new Date("2026-09-30T00:00:00Z") } } });
         expect(result).toMatchObject({ sent: 0, failed: 1 });
+        consoleError.mockRestore();
+    });
+
+    it("tells the worker heartbeat what happened, by status code only", async () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const before = emailStats();
+        await runDailyDigest(eightFifteenIst);
+        expect(emailStats()).toMatchObject({ emailSent: before.emailSent + 1, emailFailed: before.emailFailed });
+
+        sendEmail.mockResolvedValue({ data: null, error: { message: "domain not verified", name: "validation_error", statusCode: 403 } });
+        await runDailyDigest(eightFifteenIst);
+        expect(emailStats()).toMatchObject({ emailSent: before.emailSent + 1, emailFailed: before.emailFailed + 1, lastEmailErrorStatus: 403 });
+
+        // Our own failure before reaching Resend is told apart from Resend's.
+        mockDb.digestLog.create.mockRejectedValue(new Error("db down"));
+        await runDailyDigest(eightFifteenIst);
+        expect(emailStats()).toMatchObject({ emailFailed: before.emailFailed + 2, lastEmailErrorStatus: -1 });
+        expect(JSON.stringify(emailStats())).not.toMatch(/@|domain|db down/);
         consoleError.mockRestore();
     });
 });

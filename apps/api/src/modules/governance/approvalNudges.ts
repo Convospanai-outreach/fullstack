@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { noteEmailFailed, noteEmailSent } from "@/lib/emailHealth";
 import { appUrl } from "@/lib/appUrl";
 import { SYSTEM_EMAIL_FROM } from "@/lib/notifications";
 import { logger } from "@/lib/logger";
@@ -110,14 +111,17 @@ export async function sendApprovalNudges(now: Date = new Date()) {
                         .catch((error: unknown) => ({ error }));
                     if (response.error) {
                         failed++;
+                        noteEmailFailed((response.error as { statusCode?: number | null }).statusCode);
                     } else {
                         sent++;
+                        noteEmailSent();
                         result.emails++;
                     }
                 }
             }
         } catch (error) {
             failed++;
+            noteEmailFailed(-1);
             logger.error(`[ApprovalNudge] Failed for team ${teamId}: ${error instanceof Error ? error.message : error}`);
         }
 

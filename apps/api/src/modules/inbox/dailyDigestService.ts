@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { noteEmailFailed, noteEmailSent } from "@/lib/emailHealth";
 import { appBaseUrl } from "@/lib/appUrl";
 import { emailLogoHtml } from "@/lib/brandEmail";
 import { DEFAULT_TIMEZONE, localDate, localDayRange, localHour, localMonth } from "./localDay";
@@ -282,13 +283,16 @@ export async function runDailyDigest(now = new Date()) {
                 .send({ from: SYSTEM_EMAIL_FROM, to: user.email, subject: email.subject, html: email.html, text: email.text })
                 .catch((error: unknown) => ({ error }));
             if (response?.error) {
+                noteEmailFailed((response.error as { statusCode?: number | null }).statusCode);
                 // Release the claim so a later run in the same hour (e.g. after a restart) can retry.
                 await prisma.digestLog.delete({ where: claimKey }).catch(() => undefined);
                 throw new Error("RESEND_SEND_FAILED");
             }
+            noteEmailSent();
             result.sent++;
         } catch (error) {
             result.failed++;
+            if (!(error instanceof Error && error.message === "RESEND_SEND_FAILED")) noteEmailFailed(-1);
             console.error(`[Digest] Failed for user ${user.id}:`, error instanceof Error ? error.message : error);
         }
     }
