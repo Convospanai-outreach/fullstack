@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type DnsState = "points_here" | "elsewhere" | "missing" | "unknown";
+type DnsState = "points_here" | "unconfirmed" | "elsewhere" | "missing" | "unknown";
 
 interface DnsCheck {
     state: DnsState;
@@ -17,6 +17,8 @@ export function dnsMessage(check: DnsCheck | null, domain: string, target: strin
     switch (check.state) {
         case "points_here":
             return { tone: "ok", text: "Your DNS is correct. We are now issuing the secure certificate; this usually takes a few minutes and the status above updates by itself." };
+        case "unconfirmed":
+            return { tone: "wait", text: `${domain} has no CNAME we can see, only addresses on Cloudflare, so DNS alone can't confirm it points at ${target}. Make sure the record above is added at your DNS provider; the status above turns Active once Cloudflare verifies it.` };
         case "elsewhere":
             return { tone: "fix", text: `${domain} points to ${check.found.join(", ")}, not to ${target}. Change that record to ${target}. If it is an A record, delete it first; a name can have only one kind of record.` };
         case "missing":

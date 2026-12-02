@@ -22,9 +22,9 @@ describe("checkDomainDns", () => {
         expect(r).toEqual({ state: "elsewhere", found: ["other.host.net"] });
     });
 
-    it("accepts a flattened root domain whose addresses match our host's", async () => {
+    it("does not call a root domain correct just because it shares Cloudflare addresses with our host", async () => {
         const r = await checkDomainDns("example.com", "pages.craftmyfunnel.live", resolver(noData, { "example.com": ["104.1.1.1"], "pages.craftmyfunnel.live": ["104.1.1.1", "104.1.1.2"] }));
-        expect(r.state).toBe("points_here");
+        expect(r.state).toBe("unconfirmed");
     });
 
     it("reports addresses that are not ours as pointing elsewhere", async () => {
