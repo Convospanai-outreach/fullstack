@@ -117,14 +117,6 @@ const ALLOWLIST = new Map([
         "beyond that. Drop this entry once picomatch ships a release above 4.0.7 " +
         "and the lockfile moves to it.",
     ],
-    [
-        "GHSA-c859-jr93-m5j4",
-        "minimatch 9.0.9 (moderate): minimatch.escape() output can match more or less than the input. " +
-        "Only copy is googleapis -> googleapis-common@8.0.3 -> gaxios@7.1.3 -> rimraf@5 -> glob@10. " +
-        "gaxios 7.1.3 lists rimraf as a dependency but its build never loads it, so glob and " +
-        "minimatch.escape() are unreachable. The only fix is minimatch 11.0.8, which glob 10 does " +
-        "not accept. Remove this entry when googleapis moves to googleapis-common 9 (gaxios 8, no rimraf).",
-    ],
 ]);
 
 function runAudit() {
