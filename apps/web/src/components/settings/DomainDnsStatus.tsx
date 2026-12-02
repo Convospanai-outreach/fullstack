@@ -31,7 +31,9 @@ export function DomainDnsStatus({ id, domain, target, onActive }: { id: string; 
     const [checking, setChecking] = useState(false);
     // Held in a ref so a parent that re-renders (and re-creates onActive) does not restart the polling.
     const onActiveRef = useRef(onActive);
-    onActiveRef.current = onActive;
+    useEffect(() => {
+        onActiveRef.current = onActive;
+    }, [onActive]);
 
     const run = useCallback(async () => {
         setChecking(true);
