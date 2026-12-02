@@ -205,7 +205,7 @@ describe("WorkerManager maintenance tick", () => {
         await (manager as any).handleMaintenanceTick();
 
         expect(recordHeartbeat).toHaveBeenCalledTimes(1);
-        expect(recordHeartbeat).toHaveBeenCalledWith("worker", expect.any(Date), { uptimeSec: 1, rssMb: 100, heapUsedMb: 50, activeJobs: 0, emailKeySet: expect.any(Number) });
+        expect(recordHeartbeat).toHaveBeenCalledWith("worker", expect.any(Date), { uptimeSec: 1, rssMb: 100, heapUsedMb: 50, activeJobs: 0, emailKeySet: expect.any(Number), emailSent: 0, emailFailed: 0, lastEmailErrorStatus: 0 });
     });
 
     it("reports whether the worker can send email, without the key", async () => {

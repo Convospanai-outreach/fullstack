@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { emailStats } from "@/lib/emailHealth";
 
 type Row = { id: string; teamId: string; status: string; createdAt: Date; autoDenyAt: Date | null; nudgedAt: Date | null; leadName?: string };
 const h = vi.hoisted(() => ({
@@ -144,6 +145,15 @@ describe("when a send fails", () => {
         expect((await sendApprovalNudges(now)).failed).toBe(1);
         expect(h.rows[0].nudgedAt).toBeNull();
         expect((await sendApprovalNudges(hours(0.25))).emails).toBe(1);
+    });
+
+    it("tells the worker heartbeat about each send", async () => {
+        const before = emailStats();
+        h.email.mockResolvedValueOnce({ data: null, error: { message: "down", statusCode: 503 } });
+        await sendApprovalNudges(now);
+        expect(emailStats()).toMatchObject({ emailFailed: before.emailFailed + 1, lastEmailErrorStatus: 503 });
+        await sendApprovalNudges(hours(0.25));
+        expect(emailStats()).toMatchObject({ emailSent: before.emailSent + 1, emailFailed: before.emailFailed + 1 });
     });
 
     it("counts a thrown email error as a failure, and does not email anyone twice when only some sends failed", async () => {

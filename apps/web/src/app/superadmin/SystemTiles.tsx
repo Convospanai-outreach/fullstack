@@ -10,7 +10,7 @@ export type SystemHealth = {
     state: "active" | "stale" | "unknown";
     lastSeenAt: string | null;
     startedAt: string | null;
-    stats: { rssMb?: number; activeJobs?: number; emailKeySet?: number } | null;
+    stats: { rssMb?: number; activeJobs?: number; emailKeySet?: number; emailSent?: number; emailFailed?: number; lastEmailErrorStatus?: number } | null;
   };
   queue: { overdueJobs: number; oldestOverdueAt: string | null };
 };
@@ -66,6 +66,9 @@ export default function SystemTiles({ system }: { system: SystemHealth | undefin
           `Last seen ${ago(worker.lastSeenAt)}`,
           worker.stats?.rssMb !== undefined ? `${worker.stats.rssMb} MB memory` : null,
           worker.stats?.emailKeySet === 0 ? "RESEND_API_KEY not set: no daily digests or approval reminders" : null,
+          worker.stats?.emailFailed
+            ? `${worker.stats.emailFailed} email(s) failed since start (last: ${worker.stats.lastEmailErrorStatus === -1 ? "our code, before sending" : `Resend HTTP ${worker.stats.lastEmailErrorStatus}`})`
+            : null,
           queue.overdueJobs ? `${queue.overdueJobs} jobs overdue since ${ago(queue.oldestOverdueAt)}` : "queue on time",
         ]
           .filter(Boolean)
