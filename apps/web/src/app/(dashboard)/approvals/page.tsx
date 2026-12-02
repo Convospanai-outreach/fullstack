@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { toast } from "sonner";
-import { Check, AlertCircle, Clock } from "lucide-react";
+import { Check, AlertCircle, Clock, Info } from "lucide-react";
+import { CAPSULE_ACTIONS, ContextCapsule } from "@/components/approvals/ContextCapsule";
 import { getExpiryState, formatTimeLeft } from "@/lib/approvalExpiry";
 import { StalledNudgeList } from "@/components/overseer/StalledNudgeList";
 import { ApprovalRecord } from "@/components/approvals/ApprovalRecord";
@@ -265,6 +266,15 @@ export default function ApprovalsPage() {
                 </GlassCard>
             ) : (
                 <div className="grid gap-4">
+                    {requests.some((r) => CAPSULE_ACTIONS.has(r.actionType)) && (
+                        <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm text-foreground">
+                            <Info className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                            <p>
+                                Before approving the next email to someone, open its <span className="font-medium">Context before you approve</span>: what they said so far,
+                                who the campaign targets and how this person likes to be written to. Edit the email if it does not fit.
+                            </p>
+                        </div>
+                    )}
                     {selectable.length > 1 && (
                         <div className="flex flex-wrap items-center gap-3 text-sm">
                             <label className="flex items-center gap-2 text-muted-foreground">
@@ -401,6 +411,7 @@ export default function ApprovalsPage() {
                                             "{req.reason}"
                                         </div>
                                     )}
+                                    {CAPSULE_ACTIONS.has(req.actionType) && <ContextCapsule approvalId={req.id} />}
                                 </div>
                             </div>
 
