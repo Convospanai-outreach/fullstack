@@ -28,7 +28,7 @@ export function visibleStepIds(stepIds: readonly number[], mode: OutreachMode | 
 
 /** The visible step after `current`, or null when it is the last one. */
 export function nextStepId(visible: readonly number[], current: number): number | null {
-    // By position, not by id: the scan step (id 15) sits between steps 2 and 3.
+    // By position, not by id: the wizard's order is not the id order.
     const index = visible.indexOf(current);
     return index >= 0 ? visible[index + 1] ?? null : null;
 }

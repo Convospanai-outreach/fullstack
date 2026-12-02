@@ -25,7 +25,7 @@ describe("setup steps by outreach mode", () => {
         expect(previousStepId(personal, 1)).toBeNull();
     });
 
-    it("follows the wizard's order, not the id order: the scan step (15) sits between 2 and 3", () => {
+    it("follows the wizard's order, not the id order", () => {
         const order = [1, 2, 15, 3, 4];
         expect(nextStepId(order, 2)).toBe(15);
         expect(nextStepId(order, 15)).toBe(3);

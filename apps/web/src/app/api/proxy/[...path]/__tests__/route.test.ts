@@ -115,7 +115,7 @@ describe("forwardRequest timeout (roadmap B-05)", () => {
         expect(init.signal).toBeInstanceOf(AbortSignal);
     });
 
-    it("gives the website scan longer than 15s but still bounds other paths at 15s", async () => {
+    it("gives a drip playbook draft longer than 15s but still bounds other paths at 15s", async () => {
         vi.useFakeTimers();
         try {
             global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 200 })) as any;
@@ -130,8 +130,8 @@ describe("forwardRequest timeout (roadmap B-05)", () => {
             await call(["drip-playbooks", "draft"]);
             await call(["workflows", "wf-1"]);
             const delays = spy.mock.calls.map((c) => c[1]);
-            expect(delays.filter((d) => d === 90_000)).toHaveLength(2);
-            expect(delays).toContain(15_000);
+            expect(delays.filter((d) => d === 90_000)).toHaveLength(1);
+            expect(delays.filter((d) => d === 15_000)).toHaveLength(2);
         } finally {
             vi.useRealTimers();
             vi.restoreAllMocks();
