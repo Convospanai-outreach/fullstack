@@ -17,15 +17,13 @@ test("homepage industry links name their destinations", async ({ page }) => {
     await expect(links.first()).toHaveAttribute("href", "/industries/cybersecurity");
 });
 
-test("homepage workflow shows each step's photo in a native figure", async ({ page }) => {
+test("homepage shows each workflow step's photo, described and loaded", async ({ page }) => {
     await page.goto("/");
-    const panel = page.getByRole("tabpanel");
-    const tabs = page.getByRole("tab");
-    await expect(tabs).toHaveCount(6);
+    // The six CMS step photos appear across the feature sections and the closing band.
+    const photos = page.locator("picture.phx-photo img");
+    await expect(photos).toHaveCount(6);
     for (let i = 0; i < 6; i++) {
-        await tabs.nth(i).click();
-        await expect(panel).toHaveAccessibleName(await tabs.nth(i).innerText());
-        const photo = panel.getByRole("figure").getByRole("img");
+        const photo = photos.nth(i);
         await expect(photo).toHaveAttribute("alt", /\S/);
         await photo.scrollIntoViewIfNeeded();
         await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
