@@ -45,7 +45,7 @@ import DomainsStep from "@/components/setup/DomainsStep";
 import EdgeNodePairingSection from "@/components/setup/EdgeNodePairingSection";
 import AiMaskingSection from "@/components/setup/AiMaskingSection";
 import WebsiteScanStep, { websiteScanPayload } from "@/components/setup/WebsiteScanStep";
-import { signupWebsite } from "@/lib/signupWebsite";
+import { forgetSignupWebsite, signupWebsite } from "@/lib/signupWebsite";
 import { HourglassBuddy } from "@/components/setup/HourglassBuddy";
 import { SetupIntro } from "@/components/setup/SetupIntro";
 
@@ -357,6 +357,8 @@ export default function SetupWizardPage() {
           if (!res.ok) {
             throw new Error(data.error || `Failed to save setup step ${stepId}.`);
           }
+          // The website is now on the account, so the one kept from signup is no longer needed.
+          if (stepId === 15) forgetSignupWebsite();
         }
       }
 

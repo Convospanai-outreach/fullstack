@@ -9,7 +9,7 @@ import { LogoMark } from "@/components/brand/LogoMark";
 import LinkedInSignInButton from "@/components/auth/LinkedInSignInButton";
 import TermsConsentCheckbox from "@/components/auth/TermsConsentCheckbox";
 import PartnerReferralConsent from "@/components/auth/PartnerReferralConsent";
-import { rememberSignupWebsite } from "@/lib/signupWebsite";
+import { forgetSignupWebsite, rememberSignupWebsite } from "@/lib/signupWebsite";
 
 function handleOAuthSignup(provider: "google" | "linkedin", inviteToken: string | undefined) {
     // Google's OAuth redirect can't carry arbitrary metadata, so the invite
@@ -114,7 +114,8 @@ export default function SignupPage() {
     // The homepage sign-up box sends the visitor here with their email; just a convenience, the field stays editable.
     const initialEmail = (searchParams.get("email") ?? "").trim().slice(0, 254);
     const website = searchParams.get("website");
-    useEffect(() => { if (website) rememberSignupWebsite(website); }, [website]);
+    // A signup without a website clears one left in this browser by someone else's signup.
+    useEffect(() => { if (website) rememberSignupWebsite(website); else forgetSignupWebsite(); }, [website]);
 
     return (
         <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground">
