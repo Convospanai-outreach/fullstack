@@ -14,6 +14,10 @@ reported as spam or phishing can get the whole domain blocklisted.
 5. Sets pages.<zone> as the Cloudflare for SaaS fallback origin, if SaaS is on
 6. Checks the excluded names still answer as before, and prints the app settings
 
+Before anything changes it checks the token's permissions, that Node and wrangler are installed, that
+Cloudflare for SaaS is on, and that the zone has no mail records; any problem is listed in plain words and
+the script stops (a dry run still shows the plan). --env-file saves the app settings, never the token.
+
 Safe to run more than once. --dry-run only reads and prints the plan.
 
 The API token needs: Zone Read, DNS Edit, Workers Routes Edit and SSL and
@@ -91,10 +95,59 @@ def deploy_worker(token, account_id, pages_host):
         sys.exit("wrangler deploy failed; nothing after the DNS record was changed.")
 
 
+def preflight(token, zone_id, account_id):
+    """Read-only probes, one per permission the setup needs. Returns the plain-words problems found."""
+    probes = [
+        ("read DNS records", "Zone > DNS > Edit", f"/zones/{zone_id}/dns_records", "?per_page=1"),
+        ("read Worker routes", "Zone > Workers Routes > Edit", f"/zones/{zone_id}/workers/routes", ""),
+        ("read Worker scripts", "Account > Workers Scripts > Edit", f"/accounts/{account_id}/workers/scripts", ""),
+        ("read the KV namespace list", "Account > Workers KV Storage > Edit", f"/accounts/{account_id}/storage/kv/namespaces", "?per_page=1"),
+    ]
+    problems = []
+    for what, permission, path, query in probes:
+        try:
+            cf(token, "GET", path, query=query)
+            print(f"  ok       can {what}")
+        except CloudflareError as e:
+            print(f"  MISSING  cannot {what} ({e})")
+            problems.append(f"Add the token permission '{permission}'.")
+    try:
+        cf(token, "GET", f"/zones/{zone_id}/custom_hostnames/fallback_origin")
+        print("  ok       Cloudflare for SaaS is on and readable")
+    except CloudflareError as e:
+        if "1456" in str(e):
+            print("  MISSING  Cloudflare for SaaS is not switched on for this zone")
+            problems.append("Switch on Cloudflare for SaaS: zone > SSL/TLS > Custom Hostnames, then run this again.")
+        else:
+            print(f"  MISSING  cannot read Custom Hostnames ({e})")
+            problems.append("Add the token permission 'Zone > SSL and Certificates > Edit'.")
+    if not shutil.which("npx"):
+        print("  MISSING  Node.js (npx) was not found")
+        problems.append("Install Node.js, then run `npm install` in workers/landing-pages.")
+    elif not os.path.isdir(os.path.join(WORKER_DIR, "node_modules", "wrangler")):
+        print("  MISSING  wrangler is not installed in workers/landing-pages")
+        problems.append("Run `npm install` in workers/landing-pages.")
+    else:
+        print("  ok       Node.js and wrangler are installed")
+    return problems
+
+
+def zone_handles_email(records):
+    """True when the zone already carries mail records: a page flagged as spam could take that mail down with it."""
+    for r in records:
+        if r["type"] == "MX":
+            return True
+        if r["type"] == "TXT" and r["content"].strip('"').lower().startswith("v=spf1"):
+            return True
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="Set up a Cloudflare zone to host customer landing pages.")
     parser.add_argument("zone", help="the domain on Cloudflare, e.g. landing-domain.example")
     parser.add_argument("--dry-run", action="store_true", help="read only; print what would change")
+    parser.add_argument("--env-file", help="also write the app settings (no secrets) to this file, ready to copy to Render and the VMs")
+    parser.add_argument("--allow-email-zone", action="store_true", help="use a zone that already has mail records (not recommended)")
     args = parser.parse_args()
     token = os.environ.get("CLOUDFLARE_API_TOKEN", "")
     if not token:
@@ -108,6 +161,20 @@ def main():
         sys.exit(f"{zone_name} is not a zone this token can see. Add it to Cloudflare first.")
     zone_id, account_id = zones[0]["id"], zones[0]["account"]["id"]
     print(f"Zone {zone_name}: {zone_id} (account {account_id})")
+
+    print("\nChecking the token and tools (nothing is changed yet):")
+    problems = preflight(token, zone_id, account_id)
+    mail_check = cf(token, "GET", f"/zones/{zone_id}/dns_records", query="?per_page=500")
+    if zone_handles_email(mail_check) and not args.allow_email_zone:
+        problems.append(f"{zone_name} already has mail records (MX or SPF). Use a domain that does nothing else, or pass --allow-email-zone if you accept the risk.")
+    if problems:
+        print("\nFix these first, then run the same command again:")
+        for p in problems:
+            print(f"  - {p}")
+        if not args.dry_run:
+            sys.exit(1)
+        print("\n(dry run: continuing to show the rest of the plan)")
+    print()
 
     namespaces = cf(token, "GET", f"/accounts/{account_id}/storage/kv/namespaces", query="?per_page=100")
     kv = next((n for n in namespaces if n["title"] == KV_TITLE), None)
@@ -173,10 +240,26 @@ def main():
             print(f"Checked {len(keep)} existing name(s); all answer as before.")
         print(f"{pages_host}/ answers {http_status(pages_host)} (404 is expected: no page at the root).")
 
+    settings = [
+        f"CLOUDFLARE_ZONE_ID={zone_id}",
+        f"CLOUDFLARE_ACCOUNT_ID={account_id}",
+        f"CLOUDFLARE_KV_NAMESPACE_ID={kv['id']}",
+        f"LANDING_PAGES_CNAME_TARGET={pages_host}",
+    ]
     print("\nApp settings (Render craftmyfunnel-web and both Oracle VMs):")
-    print(f"  CLOUDFLARE_ZONE_ID={zone_id}\n  CLOUDFLARE_ACCOUNT_ID={account_id}\n  CLOUDFLARE_KV_NAMESPACE_ID={kv['id']}")
-    print(f"  LANDING_PAGES_CNAME_TARGET={pages_host}   (Render only)")
+    for line in settings:
+        print(f"  {line}" + ("   (Render only)" if line.startswith("LANDING_PAGES_CNAME_TARGET") else ""))
     print("  CLOUDFLARE_API_TOKEN=<a token with SSL and Certificates Edit on the zone + Workers KV Storage Edit>")
+    if args.env_file:
+        # Identifiers only: the API token is never written to disk by this script.
+        with open(args.env_file, "w", encoding="utf-8") as f:
+            f.write("\n".join(settings) + "\n")
+        print(f"\nSaved the settings above (without the token) to {args.env_file}.")
+
+    print("\nNext steps:")
+    print("  1. Add the settings to Render craftmyfunnel-web and both Oracle VMs, then redeploy web and recreate the API containers.")
+    print("  2. In the app: Settings > Branding > Domains, connect a test domain, add the CNAME it shows, and wait for Active.")
+    print("  3. Publish a page, pick it as the domain's home page, and open the domain to confirm it loads.")
 
 
 if __name__ == "__main__":
