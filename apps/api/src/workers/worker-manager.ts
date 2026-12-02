@@ -129,7 +129,8 @@ export class WorkerManager {
         if (now - this.lastHeartbeatTick >= this.heartbeatInterval) {
             this.lastHeartbeatTick = now;
             await this.runSweep("Heartbeat", async () => {
-                await recordHeartbeat("worker", this.startedAt, { ...processStats(), activeJobs: this.activeJobs.size });
+                // emailKeySet: whether this process can send the daily digest and approval reminders (1/0, never the key).
+                await recordHeartbeat("worker", this.startedAt, { ...processStats(), activeJobs: this.activeJobs.size, emailKeySet: process.env["RESEND_API_KEY"] ? 1 : 0 });
             });
         }
 

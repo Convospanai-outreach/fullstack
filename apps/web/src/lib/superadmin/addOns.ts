@@ -100,7 +100,7 @@ export async function giveNotice(teamId: string, teamName: string, addOn: AddOn,
         emailed = await tellAdmins(teamId, `${NAMES[addOn]} ends on ${formatDate(endsAt)}`, [
             `The paid add-on "${NAMES[addOn]}" for your workspace ${teamName} ends on ${formatDate(endsAt)}.`,
             AFTER[addOn],
-            "To keep it, reply to this email before then.",
+            "To keep it, contact us before then: https://craftmyfunnel.live/contact",
         ]);
     } finally {
         if (emailed === 0) await prisma.organizationPolicy.updateMany({ where: { organizationId: teamId, [field]: endsAt }, data: { [field]: null } });
@@ -135,5 +135,5 @@ export async function switchOff(teamId: string, teamName: string, addOn: AddOn, 
             });
         }
     });
-    return { emailed: await tellAdmins(teamId, `${NAMES[addOn]} is now off`, [`The paid add-on "${NAMES[addOn]}" for your workspace ${teamName} has ended and is now off.`, AFTER[addOn].replace(/^After that, /, "From now on, "), "To get it back, reply to this email."]) };
+    return { emailed: await tellAdmins(teamId, `${NAMES[addOn]} is now off`, [`The paid add-on "${NAMES[addOn]}" for your workspace ${teamName} has ended and is now off.`, AFTER[addOn].replace(/^After that, /, "From now on, "), "To get it back, contact us: https://craftmyfunnel.live/contact"]) };
 }
