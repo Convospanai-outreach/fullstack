@@ -129,7 +129,7 @@ export const PRODUCTS: Product[] = [
   {
     slug: "covospan-edge", name: "Covospan EDGE", short: "Paid add-on node that masks personal data before AI reads it.",
     metaTitle: "Covospan EDGE: PII Masking Node for GDPR & DPDP | CraftMyFunnel",
-    metaDescription: "An optional node that replaces the names, emails and phone numbers it recognises with placeholders before connected AI steps read the text, and logs counts, never the values.",
+    metaDescription: "A paid add-on node that replaces the names, emails and phone numbers it recognises with placeholders before connected AI steps read the text, and logs counts, never the values.",
     eyebrow: "Product · Covospan EDGE · GDPR · DPDP", title: "Mask personal data before AI reads it.",
     lead: "Covospan EDGE is a paid add-on: a node you run on your own hardware. For the steps connected to it, such as sorting email replies, it replaces the personal data it recognises before the text goes to an AI model.",
     problem: { title: "GDPR and DPDP buyers ask one question first: what does the AI see?", body: "European buyers under GDPR and Indian buyers preparing for DPDP enforcement in May 2027 want to know which personal data reaches a model. EDGE reduces what the connected steps send, and keeps a record of what was masked." },

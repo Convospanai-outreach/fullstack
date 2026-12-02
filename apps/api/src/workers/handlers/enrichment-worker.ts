@@ -160,9 +160,10 @@ export async function handleLeadEnrichment(payload: JobPayload) {
         // via the free GET /v4/profile lookup instead of re-submitting.
         if (teamId) {
             try {
-                const { CrystalService } = await import("@/modules/crystal-knows/service/crystalService");
-                const crystalResult = await CrystalService.findOrCreateProfile(
+                const { lookUpLeadPersonality } = await import("@/modules/crystal-knows/service/leadPersonality");
+                await lookUpLeadPersonality(
                     teamId,
+                    leadId,
                     {
                         full_name: knownName || undefined,
                         email: enrichmentData.email || lead.email || undefined,
@@ -170,36 +171,8 @@ export async function handleLeadEnrichment(payload: JobPayload) {
                         job_title: lead.jobTitle || undefined,
                         company_name: hunterCompanyPromotion || lead.company || undefined,
                     },
-                    { recordId: `lead:${leadId}`, maxWaitMs: 20_000 }
+                    { maxWaitMs: 20_000 }
                 );
-
-                if (crystalResult.state === "found") {
-                    // Persist reusable guidance so drafts and the lead page never need a live Crystal call.
-                    // Best-effort (returns null on failure) - enrichment still stores the profile without it.
-                    const guidance = await CrystalService.generatePersonalityGuidance(teamId, {
-                        id: crystalResult.profile.id,
-                        objective: "communicate effectively with this person",
-                    });
-                    const current = await prisma.lead.findUnique({ where: { id: leadId }, select: { enrichedData: true } });
-                    const currentEnrichedData = (current?.enrichedData as Record<string, any>) || {};
-                    await prisma.lead.update({
-                        where: { id: leadId },
-                        data: {
-                            enrichedData: {
-                                ...currentEnrichedData,
-                                crystalKnows: {
-                                    profileId: crystalResult.profile.id,
-                                    personalities: crystalResult.profile.personalities ?? null,
-                                    guidance,
-                                    receivedAt: new Date().toISOString(),
-                                },
-                            },
-                        },
-                    });
-                    await recordLeadDataSources([
-                        { leadId, field: "enrichedData.crystalKnows", source: "CRYSTAL_KNOWS", value: crystalResult.profile.id },
-                    ]);
-                }
             } catch (error) {
                 logger.warn("Failed to enrich lead with Crystal Knows:", { leadId, error: error instanceof Error ? error.message : error });
             }

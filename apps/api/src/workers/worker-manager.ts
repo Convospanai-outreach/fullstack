@@ -2,6 +2,7 @@ import { JobClaim, JobClaimLostError, JobQueue } from "@/lib/queue";
 import { schedulerService } from "@/modules/scheduler/schedulerService";
 import { worker } from "./job-processor";
 import { processStats, recordHeartbeat } from "@/lib/serviceHeartbeat";
+import { emailStats } from "@/lib/emailHealth";
 
 function safeErrorType(error: unknown) {
     return error instanceof Error && error.name ? error.name : "UnknownError";
@@ -129,7 +130,9 @@ export class WorkerManager {
         if (now - this.lastHeartbeatTick >= this.heartbeatInterval) {
             this.lastHeartbeatTick = now;
             await this.runSweep("Heartbeat", async () => {
-                await recordHeartbeat("worker", this.startedAt, { ...processStats(), activeJobs: this.activeJobs.size });
+                // emailKeySet: whether this process can send the daily digest and approval reminders (1/0, never the key);
+                // emailStats: how those sends went since start (see emailHealth.ts).
+                await recordHeartbeat("worker", this.startedAt, { ...processStats(), activeJobs: this.activeJobs.size, emailKeySet: process.env["RESEND_API_KEY"] ? 1 : 0, ...emailStats() });
             });
         }
 

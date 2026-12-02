@@ -205,7 +205,19 @@ describe("WorkerManager maintenance tick", () => {
         await (manager as any).handleMaintenanceTick();
 
         expect(recordHeartbeat).toHaveBeenCalledTimes(1);
-        expect(recordHeartbeat).toHaveBeenCalledWith("worker", expect.any(Date), { uptimeSec: 1, rssMb: 100, heapUsedMb: 50, activeJobs: 0 });
+        expect(recordHeartbeat).toHaveBeenCalledWith("worker", expect.any(Date), { uptimeSec: 1, rssMb: 100, heapUsedMb: 50, activeJobs: 0, emailKeySet: expect.any(Number), emailSent: 0, emailFailed: 0, lastEmailErrorStatus: 0 });
+    });
+
+    it("reports whether the worker can send email, without the key", async () => {
+        for (const [key, expected] of [["re_secret", 1], ["", 0]] as const) {
+            vi.stubEnv("RESEND_API_KEY", key);
+            vi.mocked(recordHeartbeat).mockClear();
+            await (new WorkerManager() as any).handleMaintenanceTick();
+            const meta = vi.mocked(recordHeartbeat).mock.calls[0]![2];
+            expect(meta.emailKeySet).toBe(expected);
+            expect(JSON.stringify(meta)).not.toContain("re_secret");
+        }
+        vi.unstubAllEnvs();
     });
 
     it("re-prices plans in INR on the first pass and then daily, not on every pass", async () => {
