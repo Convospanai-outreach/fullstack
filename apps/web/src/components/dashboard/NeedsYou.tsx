@@ -71,7 +71,7 @@ export function NeedsYou({ hasLeads }: { hasLeads: boolean }) {
   const cardDraft = cardEntry?.draft;
   const [headline, subline] =
     approvals > 0
-      ? [`${approvals} ${approvals === 1 ? "draft waits" : "drafts wait"} for your sign-off.`, "Nothing is sent until you approve it."]
+      ? [`${approvals} ${approvals === 1 ? "draft waits" : "drafts wait"} for your sign-off.`, "Nothing is sent until you approve it. Open each email's context in the Inbox first: the conversation so far, the ICP and the person's personality."]
       : items.length > 0
         ? ["A few things need you today.", "Clear these and outreach keeps moving."]
         : hasLeads
