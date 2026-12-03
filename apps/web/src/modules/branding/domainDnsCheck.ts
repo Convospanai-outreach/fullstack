@@ -1,7 +1,7 @@
 // Tells a team, in plain terms, whether their domain's DNS already points at our landing-pages host.
 // The resolver is injected so the logic is testable without a network.
 
-export type DnsState = "points_here" | "elsewhere" | "missing" | "unknown";
+export type DnsState = "points_here" | "unconfirmed" | "elsewhere" | "missing" | "unknown";
 
 export interface DnsResolver {
     resolveCname(host: string): Promise<string[]>;
@@ -36,11 +36,13 @@ export async function checkDomainDns(domain: string, target: string, resolver: D
     if (cnames.length > 0) return { state: "elsewhere", found: cnames };
 
     // No CNAME: a root domain on a provider that flattens CNAMEs answers with plain addresses.
-    // Those match ours when they are the addresses our landing host answers with.
+    // Our landing host sits behind Cloudflare, whose addresses are shared with every other site on
+    // Cloudflare, so matching addresses cannot prove the domain points at us. Say so, and leave the
+    // decision to Cloudflare's own verification (the domain's status).
     const addresses = await lookup(() => resolver.resolve4(domain));
     if (addresses.records.length > 0) {
         const ours = await lookup(() => resolver.resolve4(wanted));
-        if (ours.records.some((ip) => addresses.records.includes(ip))) return { state: "points_here", found: addresses.records };
+        if (ours.records.some((ip) => addresses.records.includes(ip))) return { state: "unconfirmed", found: addresses.records };
         return { state: "elsewhere", found: addresses.records };
     }
     if (cname.failed || addresses.failed) return { state: "unknown", found: [] };
