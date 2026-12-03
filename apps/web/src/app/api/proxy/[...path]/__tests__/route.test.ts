@@ -25,6 +25,13 @@ describe("isWebOwnedPath", () => {
         expect(isWebOwnedPath(["integrations", "smtp", "domain-checks"])).toBe(false);
     });
 
+    it("keeps resend connect/test in apps/web but sends resend domain-checks to apps/api", () => {
+        // Setup's Resend form posts connect through the proxy; apps/api has no such route and answered 404.
+        expect(isWebOwnedPath(["integrations", "resend", "connect"])).toBe(true);
+        expect(isWebOwnedPath(["integrations", "resend", "test"])).toBe(true);
+        expect(isWebOwnedPath(["integrations", "resend", "domain-checks"])).toBe(false);
+    });
+
     describe("settings", () => {
         it("keeps branding and hidden-features web-owned", () => {
             expect(isWebOwnedPath(["settings", "branding"])).toBe(true);

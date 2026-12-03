@@ -148,12 +148,12 @@ export function isWebOwnedPath(pathParts: string[]): boolean {
     }
 
     if (root === "integrations") {
-        // apps/api has no routes at all under integrations/{fbl,microsoft,smtp} - those
+        // apps/api has no routes at all under integrations/{fbl,microsoft,smtp,resend} - those
         // are entirely web-owned. Under integrations/google, apps/api owns domain-checks,
         // mailboxes/sync, and pubsub; apps/web owns oauth/{start,callback} and the base
         // mailboxes endpoint.
-        // The one exception: smtp/domain-checks (DNS readiness for a team's own SMTP domain) is an apps/api route.
-        if (second === "smtp") return third !== "domain-checks";
+        // The one exception: {smtp,resend}/domain-checks (DNS readiness for the sending domain) are apps/api routes.
+        if (second === "smtp" || second === "resend") return third !== "domain-checks";
         if (second === "fbl" || second === "microsoft") return true;
         if (second === "google") {
             if (third === "oauth") return true;
