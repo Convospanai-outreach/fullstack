@@ -98,9 +98,19 @@ export const publishCampaignSchema = z.object({
     requireApproval: z.boolean().optional().default(false),
 });
 
+// Pages published before this fix send Date.now() as their version, which does not fit the 32-bit
+// column. Drop such a value so the server stores the page's own version instead of failing with a 500.
+const MAX_PAGE_VERSION = 2_147_483_647;
+const pageVersionSchema = z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .transform((value) => (value !== undefined && value <= MAX_PAGE_VERSION ? value : undefined));
+
 export const landingLeadPayloadSchema = z.object({
     sessionId: z.string().max(255).optional(),
-    pageVersion: z.number().int().positive().optional(),
+    pageVersion: pageVersionSchema,
     name: z.string().max(200).optional(),
     email: z.string().email().max(320).optional(),
     phone: z.string().max(50).optional(),
@@ -137,7 +147,7 @@ export const landingEventNameEnum = z.enum([
 
 export const landingEventPayloadSchema = z.object({
     sessionId: z.string().max(255).optional(),
-    pageVersion: z.number().int().positive().optional(),
+    pageVersion: pageVersionSchema,
     eventName: landingEventNameEnum,
     eventData: z
         .unknown()
