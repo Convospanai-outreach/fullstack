@@ -115,7 +115,10 @@ def preflight(token, zone_id, account_id):
         cf(token, "GET", f"/zones/{zone_id}/custom_hostnames/fallback_origin")
         print("  ok       Cloudflare for SaaS is on and readable")
     except CloudflareError as e:
-        if "1456" in str(e):
+        if "1551" in str(e):
+            # Custom Hostnames is on; the fallback origin just isn't set yet. This script sets it below.
+            print("  ok       Cloudflare for SaaS is on (fallback origin not set yet; this script sets it)")
+        elif "1456" in str(e):
             print("  MISSING  Cloudflare for SaaS is not switched on for this zone")
             problems.append("Switch on Cloudflare for SaaS: zone > SSL/TLS > Custom Hostnames, then run this again.")
         else:
@@ -221,7 +224,8 @@ def main():
     except CloudflareError as e:
         saas_on = "1456" not in str(e)
         current = None
-        if saas_on:
+        # 1551 = Custom Hostnames is on but no fallback origin is set yet: carry on and set it.
+        if saas_on and "1551" not in str(e):
             raise
     if not saas_on:
         print("Cloudflare for SaaS is off: switch it on (SSL/TLS -> Custom Hostnames), then run this again.")
