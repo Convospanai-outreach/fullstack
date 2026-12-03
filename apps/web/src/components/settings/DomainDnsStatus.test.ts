@@ -12,6 +12,12 @@ describe("dnsMessage", () => {
         expect(m.text).toContain("certificate");
     });
 
+    it("does not claim success when only shared addresses match", () => {
+        const m = dnsMessage({ state: "unconfirmed", found: ["104.1.1.1"] }, "example.com", "pages.x.live");
+        expect(m.tone).toBe("wait");
+        expect(m.text).not.toContain("is correct");
+    });
+
     it("names the wrong target and what to change it to", () => {
         const m = dnsMessage({ state: "elsewhere", found: ["old.host.net"] }, "go.example.com", "pages.x.live");
         expect(m.tone).toBe("fix");
