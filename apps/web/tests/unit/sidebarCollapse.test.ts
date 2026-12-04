@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { readSidebarCollapsed, SIDEBAR_COLLAPSED_KEY, sidebarWidthVar, writeSidebarCollapsed } from "@/components/dashboard/sidebarCollapse";
+import { describe, expect, it, vi } from "vitest";
+import { browserStorage, readSidebarCollapsed, SIDEBAR_COLLAPSED_KEY, sidebarWidthVar, writeSidebarCollapsed } from "@/components/dashboard/sidebarCollapse";
 
 function memoryStorage(initial: Record<string, string> = {}) {
     const data = { ...initial };
@@ -33,6 +33,12 @@ describe("sidebar collapse", () => {
         expect(readSidebarCollapsed(blocked)).toBe(false);
         expect(() => writeSidebarCollapsed(blocked, true)).not.toThrow();
         expect(() => writeSidebarCollapsed(undefined, true)).not.toThrow();
+    });
+
+    it("treats a throwing localStorage getter as no storage", () => {
+        vi.stubGlobal("window", { get localStorage(): Storage { throw new Error("blocked"); } });
+        expect(browserStorage()).toBeNull();
+        vi.unstubAllGlobals();
     });
 
     it("gives the page the full width when collapsed", () => {

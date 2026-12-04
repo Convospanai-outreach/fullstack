@@ -32,7 +32,7 @@ interface DashboardHeaderProps {
 
 export function DashboardHeader({ onToggleSidebar, collapsed = false, onToggleCollapse }: DashboardHeaderProps) {
   return (
-    <header className="fixed top-0 left-0 lg:left-[var(--sidebar-w,232px)] right-0 h-[51px] border-b border-border z-40 flex items-center gap-3.5 px-7 bg-[var(--header-bg)] backdrop-blur-[16px] transition-[left] duration-300 ease-in-out">
+    <header className="fixed top-0 left-0 lg:left-[var(--sidebar-w,232px)] right-0 h-[51px] border-b border-border z-40 flex items-center gap-3.5 px-7 bg-[var(--header-bg)] backdrop-blur-[16px] transition-[left] duration-300 ease-in-out motion-reduce:transition-none">
       {/* Left: mobile hamburger */}
       <button
         onClick={onToggleSidebar}

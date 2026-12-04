@@ -35,6 +35,26 @@ describe("startDomainWarmup", () => {
         expect(mockPrisma.instantlyWarmupDomain.upsert).toHaveBeenCalledTimes(1);
     });
 
+    it("refuses a warm-up mailbox on a different domain than the one it would vouch for", async () => {
+        process.env["INSTANTLY_API_KEY"] = "platform-key";
+        client.listAccounts.mockResolvedValue([{ email: "warm@other.net", warmupStartedAt: null }]);
+        expect(await startDomainWarmup("t1", "send.example.com", "warm@other.net")).toEqual({ ok: false, reason: "DOMAIN_MISMATCH" });
+        expect(client.enableWarmup).not.toHaveBeenCalled();
+        expect(mockPrisma.instantlyWarmupDomain.upsert).not.toHaveBeenCalled();
+    });
+
+    it("starts a replaced mailbox from zero, and leaves the same mailbox's history alone", async () => {
+        process.env["INSTANTLY_API_KEY"] = "platform-key";
+        client.listAccounts.mockResolvedValue([{ email: "new@send.example.com", warmupStartedAt: null }, { email: "warm@send.example.com", warmupStartedAt: null }]);
+        mockPrisma.instantlyWarmupDomain.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ warmupEmail: "warm@send.example.com" });
+        await startDomainWarmup("t1", "send.example.com", "new@send.example.com");
+        expect(mockPrisma.instantlyWarmupDomain.upsert.mock.calls[0]?.[0].update).toEqual({ warmupEmail: "new@send.example.com", warmupStartedAt: null, lastHealthScore: null, lastSyncedAt: null });
+
+        mockPrisma.instantlyWarmupDomain.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ warmupEmail: "warm@send.example.com" });
+        await startDomainWarmup("t1", "send.example.com", "warm@send.example.com");
+        expect(mockPrisma.instantlyWarmupDomain.upsert.mock.calls[1]?.[0].update).toEqual({ warmupEmail: "warm@send.example.com" });
+    });
+
     it("refuses a mailbox another workspace already uses", async () => {
         process.env["INSTANTLY_API_KEY"] = "platform-key";
         mockPrisma.instantlyWarmupDomain.findUnique.mockResolvedValue({ teamId: "other" });

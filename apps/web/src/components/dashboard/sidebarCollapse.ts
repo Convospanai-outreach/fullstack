@@ -7,6 +7,15 @@ export const SIDEBAR_WIDTH_PX = 232;
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
+// Reading window.localStorage can itself throw (blocked site data), so this never lets that escape.
+export function browserStorage(): StorageLike | null {
+    try {
+        return typeof window === "undefined" ? null : window.localStorage;
+    } catch {
+        return null;
+    }
+}
+
 export function readSidebarCollapsed(storage: StorageLike | null | undefined): boolean {
     try {
         return storage?.getItem(SIDEBAR_COLLAPSED_KEY) === "1";

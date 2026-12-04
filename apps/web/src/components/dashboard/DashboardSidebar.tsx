@@ -148,7 +148,7 @@ export function DashboardSidebar({ isOpen, onClose, collapsed = false }: Dashboa
       <aside
         className={`
           w-[232px] fixed left-0 top-0 bottom-0 bg-[image:var(--sidebar-bg)] text-sidebar-foreground border-r border-sidebar-border shadow-[4px_0_24px_-8px_rgba(26,4,10,.45)] isolate z-50 flex flex-col
-          transition-[transform,visibility] duration-300 ease-in-out
+          transition-[transform,visibility] duration-300 ease-in-out motion-reduce:transition-none
           ${collapsed ? 'lg:-translate-x-full lg:invisible' : 'lg:translate-x-0'}
           ${isOpen ? 'translate-x-0' : '-translate-x-full'}
         `}

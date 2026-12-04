@@ -65,6 +65,7 @@ export async function POST(request: NextRequest) {
             throw error;
         }
         if (!result.ok) {
+            if (result.reason === "DOMAIN_MISMATCH") throw new APIError("The warm-up mailbox must be on the same domain it warms", 400, "WARMUP_EMAIL_DOMAIN_MISMATCH");
             if (result.reason === "MAILBOX_IN_USE") throw new APIError("That warm-up mailbox is already used by another workspace", 409, "MAILBOX_IN_USE");
             if (result.reason === "MAILBOX_NOT_IN_INSTANTLY") throw new APIError("That mailbox is not in the Instantly account yet. Add it there first.", 409, "MAILBOX_NOT_IN_INSTANTLY");
             throw new APIError("Warm-up is not set up yet. Add an Instantly API key or ask support to switch the shared account on.", 409, "INSTANTLY_KEY_MISSING");

@@ -163,6 +163,11 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Add your business postal address in Settings > General, then send again.");
         return { leadId, campaignId, sent: false, held: "postal_address_missing" };
     }
+    // Same for a domain still warming up: hand the claimed approval back instead of deferring it into a silent skip.
+    if ((result as { warmupHold?: boolean } | undefined)?.warmupHold && approvedMessageId && resolvedTeamId) {
+        await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "This sending domain is still warming up. Send again once warm-up is done.");
+        return { leadId, campaignId, sent: false, held: "domain_warming_up" };
+    }
     if (result?.error === "MAILBOX_REPUTATION_HOLD" || result?.error === "TEAM_SENDING_HOLD" || result?.error === "GROWTH_CAP" || result?.error === "POSTAL_ADDRESS_NOT_SET") {
         return { deferredSendingReason: result.error };
     }

@@ -27,7 +27,7 @@ import { JourneyBar } from "@/components/dashboard/JourneyBar";
 import { Omnibox } from "@/components/dashboard/Omnibox";
 import { SectionTabs } from "@/components/dashboard/SectionTabs";
 import { SiteBanner } from "@/components/dashboard/SiteBanner";
-import { readSidebarCollapsed, sidebarWidthVar, writeSidebarCollapsed } from "@/components/dashboard/sidebarCollapse";
+import { browserStorage, readSidebarCollapsed, sidebarWidthVar, writeSidebarCollapsed } from "@/components/dashboard/sidebarCollapse";
 import WelcomeTour from "@/components/onboarding/WelcomeTour";
 
 export default function DashboardShell({
@@ -39,12 +39,12 @@ export default function DashboardShell({
     // Desktop only. Read after mount so the server and first client render agree.
     const [collapsed, setCollapsed] = useState(false);
     useEffect(() => {
-        setCollapsed(readSidebarCollapsed(typeof window === "undefined" ? null : window.localStorage));
+        setCollapsed(readSidebarCollapsed(browserStorage()));
     }, []);
     const toggleCollapsed = () => {
         const next = !collapsed;
         setCollapsed(next);
-        writeSidebarCollapsed(typeof window === "undefined" ? null : window.localStorage, next);
+        writeSidebarCollapsed(browserStorage(), next);
     };
     // Mockup page widths: 1120 (content 1024) by default, 1160 (content 1064) for Reports.
     const wide = usePathname()?.startsWith("/analytics");
@@ -62,7 +62,7 @@ export default function DashboardShell({
             />
 
             {/* Main content area — offset by sidebar width on desktop */}
-            <div className="flex-1 min-w-0 flex flex-col min-h-screen relative lg:pl-[var(--sidebar-w)] transition-[padding] duration-300 ease-in-out">
+            <div className="flex-1 min-w-0 flex flex-col min-h-screen relative lg:pl-[var(--sidebar-w)] transition-[padding] duration-300 ease-in-out motion-reduce:transition-none">
                 <DashboardHeader
                     onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
                     collapsed={collapsed}

@@ -44,19 +44,22 @@ export default function WarmupPage() {
         void load();
     }, [load]);
 
-    const send = async (url: string, method: string, body: unknown, done: string) => {
+    const send = async (url: string, method: string, body: unknown, done: string): Promise<boolean> => {
         setBusy(true);
         setError(null);
         setNotice(null);
         try {
             const res = await fetch(`${API_BASE}${url}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-            if (!res.ok) setError(await readError(res));
-            else {
-                setNotice(done);
-                await load();
+            if (!res.ok) {
+                setError(await readError(res));
+                return false;
             }
+            setNotice(done);
+            await load();
+            return true;
         } catch {
             setError("Request failed. Try again.");
+            return false;
         } finally {
             setBusy(false);
         }
@@ -88,6 +91,23 @@ export default function WarmupPage() {
                     </div>
                 ))}
                 {status?.overrideActive && <p className="text-xs text-warning">An admin has switched the warm-up check off for this workspace.</p>}
+                {canEdit && status && (
+                    <div className="rounded-md border border-border p-4">
+                        <p className="text-sm font-medium">Send while a domain is still warming</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Off by default. Turning it on lets campaigns send from domains that are not warm yet, which can hurt your sender reputation. Every change is recorded in the audit log.
+                        </p>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            aria-pressed={status.overrideActive}
+                            onClick={() => void send("/settings/instantly", "PUT", { warmupGateOverride: !status.overrideActive }, status.overrideActive ? "Warm-up check is back on." : "Warm-up check is off for this workspace.")}
+                            className="mt-3 h-9 rounded-md border border-border px-4 text-sm disabled:opacity-60"
+                        >
+                            {status.overrideActive ? "Turn the warm-up check back on" : "Turn the warm-up check off"}
+                        </button>
+                    </div>
+                )}
             </section>
 
             {canEdit && (
@@ -121,7 +141,7 @@ export default function WarmupPage() {
                         className="mt-3 flex flex-col gap-2 sm:flex-row"
                         onSubmit={(e) => {
                             e.preventDefault();
-                            void send("/settings/instantly", "PUT", { apiKey }, "Your Instantly key was saved.").then(() => setApiKey(""));
+                            void send("/settings/instantly", "PUT", { apiKey }, "Your Instantly key was saved.").then((ok) => ok && setApiKey(""));
                         }}
                     >
                         <input aria-label="Instantly API key" required type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} className="h-9 flex-1 rounded-md border border-border bg-background px-3 text-sm" />

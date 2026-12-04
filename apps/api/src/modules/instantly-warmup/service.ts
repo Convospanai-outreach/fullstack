@@ -75,16 +75,21 @@ export async function startDomainWarmup(teamId: string, sendingDomain: string, w
     if (!apiKey) return { ok: false as const, reason: "NO_API_KEY" as const };
     const domain = sendingDomain.trim().toLowerCase();
     const email = warmupEmail.trim().toLowerCase();
+    // The warm-up mailbox must sit on the domain it vouches for, or its health would release sends for another domain.
+    if (domainOf(email) !== domain) return { ok: false as const, reason: "DOMAIN_MISMATCH" as const };
     // With the shared platform account, a warm-up mailbox is one team's alone.
     const taken = await prisma.instantlyWarmupDomain.findUnique({ where: { warmupEmail: email }, select: { teamId: true } });
     if (taken && taken.teamId !== teamId) return { ok: false as const, reason: "MAILBOX_IN_USE" as const };
     // Enabling a mailbox Instantly does not have would "queue" forever. Say so now instead.
     const accounts = await listAccounts(apiKey);
     if (!accounts.some((account) => account.email === email)) return { ok: false as const, reason: "MAILBOX_NOT_IN_INSTANTLY" as const };
+    const existing = await prisma.instantlyWarmupDomain.findUnique({ where: { teamId_sendingDomain: { teamId, sendingDomain: domain } }, select: { warmupEmail: true } });
+    // A replaced mailbox starts from zero: the old one's age and score say nothing about the new one.
+    const replaced = existing !== null && existing.warmupEmail !== email;
     await prisma.instantlyWarmupDomain.upsert({
         where: { teamId_sendingDomain: { teamId, sendingDomain: domain } },
         create: { teamId, sendingDomain: domain, warmupEmail: email },
-        update: { warmupEmail: email },
+        update: { warmupEmail: email, ...(replaced ? { warmupStartedAt: null, lastHealthScore: null, lastSyncedAt: null } : {}) },
     });
     await enableWarmup(apiKey, [email]);
     return { ok: true as const };

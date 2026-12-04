@@ -79,9 +79,10 @@ export async function listAccounts(apiKey: string): Promise<InstantlyAccount[]> 
             });
         }
         cursor = data.next_starting_after;
-        if (!cursor) break;
+        if (!cursor) return accounts;
     }
-    return accounts;
+    // More pages remain. A partial list would report later mailboxes as missing, so fail instead.
+    throw new InstantlyError("Instantly account list is longer than the pages this client reads", 0);
 }
 
 // POST /api/v2/accounts/warmup/enable with {emails}. It starts a background job, so success here means

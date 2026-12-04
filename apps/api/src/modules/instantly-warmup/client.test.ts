@@ -30,6 +30,12 @@ describe("instantly client", () => {
         expect((init.headers as Record<string, string>)["Authorization"]).toBe(`Bearer ${KEY}`);
     });
 
+    it("fails instead of returning a partial list when more pages remain than it reads", async () => {
+        fetchMock.mockImplementation(async () => json({ items: [{ email: "a@x.com" }], next_starting_after: "more" }));
+        await expect(listAccounts(KEY)).rejects.toBeInstanceOf(InstantlyError);
+        expect(fetchMock).toHaveBeenCalledTimes(20);
+    });
+
     it("posts the emails to enable warm-up", async () => {
         fetchMock.mockResolvedValueOnce(json({ id: "job" }));
         await enableWarmup(KEY, ["w@x.com"]);
