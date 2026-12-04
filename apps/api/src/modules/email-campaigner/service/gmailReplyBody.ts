@@ -1,3 +1,5 @@
+import { ownReplyText } from "@/lib/optOutReader";
+
 // The readable text of a Gmail API message payload (format=full): the plain text part when there is one,
 // otherwise the HTML with the quoted thread cut off. Attachments are skipped.
 
@@ -20,6 +22,7 @@ function findText(part: GmailPart | undefined, mimeType: string): string {
 export function gmailReplyText(payload: unknown): string {
     const root = payload as GmailPart | undefined;
     const plain = findText(root, "text/plain").trim();
-    if (plain) return plain;
+    // Cut the quote here too: the stored text goes to the classifier, and our footer says "unsubscribe".
+    if (plain) return ownReplyText(plain).trim() || plain;
     return findText(root, "text/html").split(HTML_QUOTE_START)[0]!.trim();
 }

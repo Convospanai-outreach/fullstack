@@ -36,6 +36,12 @@ describe("gmailReplyText", () => {
         expect(reading(payload)).not.toBe("OPT_OUT");
     });
 
+    // The model sees the stored text, so the quote must not be part of it at all.
+    it("does not keep the quoted thread of a plain text reply", () => {
+        const text = ["Send times.", "", "On Fri, Sales wrote:", "> Unsubscribe here", ""].join("\r\n");
+        expect(gmailReplyText(part("text/plain", text))).toBe("Send times.");
+    });
+
     it("keeps an opt-out written above an HTML quote", () => {
         expect(reading(part("text/html", '<div>Please remove me from your list</div><blockquote>Hello</blockquote>'))).toBe("OPT_OUT");
     });

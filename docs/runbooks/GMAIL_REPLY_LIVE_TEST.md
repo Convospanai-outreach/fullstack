@@ -27,11 +27,15 @@ Use a fresh lead each time and note the time before sending.
 | Case | `--expect` | Reply to send from the recipient mailbox |
 |---|---|---|
 | A. Normal reply | `normal` | "Sounds good, can you send some times?" with the quoted thread left in |
-| B. Out of office | `ooo` | Turn on Gmail's vacation responder with subject "Out of office" |
+| B. Out of office | `ooo` | Turn on Gmail's vacation responder (subject "Out of office") **before** step 1 |
 | C. Opt-out | `optout` | "Please stop emailing me." |
 | D. Quoted thread stripped | `stripped` | Delete all quoted text, then reply "Can you tell me more about pricing?" |
 
 ## Steps and expected results
+
+For case B, Gmail may not auto-answer every message. If no auto-reply arrives, reply by hand with the subject
+"Out of office". If it arrives but the script shows "Reply stored: MISSING", check its `In-Reply-To` in "Show original"
+before treating it as a code bug.
 
 1. Enrol the lead and let the first step send. **Expected:** an `Email` row with `deliveryProvider = GMAIL_API`,
    `providerId` holding the Message-ID (`<...@...>`) and a `threadId`.
@@ -43,6 +47,12 @@ Use a fresh lead each time and note the time before sending.
 
    ```
    DATABASE_URL=<staging> npx tsx scripts/gmail-reply-smoke.ts --lead <leadId> --since <ISO time> --expect <case>
+   ```
+
+   In PowerShell:
+
+   ```
+   $env:DATABASE_URL='<staging>'; npx tsx scripts/gmail-reply-smoke.ts --lead <leadId> --since <ISO time> --expect <case>
    ```
 
    **Expected hops:** history sync ran; reply stored; `REPLY_RECEIVED` event stored; matched to the sent email;
