@@ -1,5 +1,6 @@
 import dns from "node:dns";
 import { EventEmitter } from "node:events";
+import http from "node:http";
 import https from "node:https";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -144,6 +145,31 @@ describe("addresses", () => {
         expect(parseEdgeEndpoint("https://edge.example.com:8443/node/")).toBe("https://edge.example.com:8443/node");
     });
 
+    it("uses HTTP only for the explicitly configured LAN test node", async () => {
+        vi.stubEnv("EDGE_LOCAL_TEST_URL", "http://10.11.1.15:8000");
+        vi.stubEnv("NODE_ENV", "test");
+        expect(parseEdgeEndpoint("http://10.11.1.15:8000/")).toBe("http://10.11.1.15:8000");
+        expect(() => parseEdgeEndpoint("http://10.11.1.16:8000")).toThrow();
+        expect(() => parseEdgeEndpoint("http://169.254.169.254:8000")).toThrow();
+        const request = vi.spyOn(http, "request").mockImplementation(((url: string, options: any, cb: any) => {
+            expect(options.lookup).toBeUndefined();
+            const req: any = new EventEmitter();
+            req.end = () => {
+                const res: any = new EventEmitter();
+                res.statusCode = 200;
+                cb(res);
+                res.emit("data", Buffer.from('{"status":"ONLINE"}'));
+                res.emit("end");
+            };
+            return req;
+        }) as any);
+        expect(await callEdgeNode({ baseUrl: "http://10.11.1.15:8000", apiKey: "test-key" }, "/health", { timeoutMs: 1000 })).toEqual({ status: "ONLINE" });
+        expect(request.mock.calls[0]![0]).toBe("http://10.11.1.15:8000/health");
+        expect((request.mock.calls[0]![1] as any).headers["x-api-key"]).toBe("test-key");
+        vi.stubEnv("NODE_ENV", "production");
+        expect(() => parseEdgeEndpoint("http://10.11.1.15:8000")).toThrow();
+    });
+
     it("refuses a public name that points inside our network, as it connects", async () => {
         vi.mocked(https.request).mockRestore();
         vi.spyOn(dns, "lookup").mockImplementation(((_h: string, _o: any, cb: any) => cb(null, [{ address: "10.0.0.5", family: 4 }])) as any);
@@ -154,5 +180,18 @@ describe("addresses", () => {
         status = 302;
         await expect(callEdgeNode({ baseUrl: "https://edge.example.com", apiKey: "k" }, "/health", { timeoutMs: 100 })).rejects.toThrow("HTTP 302");
         expect(sent).toHaveLength(1);
+    });
+});
+
+describe("shared hardware signature", () => {
+    it.each([
+        ["matching", "expected", false],
+        ["mismatched", "different", true],
+    ])("checks a %s hardware ID", async (_name, hardwareId, rejects) => {
+        vi.stubEnv("HARDWARE_SIGNATURE", "expected");
+        vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ status: "ONLINE", hardware_id: hardwareId }) })));
+        const check = HardwareService.verifyHardwareIdentity();
+        if (rejects) await expect(check).rejects.toThrow("Signature Mismatch");
+        else await expect(check).resolves.toBeUndefined();
     });
 });

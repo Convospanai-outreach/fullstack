@@ -1,0 +1,83 @@
+{
+  "controller": {
+    "name": "[OWNER TO FILL]",
+    "registeredAddress": "[OWNER TO FILL]"
+  },
+  "privacyContactEmail": "contact.us@craftmyfunnel.live",
+  "dpo": {
+    "name": "[OWNER TO FILL]",
+    "contact": "[OWNER TO FILL]"
+  },
+  "retention": [
+    {
+      "category": "Account and workspace records",
+      "period": "[OWNER TO FILL]"
+    },
+    {
+      "category": "Leads, campaigns and messages",
+      "period": "[OWNER TO FILL]"
+    },
+    {
+      "category": "Email events",
+      "period": "[OWNER TO FILL]"
+    },
+    {
+      "category": "Landing page events",
+      "period": "[OWNER TO FILL]"
+    },
+    {
+      "category": "Background jobs and delivery queue records",
+      "period": "[OWNER TO FILL]"
+    },
+    {
+      "category": "Notifications",
+      "period": "[OWNER TO FILL]"
+    },
+    {
+      "category": "AI usage records",
+      "period": "[OWNER TO FILL]"
+    },
+    {
+      "category": "Server error records",
+      "period": "[OWNER TO FILL]"
+    },
+    {
+      "category": "Partner referral clicks",
+      "period": "[OWNER TO FILL]"
+    },
+    {
+      "category": "Audit logs",
+      "period": "[OWNER TO FILL]"
+    }
+  ],
+  "aiProviders": [
+    {
+      "name": "OpenAI",
+      "purpose": "AI text generation and embeddings",
+      "region": "[OWNER TO FILL]",
+      "dataTermsUrl": "[OWNER TO FILL]",
+      "trainingOptOut": "[OWNER TO FILL]"
+    },
+    {
+      "name": "Anthropic",
+      "purpose": "AI text generation",
+      "region": "[OWNER TO FILL]",
+      "dataTermsUrl": "[OWNER TO FILL]",
+      "trainingOptOut": "[OWNER TO FILL]"
+    },
+    {
+      "name": "Google Gemini",
+      "purpose": "AI text generation and embeddings",
+      "region": "[OWNER TO FILL]",
+      "dataTermsUrl": "[OWNER TO FILL]",
+      "trainingOptOut": "[OWNER TO FILL]"
+    },
+    {
+      "name": "TypeSafe",
+      "purpose": "Classifies replies and drafts",
+      "region": "[OWNER TO FILL]",
+      "dataTermsUrl": "[OWNER TO FILL]",
+      "trainingOptOut": "[OWNER TO FILL]"
+    }
+  ]
+}

@@ -1,4 +1,6 @@
 import { LawyerReview } from "../LawyerReview";
+import { AiProviderTerms } from "../LegalFacts";
+import facts from "@craftmyfunnel/ui/legal-facts.json";
 import { PRIVACY_CONTACT_EMAIL } from "@/lib/trust";
 
 export const metadata = {
@@ -16,10 +18,7 @@ const rows: { name: string; purpose: string; data: string }[] = [
   { name: "PostHog", purpose: "Product analytics", data: "Usage events" },
   { name: "Sentry", purpose: "Error monitoring", data: "Error reports, with personal data removed where possible" },
   { name: "Resend", purpose: "Sends service emails", data: "Recipient email addresses and message content" },
-  { name: "OpenAI", purpose: "AI text generation and embeddings", data: "Text sent in AI requests" },
-  { name: "Anthropic", purpose: "AI text generation", data: "Text sent in AI requests" },
-  { name: "Google Gemini", purpose: "AI text generation and embeddings", data: "Text sent in AI requests" },
-  { name: "TypeSafe", purpose: "Classifies replies and drafts", data: "Reply and draft text" },
+  ...facts.aiProviders.map((p) => ({ name: p.name, purpose: p.purpose, data: p.name === "TypeSafe" ? "Reply and draft text" : "Text sent in AI requests" })),
 ];
 
 export default function SubprocessorsPage() {
@@ -48,6 +47,8 @@ export default function SubprocessorsPage() {
               </tbody>
             </table>
           </div>
+          <h2 className="text-lg font-semibold text-white">AI provider terms</h2>
+          <AiProviderTerms />
           <p>
             Services a customer connects themselves, such as their own mailbox, WhatsApp or LinkedIn account, or an AI app connected over MCP, are the customer's choice and are not listed here. <LawyerReview />
           </p>

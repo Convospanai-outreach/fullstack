@@ -1,4 +1,6 @@
 import { ProsePage } from "@/components/marketing/site/kit";
+import { ControllerFacts, RetentionPeriods } from "../trust/LegalFacts";
+import { PRIVACY_CONTACT_EMAIL } from "@/lib/trust";
 
 export const metadata = {
   title: "Privacy Policy | CraftMyFunnel",
@@ -12,6 +14,9 @@ export default function PrivacyPolicyPage() {
           <p>
             CraftMyFunnel helps teams prepare, approve, and manage funnel workflows from buyer signals to qualified meeting tracking. This policy explains what information we collect, how we use it, and how users can request deletion of their information.
           </p>
+
+          <h2>Who is responsible</h2>
+          <ControllerFacts />
 
           <h2>Information we collect</h2>
           <p>
@@ -64,9 +69,12 @@ export default function PrivacyPolicyPage() {
             Users may request deletion of account, workspace, campaign, uploaded lead, integration, or Google connection data by contacting support. When a Google mailbox is disconnected, stored OAuth tokens should be revoked or deleted from the application database where applicable.
           </p>
 
+          <h3>How long we keep data</h3>
+          <RetentionPeriods />
+
           <h2>Contact</h2>
           <p>
-            For privacy requests, contact: <a href="mailto:contact.us@craftmyfunnel.live">contact.us@craftmyfunnel.live</a>
+            For privacy requests, contact: <a href={`mailto:${PRIVACY_CONTACT_EMAIL}`}>{PRIVACY_CONTACT_EMAIL}</a>
           </p>
         </ProsePage>
   );
