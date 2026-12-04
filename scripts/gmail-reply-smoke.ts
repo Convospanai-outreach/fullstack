@@ -57,7 +57,8 @@ export function evaluateHops(f: Facts, expect: Expect): Hop[] {
     hops.push(message ? hop("Reply stored", "PASS", `message ${message.id}`) : hop("Reply stored", "MISSING", "no inbound email message in the window"));
 
     hops.push(!event ? hop("REPLY_RECEIVED event stored", "MISSING", `no ${f.provider} event`)
-        : hop("REPLY_RECEIVED event stored", event.processedAt ? "PASS" : "FAIL", `event ${event.id}`));
+        // Gmail and IMAP set processedAt when done. The Resend webhook writes the event and message in one transaction and never sets it.
+        : hop("REPLY_RECEIVED event stored", event.processedAt || f.provider === "RESEND" ? "PASS" : "FAIL", `event ${event.id}`));
 
     hops.push(!event ? hop("Matched to the sent email", "MISSING", "no event")
         : hop("Matched to the sent email", email && event.emailId === email.id ? "PASS" : "FAIL",
@@ -74,7 +75,7 @@ export function evaluateHops(f: Facts, expect: Expect): Hop[] {
         : hop("Sequence stops", "PASS", f.enrollments.map((e) => `${e.status} ${e.exitReason ?? ""}`.trim()).join(", ")));
 
     const c = f.classification;
-    const wanted = expect === "optout" ? c?.aiClassification === "DNC" : expect === "ooo" ? c?.aiClassification === "OOO" : c?.aiClassification !== "DNC";
+    const wanted = expect === "optout" ? c?.aiClassification === "DNC" : expect === "ooo" ? c?.aiClassification === "OOO" : !["DNC", "OOO"].includes(c?.aiClassification ?? "");
     hops.push(!c ? hop("Reply classified", f.classificationJob?.status === "failed" ? "FAIL" : "MISSING", `job: ${f.classificationJob?.status ?? "none"}`)
         : hop("Reply classified", wanted && c.aiClassification !== "UNSURE" ? "PASS" : "FAIL", `${c.aiClassification} at ${c.aiConfidence}`));
 

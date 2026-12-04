@@ -33,7 +33,8 @@ describe("gmail reply smoke check", () => {
     });
 
     it("passes a healthy Resend reply and fails a Resend mailbox that cannot receive", () => {
-        const resend: Facts = { ...good, provider: "RESEND", resendCapture: true, cursor: null, email: { ...good.email!, providerId: "re_123", threadId: null } };
+        // The Resend webhook writes the event with its message and never sets processedAt.
+        const resend: Facts = { ...good, provider: "RESEND", resendCapture: true, cursor: null, email: { ...good.email!, providerId: "re_123", threadId: null }, event: { ...good.event!, processedAt: null } };
         expect(evaluateHops(resend, "normal").filter((h) => h.result !== "PASS")).toEqual([]);
         expect(results({ ...resend, resendCapture: false }, "normal")["Reply capture configured"]).toBe("FAIL");
     });
@@ -45,6 +46,12 @@ describe("gmail reply smoke check", () => {
 
     it("fails when only the subject was stored", () => {
         expect(results({ ...good, message: { ...good.message!, content: "Re: Hello" } }, "normal")["Reply body stored"]).toBe("FAIL");
+    });
+
+    it.each(["normal", "stripped"] as const)("fails a %s reply that was classified as out of office", (expected) => {
+        const ooo = { ...good, classification: { aiClassification: "OOO", aiConfidence: 0.9 } };
+        expect(results(ooo, expected)["Reply classified"]).toBe("FAIL");
+        expect(results(ooo, "ooo")["Reply classified"]).toBe("PASS");
     });
 
     it("requires DNC and a suppression entry for an opt-out", () => {
