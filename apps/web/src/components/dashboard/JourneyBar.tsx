@@ -37,7 +37,7 @@ export function JourneyBar() {
             <div
                 aria-label="Funnel journey"
                 role="region"
-                className="fixed top-[51px] left-0 right-0 z-30 h-11 border-b border-border bg-[var(--header-bg)] backdrop-blur-[16px] lg:left-[232px]"
+                className="fixed top-[51px] left-0 right-0 z-30 h-11 border-b border-border bg-[var(--header-bg)] backdrop-blur-[16px] transition-[left] duration-300 ease-in-out lg:left-[var(--sidebar-w,232px)]"
             >
                 <div className="flex h-full items-center gap-3 overflow-x-auto whitespace-nowrap px-4 lg:px-12">
                     <ol className="flex items-center gap-1">

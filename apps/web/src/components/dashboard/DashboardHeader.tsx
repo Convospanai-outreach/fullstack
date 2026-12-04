@@ -16,7 +16,7 @@
  * - Height: h-12 (48px), border-b border-border
  */
 
-import { Menu, Search } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { ConnectionStatusBar } from "@/components/system/ConnectionStatusBar";
 import { EdgeStatusChip } from "@/components/dashboard/EdgeStatusChip";
@@ -25,11 +25,14 @@ import { WorkspaceHelpPanel } from "@/components/dashboard/WorkspaceHelpPanel";
 
 interface DashboardHeaderProps {
   onToggleSidebar: () => void;
+  // Desktop: collapse the sidebar so the page uses the full width.
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
-export function DashboardHeader({ onToggleSidebar }: DashboardHeaderProps) {
+export function DashboardHeader({ onToggleSidebar, collapsed = false, onToggleCollapse }: DashboardHeaderProps) {
   return (
-    <header className="fixed top-0 left-0 lg:left-[232px] right-0 h-[51px] border-b border-border z-40 flex items-center gap-3.5 px-7 bg-[var(--header-bg)] backdrop-blur-[16px]">
+    <header className="fixed top-0 left-0 lg:left-[var(--sidebar-w,232px)] right-0 h-[51px] border-b border-border z-40 flex items-center gap-3.5 px-7 bg-[var(--header-bg)] backdrop-blur-[16px] transition-[left] duration-300 ease-in-out">
       {/* Left: mobile hamburger */}
       <button
         onClick={onToggleSidebar}
@@ -38,6 +41,18 @@ export function DashboardHeader({ onToggleSidebar }: DashboardHeaderProps) {
       >
         <Menu className="w-4 h-4" />
       </button>
+      {/* Left: desktop collapse */}
+      {onToggleCollapse && (
+        <button
+          onClick={onToggleCollapse}
+          className="hidden lg:block p-1.5 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+          aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
+          aria-pressed={collapsed}
+          title={collapsed ? "Show sidebar" : "Hide sidebar"}
+        >
+          {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+        </button>
+      )}
 
       {/* Center: single search trigger */}
       <button
