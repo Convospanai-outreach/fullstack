@@ -65,6 +65,7 @@ import { hunterService } from "@/modules/hunter-email-finder";
 import { recordLeadDataSources } from "@/lib/crm/leadDataSource";
 import { CrystalService } from "@/modules/crystal-knows/service/crystalService";
 import { enrollPendingSequence } from "@/services/extensionLeadCaptureService";
+import { logWorker } from "@/lib/logger";
 import { handleLeadEnrichment } from "../enrichment-worker";
 
 describe("enrichment-worker", () => {
@@ -121,6 +122,17 @@ describe("enrichment-worker", () => {
         });
         expect(refundCredits).not.toHaveBeenCalled();
         expect(result).toMatchObject({ leadId: "lead-1" });
+    });
+
+    it("logs progress by lead id, without the lead's name", async () => {
+        (prisma.lead.findUnique as any).mockResolvedValue({ id: "lead-1", teamId: "team-a", fullName: "Jane Doe", linkedIn: null, email: "jane@example.com", company: null });
+        (prisma.lead.update as any).mockResolvedValue({});
+
+        await handleLeadEnrichment({ leadId: "lead-1", teamId: "team-a" } as any);
+
+        const logged = JSON.stringify((logWorker as any).mock.calls);
+        expect(logged).toContain("lead-1");
+        expect(logged).not.toContain("Jane Doe");
     });
 
     it("enqueues an immediate email_sending job for a REALTIME-mode campaign (unchanged default behavior)", async () => {

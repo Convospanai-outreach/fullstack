@@ -110,7 +110,7 @@ export class HunterService {
                 if (lead.leadId !== undefined) entry.leadId = lead.leadId;
                 results.push(entry);
             } catch (error) {
-                logger.warn(`[HunterService] Bulk find failed for ${lead.fullName}`, error);
+                logger.warn(`[HunterService] Bulk find failed for lead ${lead.leadId ?? "(no id)"}`, error);
                 const entry: { leadId?: string; result: HunterResult } = {
                     result: { email: null, score: 0, position: null, company: null, sources: [] }
                 };
