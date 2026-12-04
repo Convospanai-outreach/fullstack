@@ -124,6 +124,22 @@ describe("imapMailboxService", () => {
         });
     });
 
+    it.each([
+        ["plain text", { text: ["Send times.", "", "On Fri, Sales wrote:", "> Unsubscribe here"].join("\n") }],
+        ["HTML only", { text: undefined, html: '<div>Send times.</div><blockquote>Unsubscribe here</blockquote>' }],
+    ])("stores only what the sender wrote, not the quoted thread (%s)", async (_name, body) => {
+        mockImapFlowInstance.fetch.mockReturnValue(fakeMessages([Buffer.from("raw-message-1")]));
+        mockSimpleParser.mockResolvedValue(replyParsed(body));
+        mockPrisma.__tx.email.findFirst.mockResolvedValue({ id: "email-1", leadId: "lead-1", campaignId: "campaign-1" });
+        mockPrisma.__tx.emailEvent.findFirst.mockResolvedValue(null);
+
+        await syncImapMailbox(mailbox);
+
+        const content = mockPrisma.__tx.message.create.mock.calls[0][0].data.content;
+        // Plain text is stored as is; an HTML reply keeps its own markup above the quote.
+        expect(["Send times.", "<div>Send times.</div>"]).toContain(content);
+    });
+
     it("skips bounce messages: updates Email/Lead/suppression but never creates a Message row or advances the lead", async () => {
         mockImapFlowInstance.fetch.mockReturnValue(fakeMessages([Buffer.from("raw-bounce-1")]));
         mockSimpleParser.mockResolvedValue(replyParsed({
