@@ -1,6 +1,6 @@
 // Files copied between apps/api/src and apps/web/src that must stay identical are listed in
 // mirror-manifest.json at the repo root. This check fails CI when a listed pair differs or one copy is missing.
-// Line endings are ignored (CRLF and LF compare equal); every other byte must match.
+// Line endings are ignored (CRLF and LF compare equal); every other byte must match. Files are read as latin1 (one character per byte), so malformed UTF-8 cannot make different bytes compare equal.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,10 +9,16 @@ export function loadManifest(repoRoot) {
   return JSON.parse(fs.readFileSync(path.join(repoRoot, "mirror-manifest.json"), "utf8"));
 }
 
-const read = (file) => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+const read = (file) => fs.readFileSync(file, "latin1").replace(/\r\n/g, "\n");
 
 export function findMirrorMismatches(repoRoot, manifest) {
-  const [rootA, rootB] = manifest.roots;
+  const roots = manifest.roots;
+  // Two copies means two different directories. Naming one twice would compare each file with itself and always pass.
+  if (!Array.isArray(roots) || roots.length !== 2 || roots.some((r) => typeof r !== "string" || !r)
+    || path.resolve(repoRoot, roots[0]) === path.resolve(repoRoot, roots[1])) {
+    throw new Error("mirror-manifest.json roots must name two different directories");
+  }
+  const [rootA, rootB] = roots;
   const problems = [];
   for (const file of manifest.files) {
     const a = path.join(repoRoot, rootA, file);
