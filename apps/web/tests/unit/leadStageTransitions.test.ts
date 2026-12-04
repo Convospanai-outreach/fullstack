@@ -281,3 +281,23 @@ describe("funnel normalization", () => {
         expect(result).toEqual({ status: "CONTACTED", pipelineState: "WARM" });
     });
 });
+
+describe("do-not-contact statuses", () => {
+    const DO_NOT_CONTACT = ["DNC", "DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED", "unsubscribed"];
+    const ACTIONS = ["EMAIL_SENT", "EMAIL_OPENED", "EMAIL_CLICKED", "REPLY_RECEIVED", "INTERESTED_REPLY", "MEETING_SCHEDULED"] as const;
+
+    it.each(ACTIONS)("keeps the status on %s", (action) => {
+        for (const status of DO_NOT_CONTACT) {
+            // COLD, because EMAIL_SENT returns early on later stages and would not exercise the status rule.
+            const result = calculateLeadTransition({ id: "lead-1", status, pipelineState: "COLD" }, action);
+            expect(result.status).toBe(status);
+        }
+    });
+
+    it("writes nothing when a DNC lead replies again", async () => {
+        const { prisma, calls } = createPrismaLeadMock({ id: "lead-1", status: "DNC", pipelineState: "COLD" });
+        const result = await advanceLeadAfterReply(prisma, { leadId: "lead-1", teamId: "team-1" });
+        expect(calls.some((call) => call.method === "update")).toBe(false);
+        expect(result.leadStatus).toBe("DNC");
+    });
+});

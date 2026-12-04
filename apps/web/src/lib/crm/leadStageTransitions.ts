@@ -76,13 +76,15 @@ type TransitionPatch = {
 const CLOSED_STATUSES = new Set(["WON", "LOST"]);
 const ADVANCED_EMAIL_STATUSES = new Set(["REPLIED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT", "WON", "LOST"]);
 const CLOSED_PIPELINE_STATES = new Set(["CLOSED_WON", "CLOSED_LOST"]);
+// Compared upper-cased. Automatic transitions never replace these.
+const DO_NOT_CONTACT_STATUSES = new Set(["DNC", "DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"]);
 
 function priority(map: Record<string, number>, value?: string | null) {
     return map[value || ""] ?? 0;
 }
 
 function forwardStatus(current: string, next?: string) {
-    if (!next) return current;
+    if (!next || DO_NOT_CONTACT_STATUSES.has(current.toUpperCase())) return current;
     return priority(LEAD_STATUS_PRIORITY, next) >= priority(LEAD_STATUS_PRIORITY, current) ? next : current;
 }
 
