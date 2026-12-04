@@ -158,6 +158,11 @@ jobs:
     - name: Prisma Schema Drift Gate
       run: node scripts/db/compare-prisma-schemas.mjs
 
+    - name: Mirrored api/web Files Stay Identical
+      run: |
+        node --test scripts/ci/check-mirror-parity.test.mjs
+        node scripts/ci/check-mirror-parity.mjs
+
     - name: New Tables Ship With RLS Gate
       run: |
         node --test scripts/ci/check-migration-rls.test.mjs
