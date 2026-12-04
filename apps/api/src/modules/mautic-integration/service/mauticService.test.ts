@@ -49,7 +49,8 @@ describe("mauticService.pushLead", () => {
         expect(result).toEqual({ status: "error", details: "Lead not found" });
     });
 
-    it.each(["DNC", "do_not_contact", "UNSUBSCRIBED", "bounced"])("does not push a lead whose status is %s", async (status) => {
+    // OPT_OUT is written by unsubscribe and complaint handling, STOPPED by bounce handling.
+    it.each(["DNC", "do_not_contact", "UNSUBSCRIBED", "bounced", "OPT_OUT", "STOPPED"])("does not push a lead whose status is %s", async (status) => {
         mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1", email: "a@b.com", status });
         global.fetch = vi.fn() as unknown as typeof fetch;
 
