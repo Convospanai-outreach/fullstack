@@ -54,7 +54,7 @@ export async function handleLeadEnrichment(payload: JobPayload) {
             throw new Error(`Lead ${leadId} does not belong to team ${teamId}`);
         }
 
-        logWorker(leadId, "ENRICHING", { fullName: lead.fullName, teamId });
+        logWorker(leadId, "ENRICHING", { teamId });
 
         const enrichmentData: Record<string, any> = {
             leadId,

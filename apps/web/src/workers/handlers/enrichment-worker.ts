@@ -47,7 +47,7 @@ export async function handleLeadEnrichment(payload: JobPayload) {
     throw new Error(`Lead ${leadId} not found`);
   }
 
-  logWorker(leadId, "ENRICHING", { fullName: lead.fullName, teamId });
+  logWorker(leadId, "ENRICHING", { teamId });
 
   const enrichmentData: Record<string, unknown> = {
     leadId,
