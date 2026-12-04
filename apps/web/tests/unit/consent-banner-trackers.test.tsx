@@ -20,7 +20,7 @@ function installPostHogStub() {
     });
     (window as any).posthog = { init, __SV: 1 };
 }
-const gaScripts = () => [...document.querySelectorAll("script")].filter((s) => s.src.includes("googletagmanager.com"));
+const gaScripts = () => [...document.querySelectorAll("script")].filter((s) => s.src && new URL(s.src).hostname === "www.googletagmanager.com");
 const button = (name: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === name)!;
 const show = (props: Record<string, unknown> = { posthogKey: POSTHOG.key, posthogHost: POSTHOG.host }) =>
     act(() => root.render(<ConsentBanner measurementId="G-TEST" {...props} />));
