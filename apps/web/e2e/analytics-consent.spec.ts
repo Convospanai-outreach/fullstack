@@ -1,15 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const GA_HOSTS = /google-analytics\.com|googletagmanager\.com/;
+const TRACKER_HOSTS = /google-analytics\.com|googletagmanager\.com|posthog\.com/;
 
 test.describe('Analytics consent', () => {
     test.use({ storageState: { cookies: [], origins: [] } });
 
-    // Stub Google endpoints so the test never reaches them, while still counting every attempt.
+    // Stub Google and PostHog endpoints so the test never reaches them, while still counting every attempt.
     // The stubbed gtag.js never runs, so this checks the load attempt, not g/collect or _ga cookies.
     async function trackGoogleRequests(page: Page) {
         const urls: string[] = [];
-        await page.route(GA_HOSTS, async (route) => {
+        await page.route(TRACKER_HOSTS, async (route) => {
             urls.push(route.request().url());
             await route.fulfill({ status: 204, body: '' });
         });
@@ -19,7 +19,7 @@ test.describe('Analytics consent', () => {
     const gaCookies = async (page: Page) =>
         (await page.context().cookies()).map((c) => c.name).filter((name) => /^_ga|^_gid/.test(name));
 
-    test('sends nothing to Google before a choice and after Reject', async ({ page }) => {
+    test('sends nothing to Google or PostHog before a choice and after Reject', async ({ page }) => {
         const googleRequests = await trackGoogleRequests(page);
 
         await page.goto('/');
