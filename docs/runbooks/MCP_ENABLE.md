@@ -76,8 +76,9 @@ For one user or one connection, no SQL is needed: the user disconnects in **Sett
    ```bash
    cd /opt/fullstack
    grep -E '^MCP_(ENABLED|PUBLIC_URL|WEB_ORIGIN|WEB_INTERNAL_ORIGIN)=' .env
-   echo "relay secret length: $(sed -n 's/^MCP_RELAY_SECRET=//p' .env | tr -d '\n"' | wc -c)"
-   [ "$(sed -n 's/^MCP_RELAY_SECRET=//p' .env)" = "$(sed -n 's/^NEXTAUTH_SECRET=//p' .env)" ] && echo "SAME AS NEXTAUTH_SECRET - stop" || echo "secrets differ - ok"
+   val() { sed -n "s/^$1=//p" .env | tail -1 | tr -d "\"'\r\n"; }   # the value without quotes
+   echo "relay secret length: $(val MCP_RELAY_SECRET | wc -c)"
+   [ "$(val MCP_RELAY_SECRET)" = "$(val NEXTAUTH_SECRET)" ] && echo "SAME AS NEXTAUTH_SECRET - stop" || echo "secrets differ - ok"
    ```
 
    | Value | Must be |
