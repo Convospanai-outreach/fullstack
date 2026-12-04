@@ -1,4 +1,5 @@
 import { LawyerReview } from "../LawyerReview";
+import { ControllerFacts } from "../LegalFacts";
 import { PRIVACY_CONTACT_EMAIL } from "@/lib/trust";
 
 export const metadata = {
@@ -29,6 +30,7 @@ export default function DpaPage() {
           This is a template, not a signed agreement. <LawyerReview />
         </p>
         <section className="mt-8 space-y-6 text-sm leading-7 text-slate-300">
+          <ControllerFacts />
           {clauses.map((c) => (
             <div key={c.heading}>
               <h2 className="text-lg font-semibold text-white">{c.heading}</h2>
