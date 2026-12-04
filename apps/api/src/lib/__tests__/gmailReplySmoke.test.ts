@@ -3,6 +3,9 @@ import { evaluateHops, type Facts } from "../../../../../scripts/gmail-reply-smo
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 4, 10, minute));
 const good: Facts = {
+    provider: "GMAIL_API",
+    resendCapture: false,
+    imapSyncedAt: null,
     email: { id: "e1", providerId: "<a@example.com>", threadId: "t1", subject: "Hello", createdAt: at(0) },
     event: { id: "ev1", emailId: "e1", processedAt: at(5) },
     message: { id: "m1", content: "Sounds good, send times.", createdAt: at(5) },
@@ -27,6 +30,17 @@ describe("gmail reply smoke check", () => {
         expect(r["Reply stored"]).toBe("MISSING");
         expect(r["REPLY_RECEIVED event stored"]).toBe("MISSING");
         expect(r["Lead not opted out"]).toBe("MISSING");
+    });
+
+    it("passes a healthy Resend reply and fails a Resend mailbox that cannot receive", () => {
+        const resend: Facts = { ...good, provider: "RESEND", resendCapture: true, cursor: null, email: { ...good.email!, providerId: "re_123", threadId: null } };
+        expect(evaluateHops(resend, "normal").filter((h) => h.result !== "PASS")).toEqual([]);
+        expect(results({ ...resend, resendCapture: false }, "normal")["Reply capture configured"]).toBe("FAIL");
+    });
+
+    it("passes a healthy SMTP reply, which has no thread id", () => {
+        const smtp: Facts = { ...good, provider: "SMTP", imapSyncedAt: at(6), cursor: null, email: { ...good.email!, threadId: null } };
+        expect(evaluateHops(smtp, "normal").filter((h) => h.result !== "PASS")).toEqual([]);
     });
 
     it("fails when only the subject was stored", () => {

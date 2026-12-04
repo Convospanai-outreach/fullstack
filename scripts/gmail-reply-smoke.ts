@@ -1,4 +1,4 @@
-// Read-only check of one live Gmail reply test (docs/runbooks/GMAIL_REPLY_LIVE_TEST.md): prints each hop as
+// Read-only check of one live reply test (Gmail, Resend or SMTP/IMAP) (docs/runbooks/GMAIL_REPLY_LIVE_TEST.md): prints each hop as
 // PASS, FAIL or MISSING from the database. It sends nothing and changes nothing (READ ONLY transaction).
 //
 // Run: DATABASE_URL=... npx tsx scripts/gmail-reply-smoke.ts --lead <leadId> --since <ISO> [--until <ISO>] --expect normal|ooo|optout|stripped
@@ -9,7 +9,13 @@ import { PrismaClient } from "@prisma/client";
 export type Expect = "normal" | "ooo" | "optout" | "stripped";
 export type Hop = { hop: string; result: "PASS" | "FAIL" | "MISSING"; detail: string };
 
+export type Provider = "GMAIL_API" | "RESEND" | "SMTP";
+
 export type Facts = {
+    provider: Provider;
+    // Resend has no inbox to poll: replies arrive only with a receiving domain and a webhook secret.
+    resendCapture: boolean;
+    imapSyncedAt: Date | null;
     email: { id: string; providerId: string | null; threadId: string | null; subject: string; createdAt: Date } | null;
     event: { id: string; emailId: string | null; processedAt: Date | null } | null;
     message: { id: string; content: string; createdAt: Date } | null;
@@ -22,28 +28,40 @@ export type Facts = {
     suppressed: boolean;
 };
 
+const sendIsRecorded = (provider: Provider, email: NonNullable<Facts["email"]>) =>
+    provider === "RESEND" ? Boolean(email.providerId)
+        : /^<.+@.+>$/.test(email.providerId ?? "") && (provider === "SMTP" || Boolean(email.threadId));
+
 const hop = (name: string, result: Hop["result"], detail: string): Hop => ({ hop: name, result, detail });
 
 export function evaluateHops(f: Facts, expect: Expect): Hop[] {
     const { email, event, message, cursor } = f;
     const hops: Hop[] = [];
 
-    hops.push(!email ? hop("Send recorded with Message-ID", "MISSING", "no Gmail send for this lead in the window")
-        : hop("Send recorded with Message-ID", /^<.+@.+>$/.test(email.providerId ?? "") && email.threadId ? "PASS" : "FAIL",
-            `email ${email.id}: Message-ID ${email.providerId ? "stored" : "not stored"}, thread ${email.threadId ? "stored" : "not stored"}`));
+    hops.push(!email ? hop("Send recorded with Message-ID", "MISSING", "no send for this lead in the window")
+        : hop("Send recorded with Message-ID", sendIsRecorded(f.provider, email) ? "PASS" : "FAIL",
+            `${f.provider} email ${email.id}: provider id ${email.providerId ? "stored" : "not stored"}, thread ${email.threadId ? "stored" : "not stored"}`));
 
-    hops.push(!cursor?.lastSyncedAt ? hop("History sync ran", cursor?.lastError ? "FAIL" : "MISSING", cursor?.lastError ?? "no sync recorded for the mailbox")
-        : hop("History sync ran", cursor.consecutiveFailures === 0 && email && cursor.lastSyncedAt > email.createdAt ? "PASS" : "FAIL",
-            `last success ${cursor.lastSyncedAt.toISOString()}, failures since: ${cursor.consecutiveFailures}`));
+    if (f.provider === "RESEND") {
+        hops.push(hop("Reply capture configured", f.resendCapture ? "PASS" : "FAIL",
+            f.resendCapture ? "receiving domain and webhook secret saved" : "no receiving domain or webhook secret: replies are never seen"));
+    } else if (f.provider === "SMTP") {
+        hops.push(hop("Inbox sync ran", f.imapSyncedAt && email && f.imapSyncedAt > email.createdAt ? "PASS" : "MISSING",
+            "the time is saved even when a sync fails: check the worker log for [ImapReplySync]"));
+    } else {
+        hops.push(!cursor?.lastSyncedAt ? hop("History sync ran", cursor?.lastError ? "FAIL" : "MISSING", cursor?.lastError ?? "no sync recorded for the mailbox")
+            : hop("History sync ran", cursor.consecutiveFailures === 0 && email && cursor.lastSyncedAt > email.createdAt ? "PASS" : "FAIL",
+                `last success ${cursor.lastSyncedAt.toISOString()}, failures since: ${cursor.consecutiveFailures}`));
+    }
 
     hops.push(message ? hop("Reply stored", "PASS", `message ${message.id}`) : hop("Reply stored", "MISSING", "no inbound email message in the window"));
 
-    hops.push(!event ? hop("REPLY_RECEIVED event stored", "MISSING", "no GMAIL_API event")
+    hops.push(!event ? hop("REPLY_RECEIVED event stored", "MISSING", `no ${f.provider} event`)
         : hop("REPLY_RECEIVED event stored", event.processedAt ? "PASS" : "FAIL", `event ${event.id}`));
 
     hops.push(!event ? hop("Matched to the sent email", "MISSING", "no event")
         : hop("Matched to the sent email", email && event.emailId === email.id ? "PASS" : "FAIL",
-            "check In-Reply-To / References by hand: the database does not store the inbound headers"));
+            f.provider === "RESEND" ? "matched by the reply+<trackingId> address" : "check In-Reply-To / References by hand: the database does not store the inbound headers"));
 
     hops.push(!message ? hop("Reply body stored", "MISSING", "no message")
         : hop("Reply body stored", message.content.trim() && message.content !== email?.subject && message.content !== "Reply detected" && !/^re:[^\n]*$/i.test(message.content.trim()) ? "PASS" : "FAIL",
@@ -76,17 +94,22 @@ async function readFacts(prisma: PrismaClient, leadId: string, since: Date, unti
         const lead = await tx.lead.findUnique({ where: { id: leadId }, select: { teamId: true, status: true, email: true } });
         if (!lead?.teamId) throw new Error("Lead not found.");
         const email = await tx.email.findFirst({
-            where: { leadId, deliveryProvider: "GMAIL_API", createdAt: window },
+            where: { leadId, deliveryProvider: { in: ["GMAIL_API", "RESEND", "SMTP"] }, createdAt: window },
             orderBy: { createdAt: "desc" },
-            select: { id: true, providerId: true, threadId: true, subject: true, createdAt: true, mailboxId: true },
+            select: { id: true, providerId: true, threadId: true, subject: true, createdAt: true, mailboxId: true, deliveryProvider: true },
         });
+        const provider = (email?.deliveryProvider ?? "GMAIL_API") as Provider;
+        const mailbox = email?.mailboxId ? await tx.connectedMailbox.findUnique({
+            where: { id: email.mailboxId }, select: { lastSyncAt: true, metadata: true, encryptedRefreshToken: true },
+        }) : null;
+        const resendCapture = Boolean((mailbox?.metadata as { inboundDomain?: string } | null)?.inboundDomain && mailbox?.encryptedRefreshToken);
         const message = await tx.message.findFirst({
             where: { leadId, direction: "INBOUND", platform: "EMAIL", createdAt: window },
             orderBy: { createdAt: "desc" },
             select: { id: true, content: true, createdAt: true, emailEventId: true },
         });
         const event = await tx.emailEvent.findFirst({
-            where: { leadId, type: "REPLY_RECEIVED", provider: "GMAIL_API", ...(message?.emailEventId ? { id: message.emailEventId } : { createdAt: window }) },
+            where: { leadId, type: "REPLY_RECEIVED", provider, ...(message?.emailEventId ? { id: message.emailEventId } : { createdAt: window }) },
             orderBy: { createdAt: "desc" },
             select: { id: true, emailId: true, processedAt: true },
         });
@@ -101,7 +124,7 @@ async function readFacts(prisma: PrismaClient, leadId: string, since: Date, unti
         const suppressed = lead.email ? Boolean(await tx.suppressionEntry.findUnique({
             where: { teamId_email: { teamId: lead.teamId, email: lead.email.toLowerCase() } }, select: { id: true },
         })) : false;
-        return { email, event, message, cursor, enrollments, sentAfterReply, classification, classificationJob, leadStatus: lead.status, suppressed };
+        return { provider, resendCapture, imapSyncedAt: mailbox?.lastSyncAt ?? null, email, event, message, cursor, enrollments, sentAfterReply, classification, classificationJob, leadStatus: lead.status, suppressed };
     }, { timeout: 30_000 });
 }
 

@@ -8,6 +8,7 @@ import {
   advanceLeadAfterReply,
 } from "@/lib/crm/leadStageTransitions";
 import { internalErrorMessage } from "@/lib/internalError";
+import { replyBodyText } from "@/modules/email-campaigner/service/replyBody";
 import { resendFeedbackPayload } from "@/modules/email-campaigner/service/resendFeedback";
 import type { EmailBouncedEvent, EmailFailedEvent } from "resend";
 import { captureException } from "@/lib/sentry";
@@ -86,7 +87,9 @@ async function fetchReceivedEmailBody(mailbox: { encryptedAccessToken: unknown }
     const resend = new Resend(apiKey);
     const { data, error } = await resend.emails.receiving.get(emailId);
     if (error || !data) return null;
-    const content = data.text?.trim() || (data.html ? stripHtml(data.html) : "");
+    // Cut the quote from the HTML before flattening it: stripHtml drops the line breaks that mark it.
+    const own = replyBodyText(data.text, data.html);
+    const content = data.text?.trim() ? own : stripHtml(own);
     return { content, from: data.from };
   } catch {
     return null;

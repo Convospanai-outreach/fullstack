@@ -1,9 +1,12 @@
 import { ownReplyText } from "@/lib/optOutReader";
 
-// The readable text of a Gmail API message payload (format=full): the plain text part when there is one,
-// otherwise the HTML with the quoted thread cut off. Attachments are skipped.
+// The sender's own words in an inbound reply: the plain text when there is some, otherwise the HTML, with the
+// quoted thread cut off. gmailReplyText reads them from a Gmail API payload (format=full), skipping attachments.
 
 type GmailPart = { mimeType?: string; filename?: string; body?: { data?: string }; parts?: GmailPart[] };
+
+// Every inbound path (Gmail, IMAP, Resend) stores only what the sender wrote: the stored text goes to the
+// classifier, and our own footer says "unsubscribe".
 
 // Gmail and Outlook mark the quoted thread with these. Quoted text in HTML has no ">" prefix, so once the
 // tags are gone our own footer would read as the sender's words.
@@ -19,10 +22,13 @@ function findText(part: GmailPart | undefined, mimeType: string): string {
     return "";
 }
 
+export function replyBodyText(text?: string | null, html?: string | false | null): string {
+    const plain = text?.trim();
+    if (plain) return ownReplyText(plain).trim() || plain;
+    return (html || "").split(HTML_QUOTE_START)[0]!.trim();
+}
+
 export function gmailReplyText(payload: unknown): string {
     const root = payload as GmailPart | undefined;
-    const plain = findText(root, "text/plain").trim();
-    // Cut the quote here too: the stored text goes to the classifier, and our footer says "unsubscribe".
-    if (plain) return ownReplyText(plain).trim() || plain;
-    return findText(root, "text/html").split(HTML_QUOTE_START)[0]!.trim();
+    return replyBodyText(findText(root, "text/plain"), findText(root, "text/html"));
 }

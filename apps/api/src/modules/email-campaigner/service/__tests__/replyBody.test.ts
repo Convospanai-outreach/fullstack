@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gmailReplyText } from "../gmailReplyBody";
+import { gmailReplyText } from "../replyBody";
 import { readOptOut } from "@/lib/optOutReader";
 import { toPlainText } from "@/modules/inbox/actionInboxService";
 

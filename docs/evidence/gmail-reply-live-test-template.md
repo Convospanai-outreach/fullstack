@@ -6,6 +6,7 @@ message ids only, never email addresses or message text. Steps: `docs/runbooks/G
 - Date:
 - Run by:
 - Environment (must be staging):
+- Sending method (Resend, SMTP or Gmail; one copy of this file per method):
 - Deployed commit:
 
 | Check | A. Normal | B. Out of office | C. Opt-out | D. Quote stripped |
@@ -13,7 +14,7 @@ message ids only, never email addresses or message text. Steps: `docs/runbooks/G
 | Lead id | | | | |
 | Send recorded with Message-ID | | | | |
 | Push created an INBOX_SYNC job (by hand) | | | | |
-| History sync ran | | | | |
+| History sync ran (Gmail) / Inbox sync ran (SMTP) / Reply capture configured (Resend) | | | | |
 | Reply stored | | | | |
 | REPLY_RECEIVED event stored | | | | |
 | Matched to the sent email | | | | |

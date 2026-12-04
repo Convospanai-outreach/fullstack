@@ -258,6 +258,20 @@ describe("POST /webhooks/resend - email.received creates a real Message row", ()
         }));
     });
 
+    // Our own footer says "unsubscribe": quoted back, it must not reach the classifier as the sender's words.
+    it.each([
+        ["plain text", { text: ["Send times.", "", "On Fri, Sales wrote:", "> Unsubscribe here"].join("\n"), html: null }],
+        ["HTML only", { text: null, html: '<p>Send times.</p><div class="gmail_quote">On Fri Sales wrote:<blockquote>Unsubscribe here</blockquote></div>' }],
+    ])("stores only what the sender wrote, not the quoted thread (%s)", async (_name, body) => {
+        mockResendReceivingGet.mockResolvedValue({ data: { ...body, from: "lead@example.com" }, error: null });
+
+        await POST(request(receivedEvent));
+
+        expect(mockPrisma.message.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ content: "Send times." }),
+        }));
+    });
+
     it("marks the sent email as replied, like the Gmail and IMAP paths", async () => {
         await POST(request(receivedEvent));
 

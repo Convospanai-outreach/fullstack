@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { advanceLeadAfterReply } from "@/lib/crm/leadStageTransitions";
 import { onInboundReply } from "@/modules/inbox/inboundReplyNotifier";
 import type { EmailAttachment } from "./emailAttachment";
-import { gmailReplyText } from "./gmailReplyBody";
+import { gmailReplyText } from "./replyBody";
 import { classifyRecipientProvider } from "./resendFeedback";
 import { mailboxReputationGuardEnabled, mailboxReputationIncidentOpen, mailboxSendingHold, type SendPurpose } from "@/modules/overseer/mailboxReputationHold";
 import { advanceActivityBasedWarmup, readWarmupState } from "./mailboxActivityWarmup";

@@ -1,9 +1,22 @@
-# Gmail reply detection: live test (staging only)
+# Reply detection: live test for Gmail, Resend and SMTP (staging only)
 
 Closes OPEN-05 in `docs/SYSTEM_READINESS_ASSESSMENT.md` once a recorded run passes. Record results in a copy of
 `docs/evidence/gmail-reply-live-test-template.md`. Do not run this against production or real leads.
 
-## Preconditions
+## Run it once per sending method
+
+Run cases A to D for each method you use. The script reads which one sent the email. **Resend first.**
+The preconditions and steps 2-3 below are written for Gmail; these replace them for the other two.
+
+| | Resend | SMTP / IMAP |
+|---|---|---|
+| Needs | A verified receiving subdomain with Resend's MX record, saved on the mailbox as the inbound domain; a Resend webhook for `email.received` pointing at `<staging API URL>/webhooks/resend`; its signing secret saved on the mailbox | IMAP host and password saved on the mailbox; the worker running |
+| Without it | Replies go to the sending address and are never seen: no opt-out, and the sequence keeps sending | Replies are never read |
+| Reply arrives | The reply's To is `reply+<trackingId>@<inbound domain>` | In the mailbox inbox |
+| Pickup check | Resend dashboard: the webhook delivery returned 200. A 500 means the body could not be fetched and Resend will retry | Worker log: no `[ImapReplySync]` error |
+| Matched by | The tracking id in the reply address | `In-Reply-To` / `References` against `Email.providerId` |
+
+## Preconditions (Gmail)
 
 | # | Check | Value |
 |---|---|---|
