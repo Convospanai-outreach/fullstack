@@ -126,25 +126,3 @@ export function ProsePage({ eyebrow, title, updated, children }: { eyebrow?: str
     </Page>
   );
 }
-
-/**
- * Data-sovereignty band: points GDPR / DPDP-sensitive buyers to Covospan EDGE. Claims mirror the EDGE
- * product page (lib/marketing/products.ts); keep them in step. Never claim EDGE makes anyone compliant.
- */
-export function SovereignBand({ law = "GDPR and DPDP", tone = "navy" }: { law?: string; tone?: "navy" | "teal" }) {
-  return (
-    <Section tone={tone} id="data-sovereignty" eyebrow={`Data sovereignty · ${law} · Covospan EDGE`} title="Personal data stays on your hardware. Not in someone else's cloud."
-      lead="Covospan EDGE is an optional node on your own network. It swaps names, emails and identifiers for tokens before any prompt reaches cloud AI, and keeps signed audit logs on-site.">
-      <Cards dark items={[
-        { label: "Minimisation", title: "Tokenised before it leaves", body: "Cloud AI writes the message from tokens. It never learns who the prospect is." },
-        { label: "Accountability", title: "An audit trail you hold", body: "Signed logs stay on-site. Stream them to your SIEM or export them for your DPO or auditor." },
-        { label: "Control", title: "Air-gapped if you need it", body: "Local masking and drafting with no internet connection, for the strictest clients." },
-      ]} />
-      <div className="ph-actions" style={{ marginTop: 40 }}>
-        <Link className="ph-btn ph-btn-yellow" href="/products/covospan-edge">Explore Covospan EDGE</Link>
-        <Link className="ph-btn ph-btn-ghost" href="/security">Security</Link>
-      </div>
-      <p className="ph-source">Optional enterprise add-on. EDGE supports data-minimisation and accountability duties under {law}; it does not make you compliant on its own. Not legal advice.</p>
-    </Section>
-  );
-}
