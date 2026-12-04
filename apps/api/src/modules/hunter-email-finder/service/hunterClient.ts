@@ -1,7 +1,7 @@
 import axios from "axios";
+import { hunterApiKey } from "./hunterApiKey";
 
 const HUNTER_API_BASE = "https://api.hunter.io/v2";
-const API_KEY = process.env['HUNTER_IO_API_KEY'];
 
 // axios has no default timeout, so a stalled Hunter request hangs the caller
 // indefinitely (roadmap B-07). Bound every request to 10s.
@@ -49,16 +49,14 @@ export type DomainSearchResult = {
 };
 
 class HunterClient {
-    private apiKey: string;
-
-    constructor() {
-        // Allow instantiation without key for build time, but methods will fail if not set at runtime
-        this.apiKey = API_KEY || "";
+    // Read per call, not at construction: building without a key is fine, and methods fail only if it is unset at runtime.
+    private get apiKey(): string {
+        return hunterApiKey();
     }
 
     private checkKey() {
         if (!this.apiKey) {
-            throw new Error("HUNTER_IO_API_KEY is not set in environment variables");
+            throw new Error("HUNTER_API_KEY is not set in environment variables");
         }
     }
 

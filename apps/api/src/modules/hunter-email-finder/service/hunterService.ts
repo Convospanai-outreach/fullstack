@@ -1,6 +1,7 @@
 
 import { logger } from "@/lib/logger";
 import { fetchWithBackoff } from "@/lib/api-resilience";
+import { hunterApiKey } from "./hunterApiKey";
 
 export interface HunterResult {
     email: string | null;
@@ -33,7 +34,7 @@ export class HunterService {
     }
 
     static async find(query: HunterFindQuery): Promise<HunterResult> {
-        const apiKey = process.env['HUNTER_API_KEY'];
+        const apiKey = hunterApiKey();
 
         if (!apiKey) {
             logger.warn("[HunterService] No API key found. Returning empty result.");
@@ -98,7 +99,7 @@ export class HunterService {
      * Verifies an email address using Hunter.io Email Verifier API
      */
     async verifyAndUpdateEmail(email: string, _leadId?: string) {
-        const apiKey = process.env['HUNTER_API_KEY'];
+        const apiKey = hunterApiKey();
 
         if (!apiKey) {
             logger.warn("[HunterService] No API key for verification. Returning unknown.");
