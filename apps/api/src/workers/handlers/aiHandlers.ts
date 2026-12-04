@@ -2,33 +2,6 @@ import { runLinkedInAction } from "@/linkedin/puppeteerRunner";
 import { JobPayload } from "@/lib/queue";
 import { aiService } from "@/lib/aiService";
 
-export async function handleSmartComment(payload: JobPayload) {
-    if (!payload.url) throw new Error("URL is required for SMART_COMMENT");
-    const teamId = typeof payload.teamId === "string" ? payload.teamId : undefined;
-
-    // 1. Scrape post content
-    const scrapeResult = await runLinkedInAction({
-        type: "SCRAPE_POST",
-        url: payload.url
-    });
-
-    if (!scrapeResult.ok || !scrapeResult.text) {
-        throw new Error("Failed to scrape post content: " + scrapeResult.error);
-    }
-
-    const postContent = scrapeResult.text;
-
-    // 2. Generate comment using AI
-    const comment = await aiService.generateComment(postContent, "User Profile Context", teamId);
-
-    // 3. Post comment
-    return await runLinkedInAction({
-        type: "COMMENT",
-        url: payload.url,
-        message: comment
-    });
-}
-
 export async function handleSmartConnect(payload: JobPayload) {
     if (!payload.url) throw new Error("URL is required for SMART_CONNECT");
     const teamId = typeof payload.teamId === "string" ? payload.teamId : undefined;

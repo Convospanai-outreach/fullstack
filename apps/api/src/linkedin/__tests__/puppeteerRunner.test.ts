@@ -29,6 +29,15 @@ describe("runLinkedInAction profile URL", () => {
         expect(gotoPublicUrl).not.toHaveBeenCalled();
     });
 
+    it.each(["INMAIL", "CONNECT", undefined])("rejects the unsupported action %s without opening a page", async (action) => {
+        const result = await runLinkedInAction({ action, profileUrl: "https://www.linkedin.com/in/ada-lovelace/" });
+
+        expect(result.ok).toBe(false);
+        expect(result.error).toContain("not implemented");
+        expect(getPage).not.toHaveBeenCalled();
+        expect(gotoPublicUrl).not.toHaveBeenCalled();
+    });
+
     it("opens a profile URL in its canonical form", async () => {
         const result = await runLinkedInAction({ action: "scrape", profileUrl: "http://in.linkedin.com/in/Ada-Lovelace?trk=x" });
 

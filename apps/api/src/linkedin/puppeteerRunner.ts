@@ -23,6 +23,10 @@ export async function runLinkedInAction(params: any): Promise<LinkedInActionResu
         logger.warn(`[LinkedInRunner] ${action} skipped: not a LinkedIn profile URL`);
         return { ok: false, action, error: "Not a LinkedIn profile URL" };
     }
+    // Only "scrape" is implemented here. Say so before opening a browser page on LinkedIn for nothing.
+    if (action !== "scrape") {
+        return { ok: false, action, error: `Action ${action} not implemented in puppeteer runner yet. Use extension for complex actions.` };
+    }
     logger.info(`[LinkedInRunner] Executing ${action} on ${profileUrl}`);
 
     const page = await browserManager.getPage();
@@ -31,21 +35,14 @@ export async function runLinkedInAction(params: any): Promise<LinkedInActionResu
         // or cookies from the session. For now, we'll navigate.
         await gotoPublicUrl(page, profileUrl, { waitUntil: 'networkidle2' });
 
-        if (action === 'scrape') {
-            const data = await page.evaluate(() => {
-                return {
-                    name: document.querySelector('.text-heading-xlarge')?.textContent?.trim(),
-                    headline: document.querySelector('.text-body-medium')?.textContent?.trim(),
-                    about: document.querySelector('#about')?.nextElementSibling?.textContent?.trim(),
-                };
-            });
-            return { ok: true, action, data };
-        }
-
-        // Implementation for other actions (LIKE_POST, CONNECT) would go here
-        // usually involving extension-delegation or actual DOM clicks if running in-browser
-        
-        return { ok: false, error: `Action ${action} not implemented in puppeteer runner yet. Use extension for complex actions.` };
+        const data = await page.evaluate(() => {
+            return {
+                name: document.querySelector('.text-heading-xlarge')?.textContent?.trim(),
+                headline: document.querySelector('.text-body-medium')?.textContent?.trim(),
+                about: document.querySelector('#about')?.nextElementSibling?.textContent?.trim(),
+            };
+        });
+        return { ok: true, action, data };
     } catch (err: any) {
         logger.error(`[LinkedInRunner] Action failed: ${err.message}`);
         return { ok: false, error: err.message };
