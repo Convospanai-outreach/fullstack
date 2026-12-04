@@ -11,10 +11,13 @@ export type OptOutReading = { class: InboundClass; pass: "deterministic" };
 // Replies quote our own email, footer included. Only what the person wrote above the quote counts.
 function ownText(body: string): string {
     const lines: string[] = [];
-    for (const line of body.split(/\r?\n/)) {
+    const all = body.split(/\r?\n/);
+    for (const [i, line] of all.entries()) {
         const t = line.trim();
         if (/^>/.test(t)) continue;
         if (/^on .{3,120} wrote:?$/i.test(t) || /^-{2,}\s*(original|forwarded) message\s*-{2,}$/i.test(t) || /^from:\s.+@/i.test(t)) break;
+        // Outlook's quoted header block can give only a name: "From: Sales Person" then "Sent: ...".
+        if (/^from:\s/i.test(t) && /^sent:\s/i.test(all[i + 1]?.trim() ?? "")) break;
         lines.push(line);
     }
     return lines.join("\n");
