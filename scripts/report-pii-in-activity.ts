@@ -14,7 +14,7 @@ SELECT COALESCE(c."teamId", '(no team)') AS "teamId",
 FROM "Activity" a
 LEFT JOIN "Campaign" c ON c.id = COALESCE(a."campaignId", a.meta->>'campaignId')
 WHERE a.meta IS NOT NULL
-  AND a.meta::text ~* '[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}'
+  AND a.meta::text ~* '[^[:space:]@"<>(),:;]+@[^[:space:]@"<>(),:;/]+\\.[[:alpha:]]{2,}'
 GROUP BY 1, 2
 ORDER BY 3 DESC`;
 
