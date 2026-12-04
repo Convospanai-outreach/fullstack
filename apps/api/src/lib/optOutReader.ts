@@ -9,12 +9,15 @@ export type InboundClass = "OPT_OUT" | "NOT_INTERESTED" | "NOT_NOW" | "AUTO_REPL
 export type OptOutReading = { class: InboundClass; pass: "deterministic" };
 
 // Replies quote our own email, footer included. Only what the person wrote above the quote counts.
-function ownText(body: string): string {
+export function ownReplyText(body: string): string {
     const lines: string[] = [];
-    for (const line of body.split(/\r?\n/)) {
+    const all = body.split(/\r?\n/);
+    for (const [i, line] of all.entries()) {
         const t = line.trim();
         if (/^>/.test(t)) continue;
         if (/^on .{3,120} wrote:?$/i.test(t) || /^-{2,}\s*(original|forwarded) message\s*-{2,}$/i.test(t) || /^from:\s.+@/i.test(t)) break;
+        // Outlook's quoted header block can give only a name: "From: Sales Person" then "Sent: ...".
+        if (/^from:\s/i.test(t) && /^sent:\s/i.test(all[i + 1]?.trim() ?? "")) break;
         lines.push(line);
     }
     return lines.join("\n");
@@ -58,7 +61,7 @@ export function readOptOut(input: { subject?: string; body: string; headers?: Re
     // An automatic message is never a request, whatever words it uses.
     if (hasAutoReplyHeader(input.headers)) return done("AUTO_REPLY");
 
-    const text = ownText(input.body).trim();
+    const text = ownReplyText(input.body).trim();
     const subject = (input.subject ?? "").trim();
 
     if (AUTO_REPLY_TEXT.test(text) || AUTO_REPLY_TEXT.test(subject)) return done("AUTO_REPLY");

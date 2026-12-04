@@ -59,7 +59,7 @@ export default function EdgeNodePairingSection({ apiBase, purchased, paired, pai
           </p>
           <label className="block"><span className={labelClass}>Hardware fingerprint</span><input className={inputClass} value={fingerprint} onChange={(e) => setFingerprint(e.target.value)} /></label>
           <label className="block"><span className={labelClass}>Public key (PEM)</span><textarea className={`${inputClass} min-h-28 font-mono text-xs`} value={publicKey} onChange={(e) => setPublicKey(e.target.value)} /></label>
-          <label className="block"><span className={labelClass}>Public https address of the node, such as a tunnel to it. An address on your own network will not work.</span><input className={inputClass} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://edge.yourcompany.com" /></label>
+          <label className="block"><span className={labelClass}>Public https address of the node, such as a tunnel to it. A local test server may also accept its configured private address.</span><input className={inputClass} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://edge.yourcompany.com" /></label>
           {pairError && <p className="text-xs text-chart-4" role="alert">{pairError}</p>}
           <button type="button" onClick={pair} disabled={pairing || !fingerprint || !publicKey || !endpoint} className={buttonClass}>
             {pairing ? "Pairing..." : "Pair node"}

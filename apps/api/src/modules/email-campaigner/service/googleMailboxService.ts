@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { advanceLeadAfterReply } from "@/lib/crm/leadStageTransitions";
 import { onInboundReply } from "@/modules/inbox/inboundReplyNotifier";
 import type { EmailAttachment } from "./emailAttachment";
+import { gmailReplyText } from "./replyBody";
 import { classifyRecipientProvider } from "./resendFeedback";
 import { mailboxReputationGuardEnabled, mailboxReputationIncidentOpen, mailboxSendingHold, type SendPurpose } from "@/modules/overseer/mailboxReputationHold";
 import { advanceActivityBasedWarmup, readWarmupState } from "./mailboxActivityWarmup";
@@ -1164,8 +1165,10 @@ function hasReplyCorrelation(message: any) {
     return Boolean(headerValue(message, "In-Reply-To") || headerValue(message, "References") || message.threadId);
 }
 
-async function fetchGmailMessage(accessToken: string, id: string) {
-    const { response, data } = await fetchGoogleJsonWithTimeout(`${GMAIL_MESSAGES_URL}/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID&metadataHeaders=In-Reply-To&metadataHeaders=References`, {
+// Inbound processing asks for "full": replies are read for opt-outs, so the body is needed, not just headers.
+async function fetchGmailMessage(accessToken: string, id: string, format: "metadata" | "full" = "metadata") {
+    const query = format === "full" ? "format=full" : "format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID&metadataHeaders=In-Reply-To&metadataHeaders=References";
+    const { response, data } = await fetchGoogleJsonWithTimeout(`${GMAIL_MESSAGES_URL}/${encodeURIComponent(id)}?${query}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
     }, "message lookup");
     if (!response.ok) {
@@ -1175,7 +1178,7 @@ async function fetchGmailMessage(accessToken: string, id: string) {
 }
 
 async function fetchGmailThread(accessToken: string, id: string) {
-    const { response, data } = await fetchGoogleJsonWithTimeout(`${GMAIL_THREADS_URL}/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID&metadataHeaders=In-Reply-To&metadataHeaders=References`, {
+    const { response, data } = await fetchGoogleJsonWithTimeout(`${GMAIL_THREADS_URL}/${encodeURIComponent(id)}?format=full`, {
         headers: { Authorization: `Bearer ${accessToken}` },
     }, "thread lookup");
     if (!response.ok) {
@@ -1570,7 +1573,7 @@ async function createInboundCampaignEvent(input: {
             inboundMessage = await tx.message.create({
                 data: {
                     leadId: matchedEmail.leadId,
-                    content: subject || "Reply detected",
+                    content: gmailReplyText(message.payload) || subject || "Reply detected",
                     direction: "INBOUND",
                     platform: "EMAIL",
                     sender: from,
@@ -1636,7 +1639,7 @@ async function processGmailMessages(
     for (let index = 0; index < uniqueMessageIds.length; index += 1) {
         if (index % GMAIL_PROCESSING_HEARTBEAT_BATCH_SIZE === 0) await heartbeat();
         const messageId = uniqueMessageIds[index];
-        const message = await fetchGmailMessage(accessToken, messageId);
+        const message = await fetchGmailMessage(accessToken, messageId, "full");
         await heartbeat();
         const result = await createInboundCampaignEvent({ teamId, mailbox, lease, message });
         if (result === "reply") replies += 1;

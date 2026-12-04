@@ -743,6 +743,21 @@ describe("GoogleMailboxService - Phase 2C leases, recovery, and transactions", (
         global.fetch = originalFetch;
     });
 
+    it("stores the reply body, not just the subject, so an opt-out can be read", async () => {
+        const message = replyMessage();
+        const body = { data: Buffer.from("stop emailing me", "utf8").toString("base64url") };
+        mockFetch
+            .mockResolvedValueOnce(response({ historyId: "101", history: [{ messagesAdded: [{ message: { id: "inbound-1" } }] }] }))
+            .mockResolvedValueOnce(response({ ...message, payload: { ...message.payload, mimeType: "text/plain", body } }));
+
+        await syncGoogleMailbox("team-1", "mailbox-1", { lease: lease() });
+
+        expect(String(mockFetch.mock.calls[1][0])).toContain("format=full");
+        expect(prisma.message.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ content: "stop emailing me" }),
+        }));
+    });
+
     it("marks NEEDS_RECONNECT only for an explicit invalid_grant refresh rejection", async () => {
         (prisma.connectedMailbox.findFirst as Mock).mockResolvedValue(mailboxNeedingRefresh());
         mockFetch.mockResolvedValueOnce(response({ error: "invalid_grant" }, false, 400));

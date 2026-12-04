@@ -8,6 +8,7 @@ import {
   advanceLeadAfterReply,
 } from "@/lib/crm/leadStageTransitions";
 import { internalErrorMessage } from "@/lib/internalError";
+import { replyBodyText } from "@/modules/email-campaigner/service/replyBody";
 import { resendFeedbackPayload } from "@/modules/email-campaigner/service/resendFeedback";
 import type { EmailBouncedEvent, EmailFailedEvent } from "resend";
 import { captureException } from "@/lib/sentry";
@@ -78,7 +79,7 @@ function stripHtml(html: string): string {
 // Resend's "email.received" webhook payload only carries metadata (from/to/subject/message_id) -
 // the actual reply text/html has to be fetched separately via the receiving-emails API, using
 // this specific mailbox's own Resend API key (each team brings its own Resend account).
-async function fetchReceivedEmailBody(mailbox: { encryptedAccessToken: unknown }, emailId: string): Promise<{ content: string; from: string } | null> {
+async function fetchReceivedEmailBody(mailbox: { encryptedAccessToken: unknown }, emailId: string): Promise<{ content: string; quotedOnly: boolean; from: string } | null> {
   try {
     const apiKey = await decryptCredential(mailbox.encryptedAccessToken as any);
     if (!apiKey) return null;
@@ -86,8 +87,10 @@ async function fetchReceivedEmailBody(mailbox: { encryptedAccessToken: unknown }
     const resend = new Resend(apiKey);
     const { data, error } = await resend.emails.receiving.get(emailId);
     if (error || !data) return null;
-    const content = data.text?.trim() || (data.html ? stripHtml(data.html) : "");
-    return { content, from: data.from };
+    // Cut the quote from the HTML before flattening it: stripHtml drops the line breaks that mark it.
+    const own = replyBodyText(data.text, data.html);
+    const content = data.text?.trim() ? own : stripHtml(own);
+    return { content, quotedOnly: !content && Boolean(data.text?.trim() || data.html?.trim()), from: data.from };
   } catch {
     return null;
   }
@@ -321,7 +324,7 @@ export async function POST(req: NextRequest) {
             return tx.message.create({
               data: {
                 leadId: email.leadId,
-                content: body.content,
+                content: body.content || (body.quotedOnly ? event.data?.subject ?? "" : ""),
                 direction: "INBOUND",
                 platform: "EMAIL",
                 sender: body.from || event.data?.from || "",

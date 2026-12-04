@@ -6,6 +6,7 @@
 // needed here: only one process (WorkerManager, on the dedicated api-worker VM) ever runs
 // this sync, so the EmailEvent @@unique([teamId, provider, providerMessageId, type])
 // constraint alone is enough to make a re-run idempotent.
+import { replyBodyText } from "./replyBody";
 import { ImapFlow } from "imapflow";
 import { classifyRecipientProvider } from "./resendFeedback";
 import { simpleParser, type ParsedMail } from "mailparser";
@@ -139,7 +140,7 @@ async function processParsedMessage(input: {
             inboundMessage = await tx.message.create({
                 data: {
                     leadId: matchedEmail.leadId,
-                    content: parsed.text || parsed.html || subject || "Reply detected",
+                    content: replyBodyText(parsed.text, parsed.html) || subject || "Reply detected",
                     direction: "INBOUND",
                     platform: "EMAIL",
                     sender: from,

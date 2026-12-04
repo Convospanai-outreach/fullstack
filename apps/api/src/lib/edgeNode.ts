@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import { prisma } from "@/lib/db";
@@ -16,6 +17,19 @@ export interface TeamEdgeNode {
 export class EdgeNodeUnavailableError extends Error {}
 
 const MAX_RESPONSE_BYTES = 5_000_000;
+const LOCAL_LAN = new net.BlockList();
+LOCAL_LAN.addSubnet("10.0.0.0", 8, "ipv4");
+LOCAL_LAN.addSubnet("172.16.0.0", 12, "ipv4");
+LOCAL_LAN.addSubnet("192.168.0.0", 16, "ipv4");
+
+function isLocalTestEndpoint(url: URL): boolean {
+    const host = url.hostname;
+    return process.env.NODE_ENV !== "production"
+        && url.protocol === "http:"
+        && net.isIP(host) === 4
+        && LOCAL_LAN.check(host, "ipv4")
+        && process.env.EDGE_LOCAL_TEST_URL?.replace(/\/+$/, "") === url.href.replace(/\/+$/, "");
+}
 
 /** The node's address as given by the customer. It must be reachable from our servers without exposing the text on the way. */
 export function parseEdgeEndpoint(raw: string): string {
@@ -25,11 +39,12 @@ export function parseEdgeEndpoint(raw: string): string {
     } catch {
         throw new EdgeNodeUnavailableError("The endpoint is not a valid address");
     }
-    if (url.protocol !== "https:") throw new EdgeNodeUnavailableError("The endpoint must start with https://");
     if (url.username || url.password || url.search || url.hash) throw new EdgeNodeUnavailableError("The endpoint must be a plain address");
+    const localTest = isLocalTestEndpoint(url);
+    if (url.protocol !== "https:" && !localTest) throw new EdgeNodeUnavailableError("The endpoint must start with https://");
     const host = url.hostname.replace(/^\[|\]$/g, "");
     // A name is checked when we connect (guardedLookup); a literal IP never reaches that, so check it here.
-    if (host === "localhost" || (net.isIP(host) && isBlockedAddress(host))) {
+    if (!localTest && (host === "localhost" || (net.isIP(host) && isBlockedAddress(host)))) {
         throw new EdgeNodeUnavailableError("The endpoint must be a public address, such as a tunnel to your node. Addresses on your own network cannot be reached from our servers");
     }
     return url.href.replace(/\/+$/, "");
@@ -53,10 +68,13 @@ export async function getTeamEdgeNode(teamId: string): Promise<TeamEdgeNode | nu
 /** Calls the node and returns its JSON. Redirects are not followed, and every address is checked as it is connected to. */
 export function callEdgeNode(node: TeamEdgeNode, path: string, options: { body?: unknown; timeoutMs: number }): Promise<any> {
     const payload = options.body === undefined ? undefined : JSON.stringify(options.body);
+    const endpoint = parseEdgeEndpoint(node.baseUrl);
+    const localTest = isLocalTestEndpoint(new URL(endpoint));
     return new Promise((resolve, reject) => {
-        const req = https.request(`${parseEdgeEndpoint(node.baseUrl)}${path}`, {
+        const transport = localTest ? http : https;
+        const req = transport.request(`${endpoint}${path}`, {
             method: payload === undefined ? "GET" : "POST",
-            lookup: guardedLookup,
+            lookup: localTest ? undefined : guardedLookup,
             signal: AbortSignal.timeout(options.timeoutMs),
             headers: {
                 "x-api-key": node.apiKey,

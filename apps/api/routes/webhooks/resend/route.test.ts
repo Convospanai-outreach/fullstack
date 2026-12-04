@@ -258,6 +258,40 @@ describe("POST /webhooks/resend - email.received creates a real Message row", ()
         }));
     });
 
+    // Our own footer says "unsubscribe": quoted back, it must not reach the classifier as the sender's words.
+    it.each([
+        ["plain text", { text: ["Send times.", "", "On Fri, Sales wrote:", "> Unsubscribe here"].join("\n"), html: null }],
+        ["HTML only", { text: null, html: '<p>Send times.</p><div class="gmail_quote">On Fri Sales wrote:<blockquote>Unsubscribe here</blockquote></div>' }],
+    ])("stores only what the sender wrote, not the quoted thread (%s)", async (_name, body) => {
+        mockResendReceivingGet.mockResolvedValue({ data: { ...body, from: "lead@example.com" }, error: null });
+
+        await POST(request(receivedEvent));
+
+        expect(mockPrisma.message.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ content: "Send times." }),
+        }));
+    });
+
+    it("falls back to the subject when the whole HTML reply sits below the quote marker", async () => {
+        mockResendReceivingGet.mockResolvedValue({ data: { text: null, html: "<blockquote>Old</blockquote><p>Send times.</p>", from: "lead@example.com" }, error: null });
+
+        await POST(request(receivedEvent));
+
+        expect(mockPrisma.message.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ content: "Re: Following up" }),
+        }));
+    });
+
+    it("falls back to the subject when the plain text reply is nothing but quoted lines", async () => {
+        mockResendReceivingGet.mockResolvedValue({ data: { text: "On Fri, Sales wrote:\n> Unsubscribe here", html: null, from: "lead@example.com" }, error: null });
+
+        await POST(request(receivedEvent));
+
+        expect(mockPrisma.message.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ content: "Re: Following up" }),
+        }));
+    });
+
     it("marks the sent email as replied, like the Gmail and IMAP paths", async () => {
         await POST(request(receivedEvent));
 
