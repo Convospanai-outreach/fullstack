@@ -2,12 +2,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withSentryConfig } from '@sentry/nextjs/config';
 import { APP_URL } from './config/appUrl.mjs';
+import { readFileSync } from 'node:fs';
 import { appRewriteSources } from './config/appRewrites.mjs';
+import { assertLegalFactsFilled } from './config/legalFacts.mjs';
 import { appPaths } from './config/appPaths.mjs';
 import { loadSiteRedirects, toNextRedirects } from './config/siteRedirects.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const isProduction = process.env.NODE_ENV === 'production';
+if (isProduction) assertLegalFactsFilled(JSON.parse(readFileSync(path.resolve(directory, '../../packages/ui/legal-facts.json'), 'utf8')), process.env);
 const csp = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://www.googletagmanager.com https://www.google-analytics.com https://static.cloudflareinsights.com https://us-assets.i.posthog.com",
