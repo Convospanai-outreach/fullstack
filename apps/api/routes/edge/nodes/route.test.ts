@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { db, ctx, perm } = vi.hoisted(() => ({
     db: { organizationPolicy: { findUnique: vi.fn() }, edgeNode: { upsert: vi.fn(), update: vi.fn() } },
@@ -16,6 +16,7 @@ const BODY = { hardwareFingerprint: "fp", publicKey: "pem", endpoint: "https://e
 const post = (body: unknown) => POST(new Request("http://localhost/edge/nodes", { method: "POST", body: JSON.stringify(body) }));
 
 describe("connecting an edge node", () => {
+    afterEach(() => vi.unstubAllEnvs());
     beforeEach(() => {
         vi.clearAllMocks();
         vi.stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
@@ -57,6 +58,14 @@ describe("connecting an edge node", () => {
     it.each(["", undefined, "http://edge.example.com", "http://192.168.1.50:8000", "https://10.0.0.5"])("refuses the address %s", async (endpoint) => {
         expect((await post({ ...BODY, endpoint })).status).toBe(400);
         expect(db.edgeNode.upsert).not.toHaveBeenCalled();
+    });
+
+    it("pairs the explicitly configured LAN test node outside production", async () => {
+        vi.stubEnv("EDGE_LOCAL_TEST_URL", "http://10.11.1.15:8000");
+        vi.stubEnv("NODE_ENV", "test");
+        const res = await post({ ...BODY, endpoint: "http://10.11.1.15:8000" });
+        expect(res.status).toBe(201);
+        expect(db.edgeNode.upsert.mock.calls[0]![0].create.ipAddress).toBe("http://10.11.1.15:8000");
     });
 
     it("can be revoked without the add-on", async () => {
