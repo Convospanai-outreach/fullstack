@@ -47,21 +47,38 @@ function revokeGoogleAnalytics(measurementId: string) {
   }
 }
 
-function applyChoice(choice: Choice, measurementId: string) {
+type PostHogConfig = { key: string; host: string };
+
+const postHogConfig = (key?: string, host?: string): PostHogConfig | undefined => (key && host ? { key, host } : undefined);
+
+// The layout's PostHog snippet only defines window.posthog; calling init is what downloads posthog-js and contacts
+// PostHog, so it runs only after Accept. Before init the stub has no methods, so the opt-in/out calls below are no-ops.
+function startPostHog(config: PostHogConfig) {
   const posthog = (window as any).posthog;
+  if (!posthog || typeof posthog.capture === "function") return;
+  posthog.init(config.key, {
+    api_host: config.host,
+    defaults: "2026-05-30",
+    person_profiles: "identified_only",
+    opt_out_capturing_by_default: true,
+  });
+}
+
+function applyChoice(choice: Choice, measurementId: string, postHogConfig?: PostHogConfig) {
   // Mirrors the choice to the server, which sends sign_up for Google/LinkedIn sign-ups only when granted.
   document.cookie = `${STORAGE_KEY}=${choice}; path=/; max-age=31536000; SameSite=Lax`;
   if (choice === "granted") {
     (window as any)[`ga-disable-${measurementId}`] = false;
     loadGoogleAnalytics(measurementId);
-    posthog?.opt_in_capturing?.();
+    if (postHogConfig) startPostHog(postHogConfig);
+    (window as any).posthog?.opt_in_capturing?.();
   } else {
     revokeGoogleAnalytics(measurementId);
-    posthog?.opt_out_capturing?.();
+    (window as any).posthog?.opt_out_capturing?.();
   }
 }
 
-export function ConsentBanner({ measurementId }: { measurementId: string }) {
+export function ConsentBanner({ measurementId, posthogKey, posthogHost }: { measurementId: string; posthogKey?: string | undefined; posthogHost?: string | undefined }) {
   const [choice, setChoice] = useState<Choice | null>(null);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -71,8 +88,8 @@ export function ConsentBanner({ measurementId }: { measurementId: string }) {
     setChoice(stored);
     setOpen(stored === null);
     setReady(true);
-    if (stored) applyChoice(stored, measurementId);
-  }, [measurementId]);
+    if (stored) applyChoice(stored, measurementId, postHogConfig(posthogKey, posthogHost));
+  }, [measurementId, posthogKey, posthogHost]);
 
   const decide = (next: Choice) => {
     try {
@@ -82,7 +99,7 @@ export function ConsentBanner({ measurementId }: { measurementId: string }) {
     }
     setChoice(next);
     setOpen(false);
-    applyChoice(next, measurementId);
+    applyChoice(next, measurementId, postHogConfig(posthogKey, posthogHost));
   };
 
   if (!ready) return null;
