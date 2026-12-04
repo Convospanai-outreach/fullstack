@@ -90,7 +90,7 @@ async function fetchReceivedEmailBody(mailbox: { encryptedAccessToken: unknown }
     // Cut the quote from the HTML before flattening it: stripHtml drops the line breaks that mark it.
     const own = replyBodyText(data.text, data.html);
     const content = data.text?.trim() ? own : stripHtml(own);
-    return { content, quotedOnly: !content && Boolean(data.html?.trim()), from: data.from };
+    return { content, quotedOnly: !content && Boolean(data.text?.trim() || data.html?.trim()), from: data.from };
   } catch {
     return null;
   }

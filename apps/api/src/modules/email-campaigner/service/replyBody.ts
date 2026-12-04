@@ -10,7 +10,7 @@ type GmailPart = { mimeType?: string; filename?: string; body?: { data?: string 
 
 // Gmail and Outlook mark the quoted thread with these. Quoted text in HTML has no ">" prefix, so once the
 // tags are gone our own footer would read as the sender's words.
-const HTML_QUOTE_START = /<blockquote\b|<[a-z]+\b[^>]*\b(class="[^"]*gmail_quote|id="(x_)?(appendonsend|divRplyFwdMsg))/i;
+const HTML_QUOTE_START = /<blockquote\b|<[a-z]+\b[^>]*\b(class=("[^"]*|'[^']*)gmail_quote|id=["'](x_)?(appendonsend|divRplyFwdMsg))/i;
 
 function findText(part: GmailPart | undefined, mimeType: string): string {
     if (!part || part.filename) return "";
@@ -22,9 +22,16 @@ function findText(part: GmailPart | undefined, mimeType: string): string {
     return "";
 }
 
+// Used when nothing is written above the quote. With ">" prefixes the other lines are the sender's (they wrote
+// below the quote); without any, everything is quoted and nothing is kept.
+function belowPrefixedQuote(plain: string): string {
+    if (!/^\s*>/m.test(plain)) return "";
+    return plain.split(/\r?\n/).filter((line) => !/^\s*(>|on .{3,120} wrote:?\s*$)/i.test(line)).join("\n").trim();
+}
+
 export function replyBodyText(text?: string | null, html?: string | false | null): string {
     const plain = text?.trim();
-    if (plain) return ownReplyText(plain).trim() || plain;
+    if (plain) return ownReplyText(plain).trim() || belowPrefixedQuote(plain);
     return (html || "").split(HTML_QUOTE_START)[0]!.trim();
 }
 

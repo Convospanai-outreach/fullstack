@@ -282,6 +282,16 @@ describe("POST /webhooks/resend - email.received creates a real Message row", ()
         }));
     });
 
+    it("falls back to the subject when the plain text reply is nothing but quoted lines", async () => {
+        mockResendReceivingGet.mockResolvedValue({ data: { text: "On Fri, Sales wrote:\n> Unsubscribe here", html: null, from: "lead@example.com" }, error: null });
+
+        await POST(request(receivedEvent));
+
+        expect(mockPrisma.message.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ content: "Re: Following up" }),
+        }));
+    });
+
     it("marks the sent email as replied, like the Gmail and IMAP paths", async () => {
         await POST(request(receivedEvent));
 

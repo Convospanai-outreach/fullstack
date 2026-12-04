@@ -42,6 +42,26 @@ describe("gmailReplyText", () => {
         expect(gmailReplyText(part("text/plain", text))).toBe("Send times.");
     });
 
+    it.each([
+        ["class", "<div>Send times.</div><div class='gmail_quote'>Unsubscribe here</div>"],
+        ["id", "<div>Send times.</div><div id='appendonsend'></div><div>Unsubscribe here</div>"],
+    ])("cuts a quote marked with a single-quoted %s attribute", (_name, html) => {
+        expect(gmailReplyText(part("text/html", html))).toBe("<div>Send times.</div>");
+    });
+
+    it.each([
+        ["quoted lines", "On Fri, Sales wrote:\n> Unsubscribe here"],
+        ["an Outlook original message block", "-----Original Message-----\nHello\nUnsubscribe here"],
+    ])("keeps nothing of a plain text reply that is only %s", (_name, text) => {
+        expect(gmailReplyText(part("text/plain", text))).toBe("");
+    });
+
+    it("keeps what the sender wrote below prefixed quoted lines", () => {
+        const payload = part("text/plain", "On Fri, Sales wrote:\n> Hello\n> Unsubscribe here\n\nstop emailing me");
+        expect(gmailReplyText(payload)).toBe("stop emailing me");
+        expect(reading(payload)).toBe("OPT_OUT");
+    });
+
     it("keeps an opt-out written above an HTML quote", () => {
         expect(reading(part("text/html", '<div>Please remove me from your list</div><blockquote>Hello</blockquote>'))).toBe("OPT_OUT");
     });

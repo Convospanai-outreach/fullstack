@@ -136,7 +136,8 @@ describe("imapMailboxService", () => {
         await syncImapMailbox(mailbox);
 
         const content = mockPrisma.__tx.message.create.mock.calls[0][0].data.content;
-        expect(content.replace(/<[^>]+>/g, "").trim()).toBe("Send times.");
+        // Plain text is stored as is; an HTML reply keeps its own markup above the quote.
+        expect(["Send times.", "<div>Send times.</div>"]).toContain(content);
     });
 
     it("skips bounce messages: updates Email/Lead/suppression but never creates a Message row or advances the lead", async () => {
