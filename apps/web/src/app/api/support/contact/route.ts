@@ -13,6 +13,8 @@ type SupportPayload = {
     website_url?: string;
     turnstileToken?: string;
     ga_client_id?: string;
+    // Sent as true by the contact form only when the visitor accepted analytics cookies.
+    analytics_consent?: boolean;
 };
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -162,9 +164,9 @@ export async function POST(req: Request) {
     const safeSubject = sanitize(payload.subject.trim());
     const safeMessage = sanitize(payload.message.trim()).replaceAll("\n", "<br/>");
 
-    // Fire server-side GA4 Measurement Protocol conversion event if credentials configured
+    // Fire server-side GA4 Measurement Protocol conversion event if credentials configured, only with analytics consent
     sendGa4MeasurementProtocolEvent({
-        clientId: payload.ga_client_id || "",
+        clientId: payload.analytics_consent === true ? payload.ga_client_id || "" : "",
         subject: safeSubject,
     }).catch(() => {});
 
