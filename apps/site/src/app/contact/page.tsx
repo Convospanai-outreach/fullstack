@@ -25,9 +25,15 @@ export default function ContactPage() {
         e.preventDefault();
         setLoading(true);
         try {
-            // Extract GA4 client_id from _ga cookie if available
+            // Extract GA4 client_id from _ga cookie, only when the visitor accepted analytics cookies
             let gaClientId = "";
-            if (typeof document !== "undefined") {
+            let analyticsConsent = false;
+            try {
+                analyticsConsent = window.localStorage.getItem("cmf_analytics_consent") === "granted";
+            } catch {
+                // Storage blocked: treat as no consent.
+            }
+            if (analyticsConsent && typeof document !== "undefined") {
                 const gaCookie = document.cookie.split('; ').find(row => row.startsWith('_ga='));
                 if (gaCookie) {
                     const parts = gaCookie.split('.');
@@ -43,6 +49,7 @@ export default function ContactPage() {
                 body: JSON.stringify({
                     ...form,
                     ga_client_id: gaClientId,
+                    analytics_consent: analyticsConsent,
                     turnstileToken,
                 }),
             });

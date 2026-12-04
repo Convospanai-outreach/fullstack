@@ -84,6 +84,13 @@ export const FEATURE_DEFINITIONS: Record<string, FeatureDefinition> = {
         layer: CapabilityLayer.ADVANCED_OPS,
         defaultValue: false
     },
+    // Platform-wide switch, read directly: signal-to-follow-up metrics (docs/product/METRICS.md).
+    "moat_metrics": {
+        key: "moat_metrics",
+        description: "Signal metrics card: time to approved follow-up and share of leads traced to a signal",
+        layer: CapabilityLayer.ADVANCED_OPS,
+        defaultValue: false
+    },
     // Platform-wide switch, read directly: plans priced per seat (Razorpay in India, Dodo elsewhere)
     // and invites checked against the seats a team has paid for.
     "per_seat_billing": {

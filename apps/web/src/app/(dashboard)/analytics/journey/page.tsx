@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { AnalyticsTabs } from "@/components/dashboard/AnalyticsTabs";
+import { SignalMetricsCard } from "@/components/analytics/SignalMetricsCard";
 
 export default function LeadJourneyAnalyticsPage() {
     const [data, setData] = useState<any>(null);
@@ -105,6 +106,8 @@ export default function LeadJourneyAnalyticsPage() {
                     </>
                 )}
             </div>
+
+            <SignalMetricsCard />
 
             {/* Core Funnel Overlap */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
