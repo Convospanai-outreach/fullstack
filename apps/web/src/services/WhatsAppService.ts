@@ -40,11 +40,11 @@ export const WhatsAppService = {
         timeout: 5000
       });
 
-      logger.info(`[WhatsApp] Message sent successfully to ${recipientPhone}`, { leadId });
+      logger.info(`[WhatsApp] Message sent successfully to lead ${leadId}`, { leadId });
       return true;
     } catch (error: any) {
       const apiError = error.response?.data?.error?.message || error.message;
-      logger.error(`[WhatsApp] Failed to send message to ${recipientPhone}: ${apiError}`);
+      logger.error(`[WhatsApp] Failed to send message to lead ${leadId}: ${apiError}`, { leadId });
       throw new Error(`WhatsApp API Error: ${apiError}`);
     }
   }

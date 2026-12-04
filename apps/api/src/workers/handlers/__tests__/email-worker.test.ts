@@ -50,6 +50,7 @@ import { emailService } from "@/modules/email-campaigner";
 import { aiService } from "@/lib/aiService";
 import { flagNeedsAttention, gateAiMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaigner/service/emailComposer";
+import { logger } from "@/lib/logger";
 import { handleEmailSend } from "../email-worker";
 
 describe("email-worker", () => {
@@ -122,6 +123,31 @@ describe("email-worker", () => {
 
         expect(emailService.sendEmail).toHaveBeenCalled();
         expect(result).toMatchObject({ leadId: "lead-1", sent: true });
+    });
+
+    it("keeps the lead's email address out of the activity row, the logs and the stored job result", async () => {
+        (prisma.lead.findUnique as any).mockResolvedValue({ id: "lead-1", teamId: "team-a", email: "priya@example.com" });
+        (prisma.campaign.findUnique as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", ownerId: "user-1" });
+
+        const result = await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a" } as any);
+
+        const meta = (prisma.activity.create as any).mock.calls[0][0].data.meta;
+        expect(meta).toEqual({ leadId: "lead-1", campaignId: "campaign-1", subject: "Hi", providerId: "msg-1" });
+        expect(JSON.stringify((logger.info as any).mock.calls)).not.toContain("priya@example.com");
+        expect(JSON.stringify((logger.info as any).mock.calls)).toContain("lead-1");
+        expect(JSON.stringify(result)).not.toContain("priya@example.com");
+    });
+
+    it("keeps the lead's email address out of the failure log", async () => {
+        (prisma.lead.findUnique as any).mockResolvedValue({ id: "lead-1", teamId: "team-a", email: "priya@example.com" });
+        (prisma.campaign.findUnique as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a" });
+        (emailService.sendEmail as any).mockRejectedValue(new Error("provider down"));
+
+        await expect(handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a" } as any)).rejects.toThrow("provider down");
+
+        const logged = JSON.stringify((logger.error as any).mock.calls);
+        expect(logged).not.toContain("priya@example.com");
+        expect(logged).toContain("lead-1");
     });
 
     it("passes the campaign's linked ICP criteria into generateEmailDraft instead of null", async () => {

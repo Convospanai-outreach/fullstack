@@ -216,7 +216,6 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
                     meta: {
                         leadId,
                         campaignId,
-                        email: lead.email,
                         subject: emailContent.subject,
                         providerId: result.providerId,
                     },
@@ -226,17 +225,16 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
             logger.error(`[Worker] Failed to log activity after send`, { leadId, campaignId, postSendError });
         }
 
-        logger.info(`[Worker] Successfully sent email to ${lead.email}`, { leadId, campaignId });
+        logger.info(`[Worker] Sent email to lead ${leadId}`, { leadId, campaignId });
 
         return {
             leadId,
-            email: lead.email,
             sent: true,
             result,
         };
     } catch (error) {
         const errorMessage = error instanceof Error ? error.message : "Unknown error";
-        logger.error(`[Worker] Failed to send email to ${lead.email}`, { leadId, campaignId, error: errorMessage });
+        logger.error(`[Worker] Failed to send email to lead ${leadId}`, { leadId, campaignId, error: errorMessage });
         if (approvedMessageId && resolvedTeamId) {
             // The approval was claimed for this send, so a retry would skip it; flag it for a person instead.
             await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Sending the approved email failed.").catch(() => {});
