@@ -16,6 +16,7 @@ import {
     type GmailSendOutcome,
 } from "./googleMailboxService";
 import { sendViaResendMailbox, type ResendSendOutcome } from "./resendMailboxService";
+import { warmupHoldForMailbox } from "@/modules/instantly-warmup/service";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
 import type { EmailAttachment } from "./emailAttachment";
 import { firstTouchNoticeEnabled, needsFirstTouchNotice, resolveFirstTouchNotice, type FirstTouchNotice } from "@/modules/governance/firstTouchNotice";
@@ -29,6 +30,8 @@ export type EmailSendResult = {
     deliveryProvider?: "GMAIL_API" | "SMTP" | "RESEND";
     error?: string;
     retryAt?: Date;
+    // Set when the hold is a domain still warming up (see instantly-warmup), so an approved message is handed back, not deferred.
+    warmupHold?: boolean;
 };
 
 // Every send needs a signed-off closing line - a team's own custom text if they've
@@ -337,6 +340,10 @@ class EmailService {
                 const hold = mailboxSendingHold(mailbox?.metadata, teamComms?.sendSafety, purpose);
                 if (hold) return { success: false, error: hold };
                 if (mailbox?.provider === "RESEND") {
+                    // A campaign send waits until the domain's Instantly warm-up is old and healthy enough
+                    // (flag INSTANTLY_WARMUP_ENABLED). Held like a reputation hold: the run retries later.
+                    const warmupHold = purpose === "outreach" ? await warmupHoldForMailbox(teamId, mailbox.email) : null;
+                    if (warmupHold) return { success: false, error: "MAILBOX_REPUTATION_HOLD", warmupHold: true };
                     resendOutcome = await sendViaResendMailbox({
                         teamId,
                         mailboxId: mailbox.id,

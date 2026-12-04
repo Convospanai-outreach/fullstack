@@ -202,3 +202,27 @@ export function preSendCheck(input: PreSendInput): { ok: boolean; reasons: SendS
 
     return { ok: reasons.length === 0, reasons };
 }
+
+// Domain warm-up gate for Resend campaign sends (Instantly warms a separate mailbox per domain; see
+// modules/instantly-warmup). Pure: the caller supplies the tracked warm-up facts. A team admin's override
+// lets the send through, and the override itself is audit-logged where it is set.
+export type WarmupHoldCode = "WARMUP_TOO_YOUNG" | "WARMUP_LOW_SCORE";
+
+export interface WarmupGateInput {
+    warmupStartedAt: Date | null;
+    lastHealthScore: number | null;
+    now: Date;
+    minDays: number;
+    minScore: number;
+    override: boolean;
+}
+
+export function warmupSendHold(input: WarmupGateInput): { code: WarmupHoldCode; message: string } | null {
+    if (input.override) return null;
+    if (!input.warmupStartedAt) return { code: "WARMUP_TOO_YOUNG", message: "Warm-up has not started for this domain yet." };
+    const days = Math.floor((input.now.getTime() - input.warmupStartedAt.getTime()) / 86_400_000);
+    if (days < input.minDays) return { code: "WARMUP_TOO_YOUNG", message: `This domain has warmed for ${Math.max(days, 0)} of the ${input.minDays} days required.` };
+    if (input.lastHealthScore === null) return { code: "WARMUP_LOW_SCORE", message: "No warm-up health score has been read for this domain yet." };
+    if (input.lastHealthScore < input.minScore) return { code: "WARMUP_LOW_SCORE", message: `The warm-up health score is ${input.lastHealthScore}; ${input.minScore} is required.` };
+    return null;
+}

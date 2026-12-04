@@ -3785,3 +3785,31 @@ model PartnerPayout {
 
   @@index([partnerId])
 }
+
+// Instantly.ai warm-up only (never used to send campaigns). One row per sending domain; the warm-up
+// mailbox is a separate Instantly-owned mailbox for that domain, since Instantly cannot warm Resend.
+model InstantlyWarmupSettings {
+  teamId             String    @id
+  encryptedApiKey    String?
+  // A team admin can let sends through while a domain is still warming. Audit-logged when changed.
+  warmupGateOverride Boolean   @default(false)
+  overrideBy         String?
+  overrideAt         DateTime?
+  updatedAt          DateTime  @updatedAt
+}
+
+model InstantlyWarmupDomain {
+  id              String    @id @default(uuid())
+  teamId          String
+  sendingDomain   String
+  warmupEmail     String
+  warmupStartedAt DateTime?
+  lastHealthScore Int?
+  lastSyncedAt    DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@unique([teamId, sendingDomain])
+  // One warm-up mailbox belongs to one team, so a shared platform account cannot leak one team's health to another.
+  @@unique([warmupEmail])
+  @@index([teamId])
+}

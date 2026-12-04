@@ -62,6 +62,8 @@ const PLATFORM_ADMIN_ROLES = ["SUPER_ADMIN", "SYSTEM_ADMIN"];
 interface DashboardSidebarProps {
   isOpen: boolean;
   onClose: () => void;
+  // Desktop only: slides the sidebar away so the page gets the full width.
+  collapsed?: boolean;
 }
 
 function NavEntry({
@@ -104,7 +106,7 @@ function NavEntry({
   );
 }
 
-export function DashboardSidebar({ isOpen, onClose }: DashboardSidebarProps) {
+export function DashboardSidebar({ isOpen, onClose, collapsed = false }: DashboardSidebarProps) {
   const pathname = usePathname() ?? '';
   const { data: session } = useSession();
 
@@ -146,8 +148,8 @@ export function DashboardSidebar({ isOpen, onClose }: DashboardSidebarProps) {
       <aside
         className={`
           w-[232px] fixed left-0 top-0 bottom-0 bg-[image:var(--sidebar-bg)] text-sidebar-foreground border-r border-sidebar-border shadow-[4px_0_24px_-8px_rgba(26,4,10,.45)] isolate z-50 flex flex-col
-          transition-transform duration-300 ease-in-out
-          lg:translate-x-0
+          transition-[transform,visibility] duration-300 ease-in-out motion-reduce:transition-none
+          ${collapsed ? 'lg:-translate-x-full lg:invisible' : 'lg:translate-x-0'}
           ${isOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
         role="navigation"

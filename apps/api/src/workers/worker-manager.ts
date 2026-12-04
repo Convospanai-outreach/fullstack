@@ -35,6 +35,8 @@ export class WorkerManager {
     private lastImapSyncTick: number = 0;
     private lastWarmupTick: number = 0;
     private lastWarmupSeedTick: number = 0;
+    private lastInstantlySyncTick: number = 0;
+    private instantlySyncInterval: number = parseInt(process.env['INSTANTLY_SYNC_INTERVAL_MS'] || '21600000'); // 6 hours
     private lastOutboxTick: number = 0;
     private lastApprovalSweepTick: number = 0;
     private sequenceInterval: number = parseInt(process.env['SEQUENCE_PROCESS_INTERVAL_MS'] || '60000');
@@ -260,6 +262,19 @@ export class WorkerManager {
                 const result = await advanceMailboxWarmup();
                 if (result.count > 0) {
                     console.log(`[Worker] Advanced warmup for ${result.count} mailboxes.`);
+                }
+            });
+        }
+
+        // Instantly warm-up state and health, read back per tracked sending domain. Silent when the flag is off
+        // or no team has a key (the sync itself checks both).
+        if (process.env["INSTANTLY_WARMUP_ENABLED"] && now - this.lastInstantlySyncTick >= this.instantlySyncInterval) {
+            this.lastInstantlySyncTick = now;
+            await this.runSweep("InstantlySync", async () => {
+                const { syncAllInstantlyWarmup } = await import("@/modules/instantly-warmup/service");
+                const result = await syncAllInstantlyWarmup();
+                if (result.rows > 0) {
+                    console.log(`[Worker] Synced Instantly warm-up for ${result.rows} domain(s).`);
                 }
             });
         }

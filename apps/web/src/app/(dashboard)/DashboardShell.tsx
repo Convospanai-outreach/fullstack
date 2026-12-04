@@ -19,7 +19,7 @@
  *   here only ever guarded a Clerk-specific async-webhook race.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
@@ -27,6 +27,7 @@ import { JourneyBar } from "@/components/dashboard/JourneyBar";
 import { Omnibox } from "@/components/dashboard/Omnibox";
 import { SectionTabs } from "@/components/dashboard/SectionTabs";
 import { SiteBanner } from "@/components/dashboard/SiteBanner";
+import { browserStorage, readSidebarCollapsed, sidebarWidthVar, writeSidebarCollapsed } from "@/components/dashboard/sidebarCollapse";
 import WelcomeTour from "@/components/onboarding/WelcomeTour";
 
 export default function DashboardShell({
@@ -35,11 +36,21 @@ export default function DashboardShell({
     children: React.ReactNode;
 }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    // Desktop only. Read after mount so the server and first client render agree.
+    const [collapsed, setCollapsed] = useState(false);
+    useEffect(() => {
+        setCollapsed(readSidebarCollapsed(browserStorage()));
+    }, []);
+    const toggleCollapsed = () => {
+        const next = !collapsed;
+        setCollapsed(next);
+        writeSidebarCollapsed(browserStorage(), next);
+    };
     // Mockup page widths: 1120 (content 1024) by default, 1160 (content 1064) for Reports.
     const wide = usePathname()?.startsWith("/analytics");
 
     return (
-        <div className="flex min-h-screen bg-background text-foreground selection:bg-primary/30 relative">
+        <div className="flex min-h-screen bg-background text-foreground selection:bg-primary/30 relative" style={{ "--sidebar-w": sidebarWidthVar(collapsed) } as React.CSSProperties}>
             {/* Abstract Glowing Wave Backdrop Pattern */}
             <div className="backdrop-wave-pattern" aria-hidden="true" />
 
@@ -47,19 +58,23 @@ export default function DashboardShell({
             <DashboardSidebar
                 isOpen={sidebarOpen}
                 onClose={() => setSidebarOpen(false)}
+                collapsed={collapsed}
             />
 
             {/* Main content area — offset by sidebar width on desktop */}
-            <div className="flex-1 min-w-0 flex flex-col min-h-screen relative lg:pl-[232px]">
+            <div className="flex-1 min-w-0 flex flex-col min-h-screen relative lg:pl-[var(--sidebar-w)] transition-[padding] duration-300 ease-in-out motion-reduce:transition-none">
                 <DashboardHeader
                     onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+                    collapsed={collapsed}
+                    onToggleCollapse={toggleCollapsed}
                 />
 
                 {/* mt-12 = fixed header height (48px) */}
                 <main id="main-content" className="flex-1 mt-[51px] p-4 lg:px-12 lg:pt-8 lg:pb-20 overflow-y-auto z-10" tabIndex={-1}>
                     <JourneyBar />
                     <SectionTabs />
-                    <div className={`relative z-10 ${wide ? "lg:max-w-[1064px]" : "lg:max-w-[1024px]"}`}>
+                    {/* The page keeps its readable width while the sidebar is open and takes the full width when it is collapsed. */}
+                    <div className={`relative z-10 ${collapsed ? "" : wide ? "lg:max-w-[1064px]" : "lg:max-w-[1024px]"}`}>
                         <SiteBanner />
                         {children}
                     </div>
