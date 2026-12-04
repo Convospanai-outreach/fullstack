@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     advanceLeadAfterEmailClicked,
     advanceLeadAfterEmailOpened,
@@ -298,6 +298,29 @@ describe("do-not-contact statuses", () => {
         const { prisma, calls } = createPrismaLeadMock({ id: "lead-1", status: "DNC", pipelineState: "COLD" });
         const result = await advanceLeadAfterReply(prisma, { leadId: "lead-1", teamId: "team-1" });
         expect(calls.some((call) => call.method === "update")).toBe(false);
+        expect(result.leadStatus).toBe("DNC");
+    });
+});
+
+describe("an opt-out saved while a transition is running", () => {
+    it("is not overwritten by the status read before it", async () => {
+        const stored = { id: "lead-1", status: "CONTACTED", pipelineState: "COLD" };
+        const findFirst = vi.fn().mockImplementation(async () => {
+            const snapshot = { ...stored };
+            stored.status = "DNC"; // the opt-out lands right after the first read
+            return snapshot;
+        });
+        // Like Prisma: an update whose filter matches no row throws P2025.
+        const update = vi.fn().mockImplementation(async ({ where, data }: any) => {
+            if (where.status !== undefined && where.status !== stored.status) {
+                throw Object.assign(new Error("No record found for an update"), { code: "P2025" });
+            }
+            return { ...Object.assign(stored, data) };
+        });
+
+        const result = await advanceLeadAfterReply({ lead: { findFirst, update } }, { leadId: "lead-1" });
+
+        expect(stored.status).toBe("DNC");
         expect(result.leadStatus).toBe("DNC");
     });
 });

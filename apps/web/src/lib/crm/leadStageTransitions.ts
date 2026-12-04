@@ -155,7 +155,7 @@ export function calculateLeadTransition(lead: LeadState, action: "EMAIL_SENT" | 
     return { status, pipelineState };
 }
 
-async function advanceLead(prisma: PrismaLike, params: AdvanceParams, action: Parameters<typeof calculateLeadTransition>[1]): Promise<TransitionResult> {
+async function advanceLead(prisma: PrismaLike, params: AdvanceParams, action: Parameters<typeof calculateLeadTransition>[1], retries = 2): Promise<TransitionResult> {
     const lead = await prisma.lead.findFirst({
         where: {
             id: params.leadId,
@@ -181,9 +181,16 @@ async function advanceLead(prisma: PrismaLike, params: AdvanceParams, action: Pa
     if (next.wonAt) data.wonAt = next.wonAt;
     if (next.lostAt) data.lostAt = next.lostAt;
 
-    const updated = Object.keys(data).length
-        ? await prisma.lead.update({ where: { id: lead.id }, data })
-        : lead;
+    let updated = lead;
+    if (Object.keys(data).length) {
+        try {
+            // A status is only written over the value it was read as, so an opt-out saved in between is kept.
+            updated = await prisma.lead.update({ where: { id: lead.id, ...(data.status ? { status: lead.status } : {}) }, data });
+        } catch (error: any) {
+            if (error?.code !== "P2025" || retries <= 0) throw error;
+            return advanceLead(prisma, params, action, retries - 1);
+        }
+    }
 
     return {
         leadStageChanged: statusChanged || pipelineChanged,
