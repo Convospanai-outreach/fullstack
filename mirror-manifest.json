@@ -1,0 +1,26 @@
+{
+  "note": "Files that exist at the same path under both roots and must stay identical. Checked in CI by scripts/ci/check-mirror-parity.mjs.",
+  "roots": ["apps/api/src", "apps/web/src"],
+  "files": [
+    "lib/ai/approvalWorkflow.ts",
+    "lib/ai/piiMask.ts",
+    "lib/apiRateLimit.ts",
+    "lib/governance/PIIScrubber.ts",
+    "lib/governance/limits.ts",
+    "lib/preSendCheck.ts",
+    "lib/rateLimitService.ts",
+    "lib/sendWindow.ts",
+    "modules/audit/ServiceWatcher.ts",
+    "modules/compliance/ResidencyLockService.ts",
+    "modules/governance/TrustEngine.ts",
+    "modules/governance/approvalPolicy.ts",
+    "modules/governance/consentCell.ts",
+    "modules/governance/consentChannels.ts",
+    "modules/governance/lawfulBasis.ts",
+    "modules/governance/postalAddressGate.ts",
+    "modules/landing-agent/leadFormConfig.ts",
+    "modules/landing-agent/leadFormHtml.ts",
+    "modules/rate-limit/index.ts",
+    "modules/rate-limit/service/rateLimitService.ts"
+  ]
+}
