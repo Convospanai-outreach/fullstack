@@ -5,3 +5,13 @@ const OPTED_OUT_STATUSES = new Set(["dnc", "do_not_contact", "opt_out", "unsubsc
 export function isOptedOutStatus(status: string | null | undefined): boolean {
     return OPTED_OUT_STATUSES.has((status || "").toLowerCase());
 }
+
+// Only what the person or the team decided. BOUNCED and STOPPED are email delivery states, so they
+// don't stop a message on another channel the person agreed to.
+const DO_NOT_CONTACT_STATUSES = new Set(["dnc", "do_not_contact", "opt_out", "unsubscribed"]);
+
+export const DO_NOT_CONTACT_MESSAGE = "This lead is marked do not contact.";
+
+export function isDoNotContactStatus(status: string | null | undefined): boolean {
+    return DO_NOT_CONTACT_STATUSES.has((status || "").toLowerCase());
+}

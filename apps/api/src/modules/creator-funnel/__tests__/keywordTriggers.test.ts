@@ -14,7 +14,10 @@ const matches = (row: any, where: any): boolean =>
 
 const mockDb: any = vi.hoisted(() => ({
     keywordTrigger: { findMany: vi.fn() },
+    lead: { findMany: vi.fn() },
+    socialContact: { findFirst: vi.fn() },
     keywordTriggerReply: {
+        findFirst: vi.fn(),
         count: vi.fn(),
         groupBy: vi.fn(),
         create: vi.fn(),
@@ -276,6 +279,9 @@ describe("sendPendingAutoReplies", () => {
         });
         mockDb.keywordTriggerReply.update.mockImplementation(async ({ where, data }: any) => Object.assign(get(where.id), data));
         mockDb.keywordTriggerReply.groupBy.mockResolvedValue([]);
+        mockDb.keywordTriggerReply.findFirst.mockResolvedValue(null);
+        mockDb.socialContact.findFirst.mockResolvedValue(null);
+        mockDb.lead.findMany.mockResolvedValue([]);
         isCreatorFunnelEnabled.mockResolvedValue(true);
         pageTokenFor.mockResolvedValue("page-token");
         graphCall.mockResolvedValue({ recipient_id: "igsid-9", message_id: "mid-out" });
@@ -537,6 +543,67 @@ describe("sendPendingAutoReplies", () => {
         expect(graphPostJson).toHaveBeenCalledWith("page-1/messages", { recipient: { id: "psid-3" }, messaging_type: "RESPONSE", message: { text: "Here's the guide" } }, "page-token");
         expect(findOrCreateContact).not.toHaveBeenCalled();
         expect(mockDb.message.create).toHaveBeenCalledWith({ data: expect.objectContaining({ leadId: "lead-1", platform: "FACEBOOK", externalId: "acc-fb:mid-fb" }) });
+        expect(get(dm.id).status).toBe("SENT");
+    });
+
+    it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED"])("sends nothing to a DM sender whose lead is marked %s", async (status) => {
+        mockDb.lead.findMany.mockResolvedValue([{ status }]);
+        const dm = row({ socialAccountId: "acc-fb", sourceKey: "dm:mid-1", personKey: "psid-3", commentId: null, leadId: "lead-1" }, { socialAccount: fbAccount });
+
+        await sendPendingAutoReplies(NOW);
+
+        expect(get(dm.id)).toMatchObject({ status: "SKIPPED", lastError: "This lead is marked do not contact." });
+        expect(mockDb.lead.findMany).toHaveBeenCalledWith({ where: { id: { in: ["lead-1"] }, teamId: "team-a" }, select: { status: true } });
+        expect(graphPostJson).not.toHaveBeenCalled();
+    });
+
+    it("skips both replies to a commenter whose social contact is a do-not-contact lead", async () => {
+        mockDb.socialContact.findFirst.mockResolvedValue({ leadId: "lead-9" });
+        mockDb.lead.findMany.mockResolvedValue([{ status: "DNC" }]);
+        const r = row({ publicStatus: "PENDING" }, { publicCommentReply: "Sent you a DM" });
+
+        await sendPendingAutoReplies(NOW);
+
+        expect(mockDb.socialContact.findFirst).toHaveBeenCalledWith({ where: { socialAccountId: "acc-ig", externalUserId: "u9" }, select: { leadId: true } });
+        expect(get(r.id)).toMatchObject({ status: "SKIPPED", publicStatus: "SKIPPED" });
+        expect(graphCall).not.toHaveBeenCalled();
+    });
+
+    // Meta can name a commenter differently from the person it messages, so the contact lookup
+    // above can miss someone an earlier auto-reply already turned into a lead.
+    it("finds a returning commenter's lead through an earlier auto-reply to them", async () => {
+        mockDb.keywordTriggerReply.findFirst.mockResolvedValue({ leadId: "lead-7" });
+        mockDb.lead.findMany.mockResolvedValue([{ status: "UNSUBSCRIBED" }]);
+        const r = row();
+
+        await sendPendingAutoReplies(NOW);
+
+        expect(mockDb.keywordTriggerReply.findFirst).toHaveBeenCalledWith({
+            where: { socialAccountId: "acc-ig", personKey: "u9", leadId: { not: null } },
+            orderBy: { createdAt: "desc" },
+            select: { leadId: true },
+        });
+        expect(mockDb.lead.findMany).toHaveBeenCalledWith({ where: { id: { in: ["lead-7"] }, teamId: "team-a" }, select: { status: true } });
+        expect(get(r.id).status).toBe("SKIPPED");
+        expect(graphCall).not.toHaveBeenCalled();
+    });
+
+    it("doesn't post a public reply left over from an earlier run if the lead is now do not contact", async () => {
+        mockDb.lead.findMany.mockResolvedValue([{ status: "DNC" }]);
+        const r = row({ status: "SENT", publicStatus: "PENDING", leadId: "lead-1" }, { publicCommentReply: "Sent you a DM" });
+
+        await sendPendingAutoReplies(NOW);
+
+        expect(get(r.id)).toMatchObject({ status: "SENT", publicStatus: "SKIPPED" });
+        expect(graphCall).not.toHaveBeenCalled();
+    });
+
+    it.each(["NEW", "BOUNCED", "STOPPED"])("still auto-replies to a lead whose status is %s", async (status) => {
+        mockDb.lead.findMany.mockResolvedValue([{ status }]);
+        const dm = row({ socialAccountId: "acc-fb", sourceKey: "dm:mid-1", personKey: "psid-3", commentId: null, leadId: "lead-1" }, { socialAccount: fbAccount });
+
+        await sendPendingAutoReplies(NOW);
+
         expect(get(dm.id).status).toBe("SENT");
     });
 

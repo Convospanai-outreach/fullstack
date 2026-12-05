@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { DO_NOT_CONTACT_MESSAGE, isDoNotContactStatus } from "@/lib/leadOptOut";
 import { withUtm } from "@/lib/utm";
 import { decryptCredential, type EncryptedCredential } from "@/lib/security/credentialVault";
 import { GraphError, graphCall, graphPostJson } from "./metaGraph";
@@ -449,6 +450,27 @@ export async function sendMessageRequest(
     return graphPostJson(`${pageId}/messages`, { recipient, ...(kind === "DM" ? { messaging_type: "RESPONSE" } : {}), message: { text } }, token);
 }
 
+// Whether anyone we already know this person as is marked do not contact. Meta can name a commenter
+// differently from the person it messages, so earlier auto-replies to them are checked too. Someone
+// known only under the other name is not found.
+async function isDoNotContactPerson(row: ReplyRow) {
+    let leadIds = row.leadId ? [row.leadId] : [];
+    if (!leadIds.length) {
+        const [contact, earlier] = await Promise.all([
+            prisma.socialContact.findFirst({ where: { socialAccountId: row.socialAccountId, externalUserId: row.personKey }, select: { leadId: true } }),
+            prisma.keywordTriggerReply.findFirst({
+                where: { socialAccountId: row.socialAccountId, personKey: row.personKey, leadId: { not: null } },
+                orderBy: { createdAt: "desc" },
+                select: { leadId: true },
+            }),
+        ]);
+        leadIds = [contact?.leadId, earlier?.leadId].filter((id): id is string => Boolean(id));
+    }
+    if (!leadIds.length) return false;
+    const leads = await prisma.lead.findMany({ where: { id: { in: leadIds }, teamId: row.teamId }, select: { status: true } });
+    return leads.some((lead) => isDoNotContactStatus(lead.status));
+}
+
 async function sendPrivate(row: ReplyRow, now: Date, flagOn: boolean): Promise<Outcome> {
     const account = row.trigger.socialAccount;
     const platform = account.platform as AccountPlatform;
@@ -462,6 +484,7 @@ async function sendPrivate(row: ReplyRow, now: Date, flagOn: boolean): Promise<O
     const age = now.getTime() - row.createdAt.getTime();
     if (kind === "COMMENT" && age > PRIVATE_REPLY_MAX_AGE_MS) return skip("Meta only allows a private reply within 7 days of the comment.");
     if (kind === "DM" && age > REPLY_WINDOW_MS) return skip("Meta only allows replies within 24 hours of the person's message.");
+    if (await isDoNotContactPerson(row)) return skip(DO_NOT_CONTACT_MESSAGE);
     if (account.status !== "CONNECTED") return fail("The account is disconnected. Reconnect it in Settings.");
     const instagramLogin = isInstagramLogin(account);
     const missing = missingScopes(account.scopes, privateScopesFor(kind, platform, instagramLogin));
@@ -546,7 +569,8 @@ async function sendPublic(row: ReplyRow, flagOn: boolean) {
     const account = row.trigger.socialAccount;
     const platform = account.platform as AccountPlatform;
     const message = row.trigger.publicCommentReply;
-    if (!row.commentId || !message || !row.trigger.active || !flagOn) {
+    // Checked again here: this can run long after the private reply, if an earlier run stopped between the two.
+    if (!row.commentId || !message || !row.trigger.active || !flagOn || (await isDoNotContactPerson(row))) {
         return setPublicStatus(row.id, "PENDING", { publicStatus: "SKIPPED" });
     }
     const failPublic = (reason: string) => setPublicStatus(row.id, "PENDING", { publicStatus: "FAILED", lastError: `Public reply: ${reason}` });

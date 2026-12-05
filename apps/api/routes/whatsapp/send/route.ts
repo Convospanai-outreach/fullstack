@@ -7,6 +7,7 @@ import { withFeatureGuard } from "@/lib/flags/guard";
 import { WhatsAppService } from "@/services/WhatsAppService";
 import { getTeamWabaConfig } from "@/modules/whatsapp/wabaCredentials";
 import { logger } from "@/lib/logger";
+import { DO_NOT_CONTACT_MESSAGE, isDoNotContactStatus } from "@/lib/leadOptOut";
 
 export async function POST(req: NextRequest) {
     const { userId, teamId } = await getCurrentContextFromRequest(req);
@@ -30,11 +31,15 @@ export async function POST(req: NextRequest) {
         // guaranteed to belong to the caller's team.
         const lead = await prisma.lead.findFirst({
             where: { id: leadId, teamId },
-            select: { teamId: true, phone: true }
+            select: { teamId: true, phone: true, status: true }
         });
 
         if (!lead || !lead.teamId) {
             return NextResponse.json({ error: "Lead or Team not found" }, { status: 404 });
+        }
+
+        if (isDoNotContactStatus(lead.status)) {
+            return NextResponse.json({ error: DO_NOT_CONTACT_MESSAGE, code: "LEAD_DO_NOT_CONTACT" }, { status: 409 });
         }
 
         const phone = lead.phone || body.recipientPhone;
@@ -129,7 +134,7 @@ export async function GET(req: NextRequest) {
     try {
         // Scoped by the caller's own teamId, not just leadId - leadId alone isn't
         // guaranteed to belong to the caller's team.
-        const lead = await prisma.lead.findFirst({ where: { id: leadId, teamId }, select: { id: true } });
+        const lead = await prisma.lead.findFirst({ where: { id: leadId, teamId }, select: { id: true, status: true } });
         if (!lead) {
             return NextResponse.json({ error: "Lead not found" }, { status: 404 });
         }
@@ -137,9 +142,11 @@ export async function GET(req: NextRequest) {
         const consentCheck = await ConsentService.validateConsent(leadId);
         const history = await ConsentService.getConsentHistory(leadId);
 
+        const doNotContact = isDoNotContactStatus(lead.status);
+
         return NextResponse.json({
-            canMessage: consentCheck.hasConsent,
-            reason: consentCheck.reason,
+            canMessage: !doNotContact && consentCheck.hasConsent,
+            reason: doNotContact ? DO_NOT_CONTACT_MESSAGE : consentCheck.reason,
             consentHistory: history.map(log => ({
                 action: log.action,
                 timestamp: log.createdAt,
