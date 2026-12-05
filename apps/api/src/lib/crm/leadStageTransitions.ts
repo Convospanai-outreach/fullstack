@@ -81,13 +81,15 @@ type TransitionPatch = {
 const CLOSED_STATUSES = new Set(["WON", "LOST"]);
 const ADVANCED_EMAIL_STATUSES = new Set(["REPLIED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT", "WON", "LOST"]);
 const CLOSED_PIPELINE_STATES = new Set(["CLOSED_WON", "CLOSED_LOST"]);
+// Compared upper-cased. Automatic transitions never replace these.
+const DO_NOT_CONTACT_STATUSES = new Set(["DNC", "DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"]);
 
 function priority(map: Record<string, number>, value?: string | null) {
     return map[value || ""] ?? 0;
 }
 
 function forwardStatus(current: string, next?: string) {
-    if (!next) return current;
+    if (!next || DO_NOT_CONTACT_STATUSES.has(current.toUpperCase())) return current;
     return priority(LEAD_STATUS_PRIORITY, next) >= priority(LEAD_STATUS_PRIORITY, current) ? next : current;
 }
 
@@ -158,7 +160,7 @@ export function calculateLeadTransition(lead: LeadState, action: "EMAIL_SENT" | 
     return { status, pipelineState };
 }
 
-async function advanceLead(prisma: PrismaLike, params: AdvanceParams, action: Parameters<typeof calculateLeadTransition>[1]): Promise<TransitionResult> {
+async function advanceLead(prisma: PrismaLike, params: AdvanceParams, action: Parameters<typeof calculateLeadTransition>[1], retries = 2): Promise<TransitionResult> {
     const lead = await prisma.lead.findFirst({
         where: {
             id: params.leadId,
@@ -184,9 +186,16 @@ async function advanceLead(prisma: PrismaLike, params: AdvanceParams, action: Pa
     if (next.wonAt) data.wonAt = next.wonAt;
     if (next.lostAt) data.lostAt = next.lostAt;
 
-    const updated = Object.keys(data).length
-        ? await prisma.lead.update({ where: { id: lead.id }, data })
-        : lead;
+    let updated = lead;
+    if (Object.keys(data).length) {
+        try {
+            // A status is only written over the value it was read as, so an opt-out saved in between is kept.
+            updated = await prisma.lead.update({ where: { id: lead.id, ...(data.status ? { status: lead.status } : {}) }, data });
+        } catch (error: any) {
+            if (error?.code !== "P2025" || retries <= 0) throw error;
+            return advanceLead(prisma, params, action, retries - 1);
+        }
+    }
 
     return {
         leadStageChanged: statusChanged || pipelineChanged,
