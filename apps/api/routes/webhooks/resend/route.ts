@@ -247,7 +247,8 @@ export async function POST(req: NextRequest) {
           await prisma.suppressionEntry.upsert({
             where: { teamId_email: { teamId, email: bouncedTo } },
             create: { teamId, email: bouncedTo, reason: "BOUNCE", source: "RESEND_WEBHOOK", leadId: email.leadId },
-            update: { reason: "BOUNCE", source: "RESEND_WEBHOOK", leadId: email.leadId },
+            // Keep the first reason: an unsubscribe must never be relabelled as a bounce.
+            update: {},
           });
           await prisma.lead.update({
             where: { id: email.leadId },

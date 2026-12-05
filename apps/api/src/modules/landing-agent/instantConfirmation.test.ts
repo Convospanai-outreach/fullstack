@@ -239,6 +239,12 @@ describe("sendInstantConfirmation", () => {
         expect(nurture.enrollInNurture).not.toHaveBeenCalled();
     });
 
+    it.each(["DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"])("does not enroll a %s lead", async (status) => {
+        mockDb.lead.findFirst.mockResolvedValueOnce({ ...LEAD, status });
+        await sendInstantConfirmation(landingLead(ON), "lead-1");
+        expect(nurture.enrollInNurture).not.toHaveBeenCalled();
+    });
+
     it("does not enroll an email sequence for a lead without an address", async () => {
         mockDb.lead.findFirst.mockResolvedValueOnce({ ...LEAD, email: null });
         await sendInstantConfirmation(landingLead(ON), "lead-1");
@@ -252,6 +258,20 @@ describe("sendInstantConfirmation", () => {
         mockDb.lead.findFirst.mockResolvedValueOnce({ ...LEAD, whatsappConsent: true });
         await sendInstantConfirmation(landingLead(ON), "lead-1");
         expect(nurture.enrollInNurture).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["BOUNCED", "STOPPED"])("sends a WhatsApp confirmation when the email status is %s", async (status) => {
+        mockDb.campaignSequence.findFirst.mockResolvedValue(sequence({ steps: [whatsappStep] }));
+        mockDb.lead.findFirst.mockResolvedValueOnce({ ...LEAD, status, whatsappConsent: true });
+        await sendInstantConfirmation(landingLead(ON), "lead-1");
+        expect(nurture.enrollInNurture).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["DNC", "DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED"])("sends no WhatsApp confirmation to a %s lead", async (status) => {
+        mockDb.campaignSequence.findFirst.mockResolvedValue(sequence({ steps: [whatsappStep] }));
+        mockDb.lead.findFirst.mockResolvedValueOnce({ ...LEAD, status, whatsappConsent: true });
+        await sendInstantConfirmation(landingLead(ON), "lead-1");
+        expect(nurture.enrollInNurture).not.toHaveBeenCalled();
     });
 
     it("skips when the lead is already in a live sequence (plan nurture or an earlier run)", async () => {

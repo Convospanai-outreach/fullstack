@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import { saveLandingAnswersToLead } from "@/modules/lead-properties/leadCustomFields";
 import { consentAllowsContact, consentRecordOf } from "@/modules/landing-agent/leadConsent";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
+import { isOptedOutStatus, optedOutStatuses } from "@/lib/leadOptOut";
 
 // The form's ticked consent box as a ledger row: the wording the person saw, the page and the time are the proof.
 async function recordFormConsent(landingLead: { rawPayload: unknown; ipAddress?: string | null }, leadId: string) {
@@ -69,8 +70,8 @@ export async function handleLandingLeadIntake(payload: JobPayload) {
         if (mergedLeadId) {
             await saveLandingAnswersToLead(teamId, mergedLeadId, landingLead.rawPayload);
             await recordFormConsent(landingLead, mergedLeadId);
-            // The merged lead gets consent only when it was given, and never for an opted-out (DNC) lead.
-            if (consentGiven) await prisma.lead.updateMany({ where: { id: mergedLeadId, teamId, status: { not: "DNC" } }, data: { consentObtained: true } });
+            // The merged lead gets consent only when it was given, and never for an opted-out lead.
+            if (consentGiven) await prisma.lead.updateMany({ where: { id: mergedLeadId, teamId, NOT: { status: { in: optedOutStatuses(), mode: "insensitive" } } }, data: { consentObtained: true } });
             await recordFirstTouch(teamId, mergedLeadId, landingLead.utmContent);
             await scoreNewLead(mergedLeadId);
             if (mauticAllowed) await pushToMautic(mergedLeadId, teamId);
@@ -100,7 +101,7 @@ export async function handleLandingLeadIntake(payload: JobPayload) {
                     company: landingLead.company?.trim() || existing.company || undefined,
                     jobTitle: landingLead.title?.trim() || existing.jobTitle || undefined,
                     source: existing.source || "landing_page",
-                    ...(consentGiven && existing.status !== "DNC" ? { consentObtained: true } : {}),
+                    ...(consentGiven && !isOptedOutStatus(existing.status) ? { consentObtained: true } : {}),
                 },
             });
 
@@ -205,7 +206,7 @@ async function recordOptIn(landingLead: Parameters<typeof import("@/modules/crea
     if (!landingLead.whatsappConsent) return;
     try {
         const { recordWhatsappOptIn } = await import("@/modules/creator-funnel/whatsappOptIn");
-        if (!(await recordWhatsappOptIn(landingLead, leadId))) logger.info(`[LandingLeadIntake] WhatsApp opt-in for ${landingLead.id} not recorded on lead ${leadId} (no matching phone, or already recorded)`);
+        if (!(await recordWhatsappOptIn(landingLead, leadId))) logger.info(`[LandingLeadIntake] WhatsApp opt-in for ${landingLead.id} not recorded on lead ${leadId} (no matching phone, opted out, or already recorded)`);
     } catch (error) {
         logger.warn(`[LandingLeadIntake] WhatsApp opt-in failed for lead ${leadId}: ${error instanceof Error ? error.message : error}`);
     }

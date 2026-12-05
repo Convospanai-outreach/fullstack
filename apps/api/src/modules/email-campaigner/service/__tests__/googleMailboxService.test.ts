@@ -1258,6 +1258,24 @@ describe("GoogleMailboxService - Phase 2C leases, recovery, and transactions", (
         expect(prisma.suppressionEntry.upsert).toHaveBeenCalled();
     });
 
+    it("keeps an opted-out lead opted out when a Gmail bounce arrives later", async () => {
+        const bounce = replyMessage();
+        bounce.payload.headers[0].value = "Mailer-Daemon <mailer-daemon@example.com>";
+        bounce.payload.headers[1].value = "Delivery failed";
+        mockFetch
+            .mockResolvedValueOnce(response({ historyId: "150", history: [{ messagesAdded: [{ message: { id: "inbound-1" } }] }] }))
+            .mockResolvedValueOnce(response(bounce));
+        (prisma.lead.findUnique as Mock).mockResolvedValue({ email: "lead@example.com", status: "OPT_OUT" });
+
+        await syncGoogleMailbox("team-1", "mailbox-1", { lease: lease() });
+
+        expect(prisma.lead.update).toHaveBeenCalledWith({
+            where: { id: "lead-1" },
+            data: { updatedAt: expect.any(Date), emailStatus: "INVALID", emailStatusSource: "BOUNCE", emailStatusCheckedAt: expect.any(Date) },
+        });
+        expect(prisma.suppressionEntry.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: {} }));
+    });
+
     it("uses a transaction-client tagged row lock with exact mailbox, cursor, and token lease predicates", async () => {
         const tx = { $queryRaw: vi.fn().mockResolvedValue([{ id: "cursor-1" }]) };
         const owned = lease("100", "exact-lease-token");

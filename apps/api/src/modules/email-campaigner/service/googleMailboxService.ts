@@ -6,6 +6,7 @@ import { onInboundReply } from "@/modules/inbox/inboundReplyNotifier";
 import type { EmailAttachment } from "./emailAttachment";
 import { gmailReplyText } from "./replyBody";
 import { classifyRecipientProvider } from "./resendFeedback";
+import { statusAfterBounce } from "./bounceStatus";
 import { mailboxReputationGuardEnabled, mailboxReputationIncidentOpen, mailboxSendingHold, type SendPurpose } from "@/modules/overseer/mailboxReputationHold";
 import { advanceActivityBasedWarmup, readWarmupState } from "./mailboxActivityWarmup";
 import { mailboxSendLimit } from "../../../../../../packages/db/mailboxQuota";
@@ -1532,7 +1533,7 @@ async function createInboundCampaignEvent(input: {
             if (isBounce) {
                 const lead = await tx.lead.findUnique({
                     where: { id: matchedEmail.leadId },
-                    select: { email: true },
+                    select: { email: true, status: true },
                 });
                 await tx.email.update({
                     where: { id: matchedEmail.id },
@@ -1540,7 +1541,7 @@ async function createInboundCampaignEvent(input: {
                 });
                 await tx.lead.update({
                     where: { id: matchedEmail.leadId },
-                    data: { status: "STOPPED", updatedAt: new Date(), emailStatus: "INVALID", emailStatusSource: "BOUNCE", emailStatusCheckedAt: new Date() },
+                    data: { status: statusAfterBounce(lead?.status), updatedAt: new Date(), emailStatus: "INVALID", emailStatusSource: "BOUNCE", emailStatusCheckedAt: new Date() },
                 });
                 await tx.connectedMailbox.update({
                     where: { id: mailbox.id },
@@ -1556,11 +1557,8 @@ async function createInboundCampaignEvent(input: {
                             source: "GMAIL_SYNC",
                             leadId: matchedEmail.leadId,
                         },
-                        update: {
-                            reason: "BOUNCE",
-                            source: "GMAIL_SYNC",
-                            leadId: matchedEmail.leadId,
-                        },
+                        // Keep the first reason: an unsubscribe must never be relabelled as a bounce.
+                        update: {},
                     });
                 }
                 await tx.emailEvent.update({

@@ -35,7 +35,7 @@ describe("whatsappOptIn", () => {
 
     it("records consent with the sign-up as proof when the lead has the number it was given for", async () => {
         expect(await recordWhatsappOptIn(signUp(), "lead-1")).toBe(true);
-        expect(mockDb.lead.findFirst).toHaveBeenCalledWith({ where: { id: "lead-1", teamId: "team-a" }, select: { phone: true } });
+        expect(mockDb.lead.findFirst).toHaveBeenCalledWith({ where: { id: "lead-1", teamId: "team-a" }, select: { phone: true, status: true } });
         expect(consent.recordConsent).toHaveBeenCalledWith(
             "lead-1",
             null,
@@ -54,6 +54,19 @@ describe("whatsappOptIn", () => {
         mockDb.lead.findFirst.mockResolvedValue(null);
         expect(await recordWhatsappOptIn(signUp(), "lead-1")).toBe(false);
         expect(consent.recordConsent).not.toHaveBeenCalled();
+    });
+
+    it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED"])("records no consent on a lead marked %s", async (status) => {
+        mockDb.lead.findFirst.mockResolvedValue({ phone: "+919876543210", status });
+
+        expect(await recordWhatsappOptIn(signUp(), "lead-1")).toBe(false);
+        expect(consent.recordConsent).not.toHaveBeenCalled();
+    });
+
+    it.each(["BOUNCED", "STOPPED"])("records the opt-in when the lead's email status is %s", async (status) => {
+        mockDb.lead.findFirst.mockResolvedValue({ phone: "+919876543210", status });
+
+        expect(await recordWhatsappOptIn(signUp(), "lead-1")).toBe(true);
     });
 
     it("skips an unticked box and a retried job", async () => {

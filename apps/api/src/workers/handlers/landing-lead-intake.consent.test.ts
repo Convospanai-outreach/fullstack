@@ -123,7 +123,7 @@ describe("social sign-ups and opted-out leads", () => {
     it("records consent on the lead a social sign-up joined, when it was given", async () => {
         await runSocial({ consent: CONSENT_GIVEN });
         expect(mockPrisma.lead.updateMany).toHaveBeenCalledWith({
-            where: { id: "lead-9", teamId: "team-1", status: { not: "DNC" } },
+            where: { id: "lead-9", teamId: "team-1", NOT: { status: { in: expect.arrayContaining(["dnc", "opt_out", "stopped"]), mode: "insensitive" } } },
             data: { consentObtained: true },
         });
     });

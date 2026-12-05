@@ -39,6 +39,35 @@ describe("recordCaptureConsent (web)", () => {
         expect(db.lead.update).not.toHaveBeenCalled();
     });
 
+    it.each(["DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"])("does not give consent back to a %s lead", async (status) => {
+        db.lead.findUnique.mockResolvedValue({ id: "l1", status });
+
+        expect(await recordCaptureConsent(base)).toBe(false);
+        expect(db.consentLedger.create).not.toHaveBeenCalled();
+        expect(db.lead.update).not.toHaveBeenCalled();
+    });
+
+    it.each(["BOUNCED", "STOPPED"])("records WhatsApp consent when the email status is %s", async (status) => {
+        db.lead.findUnique.mockResolvedValue({ id: "l1", status });
+
+        expect(await recordCaptureConsent({ ...base, channel: "WHATSAPP" })).toBe(true);
+        expect(db.consentLedger.create).toHaveBeenCalled();
+    });
+
+    it.each(["DNC", "DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED"])("records no WhatsApp consent on a %s lead", async (status) => {
+        db.lead.findUnique.mockResolvedValue({ id: "l1", status });
+
+        expect(await recordCaptureConsent({ ...base, channel: "WHATSAPP" })).toBe(false);
+        expect(db.consentLedger.create).not.toHaveBeenCalled();
+    });
+
+    it.each(["BOUNCED", "STOPPED"])("records phone consent when the email status is %s", async (status) => {
+        db.lead.findUnique.mockResolvedValue({ id: "l1", status });
+
+        expect(await recordCaptureConsent({ ...base, channel: "PHONE" })).toBe(true);
+        expect(db.consentLedger.create).toHaveBeenCalled();
+    });
+
     it("does not write a second row for the same proof", async () => {
         db.consentLedger.findFirst.mockResolvedValue({ id: "c1" });
 

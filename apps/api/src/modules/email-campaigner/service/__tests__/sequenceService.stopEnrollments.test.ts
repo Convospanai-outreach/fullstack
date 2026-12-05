@@ -84,6 +84,8 @@ function seed() {
     tables["sequenceStep"] = [];
     tables["sequenceEdge"] = [];
     tables["email"] = [];
+    tables["message"] = [];
+    tables["whatsAppMessage"] = [];
     tables["campaignSequence"] = [];
 
     for (const name of Object.keys(tables)) mockDb[name] = table(name);
@@ -129,6 +131,15 @@ describe("SequenceService.stopEnrollmentsForLead", () => {
 
         expect(emailService.sendEmail).not.toHaveBeenCalled();
         expect(tables["sequenceEnrollment"][0]).toMatchObject({ status: "EXITED", exitReason: "dnc" });
+    });
+
+    it.each([["OPT_OUT", "opt_out"], ["STOPPED", "bounced"]])("does not send to a %s lead", async (status, exitReason) => {
+        tables["lead"][0].status = status;
+
+        await SequenceService.processDue({ now });
+
+        expect(emailService.sendEmail).not.toHaveBeenCalled();
+        expect(tables["sequenceEnrollment"][0]).toMatchObject({ status: "EXITED", exitReason });
     });
 
     it("only touches the given team's enrollments", async () => {
