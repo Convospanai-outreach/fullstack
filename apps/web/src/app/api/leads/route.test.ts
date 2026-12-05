@@ -206,6 +206,20 @@ describe("POST /api/leads - adding a lead that already exists keeps its saved da
         expect(written()).toMatchObject({ company: "Acme", jobTitle: "CEO", linkedIn: saved.linkedIn });
     });
 
+    it("does not overwrite saved details with whitespace-only fields", async () => {
+        await POST(postRequest({ email: "a@acme.example", company: "   ", jobTitle: " ", linkedIn: "  " }));
+
+        expect(written()).toMatchObject({ company: "Acme", jobTitle: "CEO", linkedIn: saved.linkedIn });
+    });
+
+    it("writes only while the status is still the one it read", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status: "NEW" });
+
+        await POST(postRequest({ email: "a@acme.example", status: "CONTACTED" }));
+
+        expect(mockPrisma.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-old", status: "NEW" });
+    });
+
     it("still starts a new lead as NEW, COLD and zero value", async () => {
         mockPrisma.lead.findFirst.mockResolvedValue(null);
 

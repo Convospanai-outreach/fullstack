@@ -237,6 +237,12 @@ describe("marking LinkedIn outreach done", () => {
 
         expect(completeLinkedInRunsForLead).not.toHaveBeenCalled();
     });
+    it("writes only while the status is still the one it read", async () => {
+        await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
+
+        expect(db.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-1", status: "LINKEDIN_CAPTURED" });
+    });
+
     it.each(["DNC", "QUALIFIED"])("keeps a %s status", async (status) => {
         db.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status, channelStatuses: [], emails: [] });
 
@@ -400,6 +406,14 @@ describe("syncLinkedInExtensionCapture - capturing a saved lead again", () => {
         await capture();
 
         expect(written().status).toBe(status);
+    });
+
+    it("writes only while the status is still the one it read", async () => {
+        saved({ status: "CONTACTED" });
+
+        await capture();
+
+        expect(db.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-old", status: "CONTACTED" });
     });
 
     it("does not move a HOT lead back to WARM", async () => {

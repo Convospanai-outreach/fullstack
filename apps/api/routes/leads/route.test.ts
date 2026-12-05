@@ -30,6 +30,13 @@ describe("POST /leads", () => {
         for (const field of ["status", "pipelineState", "value", "company"]) expect(data).not.toHaveProperty(field);
     });
 
+    it("treats a whitespace-only field as not sent", async () => {
+        await POST(request({ email: "a@acme.example", company: "   ", linkedIn: " " }));
+
+        const data = upsert.mock.calls[0]![2];
+        for (const field of ["company", "linkedIn"]) expect(data).not.toHaveProperty(field);
+    });
+
     it("passes on a status, stage and value the caller does send", async () => {
         await POST(request({ email: "a@acme.example", status: "CONTACTED", pipelineState: "WARM", value: 10 }));
 

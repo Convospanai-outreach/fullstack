@@ -105,8 +105,9 @@ export class LeadService {
         }
 
         if (existing) {
+            // Fails if the status changed since it was read, so an opt-out arriving in between is not overwritten.
             const updated = await db.lead.update({
-                where: { id: existing.id },
+                where: { id: existing.id, status: existing.status },
                 data: leadData,
             });
             await AuditService.log(teamId, userId, "LEAD_UPDATED", "Lead", updated.id, { email: updated.email, region });

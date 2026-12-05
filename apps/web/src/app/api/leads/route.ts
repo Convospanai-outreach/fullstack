@@ -81,7 +81,11 @@ export async function POST(req: NextRequest) {
         }
 
         const { prisma } = await import("@/lib/db");
-        const data = { ...validation.data, linkedIn: linkedInForStorage(validation.data.linkedIn) };
+        // A whitespace-only field is one the caller did not fill in.
+        const filled = Object.fromEntries(
+            Object.entries(validation.data).filter(([, value]) => typeof value !== "string" || value.trim()),
+        ) as typeof validation.data;
+        const data = { ...filled, linkedIn: linkedInForStorage(filled.linkedIn) };
         if (!data.email && !data.linkedIn) {
             return jsonError("Either email or LinkedIn URL is required.", 400, "VALIDATION_ERROR");
         }
@@ -128,8 +132,9 @@ export async function POST(req: NextRequest) {
             updatedAt: new Date(),
         };
 
+        // The update fails if the status changed since it was read, so an opt-out arriving in between is not overwritten.
         const lead = existing
-            ? await prisma.lead.update({ where: { id: existing.id }, data: leadData })
+            ? await prisma.lead.update({ where: { id: existing.id, status: existing.status }, data: leadData })
             : await prisma.lead.create({ data: leadData });
 
         // Consent asserted by the person adding the lead goes on the ledger; nothing asserted writes nothing.

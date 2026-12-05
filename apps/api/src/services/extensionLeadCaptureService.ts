@@ -225,7 +225,8 @@ export async function syncLinkedInExtensionCapture(params: {
     }
 
     const lead = existing
-        ? await db.lead.update({ where: { id: existing.id }, data: leadData })
+        // Conditional on the status that was read: an opt-out arriving in between is not overwritten.
+        ? await db.lead.update({ where: { id: existing.id, status: existing.status }, data: leadData })
         : await db.lead.create({
             data: {
                 fullName: sanitizeText(payload.name, 200) || "Unknown LinkedIn Lead",
@@ -429,7 +430,7 @@ async function recordLinkedInOutreach(params: { teamId: string; userId: string; 
     });
 
     return db.lead.update({
-        where: { id: lead.id },
+        where: { id: lead.id, status: lead.status },
         data: {
             status,
             pipelineState: status === "MULTI_CHANNEL_CONTACTED" ? "WARM" : lead.pipelineState

@@ -65,6 +65,14 @@ describe("LeadService.upsert - an existing lead keeps its do-not-contact status"
         expect(written().status).toBe(status);
     });
 
+    it("writes only while the status is still the one it read", async () => {
+        mockDb.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "a@b.com", status: "NEW" });
+
+        await LeadService.upsert("team-1", "user-1", { email: "a@b.com", status: "CONTACTED" });
+
+        expect(mockDb.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-old", status: "NEW" });
+    });
+
     it("keeps status, stage and value that are not supplied", async () => {
         mockDb.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "a@b.com", status: "REPLIED", pipelineState: "HOT", value: 5000 });
 
