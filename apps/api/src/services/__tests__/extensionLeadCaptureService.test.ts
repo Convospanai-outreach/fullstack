@@ -237,6 +237,19 @@ describe("marking LinkedIn outreach done", () => {
 
         expect(completeLinkedInRunsForLead).not.toHaveBeenCalled();
     });
+    it("writes only while the status is still the one it read", async () => {
+        await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
+
+        expect(db.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-1", status: "LINKEDIN_CAPTURED" });
+    });
+
+    it.each(["DNC", "QUALIFIED"])("keeps a %s status", async (status) => {
+        db.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status, channelStatuses: [], emails: [] });
+
+        await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
+
+        expect(db.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status }) }));
+    });
 });
 
 describe("marking one LinkedIn sequence step done", () => {
@@ -371,5 +384,51 @@ describe("writing a fresh draft for one LinkedIn sequence step", () => {
         await expect(writeLinkedInStepDraft(step)).rejects.toThrow("Lead not found");
 
         expect(ai.askAI).not.toHaveBeenCalled();
+    });
+});
+
+describe("syncLinkedInExtensionCapture - capturing a saved lead again", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        db.lead.findMany.mockResolvedValue([]);
+        db.lead.update.mockImplementation(async ({ where, data }: any) => ({ id: where.id, isEnriched: true, ...data }));
+        db.systemEvent.create.mockResolvedValue({});
+        db.team.findUnique.mockResolvedValue({ autoEnrichCapturedLeads: false });
+    });
+    const saved = (over: Record<string, unknown>) => db.lead.findFirst.mockResolvedValueOnce({
+        id: "lead-old", linkedIn: "https://www.linkedin.com/in/jane-doe/", emails: [], channelStatuses: [], pipelineState: "COLD", ...over,
+    });
+    const written = () => db.lead.update.mock.calls[0]![0].data;
+
+    it.each(["DNC", "OPT_OUT", "STOPPED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT", "CONVERTED"])("keeps %s", async (status) => {
+        saved({ status });
+
+        await capture();
+
+        expect(written().status).toBe(status);
+    });
+
+    it("writes only while the status is still the one it read", async () => {
+        saved({ status: "CONTACTED" });
+
+        await capture();
+
+        expect(db.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-old", status: "CONTACTED" });
+    });
+
+    it("does not move a HOT lead back to WARM", async () => {
+        saved({ status: "CONTACTED", pipelineState: "HOT", emails: [{ id: "e1" }] });
+
+        await capture();
+
+        expect(written().pipelineState).toBe("HOT");
+    });
+
+    it("still moves a COLD lead to WARM once both channels are touched", async () => {
+        saved({ status: "CONTACTED", pipelineState: "COLD", emails: [{ id: "e1" }] });
+
+        await capture();
+
+        expect(written().pipelineState).toBe("WARM");
     });
 });

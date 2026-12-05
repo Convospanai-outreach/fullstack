@@ -39,8 +39,6 @@ export async function POST(req: NextRequest) {
             linkedIn: profileUrl,
             company: sanitizeText(body.company, 200) || null,
             jobTitle: sanitizeText(body.headline || body.designation, 240) || null,
-            status: "NEW",
-            pipelineState: "COLD",
             enrichedData: {
                 source: "linkedin_extension",
                 capturedAt: new Date().toISOString(),

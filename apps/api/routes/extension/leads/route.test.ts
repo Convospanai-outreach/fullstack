@@ -55,6 +55,15 @@ describe("extension leads route", () => {
         );
     });
 
+    it("sends no status or stage, so a lead captured again keeps the ones it has", async () => {
+        const { POST } = await import("./route");
+        await POST(postReq({ profileUrl: "https://www.linkedin.com/in/jane/" }));
+
+        const data = mockLeadUpsert.mock.calls[0]![2];
+        expect(data).not.toHaveProperty("status");
+        expect(data).not.toHaveProperty("pipelineState");
+    });
+
     it("rejects a non-LinkedIn or malformed profile URL", async () => {
         const { POST } = await import("./route");
         const res = await POST(postReq({ name: "Jane", profileUrl: "https://example.com/in/jane" }));
