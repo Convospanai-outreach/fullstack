@@ -29,7 +29,7 @@ export const SAFETY_APPROVED_CODE = "SAFETY_APPROVED";
 const SAFETY_APPROVED_MARKER = "[safety-approved] ";
 const RUN_SUCCESS_STATUSES = ["SENT", "COMPLETED", "AWAITING_MANUAL_REVIEW", "SKIPPED_CONDITION"];
 // "dnc" is what ComplianceGuard.enforceOptOut writes (for example after a STOP in an Instagram flow).
-const STOP_LEAD_STATUSES = new Set(["replied", "bounced", "unsubscribed", "do_not_contact", "dnc", "meeting_booked"]);
+const STOP_LEAD_STATUSES = new Set(["replied", "bounced", "unsubscribed", "do_not_contact", "dnc", "opt_out", "stopped", "meeting_booked"]);
 const STOP_PIPELINE_STATES = new Set(["MEETING_BOOKED", "MEETING_CONFIRMED", "BOUNCED", "UNSUBSCRIBED"]);
 
 type SequencePrisma = {

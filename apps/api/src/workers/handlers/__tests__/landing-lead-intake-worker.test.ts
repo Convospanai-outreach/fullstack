@@ -440,6 +440,22 @@ describe("landing-lead-intake-worker", () => {
                 expect((prisma.lead.updateMany as any).mock.calls[0][0].data).not.toHaveProperty("consentObtained");
             });
 
+            it("does not mark a merged opted-out lead as consented again, whatever opted it out", async () => {
+                const row = linkSignUp();
+                (row as any).rawPayload = consent(true);
+                (mergeSignupIntoSocialLead as any).mockResolvedValue("lead-social");
+                (prisma.lead.updateMany as any).mockResolvedValue({ count: 0 });
+
+                await handleLandingLeadIntake({ landingLeadId: "ll-6", teamId: "team-1" } as any);
+
+                const write = (prisma.lead.updateMany as any).mock.calls.map((c: any[]) => c[0]).find((a: any) => a.data.consentObtained);
+                expect(write.where).toEqual({
+                    id: "lead-social",
+                    teamId: "team-1",
+                    NOT: { status: { in: ["dnc", "do_not_contact", "opt_out", "unsubscribed", "bounced", "stopped"], mode: "insensitive" } },
+                });
+            });
+
             it("writes no ledger row when the box was not ticked or the page had none", async () => {
                 await run(consent(false));
                 await run({ answers: {} });

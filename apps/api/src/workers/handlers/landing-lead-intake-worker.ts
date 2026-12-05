@@ -4,7 +4,7 @@ import { logger } from "@/lib/logger";
 import { saveLandingAnswersToLead } from "@/modules/lead-properties/leadCustomFields";
 import { consentAllowsContact, consentRecordOf } from "@/modules/landing-agent/leadConsent";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
-import { isOptedOutStatus } from "@/lib/leadOptOut";
+import { isOptedOutStatus, optedOutStatuses } from "@/lib/leadOptOut";
 
 // The form's ticked consent box as a ledger row: the wording the person saw, the page and the time are the proof.
 async function recordFormConsent(landingLead: { rawPayload: unknown; ipAddress?: string | null }, leadId: string) {
@@ -70,8 +70,8 @@ export async function handleLandingLeadIntake(payload: JobPayload) {
         if (mergedLeadId) {
             await saveLandingAnswersToLead(teamId, mergedLeadId, landingLead.rawPayload);
             await recordFormConsent(landingLead, mergedLeadId);
-            // The merged lead gets consent only when it was given, and never for an opted-out (DNC) lead.
-            if (consentGiven) await prisma.lead.updateMany({ where: { id: mergedLeadId, teamId, status: { not: "DNC" } }, data: { consentObtained: true } });
+            // The merged lead gets consent only when it was given, and never for an opted-out lead.
+            if (consentGiven) await prisma.lead.updateMany({ where: { id: mergedLeadId, teamId, NOT: { status: { in: optedOutStatuses(), mode: "insensitive" } } }, data: { consentObtained: true } });
             await recordFirstTouch(teamId, mergedLeadId, landingLead.utmContent);
             await scoreNewLead(mergedLeadId);
             if (mauticAllowed) await pushToMautic(mergedLeadId, teamId);
