@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { APIError } from "@/lib/apiResponse";
 import { localDayRange } from "./localDay";
 import { REPLY_WINDOW_MS, sendSocialReply } from "@/modules/creator-funnel/socialInbox";
+import { DO_NOT_CONTACT_MESSAGE, isDoNotContactStatus, isOptedOutStatus } from "@/lib/leadOptOut";
 import { getSuggestionsForReplies, type ReplySuggestion } from "./replySuggestions";
 
 // Action Inbox: one team-scoped view of inbound replies, open Overseer nudges and
@@ -140,7 +141,7 @@ function mapWhatsAppReply(reply: Prisma.WhatsAppMessageGetPayload<{ select: type
 async function findTeamWhatsAppReply(teamId: string, whatsAppId: string) {
     const reply = await prisma.whatsAppMessage.findFirst({
         where: { id: whatsAppId, ...inboundWhatsAppWhere(teamId) },
-        select: { id: true, leadId: true, lead: { select: { email: true, phone: true } } },
+        select: { id: true, leadId: true, lead: { select: { email: true, phone: true, status: true } } },
     });
     if (!reply) throw new APIError("Reply not found", 404, "REPLY_NOT_FOUND");
     return reply;
@@ -378,6 +379,7 @@ export async function sendReply(input: { teamId: string; userId: string; message
     const reply = await findTeamReply(teamId, messageId);
     if (input.scheduledJobId && reply.platform !== "EMAIL") throw new APIError("The scheduled reply requires an email thread", 409, "REPLY_PLATFORM_CHANGED");
     if (isSocialPlatform(reply.platform)) {
+        assertNotDoNotContact(reply.lead.status);
         const { onLeadHumanAction } = await import("./replySubsequenceService");
         await onLeadHumanAction(teamId, reply.leadId, userId, "manual_reply");
         return sendSocialReply({ teamId, userId, leadId: reply.leadId, replyMessageId: reply.id, platform: reply.platform, content });
@@ -403,6 +405,11 @@ export async function sendReply(input: { teamId: string; userId: string; message
     if (!to) throw new APIError("Lead has no email address", 400, "LEAD_EMAIL_MISSING");
     if (input.expectedRecipient && to.trim().toLowerCase() !== input.expectedRecipient) {
         throw new APIError("The recipient address changed after approval", 409, "RECIPIENT_CHANGED");
+    }
+
+    // Scheduled replies run their own, wider status check below.
+    if (!scheduledKey && isOptedOutStatus(reply.lead.status)) {
+        throw new APIError("This lead is opted out of email or their address bounced.", 409, "LEAD_DO_NOT_CONTACT");
     }
 
     const { isSuppressed, sendViaGmailMailbox } = await import("@/modules/email-campaigner/service/googleMailboxService");
@@ -605,11 +612,17 @@ export async function cancelScheduledInboxReply(teamId: string, messageId: strin
     if (!cancelled.count) throw new APIError("The scheduled reply is no longer waiting to send", 409, "REPLY_NOT_QUEUED");
 }
 
-// Same checks as the manual send route (routes/whatsapp/send): the team's own number, the whatsapp_outbound
-// feature, the consent ledger (a lead who messaged first may be answered for 24 hours) and the 24-hour
+// For replies on channels other than email. Email replies also stop on delivery states.
+function assertNotDoNotContact(status: string) {
+    if (isDoNotContactStatus(status)) throw new APIError(DO_NOT_CONTACT_MESSAGE, 409, "LEAD_DO_NOT_CONTACT");
+}
+
+// Same checks as the manual send route (routes/whatsapp/send): a lead not marked do not contact, the team's own
+// number, the whatsapp_outbound feature, the consent ledger (a lead who messaged first may be answered for 24 hours) and the 24-hour
 // free-text window. Template messages are not sent from the inbox.
 async function sendWhatsAppReply(teamId: string, userId: string, whatsAppId: string, content: string) {
     const reply = await findTeamWhatsAppReply(teamId, whatsAppId);
+    assertNotDoNotContact(reply.lead.status);
     const phone = reply.lead.phone;
     if (!phone) throw new APIError("This lead has no phone number to reply to", 400, "LEAD_PHONE_MISSING");
 

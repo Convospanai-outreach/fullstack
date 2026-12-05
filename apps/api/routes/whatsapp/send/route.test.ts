@@ -75,7 +75,7 @@ describe("POST /api/whatsapp/send", () => {
 
         expect(prisma.lead.findFirst).toHaveBeenCalledWith({
             where: { id: "lead-from-team-b", teamId: "team-a" },
-            select: { teamId: true, phone: true },
+            select: { teamId: true, phone: true, status: true },
         });
         expect(response.status).toBe(404);
     });
@@ -107,6 +107,25 @@ describe("POST /api/whatsapp/send", () => {
             { phoneNumberId: "pn-a", accessToken: "tok-a" },
         );
     });
+
+    it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED"])("refuses a lead marked %s even with consent on file", async (status) => {
+        (prisma.lead.findFirst as any).mockResolvedValue({ teamId: "team-a", phone: "+15551234567", status });
+
+        const response = await POST(postRequest({ leadId: "lead-1", message: "hi" }));
+
+        expect(response.status).toBe(409);
+        expect((await response.json()).code).toBe("LEAD_DO_NOT_CONTACT");
+        expect(WhatsAppService.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it.each(["BOUNCED", "STOPPED"])("still sends to a consented lead whose email status is %s", async (status) => {
+        (prisma.lead.findFirst as any).mockResolvedValue({ teamId: "team-a", phone: "+15551234567", status });
+
+        const response = await POST(postRequest({ leadId: "lead-1", message: "hi" }));
+
+        expect(response.status).toBe(200);
+        expect(WhatsAppService.sendMessage).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe("GET /api/whatsapp/send", () => {
@@ -122,7 +141,7 @@ describe("GET /api/whatsapp/send", () => {
 
         expect(prisma.lead.findFirst).toHaveBeenCalledWith({
             where: { id: "lead-from-team-b", teamId: "team-a" },
-            select: { id: true },
+            select: { id: true, status: true },
         });
         expect(response.status).toBe(404);
     });
@@ -133,5 +152,14 @@ describe("GET /api/whatsapp/send", () => {
         const response = await GET(getRequest("lead-1"));
 
         expect(response.status).toBe(200);
+        expect((await response.json()).canMessage).toBe(true);
+    });
+
+    it("says a do-not-contact lead can't be messaged", async () => {
+        (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1", status: "DNC" });
+
+        const json = await (await GET(getRequest("lead-1"))).json();
+
+        expect(json).toMatchObject({ canMessage: false, reason: "This lead is marked do not contact." });
     });
 });

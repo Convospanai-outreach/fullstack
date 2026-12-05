@@ -38,7 +38,7 @@ const whatsAppReply = (id: string, createdAt: string, lastInbound = createdAt) =
     id, leadId: `lead-${id}`, body: "whatsapp reply", isRead: false, createdAt: at(createdAt),
     lead: { fullName: null, company: null, email: null, phone: "919876543210", replyOutcome: null, whatsappMessages: [{ createdAt: at(lastInbound) }] },
 });
-const storedReply = { id: "wm-1", leadId: "lead-1", lead: { email: null, phone: "919876543210" } };
+const storedReply = { id: "wm-1", leadId: "lead-1", lead: { email: null, phone: "919876543210", status: "NEW" } };
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -165,6 +165,26 @@ describe("replying on WhatsApp from the inbox", () => {
         await expect(sendReply({ teamId: "team-a", userId: "user-1", messageId: "wa_wm-1", content: "Hi" })).rejects.toMatchObject({ code });
         expect(m.send).not.toHaveBeenCalled();
         expect(m.record).not.toHaveBeenCalled();
+    });
+
+    it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED"])("sends nothing to a lead marked %s", async (status) => {
+        db.whatsAppMessage.findFirst.mockResolvedValue({ ...storedReply, lead: { ...storedReply.lead, status } });
+
+        await expect(sendReply({ teamId: "team-a", userId: "user-1", messageId: "wa_wm-1", content: "Hi" }))
+            .rejects.toMatchObject({ statusCode: 409, code: "LEAD_DO_NOT_CONTACT" });
+        expect(db.whatsAppMessage.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+            select: expect.objectContaining({ lead: { select: { email: true, phone: true, status: true } } }),
+        }));
+        expect(m.send).not.toHaveBeenCalled();
+        expect(m.humanAction).not.toHaveBeenCalled();
+    });
+
+    it.each(["BOUNCED", "STOPPED"])("still answers on WhatsApp when the email status is %s", async (status) => {
+        db.whatsAppMessage.findFirst.mockResolvedValue({ ...storedReply, lead: { ...storedReply.lead, status } });
+
+        await sendReply({ teamId: "team-a", userId: "user-1", messageId: "wa_wm-1", content: "Hi" });
+
+        expect(m.send).toHaveBeenCalledTimes(1);
     });
 
     it("does not record a message WhatsApp refused", async () => {
