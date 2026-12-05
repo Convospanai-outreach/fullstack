@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
             location: data.location || existing?.location || null,
             status: keepStatus ? existing.status : data.status,
             pipelineState: existing && !sent("pipelineState") ? existing.pipelineState : data.pipelineState,
-            tags: data.tags || existing?.tags || [],
+            tags: data.tags?.length ? data.tags : existing?.tags || [],
             crmId: data.crmId || existing?.crmId || null,
             value: existing && !sent("value") ? existing.value : data.value,
             campaignId: campaignId ?? existing?.campaignId ?? null,

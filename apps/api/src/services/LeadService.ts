@@ -77,7 +77,7 @@ export class LeadService {
                 ? existing.status
                 : data.status || (existing ? existing.status : "NEW"),
             pipelineState: data.pipelineState || (existing ? existing.pipelineState : "COLD"),
-            tags: data.tags || (existing ? existing.tags : []),
+            tags: data.tags?.length ? data.tags : existing ? existing.tags : [],
             crmId: data.crmId ?? (existing ? existing.crmId : null),
             value: data.value ?? (existing ? existing.value : 0.0),
             campaignId: data.campaignId ?? (existing ? existing.campaignId : null),

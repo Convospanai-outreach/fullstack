@@ -65,6 +65,14 @@ describe("LeadService.upsert - an existing lead keeps its do-not-contact status"
         expect(written().status).toBe(status);
     });
 
+    it("keeps saved tags when the caller sends an empty list", async () => {
+        mockDb.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "a@b.com", status: "NEW", tags: ["vip"] });
+
+        await LeadService.upsert("team-1", "user-1", { email: "a@b.com", tags: [] });
+
+        expect(written().tags).toEqual(["vip"]);
+    });
+
     it("writes only while the status is still the one it read", async () => {
         mockDb.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "a@b.com", status: "NEW" });
 

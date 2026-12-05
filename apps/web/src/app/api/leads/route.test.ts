@@ -212,6 +212,14 @@ describe("POST /api/leads - adding a lead that already exists keeps its saved da
         expect(written()).toMatchObject({ company: "Acme", jobTitle: "CEO", linkedIn: saved.linkedIn });
     });
 
+    it("keeps saved tags when the caller sends an empty list", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, tags: ["vip"] });
+
+        await POST(postRequest({ email: "a@acme.example", tags: [] }));
+
+        expect(written().tags).toEqual(["vip"]);
+    });
+
     it("writes only while the status is still the one it read", async () => {
         mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status: "NEW" });
 
