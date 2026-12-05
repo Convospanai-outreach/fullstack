@@ -1210,7 +1210,7 @@ describe("GoogleMailboxService - Phase 2C leases, recovery, and transactions", (
         expect(eventTx.lead.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: "lead-1" }) }));
         // A reply only marks the lead REPLIED; the stage moves to HOT later, once the reply is judged interested.
         expect(eventTx.lead.update).toHaveBeenCalledWith({
-            where: { id: "lead-1" },
+            where: { id: "lead-1", status: "NEW" },
             data: { status: "REPLIED" },
         });
         expect(prisma.emailEvent.create).not.toHaveBeenCalled();
