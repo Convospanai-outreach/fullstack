@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { ConsentService, type ConsentMethod } from "@/modules/whatsapp/ConsentService";
-import { isOptedOutStatus } from "@/lib/leadOptOut";
+import { isBlockedOnChannel } from "@/lib/leadOptOut";
 
 // One place for "this capture path says the person consented": a ConsentLedger row (who, how, proof, IP)
 // plus the legacy Lead.consentObtained flag kept in step. Only call it when the capture actually carried a
@@ -19,7 +19,7 @@ export async function recordCaptureConsent(input: {
     try {
         const lead = await prisma.lead.findUnique({ where: { id: input.leadId }, select: { id: true, status: true } });
         // An opted-out lead stays opted out: a form that comes in later does not switch consent back on.
-        if (!lead || isOptedOutStatus(lead.status)) return false;
+        if (!lead || isBlockedOnChannel(lead.status, channel)) return false;
 
         const already = await prisma.consentLedger.findFirst({
             where: { leadId: input.leadId, channel, status: "GRANTED", proof: input.proof },

@@ -56,11 +56,17 @@ describe("whatsappOptIn", () => {
         expect(consent.recordConsent).not.toHaveBeenCalled();
     });
 
-    it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"])("records no consent on a lead marked %s", async (status) => {
+    it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED"])("records no consent on a lead marked %s", async (status) => {
         mockDb.lead.findFirst.mockResolvedValue({ phone: "+919876543210", status });
 
         expect(await recordWhatsappOptIn(signUp(), "lead-1")).toBe(false);
         expect(consent.recordConsent).not.toHaveBeenCalled();
+    });
+
+    it.each(["BOUNCED", "STOPPED"])("records the opt-in when the lead's email status is %s", async (status) => {
+        mockDb.lead.findFirst.mockResolvedValue({ phone: "+919876543210", status });
+
+        expect(await recordWhatsappOptIn(signUp(), "lead-1")).toBe(true);
     });
 
     it("skips an unticked box and a retried job", async () => {

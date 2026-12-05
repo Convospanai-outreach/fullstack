@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { isOptedOutStatus } from "@/lib/leadOptOut";
+import { isBlockedOnChannel } from "@/lib/leadOptOut";
 
 // Web-side twin of apps/api/src/modules/governance/captureConsent.ts: a capture path that carried a consent
 // signal (a manual tick, a CSV consent column) writes a ConsentLedger row (who, proof, IP) and keeps the legacy
@@ -18,7 +18,7 @@ export async function recordCaptureConsent(input: {
     try {
         const lead = await prisma.lead.findUnique({ where: { id: input.leadId }, select: { id: true, status: true } });
         // An opted-out lead stays opted out.
-        if (!lead || isOptedOutStatus(lead.status)) return false;
+        if (!lead || isBlockedOnChannel(lead.status, channel)) return false;
 
         const already = await prisma.consentLedger.findFirst({
             where: { leadId: input.leadId, channel, status: "GRANTED", proof: input.proof },

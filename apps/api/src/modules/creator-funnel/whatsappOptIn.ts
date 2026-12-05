@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/db";
-import { isOptedOutStatus } from "@/lib/leadOptOut";
+import { isBlockedOnChannel } from "@/lib/leadOptOut";
 
 // Creator funnel (spec phase 5b): the lead-magnet and sales pages a launch plan drafts
 // (LandingPage.funnelStage set) ask sign-ups whether the business may message them on WhatsApp.
 // The box is unticked by default and names WhatsApp and the business. A tick is only kept with
 // a phone number, and only becomes consent on the lead when the lead ends up with that same
-// number (a merge can keep an older one) and isn't opted out. One ledger row per sign-up, so a retried intake job
+// number (a merge can keep an older one) and may be contacted on WhatsApp. One ledger row per sign-up, so a retried intake job
 // doesn't record it twice.
 
 export const WHATSAPP_OPT_IN_VERSION = 1;
@@ -33,7 +33,7 @@ export async function recordWhatsappOptIn(signUp: SignUp, leadId: string): Promi
     const submitted = phoneDigits(signUp.phone);
     if (submitted.length < 7) return false;
     const lead = await prisma.lead.findFirst({ where: { id: leadId, teamId: signUp.teamId }, select: { phone: true, status: true } });
-    if (!lead || phoneDigits(lead.phone) !== submitted || isOptedOutStatus(lead.status)) return false;
+    if (!lead || phoneDigits(lead.phone) !== submitted || isBlockedOnChannel(lead.status, "WHATSAPP")) return false;
 
     const proof = `landing_lead:${signUp.id}`;
     const done = await prisma.consentLedger.findFirst({ where: { leadId, channel: "WHATSAPP", proof }, select: { id: true } });
