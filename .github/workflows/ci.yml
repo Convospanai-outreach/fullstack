@@ -311,6 +311,9 @@ jobs:
     - name: Keep slow image builds out of the deploy trigger
       run: node --test scripts/ci/deploy-trigger-workflows.test.mjs
 
+    - name: Test the deploy never downgrades a host
+      run: node --test scripts/ci/deploy-no-downgrade.test.mjs
+
     - name: Production secrets only in protected environments
       run: node --test scripts/ci/prod-secrets-environment.test.mjs
 

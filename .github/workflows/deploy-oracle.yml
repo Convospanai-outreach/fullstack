@@ -203,17 +203,35 @@ jobs:
             exit 1
           fi
 
+      # One deploy runs per finished image build, and builds can finish out of order. These are the tags of
+      # commits newer than this one; the script below leaves a host that already runs one of them alone.
+      - name: List image tags newer than this commit
+        id: newer
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          DEPLOY_SHA: ${{ needs.resolve-sha.outputs.sha }}
+        with:
+          script: |
+            const { data } = await github.rest.repos.compareCommits({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              base: process.env.DEPLOY_SHA,
+              head: 'main',
+            });
+            core.setOutput('tags', data.commits.map((c) => `sha-${c.sha.slice(0, 7)}`).join(','));
+
       - name: Deploy, health-check, and roll back on failure (${{ matrix.host_secret }})
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         env:
           IMAGE_TAG: ${{ needs.resolve-sha.outputs.image_tag }}
           CONTAINER: ${{ matrix.container }}
           HEALTH_CHECK: ${{ matrix.health_check }}
+          NEWER_TAGS: ${{ steps.newer.outputs.tags }}
         with:
           host: ${{ matrix.container == 'api-main' && secrets.ORACLE_API_MAIN_HOST || secrets.ORACLE_API_WORKER_HOST }}
           username: ${{ secrets.ORACLE_SSH_USER }}
           key: ${{ secrets.ORACLE_SSH_KEY }}
-          envs: IMAGE_TAG,CONTAINER,HEALTH_CHECK
+          envs: IMAGE_TAG,CONTAINER,HEALTH_CHECK,NEWER_TAGS
           # Default is 10m. The failure path (image pull, which has taken ~5m,
           # plus a 180s health wait, a rollback and a second 180s wait) can
           # exceed that and kill the script mid-rollback.
@@ -231,6 +249,16 @@ jobs:
 
             previous_image="$(docker inspect --format='{{.Config.Image}}' "$CONTAINER" 2>/dev/null || true)"
             previous_tag="${previous_image##*:}"
+
+            # Never replace a newer version with an older one.
+            if [ -n "$previous_tag" ]; then
+              case ",$NEWER_TAGS," in
+                *",$previous_tag,"*)
+                  echo "::notice::$CONTAINER already runs $previous_tag, which is newer than $IMAGE_TAG. Not deploying."
+                  exit 0
+                  ;;
+              esac
+            fi
 
             # deploy_with_tag re-exports IMAGE_TAG, so keep the requested tag for messages.
             requested_tag="$IMAGE_TAG"
