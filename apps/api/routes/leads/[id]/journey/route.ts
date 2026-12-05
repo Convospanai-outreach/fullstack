@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentContext } from "@/lib/auth";
 import { APIError, handleAPIError } from "@/lib/apiResponse";
+import { isOptedOutStatus } from "@/lib/leadOptOut";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
 
 const CHANNELS = ["EMAIL", "LINKEDIN", "WHATSAPP", "CALL"] as const;
@@ -151,7 +152,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         });
 
         const leadPatch: Record<string, any> = {};
-        if (next.status !== (lead.status || "NEW")) leadPatch.status = next.status;
+        // Recording activity never replaces a do-not-contact status.
+        if (next.status !== (lead.status || "NEW") && !isOptedOutStatus(lead.status)) leadPatch.status = next.status;
         if (next.pipelineState !== (lead.pipelineState || "COLD")) {
             leadPatch.pipelineState = next.pipelineState;
             leadPatch.pipelineStateChangedAt = now;

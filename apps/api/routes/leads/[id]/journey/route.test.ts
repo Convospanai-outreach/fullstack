@@ -162,6 +162,33 @@ describe("lead journey route", () => {
         });
     });
 
+    it.each([
+        ["DNC", { status: "CONTACTED" }],
+        ["DO_NOT_CONTACT", { status: "FOLLOW_UP" }],
+        ["OPT_OUT", { status: "REPLIED" }],
+        ["unsubscribed", { status: "CAPTURED" }],
+        ["BOUNCED", { status: "CLOSED", outcome: "WON" }],
+        ["STOPPED", { status: "CLOSED", outcome: "LOST" }],
+    ])("keeps the %s status when recording %o", async (optedOut, activity) => {
+        const lead = {
+            id: "lead-1",
+            teamId: "team-1",
+            status: optedOut,
+            pipelineState: "WARM",
+            channelStatuses: [{ channel: "EMAIL", status: "CONTACTED" }],
+        };
+        mockPrisma.lead.findFirst.mockReset().mockResolvedValue(lead);
+        const { POST } = await import("./route");
+
+        const response = await POST(request({ channel: "LINKEDIN", ...activity }), params());
+
+        expect(response.status).toBe(200);
+        expect(mockPrisma.leadActivity.create).toHaveBeenCalled();
+        for (const [call] of mockPrisma.lead.updateMany.mock.calls) {
+            expect(call.data).not.toHaveProperty("status");
+        }
+    });
+
     it("rejects invalid journey updates", async () => {
         const { POST } = await import("./route");
 
