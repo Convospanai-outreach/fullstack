@@ -239,6 +239,12 @@ describe("sendInstantConfirmation", () => {
         expect(nurture.enrollInNurture).not.toHaveBeenCalled();
     });
 
+    it.each(["DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"])("does not enroll a %s lead", async (status) => {
+        mockDb.lead.findFirst.mockResolvedValueOnce({ ...LEAD, status });
+        await sendInstantConfirmation(landingLead(ON), "lead-1");
+        expect(nurture.enrollInNurture).not.toHaveBeenCalled();
+    });
+
     it("does not enroll an email sequence for a lead without an address", async () => {
         mockDb.lead.findFirst.mockResolvedValueOnce({ ...LEAD, email: null });
         await sendInstantConfirmation(landingLead(ON), "lead-1");

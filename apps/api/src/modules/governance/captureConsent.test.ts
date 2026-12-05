@@ -48,6 +48,14 @@ describe("recordCaptureConsent", () => {
         expect(db.lead.update).not.toHaveBeenCalled();
     });
 
+    it.each(["DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"])("does not give consent back to a %s lead", async (status) => {
+        db.lead.findUnique.mockResolvedValue({ id: "l1", status });
+
+        expect(await recordCaptureConsent(base)).toBe(false);
+        expect(recordConsent).not.toHaveBeenCalled();
+        expect(db.lead.update).not.toHaveBeenCalled();
+    });
+
     it("does not write a second row for the same proof (a retried job)", async () => {
         db.consentLedger.findFirst.mockResolvedValue({ id: "c1" });
 

@@ -4,6 +4,7 @@ import { judgeConfirmationCopy, NOUL_YES } from "@/lib/ai/jev";
 import { nurtureCanRunSteps, whatsappStepProblem } from "@/modules/creator-funnel/nurtureProvider";
 import { consentAllowsContact } from "./leadConsent";
 import { instantConfirmationSchema, type InstantConfirmation } from "./schemas";
+import { isOptedOutStatus } from "@/lib/leadOptOut";
 
 // Phase 9 instant confirmation: after a landing form lead is stored, the page's chosen sequence sends that
 // lead ONE message through the existing nurture provider (one sender per lead). The copy is the sequence
@@ -163,7 +164,7 @@ export async function sendInstantConfirmation(
             select: { email: true, phone: true, status: true, whatsappConsent: true },
         });
         if (!lead) return skip("lead not found");
-        if (lead.status === "DNC") return skip("do not contact");
+        if (isOptedOutStatus(lead.status)) return skip("do not contact");
         const loaded = await loadSequence(teamId, setting.sequenceId);
         if (!loaded.ok) {
             logger.warn(`[InstantConfirmation] Sequence ${setting.sequenceId} can't send for lead ${leadId}: ${loaded.message}`);

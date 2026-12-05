@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import { saveLandingAnswersToLead } from "@/modules/lead-properties/leadCustomFields";
 import { consentAllowsContact, consentRecordOf } from "@/modules/landing-agent/leadConsent";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
+import { isOptedOutStatus } from "@/lib/leadOptOut";
 
 // The form's ticked consent box as a ledger row: the wording the person saw, the page and the time are the proof.
 async function recordFormConsent(landingLead: { rawPayload: unknown; ipAddress?: string | null }, leadId: string) {
@@ -100,7 +101,7 @@ export async function handleLandingLeadIntake(payload: JobPayload) {
                     company: landingLead.company?.trim() || existing.company || undefined,
                     jobTitle: landingLead.title?.trim() || existing.jobTitle || undefined,
                     source: existing.source || "landing_page",
-                    ...(consentGiven && existing.status !== "DNC" ? { consentObtained: true } : {}),
+                    ...(consentGiven && !isOptedOutStatus(existing.status) ? { consentObtained: true } : {}),
                 },
             });
 

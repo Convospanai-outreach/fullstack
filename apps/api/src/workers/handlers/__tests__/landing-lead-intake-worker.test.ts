@@ -428,6 +428,18 @@ describe("landing-lead-intake-worker", () => {
                 expect(recordCaptureConsent.mock.calls[2]![0].proof).toContain("2026-11-01T10:00:00.000Z");
             });
 
+            it.each(["DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"])("does not mark a %s lead as consented again", async (status) => {
+                const row = linkSignUp();
+                (row as any).rawPayload = consent(true);
+                (mergeSignupIntoSocialLead as any).mockResolvedValue(null);
+                (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-existing", status, source: "x" });
+                (prisma.lead.updateMany as any).mockResolvedValue({ count: 1 });
+
+                await handleLandingLeadIntake({ landingLeadId: "ll-6", teamId: "team-1" } as any);
+
+                expect((prisma.lead.updateMany as any).mock.calls[0][0].data).not.toHaveProperty("consentObtained");
+            });
+
             it("writes no ledger row when the box was not ticked or the page had none", async () => {
                 await run(consent(false));
                 await run({ answers: {} });

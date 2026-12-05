@@ -7,6 +7,7 @@ import { GraphError } from "./metaGraph";
 import { PRIVATE_REPLY_MAX_AGE_MS, findMatchingTrigger, replyLink, sendMessageRequest } from "./keywordTriggers";
 import { signLinkToken } from "./linkToken";
 import { INSTAGRAM_TEXT_MAX_BYTES, MESSAGE_PLATFORM, findOrCreateContact, pageTokenFor, type AccountPlatform, type ReceivingAccount } from "./socialInbox";
+import { isOptedOutStatus } from "@/lib/leadOptOut";
 
 // Runs of Instagram DM flows (dmFlowMachine.ts holds the rules). Two entry points:
 // - the webhook (keywordTriggers.ts for comments and DMs, socialInbox.ts for replies) only writes
@@ -271,7 +272,7 @@ async function handleEvent(ev: { id: string; runId: string; sourceKey: string; c
     }
     if (leadId) {
         const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true } });
-        if (lead?.status === "DNC") {
+        if (isOptedOutStatus(lead?.status)) {
             await record(run.id, ev.sourceKey, "STOP", run.stepIndex, "The lead is on the do-not-contact list.");
             await saveRun(run, { ...stateOf(run), status: "STOPPED", awaitingAnswer: false, waitingSince: null }, leadId);
             return;

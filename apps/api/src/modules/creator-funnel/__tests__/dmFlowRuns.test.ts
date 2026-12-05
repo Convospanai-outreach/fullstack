@@ -253,6 +253,14 @@ describe("processPendingFlowEvents", () => {
         expect(mockDb.dmFlowRun.updateMany).toHaveBeenCalledWith({ where: { id: "run-1", version: 0 }, data: expect.objectContaining({ status: "STOPPED" }) });
     });
 
+    it.each(["DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"])("a %s lead is never messaged", async (status) => {
+        mockDb.dmFlowEvent.findMany.mockResolvedValue([event("start:dm:mid-4")]);
+        mockDb.dmFlowRun.findUnique.mockResolvedValue(run());
+        mockDb.lead.findUnique.mockResolvedValue({ status });
+        await processPendingFlowEvents(NOW);
+        expect(sendMessageRequest).not.toHaveBeenCalled();
+    });
+
     it("the daily cap stops sends to one person", async () => {
         mockDb.dmFlowEvent.findMany.mockResolvedValue([event("start:dm:mid-5")]);
         mockDb.dmFlowRun.findUnique.mockResolvedValue(run());
