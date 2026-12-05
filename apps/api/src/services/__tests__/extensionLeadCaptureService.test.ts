@@ -373,3 +373,41 @@ describe("writing a fresh draft for one LinkedIn sequence step", () => {
         expect(ai.askAI).not.toHaveBeenCalled();
     });
 });
+
+describe("syncLinkedInExtensionCapture - capturing a saved lead again", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        db.lead.findMany.mockResolvedValue([]);
+        db.lead.update.mockImplementation(async ({ where, data }: any) => ({ id: where.id, isEnriched: true, ...data }));
+        db.systemEvent.create.mockResolvedValue({});
+        db.team.findUnique.mockResolvedValue({ autoEnrichCapturedLeads: false });
+    });
+    const saved = (over: Record<string, unknown>) => db.lead.findFirst.mockResolvedValueOnce({
+        id: "lead-old", linkedIn: "https://www.linkedin.com/in/jane-doe/", emails: [], channelStatuses: [], pipelineState: "COLD", ...over,
+    });
+    const written = () => db.lead.update.mock.calls[0]![0].data;
+
+    it.each(["DNC", "OPT_OUT", "STOPPED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT", "CONVERTED"])("keeps %s", async (status) => {
+        saved({ status });
+
+        await capture();
+
+        expect(written().status).toBe(status);
+    });
+
+    it("does not move a HOT lead back to WARM", async () => {
+        saved({ status: "CONTACTED", pipelineState: "HOT", emails: [{ id: "e1" }] });
+
+        await capture();
+
+        expect(written().pipelineState).toBe("HOT");
+    });
+
+    it("still moves a COLD lead to WARM once both channels are touched", async () => {
+        saved({ status: "CONTACTED", pipelineState: "COLD", emails: [{ id: "e1" }] });
+
+        await capture();
+
+        expect(written().pipelineState).toBe("WARM");
+    });
+});

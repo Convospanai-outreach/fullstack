@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { JobQueue } from "@/lib/queue";
 import { logger } from "@/lib/logger";
 import { canonicalLinkedInProfileUrl } from "@/lib/crm/linkedin";
+import { isOptedOutStatus } from "@/lib/leadOptOut";
 import { CmfSequenceProvider, nurtureCanRunSteps } from "@/modules/creator-funnel/nurtureProvider";
 
 export type ExtensionCapturePayload = {
@@ -126,7 +127,9 @@ async function findMatchingLead(db: any, teamId: string, payload: ExtensionCaptu
 
 function resolveLeadStatus(existing: any, linkedInStatus: string, emailTouched: boolean) {
     const current = existing?.status || "NEW";
-    if (["WON", "LOST", "REPLIED", "FOLLOW_UP_NEEDED"].includes(current)) return current;
+    // LinkedIn activity never replaces a do-not-contact status or moves a lead back from these.
+    const settled = ["WON", "LOST", "CONVERTED", "REPLIED", "FOLLOW_UP_NEEDED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT"];
+    if (isOptedOutStatus(current) || settled.includes(current)) return current;
     const emailContacted = emailTouched || ["CONTACTED", "EMAIL_SENT", "MULTI_CHANNEL_ENGAGED", "MULTI_CHANNEL_CONTACTED"].includes(current);
     if (emailContacted && linkedInStatus === "CONTACTED") return "MULTI_CHANNEL_CONTACTED";
     if (emailContacted && ["CAPTURED", "DRAFTED"].includes(linkedInStatus)) return "MULTI_CHANNEL_ENGAGED";
@@ -197,10 +200,11 @@ export async function syncLinkedInExtensionCapture(params: {
         }
     };
 
+    const savedStage = existing?.pipelineState || "COLD";
     const leadData: any = {
         linkedIn: existing?.linkedIn || linkedinUrl,
         status,
-        pipelineState: status.startsWith("MULTI_CHANNEL") ? "WARM" : (existing?.pipelineState || "COLD"),
+        pipelineState: status.startsWith("MULTI_CHANNEL") && savedStage === "COLD" ? "WARM" : savedStage,
         enrichedData
     };
 

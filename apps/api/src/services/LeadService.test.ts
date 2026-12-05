@@ -49,3 +49,27 @@ describe("LeadService.upsert - campaignId ownership", () => {
         expect(mockDb.campaign.findFirst).not.toHaveBeenCalled();
     });
 });
+
+describe("LeadService.upsert - an existing lead keeps its do-not-contact status", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockDb.lead.update.mockResolvedValue({ id: "lead-old", email: "a@b.com" });
+    });
+    const written = () => mockDb.lead.update.mock.calls[0]![0].data;
+
+    it.each(["DNC", "OPT_OUT", "STOPPED"])("keeps %s when the caller sends another status", async (status) => {
+        mockDb.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "a@b.com", status });
+
+        await LeadService.upsert("team-1", "user-1", { email: "a@b.com", status: "NEW" });
+
+        expect(written().status).toBe(status);
+    });
+
+    it("keeps status, stage and value that are not supplied", async () => {
+        mockDb.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "a@b.com", status: "REPLIED", pipelineState: "HOT", value: 5000 });
+
+        await LeadService.upsert("team-1", "user-1", { email: "a@b.com" });
+
+        expect(written()).toMatchObject({ status: "REPLIED", pipelineState: "HOT", value: 5000 });
+    });
+});

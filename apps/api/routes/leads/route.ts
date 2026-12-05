@@ -132,8 +132,12 @@ export async function POST(req: NextRequest) {
         }
 
         const { LeadService } = await import("@/services/LeadService");
+        // Only what the caller sent: the schema's defaults would reset a lead that is already saved.
+        const sent = Object.fromEntries(
+            Object.entries(validation.data).filter(([field]) => body[field] !== undefined && body[field] !== ""),
+        ) as typeof validation.data;
         const lead = await LeadService.upsert(teamId, userId, {
-            ...validation.data,
+            ...sent,
             marketContext: market
         });
 

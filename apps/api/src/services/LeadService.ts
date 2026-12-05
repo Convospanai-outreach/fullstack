@@ -1,4 +1,5 @@
 import { DbFactory } from "@/lib/dbFactory";
+import { isOptedOutStatus } from "@/lib/leadOptOut";
 import { AuditService } from "@/modules/audit/auditService";
 import { MarketContext } from "@/lib/middleware/MarketRoutingMiddleware";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
@@ -71,7 +72,10 @@ export class LeadService {
             company: data.company ?? (existing ? existing.company : null),
             jobTitle: data.jobTitle ?? (existing ? existing.jobTitle : null),
             location: data.location ?? (existing ? existing.location : null),
-            status: data.status || (existing ? existing.status : "NEW"),
+            // A do-not-contact status is never replaced by adding the lead again.
+            status: existing && isOptedOutStatus(existing.status)
+                ? existing.status
+                : data.status || (existing ? existing.status : "NEW"),
             pipelineState: data.pipelineState || (existing ? existing.pipelineState : "COLD"),
             tags: data.tags || (existing ? existing.tags : []),
             crmId: data.crmId ?? (existing ? existing.crmId : null),

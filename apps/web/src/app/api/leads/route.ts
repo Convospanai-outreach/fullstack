@@ -3,6 +3,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { createLeadSchema } from "@/lib/validation/schemas";
 import { tryNormalizeDomain } from "@/lib/crm/domain";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
+import { isOptedOutStatus } from "@/lib/leadOptOut";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
 
 export const dynamic = "force-dynamic";
@@ -104,19 +105,24 @@ export async function POST(req: NextRequest) {
             if (!campaign) campaignId = null;
         }
 
+        // The schema fills in defaults for status, stage and value. They are for new leads: adding a saved lead
+        // again changes only what the caller sent, and never replaces a do-not-contact status.
+        const sent = (field: string) => body[field] !== undefined;
+        const keepStatus = existing && (!sent("status") || isOptedOutStatus(existing.status));
+
         const leadData: any = {
-            fullName: data.fullName ?? existing?.fullName ?? null,
-            email: data.email ?? existing?.email ?? null,
-            linkedIn: data.linkedIn ?? existing?.linkedIn ?? null,
-            phone: data.phone ?? existing?.phone ?? null,
-            company: data.company ?? existing?.company ?? null,
-            jobTitle: data.jobTitle ?? existing?.jobTitle ?? null,
-            location: data.location ?? existing?.location ?? null,
-            status: data.status || existing?.status || "NEW",
-            pipelineState: data.pipelineState || existing?.pipelineState || "COLD",
+            fullName: data.fullName || existing?.fullName || null,
+            email: data.email || existing?.email || null,
+            linkedIn: data.linkedIn || existing?.linkedIn || null,
+            phone: data.phone || existing?.phone || null,
+            company: data.company || existing?.company || null,
+            jobTitle: data.jobTitle || existing?.jobTitle || null,
+            location: data.location || existing?.location || null,
+            status: keepStatus ? existing.status : data.status,
+            pipelineState: existing && !sent("pipelineState") ? existing.pipelineState : data.pipelineState,
             tags: data.tags || existing?.tags || [],
-            crmId: data.crmId ?? existing?.crmId ?? null,
-            value: data.value ?? existing?.value ?? 0,
+            crmId: data.crmId || existing?.crmId || null,
+            value: existing && !sent("value") ? existing.value : data.value,
             campaignId: campaignId ?? existing?.campaignId ?? null,
             teamId,
             updatedAt: new Date(),
