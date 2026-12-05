@@ -237,6 +237,13 @@ describe("marking LinkedIn outreach done", () => {
 
         expect(completeLinkedInRunsForLead).not.toHaveBeenCalled();
     });
+    it.each(["DNC", "QUALIFIED"])("keeps a %s status", async (status) => {
+        db.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status, channelStatuses: [], emails: [] });
+
+        await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
+
+        expect(db.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status }) }));
+    });
 });
 
 describe("marking one LinkedIn sequence step done", () => {
