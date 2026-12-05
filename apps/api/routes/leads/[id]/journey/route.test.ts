@@ -105,7 +105,7 @@ describe("lead journey route", () => {
             }),
         });
         expect(mockPrisma.lead.updateMany).toHaveBeenCalledWith({
-            where: { id: "lead-1", teamId: "team-1" },
+            where: { id: "lead-1", teamId: "team-1", status: "CONTACTED" },
             data: { status: "MULTI_CHANNEL_CONTACTED" },
         });
     });
@@ -128,7 +128,7 @@ describe("lead journey route", () => {
 
         expect(response.status).toBe(200);
         expect(mockPrisma.lead.updateMany).toHaveBeenCalledWith({
-            where: { id: "lead-1", teamId: "team-1" },
+            where: { id: "lead-1", teamId: "team-1", status: "REPLIED" },
             data: { status: "FOLLOW_UP_NEEDED" },
         });
     });
@@ -152,7 +152,7 @@ describe("lead journey route", () => {
 
         expect(response.status).toBe(200);
         expect(mockPrisma.lead.updateMany).toHaveBeenCalledWith({
-            where: { id: "lead-1", teamId: "team-1" },
+            where: { id: "lead-1", teamId: "team-1", status: "MEETING_SCHEDULED" },
             data: {
                 status: "WON",
                 pipelineState: "CLOSED_WON",
@@ -160,6 +160,52 @@ describe("lead journey route", () => {
                 wonAt: expect.any(Date),
             },
         });
+    });
+
+    it.each([
+        ["DNC", { status: "CONTACTED" }],
+        ["DO_NOT_CONTACT", { status: "FOLLOW_UP" }],
+        ["OPT_OUT", { status: "REPLIED" }],
+        ["unsubscribed", { status: "CAPTURED" }],
+        ["BOUNCED", { status: "CLOSED", outcome: "WON" }],
+        ["STOPPED", { status: "CLOSED", outcome: "LOST" }],
+    ])("keeps the %s status when recording %o", async (optedOut, activity) => {
+        const lead = {
+            id: "lead-1",
+            teamId: "team-1",
+            status: optedOut,
+            pipelineState: "WARM",
+            channelStatuses: [{ channel: "EMAIL", status: "CONTACTED" }],
+        };
+        mockPrisma.lead.findFirst.mockReset().mockResolvedValue(lead);
+        const { POST } = await import("./route");
+
+        const response = await POST(request({ channel: "LINKEDIN", ...activity }), params());
+
+        expect(response.status).toBe(200);
+        expect(mockPrisma.leadActivity.create).toHaveBeenCalled();
+        for (const [call] of mockPrisma.lead.updateMany.mock.calls) {
+            expect(call.data).not.toHaveProperty("status");
+        }
+    });
+
+    it("does not overwrite an opt-out saved after the lead was read", async () => {
+        const stored = { id: "lead-1", teamId: "team-1", status: "UNSUBSCRIBED", pipelineState: "WARM" };
+        mockPrisma.lead.findFirst
+            .mockReset()
+            .mockResolvedValueOnce({ ...stored, status: "CONTACTED", channelStatuses: [] })
+            .mockResolvedValue(stored);
+        mockPrisma.lead.updateMany.mockImplementation(async ({ where, data }) => {
+            if (where.status !== undefined && where.status !== stored.status) return { count: 0 };
+            Object.assign(stored, data);
+            return { count: 1 };
+        });
+        const { POST } = await import("./route");
+
+        const response = await POST(request({ channel: "EMAIL", status: "REPLIED" }), params());
+
+        expect(response.status).toBe(200);
+        expect(stored.status).toBe("UNSUBSCRIBED");
     });
 
     it("rejects invalid journey updates", async () => {
