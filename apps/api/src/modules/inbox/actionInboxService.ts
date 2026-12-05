@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { APIError } from "@/lib/apiResponse";
 import { localDayRange } from "./localDay";
 import { REPLY_WINDOW_MS, sendSocialReply } from "@/modules/creator-funnel/socialInbox";
-import { DO_NOT_CONTACT_MESSAGE, isDoNotContactStatus } from "@/lib/leadOptOut";
+import { DO_NOT_CONTACT_MESSAGE, isDoNotContactStatus, isOptedOutStatus } from "@/lib/leadOptOut";
 import { getSuggestionsForReplies, type ReplySuggestion } from "./replySuggestions";
 
 // Action Inbox: one team-scoped view of inbound replies, open Overseer nudges and
@@ -407,6 +407,11 @@ export async function sendReply(input: { teamId: string; userId: string; message
         throw new APIError("The recipient address changed after approval", 409, "RECIPIENT_CHANGED");
     }
 
+    // Scheduled replies run their own, wider status check below.
+    if (!scheduledKey && isOptedOutStatus(reply.lead.status)) {
+        throw new APIError("This lead is opted out of email or their address bounced.", 409, "LEAD_DO_NOT_CONTACT");
+    }
+
     const { isSuppressed, sendViaGmailMailbox } = await import("@/modules/email-campaigner/service/googleMailboxService");
     if (await isSuppressed(teamId, to)) {
         throw new APIError("Recipient is on the suppression list", 409, "RECIPIENT_SUPPRESSED");
@@ -607,7 +612,7 @@ export async function cancelScheduledInboxReply(teamId: string, messageId: strin
     if (!cancelled.count) throw new APIError("The scheduled reply is no longer waiting to send", 409, "REPLY_NOT_QUEUED");
 }
 
-// For replies on channels other than email, which has its own suppression list check.
+// For replies on channels other than email. Email replies also stop on delivery states.
 function assertNotDoNotContact(status: string) {
     if (isDoNotContactStatus(status)) throw new APIError(DO_NOT_CONTACT_MESSAGE, 409, "LEAD_DO_NOT_CONTACT");
 }

@@ -515,6 +515,14 @@ describe("sendReply", () => {
         expect(sendSocialReply).not.toHaveBeenCalled();
     });
 
+    it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"])("sends no immediate email reply to a lead marked %s", async (status) => {
+        mockDb.message.findFirst.mockResolvedValue(inboundReply({ lead: { email: "lead@example.test", status, replyOutcome: null } }));
+
+        await expect(send()).rejects.toMatchObject({ statusCode: 409 });
+        expect(sendViaGmailMailbox).not.toHaveBeenCalled();
+        expect(mockDb.email.create).not.toHaveBeenCalled();
+    });
+
     it("rejects non-email replies", async () => {
         mockDb.message.findFirst.mockResolvedValue(inboundReply({ platform: "LINKEDIN" }));
 
