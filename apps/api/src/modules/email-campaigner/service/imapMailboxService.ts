@@ -12,6 +12,7 @@ import { classifyRecipientProvider } from "./resendFeedback";
 import { simpleParser, type ParsedMail } from "mailparser";
 import { prisma } from "@/lib/db";
 import { decryptCredential } from "@/lib/security/credentialVault";
+import { isDoNotContactStatus } from "@/lib/leadOptOut";
 import { advanceLeadAfterReply } from "@/lib/crm/leadStageTransitions";
 import { onInboundReply } from "@/modules/inbox/inboundReplyNotifier";
 
@@ -112,7 +113,7 @@ async function processParsedMessage(input: {
             if (isBounce) {
                 const lead = await tx.lead.findUnique({
                     where: { id: matchedEmail.leadId },
-                    select: { email: true },
+                    select: { email: true, status: true },
                 });
                 await tx.email.update({
                     where: { id: matchedEmail.id },
@@ -120,7 +121,8 @@ async function processParsedMessage(input: {
                 });
                 await tx.lead.update({
                     where: { id: matchedEmail.leadId },
-                    data: { status: "STOPPED", updatedAt: new Date(), emailStatus: "INVALID", emailStatusSource: "BOUNCE", emailStatusCheckedAt: new Date() },
+                    // A late bounce must not turn an opt-out into a delivery state that other channels may ignore.
+                    data: { status: isDoNotContactStatus(lead?.status) ? undefined : "STOPPED", updatedAt: new Date(), emailStatus: "INVALID", emailStatusSource: "BOUNCE", emailStatusCheckedAt: new Date() },
                 });
                 await tx.connectedMailbox.update({
                     where: { id: mailbox.id },
@@ -130,7 +132,8 @@ async function processParsedMessage(input: {
                     await tx.suppressionEntry.upsert({
                         where: { teamId_email: { teamId, email: lead.email.toLowerCase() } },
                         create: { teamId, email: lead.email.toLowerCase(), reason: "BOUNCE", source: "IMAP_SYNC", leadId: matchedEmail.leadId },
-                        update: { reason: "BOUNCE", source: "IMAP_SYNC", leadId: matchedEmail.leadId },
+                        // Keep the first reason: an unsubscribe must never be relabelled as a bounce.
+                        update: {},
                     });
                 }
                 await tx.emailEvent.update({ where: { id: emailEvent.id }, data: { processedAt: new Date() } });

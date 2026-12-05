@@ -441,6 +441,7 @@ describe("POST /webhooks/resend - failed side effects are retried, not lost", ()
         expect(reputationCheck).toHaveBeenCalledOnce();
         expect(mockPrisma.suppressionEntry.upsert).toHaveBeenCalledWith(expect.objectContaining({
             create: expect.objectContaining({ email: "lead@example.com", reason: "BOUNCE", source: "RESEND_WEBHOOK" }),
+            update: {},
         }));
         expect(mockPrisma.lead.update).toHaveBeenCalledWith({
             where: { id: expect.anything() },

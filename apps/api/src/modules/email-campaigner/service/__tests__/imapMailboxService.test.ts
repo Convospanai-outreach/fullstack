@@ -167,6 +167,27 @@ describe("imapMailboxService", () => {
         expect(mockPrisma.__tx.suppressionEntry.upsert).toHaveBeenCalled();
     });
 
+    it.each(["OPT_OUT", "dnc"])("keeps a %s lead opted out when a bounce arrives later", async (status) => {
+        mockImapFlowInstance.fetch.mockReturnValue(fakeMessages([Buffer.from("raw-bounce-2")]));
+        mockSimpleParser.mockResolvedValue(replyParsed({
+            messageId: "<bounce-2@mailer-daemon.example.com>",
+            from: { text: "Mail Delivery Subsystem <mailer-daemon@example.com>" },
+            subject: "Delivery Status Notification (Failure)",
+        }));
+        mockPrisma.__tx.email.findFirst.mockResolvedValue({ id: "email-1", leadId: "lead-1", campaignId: "campaign-1" });
+        mockPrisma.__tx.emailEvent.findFirst.mockResolvedValue(null);
+        mockPrisma.__tx.lead.findUnique.mockResolvedValue({ email: "lead@example.com", status });
+
+        await syncImapMailbox(mailbox);
+
+        expect(mockPrisma.__tx.lead.update).toHaveBeenCalledWith({
+            where: { id: "lead-1" },
+            data: { updatedAt: expect.any(Date), emailStatus: "INVALID", emailStatusSource: "BOUNCE", emailStatusCheckedAt: expect.any(Date) },
+        });
+        // An address already on the list keeps its reason, so an unsubscribe is never relabelled as a bounce.
+        expect(mockPrisma.__tx.suppressionEntry.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: {} }));
+    });
+
     it("dedupes on a second run: an already-recorded EmailEvent is not recreated and the lead is not advanced again", async () => {
         mockImapFlowInstance.fetch.mockReturnValue(fakeMessages([Buffer.from("raw-message-1")]));
         mockSimpleParser.mockResolvedValue(replyParsed());

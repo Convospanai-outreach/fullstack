@@ -29,8 +29,10 @@ export const SAFETY_APPROVED_CODE = "SAFETY_APPROVED";
 const SAFETY_APPROVED_MARKER = "[safety-approved] ";
 const RUN_SUCCESS_STATUSES = ["SENT", "COMPLETED", "AWAITING_MANUAL_REVIEW", "SKIPPED_CONDITION"];
 // "dnc" is what ComplianceGuard.enforceOptOut writes (for example after a STOP in an Instagram flow).
-const STOP_LEAD_STATUSES = new Set(["replied", "bounced", "unsubscribed", "do_not_contact", "dnc", "opt_out", "stopped", "meeting_booked"]);
-const STOP_PIPELINE_STATES = new Set(["MEETING_BOOKED", "MEETING_CONFIRMED", "BOUNCED", "UNSUBSCRIBED"]);
+const STOP_LEAD_STATUSES = new Set(["replied", "unsubscribed", "do_not_contact", "dnc", "opt_out", "meeting_booked"]);
+const STOP_PIPELINE_STATES = new Set(["MEETING_BOOKED", "MEETING_CONFIRMED", "UNSUBSCRIBED"]);
+// These describe the email address, not the person, so they stop email steps only (see emailBounced).
+const EMAIL_DEAD_STATUSES = new Set(["bounced", "stopped"]);
 
 type SequencePrisma = {
     campaignSequence: any;
@@ -38,6 +40,7 @@ type SequencePrisma = {
     sequenceEdge: any;
     sequenceEnrollment: any;
     sequenceStepRun: any;
+    suppressionEntry: any;
     lead: any;
     email: any;
     team: any;
@@ -183,12 +186,24 @@ function exitReason(lead: any) {
     const status = normalize(lead?.status);
     const pipelineState = normalize(lead?.pipelineState).toUpperCase();
     if (lead?.repliedAt || status === "replied") return "replied";
-    if (lead?.bouncedAt || status === "bounced") return "bounced";
     if (lead?.unsubscribedAt || status === "unsubscribed") return "unsubscribed";
     if (status === "do_not_contact") return "do_not_contact";
     if (status === "meeting_booked" || STOP_PIPELINE_STATES.has(pipelineState)) return "meeting_booked";
     if (STOP_LEAD_STATUSES.has(status)) return status;
     return null;
+}
+
+function emailBounced(lead: any) {
+    return Boolean(lead?.bouncedAt) || EMAIL_DEAD_STATUSES.has(normalize(lead?.status)) || normalize(lead?.pipelineState).toUpperCase() === "BOUNCED";
+}
+
+// For an email step whose address bounced: carry on only if the sequence can still reach the person another way.
+// The whole sequence is checked because a branched sequence's step order is not its path order.
+function skipsBouncedEmailStep(steps: Array<{ stepType: string }>): boolean {
+    return steps.some((step) => {
+        const type = stepType(step);
+        return type === "whatsapp" || type === "call" || LINKEDIN_STEP_TYPES.has(type);
+    });
 }
 
 function stepType(step: any) {
@@ -499,15 +514,33 @@ export class SequenceService {
             return { runId: run.id, status: "SKIPPED_DUPLICATE" };
         }
 
-        if (await isSuppressed(run.teamId, lead.email)) {
+        // A bounce says the address is dead, not that the person said no. Any other suppression, or one whose
+        // reason can't be read, ends the enrollment.
+        const suppressed = await isSuppressed(run.teamId, lead.email);
+        const bounced = suppressed
+            ? (await client.suppressionEntry.findUnique({
+                where: { teamId_email: { teamId: run.teamId, email: lead.email.toLowerCase() } },
+                select: { reason: true },
+            }))?.reason === "BOUNCE"
+            : emailBounced(lead);
+
+        if (suppressed || bounced) {
             await client.sequenceStepRun.update({
                 where: { id: run.id },
-                data: { status: "SKIPPED_SUPPRESSED", completedAt: now, errorCode: "SUPPRESSED" },
+                data: { status: "SKIPPED_SUPPRESSED", completedAt: now, errorCode: bounced ? "EMAIL_BOUNCED" : "SUPPRESSED" },
             });
-            await client.sequenceEnrollment.update({
-                where: { id: run.enrollmentId },
-                data: { status: "EXITED", completedAt: now, cancelledAt: now, exitReason: "suppressed" },
-            });
+            const carryOn = bounced && skipsBouncedEmailStep(await client.sequenceStep.findMany({
+                where: { sequenceId: run.enrollment.sequenceId },
+                select: { stepType: true },
+            }));
+            if (carryOn) {
+                await this.scheduleNextStep(run, now);
+            } else {
+                await client.sequenceEnrollment.update({
+                    where: { id: run.enrollmentId },
+                    data: { status: "EXITED", completedAt: now, cancelledAt: now, exitReason: suppressed ? "suppressed" : "bounced" },
+                });
+            }
             return { runId: run.id, status: "SKIPPED_SUPPRESSED" };
         }
 

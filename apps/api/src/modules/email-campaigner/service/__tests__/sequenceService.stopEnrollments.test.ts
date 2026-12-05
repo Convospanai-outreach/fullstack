@@ -131,13 +131,13 @@ describe("SequenceService.stopEnrollmentsForLead", () => {
         expect(tables["sequenceEnrollment"][0]).toMatchObject({ status: "EXITED", exitReason: "dnc" });
     });
 
-    it.each(["OPT_OUT", "STOPPED"])("does not send to a %s lead", async (status) => {
+    it.each([["OPT_OUT", "opt_out"], ["STOPPED", "bounced"]])("does not send to a %s lead", async (status, exitReason) => {
         tables["lead"][0].status = status;
 
         await SequenceService.processDue({ now });
 
         expect(emailService.sendEmail).not.toHaveBeenCalled();
-        expect(tables["sequenceEnrollment"][0]).toMatchObject({ status: "EXITED", exitReason: status.toLowerCase() });
+        expect(tables["sequenceEnrollment"][0]).toMatchObject({ status: "EXITED", exitReason });
     });
 
     it("only touches the given team's enrollments", async () => {
