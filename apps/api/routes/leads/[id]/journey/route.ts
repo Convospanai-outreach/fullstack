@@ -162,7 +162,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         if (next.pipelineState === "CLOSED_WON" && !lead.wonAt) leadPatch.wonAt = now;
         if (next.pipelineState === "CLOSED_LOST" && !lead.lostAt) leadPatch.lostAt = now;
         if (Object.keys(leadPatch).length) {
-            await (prisma as any).lead.updateMany({ where: { id: lead.id, teamId }, data: leadPatch });
+            // A status is only written over the value it was read as, so an opt-out saved in between is kept.
+            const unchanged = leadPatch.status ? { status: lead.status } : {};
+            await (prisma as any).lead.updateMany({ where: { id: lead.id, teamId, ...unchanged }, data: leadPatch });
         }
 
         const updated = await (prisma as any).lead.findFirst({
