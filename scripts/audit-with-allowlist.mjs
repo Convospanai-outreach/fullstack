@@ -117,6 +117,17 @@ const ALLOWLIST = new Map([
         "beyond that. Drop this entry once picomatch ships a release above 4.0.7 " +
         "and the lockfile moves to it.",
     ],
+    [
+        "GHSA-c6wh-w8c3-cv3g",
+        "glob (<=14.0.5): an absolute `ignore` pattern is silently dropped when " +
+        "root/cwd contains braces. Fixed in glob 14.0.6. The copies in range are " +
+        "glob 7.2.3, reached through rimraf 2 (geoip-lite) and rimraf 3 " +
+        "(puppeteer-extra-plugin-user-data-dir); there is no patched 7.x, and " +
+        "rimraf 2/3 use the callback API that newer glob versions removed. " +
+        "Neither rimraf passes `ignore` to glob, no app source imports glob or " +
+        "rimraf, and geoip-lite only calls rimraf from its database update " +
+        "script. Drop this entry once both parents stop depending on glob 7.",
+    ],
 ]);
 
 function runAudit() {
