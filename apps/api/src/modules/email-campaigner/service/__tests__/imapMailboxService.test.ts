@@ -167,7 +167,7 @@ describe("imapMailboxService", () => {
         expect(mockPrisma.__tx.suppressionEntry.upsert).toHaveBeenCalled();
     });
 
-    it.each(["OPT_OUT", "dnc"])("keeps a %s lead opted out when a bounce arrives later", async (status) => {
+    it.each(["OPT_OUT", "dnc", "REPLIED", "meeting_booked"])("keeps a %s lead's status when a bounce arrives later", async (status) => {
         mockImapFlowInstance.fetch.mockReturnValue(fakeMessages([Buffer.from("raw-bounce-2")]));
         mockSimpleParser.mockResolvedValue(replyParsed({
             messageId: "<bounce-2@mailer-daemon.example.com>",

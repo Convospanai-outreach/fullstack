@@ -9,6 +9,8 @@ const mockDb: any = vi.hoisted(() => ({
     sequenceEnrollment: { findUnique: vi.fn(), update: vi.fn() },
     suppressionEntry: { findUnique: vi.fn() },
     lead: { findUnique: vi.fn() },
+    message: { findFirst: vi.fn() },
+    whatsAppMessage: { findFirst: vi.fn() },
     team: { findUnique: vi.fn(), update: vi.fn() },
 }));
 const sendEmail = vi.hoisted(() => vi.fn());
@@ -55,6 +57,8 @@ beforeEach(() => {
     mockDb.sequenceStep.findFirst.mockResolvedValue(null);
     mockDb.sequenceStep.findMany.mockResolvedValue([{ stepType: "EMAIL" }, { stepType: "WHATSAPP" }]);
     mockDb.sequenceStepRun.findFirst.mockResolvedValue(null);
+    mockDb.message.findFirst.mockResolvedValue(null);
+    mockDb.whatsAppMessage.findFirst.mockResolvedValue(null);
     (isSuppressed as any).mockResolvedValue(false);
     (WhatsAppService.sendMessage as any).mockResolvedValue(true);
 });
@@ -101,6 +105,23 @@ describe("a lead whose email bounced", () => {
 
         expect(mockDb.sequenceEnrollment.update).not.toHaveBeenCalledWith(exited);
         expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    // A STOPPED lead's status never moves to REPLIED, so the reply itself has to end the sequence.
+    it.each(["message", "whatsAppMessage"])("leaves the sequence once they have replied (%s)", async (table) => {
+        mockDb[table].findFirst.mockResolvedValue({ id: "reply-1" });
+        const since = new Date("2026-01-01T00:00:00Z");
+        const stopped = run("WHATSAPP", { status: "STOPPED" });
+        mockDb.sequenceStepRun.findUnique.mockResolvedValue({ ...stopped, enrollment: { ...stopped.enrollment, createdAt: since } });
+
+        const result = await SequenceService.executeRun({ runId: "run-1" });
+
+        expect(result).toMatchObject({ status: "SKIPPED_EXITED", reason: "replied" });
+        expect(mockDb[table].findFirst).toHaveBeenCalledWith({
+            where: { leadId: "lead-1", direction: "INBOUND", createdAt: { gte: since } },
+            select: { id: true },
+        });
+        expect(WhatsAppService.sendMessage).not.toHaveBeenCalled();
     });
 
     // Resend's hard bounce leaves the lead's status alone and only adds a suppression entry.

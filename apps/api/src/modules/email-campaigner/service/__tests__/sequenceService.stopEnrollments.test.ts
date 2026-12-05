@@ -84,6 +84,8 @@ function seed() {
     tables["sequenceStep"] = [];
     tables["sequenceEdge"] = [];
     tables["email"] = [];
+    tables["message"] = [];
+    tables["whatsAppMessage"] = [];
     tables["campaignSequence"] = [];
 
     for (const name of Object.keys(tables)) mockDb[name] = table(name);

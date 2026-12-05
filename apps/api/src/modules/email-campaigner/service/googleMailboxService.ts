@@ -6,7 +6,7 @@ import { onInboundReply } from "@/modules/inbox/inboundReplyNotifier";
 import type { EmailAttachment } from "./emailAttachment";
 import { gmailReplyText } from "./replyBody";
 import { classifyRecipientProvider } from "./resendFeedback";
-import { isDoNotContactStatus } from "@/lib/leadOptOut";
+import { statusAfterBounce } from "./bounceStatus";
 import { mailboxReputationGuardEnabled, mailboxReputationIncidentOpen, mailboxSendingHold, type SendPurpose } from "@/modules/overseer/mailboxReputationHold";
 import { advanceActivityBasedWarmup, readWarmupState } from "./mailboxActivityWarmup";
 import { mailboxSendLimit } from "../../../../../../packages/db/mailboxQuota";
@@ -1541,8 +1541,7 @@ async function createInboundCampaignEvent(input: {
                 });
                 await tx.lead.update({
                     where: { id: matchedEmail.leadId },
-                    // A late bounce must not turn an opt-out into a delivery state that other channels may ignore.
-                    data: { status: isDoNotContactStatus(lead?.status) ? undefined : "STOPPED", updatedAt: new Date(), emailStatus: "INVALID", emailStatusSource: "BOUNCE", emailStatusCheckedAt: new Date() },
+                    data: { status: statusAfterBounce(lead?.status), updatedAt: new Date(), emailStatus: "INVALID", emailStatusSource: "BOUNCE", emailStatusCheckedAt: new Date() },
                 });
                 await tx.connectedMailbox.update({
                     where: { id: mailbox.id },

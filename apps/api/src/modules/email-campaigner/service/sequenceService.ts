@@ -41,6 +41,8 @@ type SequencePrisma = {
     sequenceEnrollment: any;
     sequenceStepRun: any;
     suppressionEntry: any;
+    message: any;
+    whatsAppMessage: any;
     lead: any;
     email: any;
     team: any;
@@ -206,6 +208,12 @@ function skipsBouncedEmailStep(steps: Array<{ stepType: string }>): boolean {
     });
 }
 
+// A bounced lead's status never moves to REPLIED, so a reply has to be looked up.
+async function repliedSince(client: SequencePrisma, leadId: string, since?: Date) {
+    const query = { where: { leadId, direction: "INBOUND", createdAt: { gte: since } }, select: { id: true } };
+    return Boolean(await client.message.findFirst(query) || await client.whatsAppMessage.findFirst(query));
+}
+
 function stepType(step: any) {
     return normalize(step?.stepType).replace(/-/g, "_");
 }
@@ -303,7 +311,8 @@ export class SequenceService {
             return { runId: run.id, status: "PAUSED" };
         }
         const lead = run.enrollment?.lead || await client.lead.findUnique({ where: { id: run.leadId } });
-        const reason = exitReason(lead);
+        const reason = exitReason(lead)
+            ?? (emailBounced(lead) && await repliedSince(client, run.leadId, run.enrollment?.createdAt) ? "replied" : null);
         if (reason) {
             await this.exitEnrollment(run, `EXIT_${reason.toUpperCase()}`, now);
             return { runId: run.id, status: "SKIPPED_EXITED", reason };

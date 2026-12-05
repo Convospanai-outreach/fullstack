@@ -9,10 +9,10 @@
 import { replyBodyText } from "./replyBody";
 import { ImapFlow } from "imapflow";
 import { classifyRecipientProvider } from "./resendFeedback";
+import { statusAfterBounce } from "./bounceStatus";
 import { simpleParser, type ParsedMail } from "mailparser";
 import { prisma } from "@/lib/db";
 import { decryptCredential } from "@/lib/security/credentialVault";
-import { isDoNotContactStatus } from "@/lib/leadOptOut";
 import { advanceLeadAfterReply } from "@/lib/crm/leadStageTransitions";
 import { onInboundReply } from "@/modules/inbox/inboundReplyNotifier";
 
@@ -121,8 +121,7 @@ async function processParsedMessage(input: {
                 });
                 await tx.lead.update({
                     where: { id: matchedEmail.leadId },
-                    // A late bounce must not turn an opt-out into a delivery state that other channels may ignore.
-                    data: { status: isDoNotContactStatus(lead?.status) ? undefined : "STOPPED", updatedAt: new Date(), emailStatus: "INVALID", emailStatusSource: "BOUNCE", emailStatusCheckedAt: new Date() },
+                    data: { status: statusAfterBounce(lead?.status), updatedAt: new Date(), emailStatus: "INVALID", emailStatusSource: "BOUNCE", emailStatusCheckedAt: new Date() },
                 });
                 await tx.connectedMailbox.update({
                     where: { id: mailbox.id },
