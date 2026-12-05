@@ -206,7 +206,7 @@ async function recordOptIn(landingLead: Parameters<typeof import("@/modules/crea
     if (!landingLead.whatsappConsent) return;
     try {
         const { recordWhatsappOptIn } = await import("@/modules/creator-funnel/whatsappOptIn");
-        if (!(await recordWhatsappOptIn(landingLead, leadId))) logger.info(`[LandingLeadIntake] WhatsApp opt-in for ${landingLead.id} not recorded on lead ${leadId} (no matching phone, or already recorded)`);
+        if (!(await recordWhatsappOptIn(landingLead, leadId))) logger.info(`[LandingLeadIntake] WhatsApp opt-in for ${landingLead.id} not recorded on lead ${leadId} (no matching phone, opted out, or already recorded)`);
     } catch (error) {
         logger.warn(`[LandingLeadIntake] WhatsApp opt-in failed for lead ${leadId}: ${error instanceof Error ? error.message : error}`);
     }
