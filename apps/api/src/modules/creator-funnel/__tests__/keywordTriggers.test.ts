@@ -588,6 +588,16 @@ describe("sendPendingAutoReplies", () => {
         expect(graphCall).not.toHaveBeenCalled();
     });
 
+    it("doesn't post a public reply left over from an earlier run if the lead is now do not contact", async () => {
+        mockDb.lead.findMany.mockResolvedValue([{ status: "DNC" }]);
+        const r = row({ status: "SENT", publicStatus: "PENDING", leadId: "lead-1" }, { publicCommentReply: "Sent you a DM" });
+
+        await sendPendingAutoReplies(NOW);
+
+        expect(get(r.id)).toMatchObject({ status: "SENT", publicStatus: "SKIPPED" });
+        expect(graphCall).not.toHaveBeenCalled();
+    });
+
     it.each(["NEW", "BOUNCED", "STOPPED"])("still auto-replies to a lead whose status is %s", async (status) => {
         mockDb.lead.findMany.mockResolvedValue([{ status }]);
         const dm = row({ socialAccountId: "acc-fb", sourceKey: "dm:mid-1", personKey: "psid-3", commentId: null, leadId: "lead-1" }, { socialAccount: fbAccount });

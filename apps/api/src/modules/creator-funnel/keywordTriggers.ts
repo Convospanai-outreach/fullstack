@@ -569,7 +569,8 @@ async function sendPublic(row: ReplyRow, flagOn: boolean) {
     const account = row.trigger.socialAccount;
     const platform = account.platform as AccountPlatform;
     const message = row.trigger.publicCommentReply;
-    if (!row.commentId || !message || !row.trigger.active || !flagOn) {
+    // Checked again here: this can run long after the private reply, if an earlier run stopped between the two.
+    if (!row.commentId || !message || !row.trigger.active || !flagOn || (await isDoNotContactPerson(row))) {
         return setPublicStatus(row.id, "PENDING", { publicStatus: "SKIPPED" });
     }
     const failPublic = (reason: string) => setPublicStatus(row.id, "PENDING", { publicStatus: "FAILED", lastError: `Public reply: ${reason}` });
