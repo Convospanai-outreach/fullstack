@@ -7,6 +7,7 @@
     "lib/apiRateLimit.ts",
     "lib/governance/PIIScrubber.ts",
     "lib/governance/limits.ts",
+    "lib/leadOptOut.ts",
     "lib/preSendCheck.ts",
     "lib/rateLimitService.ts",
     "lib/sendWindow.ts",

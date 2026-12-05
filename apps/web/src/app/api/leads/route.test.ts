@@ -160,3 +160,79 @@ describe("POST /api/leads - consent on manual create", () => {
         expect(recordCaptureConsent).toHaveBeenCalledWith(expect.objectContaining({ leadId: "lead-old" }));
     });
 });
+
+describe("POST /api/leads - adding a lead that already exists keeps its saved data", () => {
+    const saved = {
+        id: "lead-old", email: "a@acme.example", company: "Acme", jobTitle: "CEO", linkedIn: "https://www.linkedin.com/in/a/",
+        status: "DNC", pipelineState: "HOT", value: 5000,
+    };
+    const written = () => mockPrisma.lead.update.mock.calls[0]![0].data;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-a" });
+        mockPrisma.lead.findFirst.mockResolvedValue(saved);
+        mockPrisma.lead.update.mockResolvedValue({ id: "lead-old" });
+        mockPrisma.lead.create.mockResolvedValue({ id: "lead-new" });
+    });
+
+    it("keeps status, pipeline stage and value the caller did not send", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status: "REPLIED" });
+
+        await POST(postRequest({ email: "a@acme.example" }));
+
+        expect(written()).toMatchObject({ status: "REPLIED", pipelineState: "HOT", value: 5000 });
+    });
+
+    it.each(["DNC", "OPT_OUT", "STOPPED"])("keeps %s even when the caller sends another status", async (status) => {
+        mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status });
+
+        await POST(postRequest({ email: "a@acme.example", status: "NEW" }));
+
+        expect(written().status).toBe(status);
+    });
+
+    it("applies values the caller does send", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status: "NEW" });
+
+        await POST(postRequest({ email: "a@acme.example", status: "CONTACTED", pipelineState: "WARM", value: 10 }));
+
+        expect(written()).toMatchObject({ status: "CONTACTED", pipelineState: "WARM", value: 10 });
+    });
+
+    it("does not blank saved details with empty form fields", async () => {
+        await POST(postRequest({ email: "a@acme.example", company: "", jobTitle: "", linkedIn: "" }));
+
+        expect(written()).toMatchObject({ company: "Acme", jobTitle: "CEO", linkedIn: saved.linkedIn });
+    });
+
+    it("does not overwrite saved details with whitespace-only fields", async () => {
+        await POST(postRequest({ email: "a@acme.example", company: "   ", jobTitle: " ", linkedIn: "  " }));
+
+        expect(written()).toMatchObject({ company: "Acme", jobTitle: "CEO", linkedIn: saved.linkedIn });
+    });
+
+    it("keeps saved tags when the caller sends an empty list", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, tags: ["vip"] });
+
+        await POST(postRequest({ email: "a@acme.example", tags: [] }));
+
+        expect(written().tags).toEqual(["vip"]);
+    });
+
+    it("writes only while the status is still the one it read", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status: "NEW" });
+
+        await POST(postRequest({ email: "a@acme.example", status: "CONTACTED" }));
+
+        expect(mockPrisma.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-old", status: "NEW" });
+    });
+
+    it("still starts a new lead as NEW, COLD and zero value", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue(null);
+
+        await POST(postRequest({ email: "new@acme.example" }));
+
+        expect(mockPrisma.lead.create.mock.calls[0]![0].data).toMatchObject({ status: "NEW", pipelineState: "COLD", value: 0 });
+    });
+});

@@ -23,7 +23,6 @@ export default function NewLeadPage() {
         company: "",
         jobTitle: "",
         linkedIn: "",
-        status: "NEW",
     });
 
     const handleSubmit = async (e: React.FormEvent) => {

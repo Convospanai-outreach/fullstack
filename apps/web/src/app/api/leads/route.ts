@@ -3,6 +3,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { createLeadSchema } from "@/lib/validation/schemas";
 import { tryNormalizeDomain } from "@/lib/crm/domain";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
+import { isOptedOutStatus } from "@/lib/leadOptOut";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
 
 export const dynamic = "force-dynamic";
@@ -80,7 +81,11 @@ export async function POST(req: NextRequest) {
         }
 
         const { prisma } = await import("@/lib/db");
-        const data = { ...validation.data, linkedIn: linkedInForStorage(validation.data.linkedIn) };
+        // A whitespace-only field is one the caller did not fill in.
+        const filled = Object.fromEntries(
+            Object.entries(validation.data).filter(([, value]) => typeof value !== "string" || value.trim()),
+        ) as typeof validation.data;
+        const data = { ...filled, linkedIn: linkedInForStorage(filled.linkedIn) };
         if (!data.email && !data.linkedIn) {
             return jsonError("Either email or LinkedIn URL is required.", 400, "VALIDATION_ERROR");
         }
@@ -104,26 +109,32 @@ export async function POST(req: NextRequest) {
             if (!campaign) campaignId = null;
         }
 
+        // The schema fills in defaults for status, stage and value. They are for new leads: adding a saved lead
+        // again changes only what the caller sent, and never replaces a do-not-contact status.
+        const sent = (field: string) => body[field] !== undefined;
+        const keepStatus = existing && (!sent("status") || isOptedOutStatus(existing.status));
+
         const leadData: any = {
-            fullName: data.fullName ?? existing?.fullName ?? null,
-            email: data.email ?? existing?.email ?? null,
-            linkedIn: data.linkedIn ?? existing?.linkedIn ?? null,
-            phone: data.phone ?? existing?.phone ?? null,
-            company: data.company ?? existing?.company ?? null,
-            jobTitle: data.jobTitle ?? existing?.jobTitle ?? null,
-            location: data.location ?? existing?.location ?? null,
-            status: data.status || existing?.status || "NEW",
-            pipelineState: data.pipelineState || existing?.pipelineState || "COLD",
-            tags: data.tags || existing?.tags || [],
-            crmId: data.crmId ?? existing?.crmId ?? null,
-            value: data.value ?? existing?.value ?? 0,
+            fullName: data.fullName || existing?.fullName || null,
+            email: data.email || existing?.email || null,
+            linkedIn: data.linkedIn || existing?.linkedIn || null,
+            phone: data.phone || existing?.phone || null,
+            company: data.company || existing?.company || null,
+            jobTitle: data.jobTitle || existing?.jobTitle || null,
+            location: data.location || existing?.location || null,
+            status: keepStatus ? existing.status : data.status,
+            pipelineState: existing && !sent("pipelineState") ? existing.pipelineState : data.pipelineState,
+            tags: data.tags?.length ? data.tags : existing?.tags || [],
+            crmId: data.crmId || existing?.crmId || null,
+            value: existing && !sent("value") ? existing.value : data.value,
             campaignId: campaignId ?? existing?.campaignId ?? null,
             teamId,
             updatedAt: new Date(),
         };
 
+        // The update fails if the status changed since it was read, so an opt-out arriving in between is not overwritten.
         const lead = existing
-            ? await prisma.lead.update({ where: { id: existing.id }, data: leadData })
+            ? await prisma.lead.update({ where: { id: existing.id, status: existing.status }, data: leadData })
             : await prisma.lead.create({ data: leadData });
 
         // Consent asserted by the person adding the lead goes on the ledger; nothing asserted writes nothing.
