@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { ConversationState } from "@prisma/client";
 import { ConversationService } from "@/modules/conversation/ConversationService";
 import { calculateLeadTransition } from "@/lib/crm/leadStageTransitions";
+import { optedOutStatuses } from "@/lib/leadOptOut";
 
 export class CallerService {
 
@@ -262,15 +263,20 @@ export class CallerService {
                 where: { leadId },
                 data: { status: "COMPLETED" }
             });
-            await prisma.lead.updateMany({
-                where: { id: leadId, teamId },
-                data: {
-                    status: lost.status,
-                    pipelineState: lost.pipelineState,
-                    pipelineStateChangedAt: new Date(),
-                    lostAt: lost.lostAt
-                }
+            const closed = {
+                pipelineState: lost.pipelineState,
+                pipelineStateChangedAt: new Date(),
+                lostAt: lost.lostAt
+            };
+            // An opted-out, bounced or stopped lead keeps that status: LOST would let email send to it again.
+            // The check is in the write itself, so an opt-out saved just before this still holds.
+            const marked = await prisma.lead.updateMany({
+                where: { id: leadId, teamId, NOT: { status: { in: optedOutStatuses(), mode: "insensitive" } } },
+                data: { status: lost.status, ...closed }
             });
+            if (marked.count === 0) {
+                await prisma.lead.updateMany({ where: { id: leadId, teamId }, data: closed });
+            }
         }
         // Other outcomes (COORDINATING for VM/callback) — keep queue assigned, no state change
 
