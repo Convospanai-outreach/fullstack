@@ -128,7 +128,7 @@ async function findMatchingLead(db: any, teamId: string, payload: ExtensionCaptu
 function resolveLeadStatus(existing: any, linkedInStatus: string, emailTouched: boolean) {
     const current = existing?.status || "NEW";
     // LinkedIn activity never replaces a do-not-contact status or moves a lead back from these.
-    const settled = ["WON", "LOST", "CONVERTED", "REPLIED", "FOLLOW_UP_NEEDED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT"];
+    const settled = ["WON", "LOST", "CONVERTED", "REPLIED", "FOLLOW_UP_NEEDED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT", "ENGAGED", "MULTI_CHANNEL_CONTACTED"];
     if (isOptedOutStatus(current) || settled.includes(current)) return current;
     const emailContacted = emailTouched || ["CONTACTED", "EMAIL_SENT", "MULTI_CHANNEL_ENGAGED", "MULTI_CHANNEL_CONTACTED"].includes(current);
     if (emailContacted && linkedInStatus === "CONTACTED") return "MULTI_CHANNEL_CONTACTED";
@@ -433,7 +433,8 @@ async function recordLinkedInOutreach(params: { teamId: string; userId: string; 
         where: { id: lead.id, status: lead.status },
         data: {
             status,
-            pipelineState: status === "MULTI_CHANNEL_CONTACTED" ? "WARM" : lead.pipelineState
+            // Only a new lead moves to WARM; HOT or further along stays where it is.
+            pipelineState: status === "MULTI_CHANNEL_CONTACTED" && (!lead.pipelineState || lead.pipelineState === "COLD") ? "WARM" : lead.pipelineState
         }
     });
 }
