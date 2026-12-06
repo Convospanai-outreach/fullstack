@@ -96,22 +96,26 @@ export class ComplianceGuard {
                     create: { teamId: lead.teamId, email, reason: "OPT_OUT", source: "COMPLIANCE_GUARD", leadId },
                     update: { reason: "OPT_OUT", source: "COMPLIANCE_GUARD", leadId },
                 });
-                const updated = await prisma.lead.updateMany({
-                    where: {
-                        email: lead.email,
-                        id: { not: leadId },
-                        status: { not: 'DNC' }
-                    },
-                    data: { status: 'DNC', consentObtained: false }
-                });
-                // The duplicates are opted out too, so their recorded consent is withdrawn. Scoped to this team: the
-                // status update above matches by email alone, but another team's consent is not ours to revoke.
-                if (lead.teamId) await prisma.consentLedger.updateMany({
-                    where: { status: "GRANTED", lead: { email: lead.email, teamId: lead.teamId, id: { not: leadId } } },
-                    data: { status: "REVOKED", revokedAt: new Date() },
-                });
-                if (updated.count > 0) {
-                    console.log(`[Compliance] Deactivated ${updated.count} related lead records for opt-out`);
+                // Duplicates are this team's other records of the same person. Another team's lead rows and consent are
+                // that team's own data, and without a team the match would span every team, so neither is touched.
+                if (lead.teamId) {
+                    const updated = await prisma.lead.updateMany({
+                        where: {
+                            email: lead.email,
+                            teamId: lead.teamId,
+                            id: { not: leadId },
+                            status: { not: 'DNC' }
+                        },
+                        data: { status: 'DNC', consentObtained: false }
+                    });
+                    // The duplicates are opted out too, so their recorded consent is withdrawn.
+                    await prisma.consentLedger.updateMany({
+                        where: { status: "GRANTED", lead: { email: lead.email, teamId: lead.teamId, id: { not: leadId } } },
+                        data: { status: "REVOKED", revokedAt: new Date() },
+                    });
+                    if (updated.count > 0) {
+                        console.log(`[Compliance] Deactivated ${updated.count} related lead records for opt-out`);
+                    }
                 }
             }
         }
