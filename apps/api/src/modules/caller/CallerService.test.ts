@@ -205,6 +205,24 @@ describe("CallerService", () => {
             expect((prisma.lead.updateMany as any).mock.calls[0][0].data).not.toHaveProperty("wonAt");
         });
 
+        // "Not Interested" must not turn an opted-out lead into a plain LOST one, which email would then send to again.
+        it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"])(
+            "keeps a %s lead's status when the call closes as not interested, but still closes the pipeline",
+            async (status) => {
+                (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1", status });
+                (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ assignedUserId: "user-1" });
+                (prisma.conversationThread.findFirst as any).mockResolvedValue(null);
+                (prisma.meetingCoordinationQueue.update as any).mockResolvedValue({});
+                (prisma.lead.updateMany as any).mockResolvedValue({ count: 1 });
+
+                await CallerService.completeTask("lead-1", "user-1", "team-a", ConversationState.CLOSED);
+
+                const data = (prisma.lead.updateMany as any).mock.calls[0][0].data;
+                expect(data).not.toHaveProperty("status");
+                expect(data).toMatchObject({ pipelineState: "CLOSED_LOST", lostAt: expect.any(Date) });
+            }
+        );
+
         it("records the call as a timestamped CALL activity on the lead, by the caller", async () => {
             (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1" });
             (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ assignedUserId: "user-1" });

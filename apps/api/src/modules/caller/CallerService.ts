@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { ConversationState } from "@prisma/client";
 import { ConversationService } from "@/modules/conversation/ConversationService";
 import { calculateLeadTransition } from "@/lib/crm/leadStageTransitions";
+import { isOptedOutStatus } from "@/lib/leadOptOut";
 
 export class CallerService {
 
@@ -219,7 +220,7 @@ export class CallerService {
      * Completes the calling task.
      */
     static async completeTask(leadId: string, userId: string, teamId: string, outcome: ConversationState, notes?: string) {
-        const lead = await prisma.lead.findFirst({ where: { id: leadId, teamId }, select: { id: true } });
+        const lead = await prisma.lead.findFirst({ where: { id: leadId, teamId }, select: { id: true, status: true } });
         if (!lead) throw new Error("LEAD_NOT_FOUND");
 
         // Verify assignment - only the caller this lead is assigned to (or an
@@ -265,7 +266,8 @@ export class CallerService {
             await prisma.lead.updateMany({
                 where: { id: leadId, teamId },
                 data: {
-                    status: lost.status,
+                    // An opted-out, bounced or stopped lead keeps that status: LOST would let email send to it again.
+                    ...(isOptedOutStatus(lead.status) ? {} : { status: lost.status }),
                     pipelineState: lost.pipelineState,
                     pipelineStateChangedAt: new Date(),
                     lostAt: lost.lostAt
