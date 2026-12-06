@@ -243,7 +243,23 @@ describe("marking LinkedIn outreach done", () => {
         expect(db.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-1", status: "LINKEDIN_CAPTURED" });
     });
 
-    it.each(["DNC", "QUALIFIED", "ENGAGED"])("keeps a %s status", async (status) => {
+    it("treats an ENGAGED lead as already reached by email, so a COLD one becomes WARM", async () => {
+        db.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status: "ENGAGED", pipelineState: "COLD", channelStatuses: [], emails: [] });
+
+        await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
+
+        expect(db.lead.update.mock.calls[0]![0].data).toEqual({ status: "MULTI_CHANNEL_CONTACTED", pipelineState: "WARM" });
+    });
+
+    it("writes only while the stage is still the one it read", async () => {
+        db.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status: "CONTACTED", pipelineState: "COLD", channelStatuses: [], emails: [{ id: "e1" }] });
+
+        await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
+
+        expect(db.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-1", status: "CONTACTED", pipelineState: "COLD" });
+    });
+
+    it.each(["DNC", "QUALIFIED"])("keeps a %s status", async (status) => {
         db.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status, channelStatuses: [], emails: [] });
 
         await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
@@ -416,12 +432,21 @@ describe("syncLinkedInExtensionCapture - capturing a saved lead again", () => {
     });
     const written = () => db.lead.update.mock.calls[0]![0].data;
 
-    it.each(["DNC", "OPT_OUT", "STOPPED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT", "CONVERTED", "ENGAGED", "MULTI_CHANNEL_CONTACTED"])("keeps %s", async (status) => {
+    it.each(["DNC", "OPT_OUT", "STOPPED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT", "CONVERTED", "MULTI_CHANNEL_CONTACTED"])("keeps %s", async (status) => {
         saved({ status });
 
         await capture();
 
         expect(written().status).toBe(status);
+    });
+
+    it("treats an ENGAGED lead as already reached by email: two channels, so a COLD one becomes WARM", async () => {
+        saved({ status: "ENGAGED", pipelineState: "COLD" });
+
+        await capture();
+
+        expect(written().status).toBe("MULTI_CHANNEL_ENGAGED");
+        expect(written().pipelineState).toBe("WARM");
     });
 
     it("writes only while the status is still the one it read", async () => {

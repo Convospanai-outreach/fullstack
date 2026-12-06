@@ -128,9 +128,10 @@ async function findMatchingLead(db: any, teamId: string, payload: ExtensionCaptu
 function resolveLeadStatus(existing: any, linkedInStatus: string, emailTouched: boolean) {
     const current = existing?.status || "NEW";
     // LinkedIn activity never replaces a do-not-contact status or moves a lead back from these.
-    const settled = ["WON", "LOST", "CONVERTED", "REPLIED", "FOLLOW_UP_NEEDED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT", "ENGAGED", "MULTI_CHANNEL_CONTACTED"];
+    const settled = ["WON", "LOST", "CONVERTED", "REPLIED", "FOLLOW_UP_NEEDED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT", "MULTI_CHANNEL_CONTACTED"];
     if (isOptedOutStatus(current) || settled.includes(current)) return current;
-    const emailContacted = emailTouched || ["CONTACTED", "EMAIL_SENT", "MULTI_CHANNEL_ENGAGED", "MULTI_CHANNEL_CONTACTED"].includes(current);
+    // ENGAGED means the person interacted with an email, so the email channel is already touched.
+    const emailContacted = emailTouched || ["CONTACTED", "EMAIL_SENT", "ENGAGED", "MULTI_CHANNEL_ENGAGED", "MULTI_CHANNEL_CONTACTED"].includes(current);
     if (emailContacted && linkedInStatus === "CONTACTED") return "MULTI_CHANNEL_CONTACTED";
     if (emailContacted && ["CAPTURED", "DRAFTED"].includes(linkedInStatus)) return "MULTI_CHANNEL_ENGAGED";
     if (linkedInStatus === "CONTACTED") return "CONTACTED";
@@ -430,7 +431,8 @@ async function recordLinkedInOutreach(params: { teamId: string; userId: string; 
     });
 
     return db.lead.update({
-        where: { id: lead.id, status: lead.status },
+        // The stage is checked too: a reply that moved the lead to HOT after the read must not be written over with WARM.
+        where: { id: lead.id, status: lead.status, pipelineState: lead.pipelineState },
         data: {
             status,
             // Only a new lead moves to WARM; HOT or further along stays where it is.
