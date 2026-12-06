@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import yaml from "js-yaml";
+
+import { pendingMigrationFiles } from "./pending-migrations.mjs";
+
+// `prisma migrate deploy` applies every migration the database has not seen, not only the ones the deploying
+// commit added. These check that the deploy scans exactly what Prisma reports as pending, and stops on anything
+// it cannot read.
+
+const DIR = "apps/api/prisma/migrations";
+const onDisk = () => true;
+
+const upToDate = "134 migrations found in prisma/migrations\n\nDatabase schema is up to date!\n";
+const pending = (names) =>
+  `134 migrations found in prisma/migrations\n\nFollowing migration${names.length > 1 ? "s" : ""} have not yet been applied:\n${names.join("\n")}\n\n` +
+  "To apply migrations in development run prisma migrate dev.\nTo apply migrations in production run prisma migrate deploy.\n";
+
+test("an up-to-date database has nothing to scan", () => {
+  assert.deepEqual(pendingMigrationFiles({ output: upToDate, exitCode: 0, dir: DIR, exists: onDisk }), []);
+});
+
+test("every pending migration is listed, not only the newest", () => {
+  const output = pending(["20261201000000_a", "20261202000000_b"]);
+  assert.deepEqual(pendingMigrationFiles({ output, exitCode: 1, dir: DIR, exists: onDisk }), [
+    `${DIR}/20261201000000_a/migration.sql`,
+    `${DIR}/20261202000000_b/migration.sql`,
+  ]);
+});
+
+test("a single pending migration (singular wording) is listed", () => {
+  const output = pending(["20261201000000_a"]);
+  assert.deepEqual(pendingMigrationFiles({ output, exitCode: 1, dir: DIR, exists: onDisk }), [
+    `${DIR}/20261201000000_a/migration.sql`,
+  ]);
+});
+
+test("output it cannot read stops the deploy instead of scanning nothing", () => {
+  for (const [output, exitCode] of [
+    ["Error: P1001: Can't reach database server\n", 1],
+    ["", 1],
+    ["", 0],
+    ["something unexpected\n", 0],
+    // A zero exit with a pending list is not something Prisma does; do not trust it.
+    [pending(["20261201000000_a"]), 0],
+  ]) {
+    assert.throws(() => pendingMigrationFiles({ output, exitCode, dir: DIR, exists: onDisk }), /migrate status/, output);
+  }
+});
+
+test("a history that differs from the database needs a person, not a scan", () => {
+  const output =
+    "Your local migration history and the migrations table from your database are different:\n\n" +
+    "The last common migration is: 20261101000000_x\n\nThe migration have not yet been applied:\n20261201000000_a\n";
+  assert.throws(() => pendingMigrationFiles({ output, exitCode: 1, dir: DIR, exists: onDisk }), /migrate status/);
+});
+
+test("a pending migration whose file is missing stops the deploy", () => {
+  const output = pending(["20261201000000_a"]);
+  assert.throws(
+    () => pendingMigrationFiles({ output, exitCode: 1, dir: DIR, exists: () => false }),
+    /20261201000000_a/,
+  );
+});
+
+// The workflow itself.
+const workflow = yaml.load(
+  fs.readFileSync(path.resolve(import.meta.dirname, "../../.github/workflows/deploy-oracle.yml"), "utf8"),
+);
+const steps = workflow.jobs.migrate.steps;
+const indexOf = (predicate) => steps.findIndex(predicate);
+
+test("the migrate job scans what is pending before it applies anything", () => {
+  const status = indexOf((s) => s.run?.includes("prisma migrate status"));
+  const scan = indexOf((s) => s.run?.includes("scan-destructive-migrations"));
+  const deploy = indexOf((s) => s.run?.includes("prisma migrate deploy"));
+  assert.ok(status >= 0 && scan >= 0 && deploy >= 0, "status, scan and deploy steps all exist");
+  assert.ok(status < scan && scan < deploy, `order is status(${status}) < scan(${scan}) < deploy(${deploy})`);
+});
+
+test("the pending scan is blocking and honours the manual override", () => {
+  const scan = steps.find((s) => s.run?.includes("scan-destructive-migrations"));
+  assert.match(scan.if, /force_destructive_migration != 'true'/);
+  assert.notEqual(scan["continue-on-error"], true);
+});
+
+test("the status step reads the database through the same secrets as the deploy step", () => {
+  const status = steps.find((s) => s.run?.includes("prisma migrate status"));
+  assert.equal(status.env.DATABASE_URL, "${{ secrets.DATABASE_URL }}");
+  assert.equal(status.env.DIRECT_URL, "${{ secrets.DIRECT_URL }}");
+});

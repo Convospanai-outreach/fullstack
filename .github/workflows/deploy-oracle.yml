@@ -11,8 +11,10 @@ name: Deploy to Oracle VMs
 # from, and stricter than, verify.yml's PR-time scan of the same name, which
 # is deliberately advisory-only and scans the entire migration history (see
 # scan-destructive-migrations.ts's parseFilesFilter comment). This job scans
-# only the migration files newly added by the commit being deployed, which
-# is what migrate deploy is actually about to apply.
+# only the migration files newly added by the commit being deployed, as an
+# early check that needs no database access. The migrate job then scans
+# everything Prisma reports as pending, which is what migrate deploy is
+# actually about to apply (it can include earlier commits' migrations).
 
 on:
   workflow_run:
@@ -168,6 +170,37 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
+
+      # migrate deploy applies every migration the database has not seen yet, which can include ones an earlier
+      # commit added and scan-new-migrations never looked at (a blocked deploy leaves its migration pending for
+      # the next one). Ask Prisma what is pending and scan that. Anything it cannot read stops the job.
+      - name: List the migrations Prisma is about to apply
+        id: pending
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          status_file="$RUNNER_TEMP/migrate-status.txt"
+          set +e
+          (cd apps/api && npx prisma migrate status --config prisma/prisma.config.ts --schema prisma/schema.prisma) > "$status_file" 2>&1
+          code=$?
+          set -e
+          cat "$status_file"
+          files="$(node scripts/ci/pending-migrations.mjs "$status_file" "$code" apps/api/prisma/migrations)"
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "Pending migrations: ${files:-none}"
+
+      - name: Blocking destructive-migration scan (everything pending)
+        if: steps.pending.outputs.files != '' && github.event.inputs.force_destructive_migration != 'true'
+        env:
+          PENDING_MIGRATION_FILES: ${{ steps.pending.outputs.files }}
+        run: node --experimental-strip-types scripts/readiness/scan-destructive-migrations.ts --files="$PENDING_MIGRATION_FILES"
+
+      - name: Destructive-migration scan skipped (manual override)
+        if: steps.pending.outputs.files != '' && github.event.inputs.force_destructive_migration == 'true'
+        env:
+          PENDING_MIGRATION_FILES: ${{ steps.pending.outputs.files }}
+        run: echo "::warning::force_destructive_migration=true - skipped the blocking scan for $PENDING_MIGRATION_FILES. This should only be used after a human has reviewed the migration diff."
 
       - name: Run Prisma migrate deploy against production
         working-directory: apps/api
