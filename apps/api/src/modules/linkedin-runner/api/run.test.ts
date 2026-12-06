@@ -66,6 +66,45 @@ describe("POST /linkedin-runner/run", () => {
         });
     });
 
+    // Social follows the owner's rule: only what the person or team decided blocks it, not email delivery states.
+    it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED"])(
+        "refuses a connect request to a lead marked %s",
+        async (status) => {
+            mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-a" });
+            mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status });
+
+            const res = await POST(
+                postRequest({ profileUrl: "https://linkedin.com/in/x", action: "connect", leadId: "lead-1" })
+            );
+
+            expect(res.status).toBe(409);
+            expect(mockEnqueue).not.toHaveBeenCalled();
+        }
+    );
+
+    it.each(["BOUNCED", "STOPPED"])("still allows a connect request to a lead whose email %s", async (status) => {
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-a" });
+        mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status });
+
+        const res = await POST(
+            postRequest({ profileUrl: "https://linkedin.com/in/x", action: "connect", leadId: "lead-1" })
+        );
+
+        expect(res.status).toBe(200);
+    });
+
+    it("still reads the profile of a do-not-contact lead (a scrape contacts no one)", async () => {
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-a" });
+        mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status: "DNC" });
+
+        const res = await POST(
+            postRequest({ profileUrl: "https://linkedin.com/in/x", action: "scrape", leadId: "lead-1" })
+        );
+
+        expect(res.status).toBe(200);
+        expect(mockEnqueue).toHaveBeenCalled();
+    });
+
     it("allows a bare profile scrape with no leadId", async () => {
         mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-a" });
 

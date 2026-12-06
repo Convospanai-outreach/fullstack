@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { linkedinRunnerService } from "@/modules/linkedin-runner/service/linkedinRunnerService";
 import { logger, logWorker } from "@/lib/logger";
+import { isBlockedOnChannel } from "@/lib/leadOptOut";
 
 /**
  * LinkedIn Automation Worker
@@ -17,6 +18,17 @@ export async function handleLinkedInScrape(payload: {
     logWorker(leadId || profileUrl, `LINKEDIN_${action.toUpperCase()}`, { profileUrl, teamId });
 
     try {
+        // The job may have waited in the queue since the route checked, and the person may have opted out since.
+        // Only a profile read is allowed to a lead who must not be contacted. Without a teamId the lead can't be
+        // looked up safely, so this check (like the status write below) needs one.
+        if (leadId && teamId && action !== "scrape") {
+            const lead = await prisma.lead.findFirst({ where: { id: leadId, teamId }, select: { status: true } });
+            if (lead && isBlockedOnChannel(lead.status, "SOCIAL")) {
+                logger.info(`[Worker] LinkedIn ${action} skipped: lead is marked do not contact`, { leadId, teamId });
+                return { skipped: true, reason: "do_not_contact" };
+            }
+        }
+
         const result = await linkedinRunnerService.runAutomation({
             profileUrl,
             action,
@@ -40,8 +52,9 @@ export async function handleLinkedInScrape(payload: {
         // present (an older/direct enqueue with no caller context), skip the
         // write rather than updating an unscoped lead.
         if (leadId && action === "connect" && teamId) {
+            // Only a lead nobody has worked yet: this must not overwrite a reply, a meeting or an opt-out.
             await prisma.lead.updateMany({
-                where: { id: leadId, teamId },
+                where: { id: leadId, teamId, status: { equals: "NEW", mode: "insensitive" } },
                 data: { status: "connection_sent" },
             });
         }

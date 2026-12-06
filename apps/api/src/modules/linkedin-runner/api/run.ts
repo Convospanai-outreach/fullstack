@@ -3,6 +3,7 @@ import { JobQueue } from "@/lib/queue";
 import { prisma } from "@/lib/db";
 import { getCurrentContext } from "@/lib/auth";
 import { internalErrorMessage } from "@/lib/internalError";
+import { DO_NOT_CONTACT_MESSAGE, isBlockedOnChannel } from "@/lib/leadOptOut";
 
 export async function POST(req: Request) {
     try {
@@ -29,6 +30,10 @@ export async function POST(req: Request) {
             const lead = await prisma.lead.findFirst({ where: { id: leadId, teamId } });
             if (!lead) {
                 return NextResponse.json({ ok: false, error: "Lead not found" }, { status: 404 });
+            }
+            // Anything but a profile read reaches the person, so it follows the do-not-contact rule.
+            if (action !== "scrape" && isBlockedOnChannel(lead.status, "SOCIAL")) {
+                return NextResponse.json({ ok: false, error: DO_NOT_CONTACT_MESSAGE }, { status: 409 });
             }
         }
 
