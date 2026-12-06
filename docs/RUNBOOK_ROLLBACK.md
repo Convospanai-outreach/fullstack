@@ -21,17 +21,18 @@ Work down the list and stop at the first one that applies.
 Check the health page first, so you know what "fixed" looks like:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://api.craftmyfunnel.live/health
+curl -s https://api.craftmyfunnel.live/health
 ```
 
-`200` is healthy. A deploy or restart makes it fail for roughly 30 to 40 seconds, which is not an outage by itself.
+Healthy means the body says `"status":"healthy"`. The page can answer `200` with `"status":"degraded"`, so the status code alone is not enough. A deploy or restart makes it fail for roughly 30 to 40 seconds, which is not an outage by itself.
 
 ## 2. Turn a feature off
 
 Super admin page, **Features** tab. A switch there is stored as a row in the `FeatureFlag` table and wins over the code default. Setting a flag back to "default" removes the row.
 
 - Flags read through `FeatureFlagService` are cached in Redis for 5 minutes per team, and the switch does not clear that cache, so allow up to 5 minutes.
-- Switches the code reads straight from the table (for example the per-seat and Redis switches) apply on the next request.
+- Switches the code reads straight from the table (for example the per-seat switch) apply on the next request.
+- The Redis switch (`system_redis`) is on the super admin **Health** tab, not Features. Each API process re-reads it every 30 seconds.
 - The old advice to run `redis-cli SET ff:global:...` does not work: keys are `ff:<teamId>:<flag>`, and the table is the source of truth.
 
 ## 3. Roll the API back (both hosts)
@@ -59,13 +60,22 @@ Each host has its own plain `docker-compose.yml` with one service (`deploy/oracl
 
 **c. Check it.**
 
+On the API host:
+
 ```bash
 docker inspect --format '{{.Config.Image}} {{.State.Status}}' api-main
-docker inspect --format '{{.State.Health.Status}}' api-main   # api-main only; wait for "healthy"
+docker inspect --format '{{.State.Health.Status}}' api-main   # wait for "healthy"
 docker logs --tail 100 api-main
 ```
 
-The worker has no health check: it should say `running`, and its logs should show jobs being picked up.
+On the worker host:
+
+```bash
+docker inspect --format '{{.Config.Image}} {{.State.Status}}' api-worker
+docker logs --tail 100 api-worker
+```
+
+Both must show the same tag. The worker has no health check: it should say `running`, and its logs should show jobs being picked up.
 
 **Do both hosts.** The API and the worker run the same image and share a database and queues, so leaving one on the new version mixes two versions.
 
@@ -100,9 +110,9 @@ A manual run always deploys the current head of `main`.
 
 ## 6. Database
 
-Migrations are additive by rule (no drops, renames or deletes), so an older image keeps working against a newer schema. Do **not** try to reverse a migration to roll back code.
+Migrations are additive by rule (no drops, renames or deletes), so an older image normally keeps working against a newer schema. Not always: a new constraint or unique index can make the older code's writes fail. If errors after a rollback mention a constraint, a missing value or a unique violation, the schema change is the cause. Do **not** try to reverse a migration to roll back code; fix forward or ask the owner.
 
-The deploy scans each new migration for destructive statements and refuses to run one unless the person starting the run ticks `force_destructive_migration`. If a release did use that override, stop and decide with the owner before rolling back: the old image may need the column or table that was removed, and there is no automatic way back. Restoring data is a Supabase backup operation, not a code rollback.
+The deploy scans the migrations added by the commit being deployed for destructive statements and refuses to run one unless the person starting the run ticks `force_destructive_migration`. The scan looks only at that commit, while `prisma migrate deploy` applies every migration still pending, so a migration blocked earlier is applied by the next deploy unless someone has dealt with it. Check for pending migrations before starting any deploy after a blocked one. If a release did use that override, stop and decide with the owner before rolling back: the old image may need the column or table that was removed, and there is no automatic way back. Restoring data is a Supabase backup operation, not a code rollback.
 
 Prisma has no "migrate down". To check what has been applied:
 
