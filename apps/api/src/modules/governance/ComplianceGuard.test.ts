@@ -108,6 +108,23 @@ describe("ComplianceGuard.enforceOptOut", () => {
         await complianceGuard.enforceOptOut("l1", "stop");
 
         expect(mockPrisma.consentLedger.updateMany).toHaveBeenCalledTimes(1);
+        expect(mockPrisma.lead.updateMany).not.toHaveBeenCalled();
+    });
+
+    // A person who tells one team to stop has not told another team's workspace anything: that team's lead
+    // record is its own data, and the same-email status change must not cross the team boundary.
+    it("marks same-email duplicates DNC in the lead's own team only, never in another team", async () => {
+        mockPrisma.lead.findUnique.mockResolvedValue({ id: "l1", teamId: "t1", email: "p@example.com" });
+
+        await complianceGuard.enforceOptOut("l1", "stop");
+
+        expect(mockPrisma.lead.updateMany).toHaveBeenCalledTimes(1);
+        expect(mockPrisma.lead.updateMany.mock.calls[0]![0].where).toEqual({
+            email: "p@example.com",
+            teamId: "t1",
+            id: { not: "l1" },
+            status: { not: "DNC" },
+        });
     });
 
     it("lets a failed revoke surface so the job retries, instead of reporting the opt-out as done", async () => {
