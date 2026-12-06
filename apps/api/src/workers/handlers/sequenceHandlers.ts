@@ -16,8 +16,12 @@ import { isBlockedOnChannel, optedOutStatuses } from "@/lib/leadOptOut";
 import { LEAD_STATUS_PRIORITY } from "@/lib/crm/leadStageTransitions";
 import { flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 
-// ENGAGED and everything after it in the status order.
-const ADVANCED_LEAD_STATUSES = Object.keys(LEAD_STATUS_PRIORITY).filter((status) => LEAD_STATUS_PRIORITY[status]! >= LEAD_STATUS_PRIORITY["ENGAGED"]!);
+// ENGAGED and everything after it in the status order, plus the settled statuses outside that order
+// (the same ones extension capture keeps: converted, follow-up needed, contacted on several channels).
+const ADVANCED_LEAD_STATUSES = [
+    ...Object.keys(LEAD_STATUS_PRIORITY).filter((status) => LEAD_STATUS_PRIORITY[status]! >= LEAD_STATUS_PRIORITY["ENGAGED"]!),
+    "CONVERTED", "FOLLOW_UP_NEEDED", "MULTI_CHANNEL_CONTACTED",
+];
 
 function toRecord(value: unknown): Record<string, unknown> {
     return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};

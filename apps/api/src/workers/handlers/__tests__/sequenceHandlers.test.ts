@@ -195,7 +195,7 @@ describe("handleSequenceAction do-not-contact", () => {
         expect(call.data).toEqual({ status: "EMAIL" });
         expect(call.where).toMatchObject({ id: "lead-own", teamId: "team-1" });
         const excluded = call.where.NOT.flatMap((c: any) => c.status.in).map((s: string) => s.toLowerCase());
-        expect(excluded).toEqual(expect.arrayContaining(["dnc", "do_not_contact", "opt_out", "unsubscribed", "bounced", "stopped", "engaged", "replied", "qualified", "meeting_scheduled", "won", "lost"]));
+        expect(excluded).toEqual(expect.arrayContaining(["dnc", "do_not_contact", "opt_out", "unsubscribed", "bounced", "stopped", "engaged", "replied", "qualified", "meeting_scheduled", "won", "lost", "converted", "follow_up_needed", "multi_channel_contacted"]));
         expect(call.where.NOT.every((c: any) => c.status.mode === "insensitive")).toBe(true);
     });
 });
