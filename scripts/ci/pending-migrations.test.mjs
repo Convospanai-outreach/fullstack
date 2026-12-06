@@ -51,6 +51,17 @@ test("output it cannot read stops the deploy instead of scanning nothing", () =>
   }
 });
 
+test("a pending list cut short (no closing line from Prisma) stops the deploy", () => {
+  const whole = pending(["20261201000000_a", "20261202000000_b"]);
+  const cut = whole.slice(0, whole.indexOf("\n\nTo apply migrations"));
+  assert.ok(cut.length > 0 && cut.length < whole.length);
+  assert.throws(() => pendingMigrationFiles({ output: cut, exitCode: 1, dir: DIR, exists: onDisk }), /migrate status/);
+  assert.throws(
+    () => pendingMigrationFiles({ output: cut.slice(0, -4), exitCode: 1, dir: DIR, exists: onDisk }),
+    /migrate status/,
+  );
+});
+
 test("a history that differs from the database needs a person, not a scan", () => {
   const output =
     "Your local migration history and the migrations table from your database are different:\n\n" +

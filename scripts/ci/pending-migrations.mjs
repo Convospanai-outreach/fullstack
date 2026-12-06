@@ -18,8 +18,12 @@ export function pendingMigrationFiles({ output, exitCode, dir, exists = fs.exist
     return [];
   }
 
-  const match = output.match(/Following migrations? have not yet been applied:\n([^\n]*(?:\n[^\n]+)*)/);
-  if (!match) fail(`exit ${exitCode} without a pending list`);
+  // Prisma ends the list with a blank line and "To apply migrations in development/production run ...". Without
+  // that the output may have been cut short, and a short list would let migrate deploy apply unscanned migrations.
+  const match = output.match(
+    /Following migrations? have not yet been applied:\n([^\n]+(?:\n[^\n]+)*)\n\nTo apply migrations in (?:development|production) run/,
+  );
+  if (!match) fail(`exit ${exitCode} without a complete pending list`);
 
   return match[1]
     .split("\n")
