@@ -587,3 +587,19 @@ describe("handleSequenceAction approval gate", () => {
         expect(settleMessageApproval).toHaveBeenCalledWith("appr-2", "team-1", "NEEDS_ATTENTION", expect.any(String));
     });
 });
+
+describe("handleSequenceAction EMAIL with no LinkedIn step before it", () => {
+    it("does not tell the writer a profile visit happened", async () => {
+        vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce({
+            id: "lead-own", email: "own@example.com", teamId: "team-1", campaignId: "campaign-1",
+            campaign: { id: "campaign-1", teamId: "team-1" },
+        } as any);
+        vi.mocked(composeNodeA).mockResolvedValueOnce({ subject: "s", body: "b" } as any);
+        vi.mocked(emailService.sendEmail).mockResolvedValueOnce({ success: true } as any);
+
+        await handleSequenceAction({ leadId: "lead-own", url: "", action: "EMAIL", teamId: "team-1" });
+
+        const input = vi.mocked(composeNodeA).mock.calls[0]![0];
+        expect(`${input.signal_type} | ${input.extracted_signal} | ${input.outreach_timing}`).not.toMatch(/linkedin|profile visit/i);
+    });
+});
