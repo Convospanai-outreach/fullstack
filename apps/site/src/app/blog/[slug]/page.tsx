@@ -193,9 +193,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
         {/* In-Article Conversion & Backlink Box */}
         <div className="mt-12 p-8 rounded-2xl bg-[#E8DFD2] border border-[#1A1414]/10 text-center space-y-4">
-          <h3 className="text-2xl font-bold text-[#1A1414]">Scale Your Outbound with Governed AI Agents</h3>
+          <h3 className="text-2xl font-bold text-[#1A1414]">Outreach Your Team Can Stand Behind</h3>
           <p className="text-muted-foreground max-w-xl mx-auto text-sm">
-            Put these AI sales strategies into production with built-in human-in-the-loop review queues, mailbox deliverability protection, and multi-channel workflow automation.
+            Draft with AI, approve before it is sent, and keep replies and opt-outs in one workspace.
           </p>
           <div className="pt-2 flex justify-center gap-4">
             <Link href={`${APP_URL}/signup`} className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-[#1A1414] font-semibold text-sm transition-all shadow-lg shadow-blue-500/20">

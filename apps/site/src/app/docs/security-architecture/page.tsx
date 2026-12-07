@@ -3,8 +3,8 @@ import { Lock, ShieldCheck, ArrowLeft, ArrowRight, Database, RefreshCw, Key, Che
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-    title: "Security, Outbox & Blind Indexing Architecture | CraftMyFunnel Docs",
-    description: "Technical deep-dive on CraftMyFunnel's enterprise multi-tenant isolation, Transactional Outbox pattern, and deterministic HMAC-SHA256 blind indexing for encrypted PII.",
+    title: "Security & Reliability Architecture | CraftMyFunnel Docs",
+    description: "How CraftMyFunnel keeps workspaces apart, what the application encrypts, and how it uses the Transactional Outbox pattern.",
     alternates: {
         canonical: "/docs/security-architecture",
     },
@@ -78,10 +78,10 @@ export default function SecurityArchitectureDocPage() {
                         Architecture Guide
                     </div>
                     <h1 className="text-3xl sm:text-4xl font-medium text-[#1A1414] tracking-tight">
-                        Security, Outbox & Blind Indexing Architecture
+                        Security & Reliability Architecture
                     </h1>
                     <p className="text-base sm:text-lg text-[#1A1414]/65 leading-relaxed">
-                        How CraftMyFunnel enforces multi-tenant data isolation, guarantees zero event drop with the Transactional Outbox pattern, and searches encrypted PII using deterministic HMAC-SHA256 blind indexing.
+                        How CraftMyFunnel keeps workspaces apart, what the application encrypts, and how follow-up events are recorded.
                     </p>
                 </div>
 
@@ -91,26 +91,19 @@ export default function SecurityArchitectureDocPage() {
                     <div className="space-y-4">
                         <h2 className="text-2xl font-bold text-[#1A1414]">1. Multi-Tenant Data Isolation</h2>
                         <p>
-                            Every database entity in CraftMyFunnel (<code className="text-blue-300">Lead</code>, <code className="text-blue-300">Campaign</code>, <code className="text-blue-300">SequenceStep</code>, <code className="text-blue-300">ConnectedMailbox</code>) is strictly scoped to a validated <code className="text-blue-300">teamId</code>.
+                            Records such as <code className="text-blue-300">Lead</code>, <code className="text-blue-300">Campaign</code> and <code className="text-blue-300">ConnectedMailbox</code> belong to one workspace, identified by its <code className="text-blue-300">teamId</code>.
                         </p>
                         <p>
-                            Database queries enforce server-side tenant scoping derived exclusively from cryptographic NextAuth JWT sessions. Client-provided workspace cookies are cross-checked against database membership records prior to executing any read, write, or delete operation.
+                            Requests are scoped to a workspace on the server. A workspace chosen by the browser is checked against your membership before data is read or changed.
                         </p>
                     </div>
 
                     {/* Section 2 */}
                     <div className="space-y-4">
-                        <h2 className="text-2xl font-bold text-[#1A1414]">2. Deterministic HMAC-SHA256 Blind Indexing</h2>
+                        <h2 className="text-2xl font-bold text-[#1A1414]">2. What Is Encrypted</h2>
                         <p>
-                            To protect sensitive prospect information at rest while retaining high-performance exact-match search capabilities, CraftMyFunnel implements the <strong>Blind Indexing Pattern</strong> (<code className="text-blue-300">BlindIndexService</code>):
+                            The application encrypts the credentials you connect, such as mailbox and WhatsApp access, before storing them.
                         </p>
-                        <div className="p-5 rounded-xl bg-white border border-[#1A1414]/10 space-y-3 font-mono text-xs text-[#1A1414]/75">
-                            <div className="text-[#5C1A2B] font-bold">{"// Deterministic Blind Hash Generation"}</div>
-                            <div>1. PII field (e.g. email/phone) is normalized (lowercase, trimmed)</div>
-                            <div>2. Computed hash: HMAC-SHA256(normalized_value, BLIND_INDEX_SALT + ":" + teamId)</div>
-                            <div>3. Raw PII is stored encrypted with AES-256-GCM / Fernet</div>
-                            <div>4. Exact lookups query the indexed blind hash column with zero plaintext exposure</div>
-                        </div>
                     </div>
 
                     {/* Section 3 */}
@@ -120,7 +113,7 @@ export default function SecurityArchitectureDocPage() {
                             Direct background queue dispatching in distributed systems is prone to partial-failure anomalies (database write succeeds, but message broker crashes before job enqueue).
                         </p>
                         <p>
-                            CraftMyFunnel utilizes an atomic <strong>Transactional Outbox</strong> (<code className="text-blue-300">OutboxService</code>):
+                            For several follow-up events, CraftMyFunnel uses an atomic <strong>Transactional Outbox</strong> (<code className="text-blue-300">OutboxService</code>):
                         </p>
                         <div className="space-y-3 pt-2">
                             {[
@@ -134,7 +127,7 @@ export default function SecurityArchitectureDocPage() {
                                 },
                                 {
                                     title: "At-Least-Once Delivery & Idempotency",
-                                    desc: "Consumer workers utilize idempotency keys to guarantee safe retry handling without duplicate sends."
+                                    desc: "Consumer workers use idempotency keys so that a retried job does not repeat work already done."
                                 }
                             ].map((item, i) => (
                                 <div key={i} className="p-4 rounded-xl bg-white border border-[#1A1414]/10 flex items-start gap-4">

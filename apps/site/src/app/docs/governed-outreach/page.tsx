@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
     title: "Governed Outreach & Human Approval Queue | CraftMyFunnel Docs",
-    description: "Technical guide on how CraftMyFunnel's human-in-the-loop review queue eliminates AI hallucinations and keeps outbound messaging compliant.",
+    description: "How CraftMyFunnel's review queue lets your team check, edit and approve AI-written messages before they are sent.",
     alternates: {
         canonical: "/docs/governed-outreach",
     },
@@ -81,7 +81,7 @@ export default function GovernedOutreachDocPage() {
                         Governed Outreach & Human Approval Queue
                     </h1>
                     <p className="text-base sm:text-lg text-[#1A1414]/65 leading-relaxed">
-                        How CraftMyFunnel combines generative AI draft synthesis with a human approval gate, on by default, to eliminate AI hallucinations, protect domain health, and maintain high reply rates.
+                        How CraftMyFunnel combines generative AI draft synthesis with a human approval step, on by default for AI-written messages, so your team can catch mistakes before they are sent.
                     </p>
                 </div>
 
@@ -124,11 +124,14 @@ export default function GovernedOutreachDocPage() {
                         <p>
                             CraftMyFunnel enforces a five-stage state machine that keeps human sales reps in control of AI-written messages sent on their behalf:
                         </p>
+                        <p className="text-sm text-[#1A1414]/65">
+                            Approval covers AI-written messages. Emails and WhatsApp messages you write yourself are sent without a per-message approval. A workspace can also require approval before a campaign starts; it is not asked again if the sequence is edited later.
+                        </p>
                         <div className="space-y-3 pt-2">
                             {[
                                 {
                                     step: "1. Intent Signal Ingestion",
-                                    desc: "Prospects are imported via LinkedIn Sales Navigator scraper bridge, CSV files, or inbound landing agents."
+                                    desc: "Prospects come from CSV files, landing page forms, or profiles you save yourself with the Chrome extension."
                                 },
                                 {
                                     step: "2. Contextual AI Draft Synthesis",
@@ -136,15 +139,15 @@ export default function GovernedOutreachDocPage() {
                                 },
                                 {
                                     step: "3. Human Approval Queue",
-                                    desc: "Drafts enter the interactive queue. Reps can approve in batch, edit copy inline, adjust sender mailboxes, or reject inappropriate leads."
+                                    desc: "Drafts wait in the approval queue. A reviewer can edit, approve, approve several at once, or reject."
                                 },
                                 {
                                     step: "4. Rate-Limited Dispatch",
-                                    desc: "Approved drafts transition to the Transactional Outbox relay and are dispatched across connected mailboxes with random human-like jitter."
+                                    desc: "An approved draft is queued and sent from your connected mailbox, using the text you approved."
                                 },
                                 {
                                     step: "5. Outcome & Reply Tracking",
-                                    desc: "Inbound replies are synced via lease-locked Gmail PubSub. The platform detects sentiment, tracks meetings secured, and pauses sequences automatically."
+                                    desc: "Replies are collected from your connected mailbox, and a reply stops that lead's remaining sequence steps."
                                 }
                             ].map((s, i) => (
                                 <div key={i} className="p-4 rounded-xl bg-white border border-[#1A1414]/10 flex items-start gap-4">
@@ -170,7 +173,7 @@ export default function GovernedOutreachDocPage() {
                                     One-Click Batch Approvals
                                 </div>
                                 <p className="text-xs text-[#1A1414]/65">
-                                    Review 50+ drafts simultaneously with side-by-side prospect profile snapshots and AI reasoning logs.
+                                    Select several drafts in the queue and approve or reject them together.
                                 </p>
                             </div>
                             <div className="p-5 rounded-xl bg-white border border-[#1A1414]/10 space-y-2">
@@ -179,7 +182,7 @@ export default function GovernedOutreachDocPage() {
                                     Inline Dynamic Editing
                                 </div>
                                 <p className="text-xs text-[#1A1414]/65">
-                                    Tweak any generated sentence directly in the queue before approving. Edits are logged for continuous prompt refinement.
+                                    Change the subject or message in the queue, then approve. The edited text is what gets sent.
                                 </p>
                             </div>
                         </div>
