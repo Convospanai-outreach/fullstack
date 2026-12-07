@@ -37,7 +37,7 @@
 
 Most outreach tools help you send more. CraftMyFunnel AI is built around a harder question: **should this message go at all?**
 
-It brings leads, buyer signals, replies, landing pages and AI-assisted drafts into one workspace, with approvals, opt-out checks, audit trails and spending limits in the path a message travels. It is for small teams who want help with outreach without handing their reputation to a bot.
+It brings leads, buyer signals, replies, landing pages and AI-assisted drafts into one workspace, with approval for AI-written messages (on by default), opt-out checks, audit trails and spending limits. Messages you write yourself are sent without a per-message approval. It is for small teams who want help with outreach without handing their reputation to a bot.
 
 It is a real product, running in the open, and still being sharpened. If that sounds like your kind of problem, [come and help](#contributing).
 
