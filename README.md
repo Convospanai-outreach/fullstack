@@ -1,16 +1,26 @@
 <div align="center">
 
-# CraftMyFunnel
+# CraftMyFunnel AI
 
-```
- \‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾/
-  \  signals     replies    /
-   \   leads      pages    /
-    \    draft · check    /
-     \___________________/
-              ||
-        a conversation
-```
+<table align="center"><tr><td><pre>
+      _.-~~~~~~~~~~~~~~~~~~~-._
+    .-'                       '-.  *
+    (                           )
+     '-._                   _.-'
+      \ '~--.._________..--~' /
+       \      \       /      /
+  *     \      \     /      /
+         \      \   /      /
+          \     |   |     /
+           \    |   |    /
+            \   |   |   /
+             \__|   |__/
+                |   |
+                |   |
+                |  /
+                | /
+                |/
+</pre></td></tr></table>
 
 **Turn buyer signals into follow-ups your team can stand behind.**
 
@@ -25,7 +35,7 @@
 
 ## About
 
-Most outreach tools help you send more. CraftMyFunnel is built around a harder question: **should this message go at all?**
+Most outreach tools help you send more. CraftMyFunnel AI is built around a harder question: **should this message go at all?**
 
 It brings leads, buyer signals, replies, landing pages and AI-assisted drafts into one workspace, with approvals, opt-out checks, audit trails and spending limits in the path a message travels. It is for small teams who want help with outreach without handing their reputation to a bot.
 
