@@ -17,11 +17,20 @@ import { LEAD_STATUS_PRIORITY } from "@/lib/crm/leadStageTransitions";
 import { flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 
 // ENGAGED and everything after it in the status order, plus the settled statuses outside that order
-// (the same ones extension capture keeps: converted, follow-up needed, contacted on several channels).
+// (the same ones extension capture keeps: converted, follow-up needed, engaged or contacted on several channels).
 const ADVANCED_LEAD_STATUSES = [
     ...Object.keys(LEAD_STATUS_PRIORITY).filter((status) => LEAD_STATUS_PRIORITY[status]! >= LEAD_STATUS_PRIORITY["ENGAGED"]!),
-    "CONVERTED", "FOLLOW_UP_NEEDED", "MULTI_CHANNEL_CONTACTED",
+    "CONVERTED", "FOLLOW_UP_NEEDED", "MULTI_CHANNEL_ENGAGED", "MULTI_CHANNEL_CONTACTED",
 ];
+
+// Read again right before a LinkedIn send: writing the message can take a while, and the person may opt out meanwhile.
+// An approval already claimed for this send is handed back to a person, since the early return skips the settle below.
+async function optedOutBeforeSend(leadId: string, claim?: { id: string; teamId: string }) {
+    const current = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true } });
+    if (!current || !isBlockedOnChannel(current.status, "SOCIAL")) return false;
+    if (claim) await settleMessageApproval(claim.id, claim.teamId, "NEEDS_ATTENTION", "The lead opted out before the message was sent.").catch(() => {});
+    return true;
+}
 
 function toRecord(value: unknown): Record<string, unknown> {
     return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
@@ -144,6 +153,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                 linkedinSent = { content: message, provenance: connectProvenance };
             }
 
+            if (await optedOutBeforeSend(leadId, approvedClaim)) return { ok: false, skipped: "do_not_contact" };
             // Connect with note
             result = await runLinkedInAction({
                 action: "INMAIL",
@@ -202,6 +212,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                 linkedinSent = { content: followUpMessage, provenance: followUpProvenance };
             }
 
+            if (await optedOutBeforeSend(leadId, approvedClaim)) return { ok: false, skipped: "do_not_contact" };
             result = await runLinkedInAction({
                 action: "INMAIL",
                 profileUrl: url,

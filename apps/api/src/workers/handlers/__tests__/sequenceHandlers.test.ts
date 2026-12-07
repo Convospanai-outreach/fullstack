@@ -181,6 +181,38 @@ describe("handleSequenceAction do-not-contact", () => {
         expect(runLinkedInAction).toHaveBeenCalled();
     });
 
+    // The first read passes; the person opts out while the message is being written; the second read catches it.
+    it.each(["CONNECT", "MESSAGE"])("sends no LinkedIn %s when the lead opts out while the message is being written", async (action) => {
+        const lead = { enrichedData: null, teamId: "team-1", campaign: { teamId: "team-1", ownerId: "owner-1" } };
+        vi.mocked(prisma.lead.findUnique)
+            .mockResolvedValueOnce({ ...lead, status: "NEW" } as any)
+            .mockResolvedValueOnce({ status: "DNC" } as any);
+        // Queue only what this action consumes, so nothing leaks into the next test.
+        if (action === "CONNECT") vi.mocked(aiService.generateConnectionMessage).mockResolvedValueOnce("Hi there" as any);
+        else vi.mocked(aiService.askAI).mockResolvedValueOnce("Following up" as any);
+
+        const result = await handleSequenceAction({ leadId: "lead-1", url: "https://linkedin.com/in/x", action, teamId: "team-1" });
+
+        expect(result).toEqual({ ok: false, skipped: "do_not_contact" });
+        expect(gateAiMessage).toHaveBeenCalled();
+        expect(runLinkedInAction).not.toHaveBeenCalled();
+        expect(prisma.lead.updateMany).not.toHaveBeenCalled();
+        expect(SequenceService.scheduleNextStep).not.toHaveBeenCalled();
+    });
+
+    it("hands a claimed approval back to a person when the lead opts out before the approved message is sent", async () => {
+        vi.mocked(prisma.lead.findUnique)
+            .mockResolvedValueOnce({ enrichedData: null, teamId: "team-1", status: "NEW", campaign: { teamId: "team-1", ownerId: "owner-1" } } as any)
+            .mockResolvedValueOnce({ status: "OPT_OUT" } as any);
+        vi.mocked(resolveApprovedMessage).mockResolvedValueOnce({ state: "ready", body: "Approved text" } as any);
+
+        const result = await handleSequenceAction({ leadId: "lead-1", url: "https://linkedin.com/in/x", action: "CONNECT", teamId: "team-1", approvedMessageId: "approval-1" });
+
+        expect(result).toEqual({ ok: false, skipped: "do_not_contact" });
+        expect(runLinkedInAction).not.toHaveBeenCalled();
+        expect(settleMessageApproval).toHaveBeenCalledWith("approval-1", "team-1", "NEEDS_ATTENTION", expect.stringContaining("opted out"));
+    });
+
     it("never writes the step name over an opted-out or advanced status (the check is in the write itself)", async () => {
         vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce({
             id: "lead-own", email: "own@example.com", campaignId: "campaign-1", fullName: "Own Lead",
@@ -195,7 +227,7 @@ describe("handleSequenceAction do-not-contact", () => {
         expect(call.data).toEqual({ status: "EMAIL" });
         expect(call.where).toMatchObject({ id: "lead-own", teamId: "team-1" });
         const excluded = call.where.NOT.flatMap((c: any) => c.status.in).map((s: string) => s.toLowerCase());
-        expect(excluded).toEqual(expect.arrayContaining(["dnc", "do_not_contact", "opt_out", "unsubscribed", "bounced", "stopped", "engaged", "replied", "qualified", "meeting_scheduled", "won", "lost", "converted", "follow_up_needed", "multi_channel_contacted"]));
+        expect(excluded).toEqual(expect.arrayContaining(["dnc", "do_not_contact", "opt_out", "unsubscribed", "bounced", "stopped", "engaged", "replied", "qualified", "meeting_scheduled", "won", "lost", "converted", "follow_up_needed", "multi_channel_engaged", "multi_channel_contacted"]));
         expect(call.where.NOT.every((c: any) => c.status.mode === "insensitive")).toBe(true);
     });
 });
