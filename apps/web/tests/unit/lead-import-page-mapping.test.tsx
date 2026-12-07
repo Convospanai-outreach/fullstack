@@ -11,7 +11,7 @@ import ImportLeadsPage from "@/app/(dashboard)/leads/import/page";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-const CSV = "Company Name,Full Name,Email,Job Title,LinkedIn URL,City,Company Size\nAcme,Jane Doe,jane@acme.example,CTO,https://linkedin.com/in/jane,Pune,50\n";
+const CSV = "Company Name,Full Name,Email,Job Title,LinkedIn URL,City,Company Size,Capacity,Budget Allocation\nAcme,Jane Doe,jane@acme.example,CTO,https://linkedin.com/in/jane,Pune,50,200,10\n";
 
 describe("lead import page field mapping", () => {
     it("shows and sends company, job title and location columns", async () => {
@@ -25,11 +25,11 @@ describe("lead import page field mapping", () => {
         await act(async () => {
             input.dispatchEvent(new Event("change", { bubbles: true }));
         });
-        await vi.waitFor(() => expect(container.querySelectorAll("select").length).toBe(7));
+        await vi.waitFor(() => expect(container.querySelectorAll("select").length).toBe(9));
 
         // A select whose value has no matching option reads as "", so this covers detection and options.
         expect([...container.querySelectorAll("select")].map((s) => s.value)).toEqual(
-            ["company", "fullName", "email", "jobTitle", "linkedIn", "location", ""],
+            ["company", "fullName", "email", "jobTitle", "linkedIn", "location", "", "", ""],
         );
 
         const button = [...container.querySelectorAll("button")].find((b) => b.textContent === "Import Leads")!;

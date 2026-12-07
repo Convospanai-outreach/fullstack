@@ -15,7 +15,8 @@ const autoDetectFieldMapping = (headers: string[]): Record<string, string> => {
         else if (nh.includes('name') || nh === 'fullname' || nh === 'contactname') mapping[h] = 'fullName';
         else if (nh.includes('linkedin') || nh.includes('profile')) mapping[h] = 'linkedIn';
         else if (nh.includes('title') || nh.includes('role')) mapping[h] = 'jobTitle';
-        else if (nh.includes('location') || nh.includes('city')) mapping[h] = 'location';
+        // Whole words, or "Capacity" and "Allocation" would be read as a location.
+        else if (/(^|[^a-z])(location|city)([^a-z]|$)/i.test(h)) mapping[h] = 'location';
     });
     return mapping;
 };
