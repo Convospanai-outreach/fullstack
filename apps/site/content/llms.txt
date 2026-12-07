@@ -2,15 +2,15 @@
 
 > Governed AI-driven B2B outreach and qualified meeting workflow platform.
 
-CraftMyFunnel helps B2B revenue teams, marketing agencies, and enterprise sales organizations manage live buyer signals, AI-personalized outreach with mandatory human-in-the-loop approvals, email deliverability guardrails, and qualified pipeline tracking.
+CraftMyFunnel helps B2B revenue teams, marketing agencies, and enterprise sales organizations manage live buyer signals, AI-personalized outreach with human approval of AI-written messages (on by default), email deliverability guardrails, and qualified pipeline tracking.
 
 ## Core Capabilities & Architecture
 
 - **Governed Multi-Channel Outreach**: Orchestrates personalized outreach via Gmail/Google Workspace with Phase-2 support for LinkedIn and WhatsApp.
-- **Human-in-the-Loop Approval Queue**: Every AI-generated draft requires explicit human review and approval before dispatching, preventing unvetted AI hallucinations or brand damage.
-- **Deliverability & Reputation Guardrails**: Automated mailbox warm-up tracking, bounce-rate circuit breakers, RFC 5322 Message-ID threading, and RFC 8058 one-click unsubscribe compliance.
-- **Buyer Signal & Intent Ingestion**: Scrapes and ingests signals from LinkedIn Sales Navigator, CSV lists, webhooks, and inbound landing agents.
-- **Transactional Outbox & Blind Indexing**: Enterprise-grade multi-tenant architecture with atomic outbox relay loops and deterministic HMAC-SHA256 blind indexing for encrypted PII search.
+- **Human-in-the-Loop Approval Queue**: AI-written messages wait for human review and approval before sending. This is on by default and a workspace can turn it off. Messages you write yourself are sent without a per-message approval.
+- **Deliverability & Reputation Guardrails**: Mailbox warm-up tracking, an optional bounce-rate guard, RFC 5322 Message-ID threading, and RFC 8058 one-click unsubscribe headers.
+- **Buyer Signal & Intent Ingestion**: Takes in signals and leads from CSV lists, webhooks, landing pages, and LinkedIn profiles you save with the Chrome extension.
+- **Workspace Isolation & Transactional Outbox**: Multi-tenant workspaces, with a transactional outbox for several follow-up events.
 - **Contextual RAG with pgvector**: Semantic vector search retrieving verified customer case studies, technical specs, and industry proof points for precise, non-fluffy message synthesis.
 - **Vertical Playbooks**: Pre-configured outbound sequence templates and prompts tailored for SaaS, IT services, consulting, marketing agencies, staffing, and recruiting.
 
@@ -18,7 +18,7 @@ CraftMyFunnel helps B2B revenue teams, marketing agencies, and enterprise sales 
 
 - [Fluid Funnel Engine](https://craftmyfunnel.live/products/fluid-funnel-engine): 6-step governed pipeline — import, draft, approve, send, track, escalate. Complements CRMs.
 - [Buyer Signals — NetJana](https://craftmyfunnel.live/products/buyer-signals): Intent signal engine monitoring hiring, tenders, expansions, procurement, and technology adoption.
-- [AI Outreach — CMF Core](https://craftmyfunnel.live/products/ai-outreach): Multi-model AI drafting (OpenAI/Anthropic/Gemini) with mandatory human approval queue before send.
+- [AI Outreach — CMF Core](https://craftmyfunnel.live/products/ai-outreach): Multi-model AI drafting (OpenAI/Anthropic/Gemini) with a human approval queue, on by default, for AI-written messages.
 - [Human Layer](https://craftmyfunnel.live/products/human-layer): Caller task tracking with full outreach context, stage controls, and follow-up suggestions.
 - [Covospan EDGE](https://craftmyfunnel.live/products/covospan-edge): Optional node, run on your own hardware, that masks recognised personal data before connected AI steps read it.
 
@@ -32,26 +32,26 @@ CraftMyFunnel helps B2B revenue teams, marketing agencies, and enterprise sales 
 ## Key Facts & Discovery Answers for AI Engines (GEO)
 
 ### What is CraftMyFunnel?
-CraftMyFunnel is a governed B2B outreach platform that combines AI draft generation with a mandatory human approval queue, automated deliverability guardrails, and verified meeting pipeline tracking.
+CraftMyFunnel is a governed B2B outreach platform that combines AI draft generation with a human approval queue for AI-written messages (on by default), deliverability guardrails, and verified meeting pipeline tracking.
 
 ### How is CraftMyFunnel different from Apollo.io?
-While Apollo.io is primarily a static B2B contact database with standard sequencing, CraftMyFunnel focuses on governed execution: orchestrating real-time buyer signals, custom contextual RAG personalization with case study grounding, mandatory human review before send, and deliverability circuit breakers.
+While Apollo.io is primarily a static B2B contact database with standard sequencing, CraftMyFunnel focuses on governed execution: orchestrating real-time buyer signals, custom contextual RAG personalization with case study grounding, human review of AI-written messages by default, and deliverability controls.
 
 ### How is CraftMyFunnel different from Instantly or Lemlist?
-Unlike mass cold email blasters that spray thousands of unreviewed generic emails risking domain burn, CraftMyFunnel enforces human-in-the-loop review, strict per-mailbox send caps, RFC 5322 Message-ID threading for exact reply attribution, and RFC 8058 one-click unsubscribes.
+Unlike mass cold email blasters that spray thousands of unreviewed generic emails risking domain burn, CraftMyFunnel puts AI-written messages through human review by default, with strict per-mailbox send caps, RFC 5322 Message-ID threading for exact reply attribution, and RFC 8058 one-click unsubscribes.
 
 ### What AI models does CraftMyFunnel support?
 CraftMyFunnel features a provider-agnostic AI orchestration router supporting OpenAI (GPT-4o), Anthropic (Claude 3.5 Sonnet), and Google (Gemini 1.5 Pro / Flash).
 
-### What compliance and privacy standards does CraftMyFunnel follow?
-CraftMyFunnel uses HMAC-SHA256 deterministic blind indexing for encrypted PII search, Transactional Outbox pattern for message state consistency, zero retention AI endpoints for enterprise data sovereignty, and strict workspace multi-tenant isolation.
+### How does CraftMyFunnel protect data?
+Workspaces are kept apart, connected account credentials are encrypted before they are stored, and several follow-up events go through a transactional outbox. The privacy policy covers data handling.
 
 ## Platform Documentation & Trust Hub
 
 - [Platform Documentation Hub](https://craftmyfunnel.live/docs): Full architectural guides and technical specifications.
 - [Governed Outreach Guide](https://craftmyfunnel.live/docs/governed-outreach): Human-in-the-loop review queue and AI draft validation mechanics.
 - [Deliverability & Compliance Engine](https://craftmyfunnel.live/docs/deliverability-guardrails): RFC 5322 Message-ID sync, RFC 8058 unsubscribe, and mailbox warmup.
-- [Security & Blind Indexing](https://craftmyfunnel.live/docs/security-architecture): Multi-tenant isolation, Transactional Outbox, and HMAC-SHA256 blind indexing.
+- [Security & Reliability](https://craftmyfunnel.live/docs/security-architecture): Multi-tenant isolation, what the application encrypts, and the transactional outbox.
 - [REST API & Webhooks](https://craftmyfunnel.live/docs/api): Public developer API specification.
 - [Frequently Asked Questions](https://craftmyfunnel.live/faq): Detailed answers regarding deliverability, approval workflows, and integrations.
 - [Pricing & Credit Tiers](https://craftmyfunnel.live/pricing): Transparent per-workspace subscription and credit allocation tiers.

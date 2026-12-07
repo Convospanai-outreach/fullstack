@@ -19,7 +19,7 @@ const DOC_TOPICS = [
     {
         slug: "governed-outreach",
         title: "Governed Outreach & Approval Queue",
-        desc: "Learn how the human-in-the-loop review queue eliminates AI hallucinations, validates draft context, and keeps outbound messaging compliant.",
+        desc: "Learn how the review queue lets your team check, edit and approve AI-written messages before they are sent.",
         icon: ShieldCheck,
         badge: "Core Workflow",
     },
@@ -32,8 +32,8 @@ const DOC_TOPICS = [
     },
     {
         slug: "security-architecture",
-        title: "Security, Outbox & Blind Indexing",
-        desc: "Explore our multi-tenant data isolation architecture, deterministic HMAC-SHA256 blind indexing for encrypted queries, and Transactional Outbox relay.",
+        title: "Security & Reliability",
+        desc: "How workspaces are kept apart, what the application encrypts, and how follow-up events are recorded.",
         icon: Lock,
         badge: "Architecture",
     },

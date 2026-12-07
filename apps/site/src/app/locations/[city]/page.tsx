@@ -145,7 +145,7 @@ export default async function LocationCityPage({ params }: LocationPageProps) {
             "name": `How does CraftMyFunnel support B2B outreach in ${location.name}?`,
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": `CraftMyFunnel helps enterprise teams in ${location.name} ingest localized buyer intent signals across ${location.corridors.slice(0, 3).join(', ')}, generates compliant multi-touch email drafts, and, by default, routes AI-written messages through a human approval queue before dispatch.`
+              "text": `CraftMyFunnel helps enterprise teams in ${location.name} ingest localized buyer intent signals across ${location.corridors.slice(0, 3).join(', ')}, drafts multi-touch emails, and, by default, routes AI-written messages through a human approval queue before dispatch.`
             }
           },
           {
