@@ -220,12 +220,12 @@ Only contact people you have a lawful basis to contact, honour every opt-out, an
 
 ## License
 
-Copyright 2026 Sudhisha Digital Private Limited, under the [Functional Source License 1.1, ALv2 Future License](LICENSE.md) (FSL-1.1-ALv2).
+CraftMyFunnel AI is copyright 2026 Sudhisha Digital Private Limited, under the [Functional Source License 1.1, ALv2 Future License](LICENSE.md) (FSL-1.1-ALv2).
 
 In short:
 - You may use, change and share the code for any purpose except a **competing use**: offering it to others in a commercial product or service that replaces it or does much the same.
 - Two years after a version is made available, you may also use that version under Apache 2.0.
-- The CraftMyFunnel name and logo are not licensed to you.
+- The CraftMyFunnel AI name and logo are not licensed to you.
 - Third-party components keep their own licenses.
 
 This summary is not the license; [LICENSE.md](LICENSE.md) is what applies. For anything it does not allow, [ask us](https://github.com/Convospanai-outreach/fullstack/discussions).

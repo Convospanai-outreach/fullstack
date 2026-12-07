@@ -6,7 +6,7 @@ FSL-1.1-ALv2
 
 ## Notice
 
-Copyright 2026 Sudhisha Digital Private Limited
+CraftMyFunnel AI. Copyright 2026 Sudhisha Digital Private Limited
 
 ## Terms and Conditions
 
