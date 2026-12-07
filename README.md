@@ -17,7 +17,7 @@
 [![CI](https://github.com/Convospanai-outreach/fullstack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Convospanai-outreach/fullstack/actions/workflows/ci.yml)
 ![Status: controlled beta](https://img.shields.io/badge/status-controlled%20beta-b8860b)
 ![Node 22](https://img.shields.io/badge/node-22-339933)
-![License: not yet chosen](https://img.shields.io/badge/license-not%20yet%20chosen-lightgrey)
+[![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue)](LICENSE.md)
 
 [Website](https://craftmyfunnel.live) · [About](#about) · [What works today](#what-works-today) · [Quick start](#quick-start) · [Runtime Topology](#runtime-topology) · [Contribute](#contributing)
 
@@ -34,7 +34,7 @@ It is a real product, running in the open, and still being sharpened. If that so
 > [!IMPORTANT]
 > **Before you use or build on this**
 > - It is in **controlled beta**. Expect rough edges and breaking changes.
-> - **No license has been chosen yet.** See [License](#license).
+> - It is **source-available, not open source**: use it and change it, but do not offer it as a competing product. See [License](#license).
 > - You are responsible for how you contact people. See [Responsible use](#responsible-use).
 
 ## What works today
@@ -196,7 +196,7 @@ Help is welcome, and small help counts. You do not need to understand the whole 
 
 **What to expect**
 - `main` feeds a live service, so review is careful. It may take a while, and not every change will be merged.
-- Because no license is set yet, please raise substantial contributions in a discussion before writing them.
+- Contributions are accepted under the same [license](#license) as the rest of the code.
 
 Not a coder? A star, a clear bug report or an honest account of how you do outreach all help.
 
@@ -210,4 +210,12 @@ Only contact people you have a lawful basis to contact, honour every opt-out, an
 
 ## License
 
-No license has been chosen yet, so default copyright applies. The source is public to read, and GitHub lets you view and fork it, but that does not grant permission to use, modify or distribute it elsewhere. If you want to, [ask first](https://github.com/Convospanai-outreach/fullstack/discussions).
+Copyright 2026 Sudhisha Digital Private Limited, under the [Functional Source License 1.1, ALv2 Future License](LICENSE.md) (FSL-1.1-ALv2).
+
+In short:
+- You may use, change and share the code for any purpose except a **competing use**: offering it to others in a commercial product or service that replaces it or does much the same.
+- Two years after a version is made available, you may also use that version under Apache 2.0.
+- The CraftMyFunnel name and logo are not licensed to you.
+- Third-party components keep their own licenses.
+
+This summary is not the license; [LICENSE.md](LICENSE.md) is what applies. For anything it does not allow, [ask us](https://github.com/Convospanai-outreach/fullstack/discussions).
