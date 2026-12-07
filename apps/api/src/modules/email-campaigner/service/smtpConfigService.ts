@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { decryptCredential, encryptCredential, type EncryptedCredential } from "@/lib/security/credentialVault";
 import type { SmtpConfig } from "@/lib/email/smtpClient";
 import { jsonObject, mailboxReputationGuardEnabled } from "@/modules/overseer/mailboxReputationHold";
+import { sameEmail } from "@/lib/crm/emailMatch";
 
 const API_URL = process.env['NEXT_PUBLIC_API_URL'] || '';
 const ENCRYPTION_KEY = process.env["ENCRYPTION_KEY"] || "";
@@ -101,7 +102,7 @@ export async function ensureLegacySmtpMailbox(teamId: string) {
         if (!config) return null;
 
         const email = config.fromEmail.trim().toLowerCase();
-        const where = { teamId, email: { equals: email, mode: "insensitive" } } as const;
+        const where = { teamId, email: sameEmail(email) };
         const existing = await tx.connectedMailbox.findFirst({ where, select: { id: true, status: true, metadata: true } });
         if (existing) return { ...existing, config };
 

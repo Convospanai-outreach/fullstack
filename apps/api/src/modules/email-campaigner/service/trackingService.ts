@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { captureException } from "@/lib/sentry";
+import { sameEmail } from "@/lib/crm/emailMatch";
 
 const TRACKING_TOKEN_PATTERN = /^[A-Za-z0-9._~-]{8,200}$/;
 const EVENT_BUCKET_MS = 60 * 60 * 1000;
@@ -327,7 +328,7 @@ export async function recordEmailUnsubscribe(token: string) {
             update: { reason: "UNSUBSCRIBE", source: "RFC8058_ONE_CLICK" },
         });
         const scopedLeads = leadId ? [leadId] : (await tx.lead.findMany({
-            where: { teamId, email: { equals: recipientEmail, mode: "insensitive" } }, select: { id: true },
+            where: { teamId, email: sameEmail(recipientEmail) }, select: { id: true },
         })).map((lead) => lead.id);
         await tx.lead.updateMany({
             where: { id: { in: scopedLeads }, teamId, status: { not: "OPT_OUT" } },

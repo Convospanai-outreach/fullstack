@@ -577,7 +577,8 @@ export async function findLeadForSignal(teamId: string, signal: NormalizedNetjan
         where: {
             teamId,
             company: {
-                equals: signal.companyName,
+                // Prisma runs this as ILIKE, so _ and % must be escaped.
+                equals: signal.companyName.replace(/[\\%_]/g, "\\$&"),
                 mode: "insensitive",
             },
         },

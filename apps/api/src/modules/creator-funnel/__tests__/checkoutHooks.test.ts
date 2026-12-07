@@ -77,6 +77,14 @@ describe("checkoutHooks", () => {
             expect(applyFunnelEvent).toHaveBeenCalledWith("team-a", "lead-1", "checkout_started");
         });
 
+        it("looks the buyer's email up literally, with _ escaped", async () => {
+            mockDb.order.findUnique.mockResolvedValue({ ...pending, customerEmail: "a_b@example.com" });
+            await onCheckoutStarted("order-1");
+            expect(mockDb.lead.findFirst).toHaveBeenCalledWith(
+                expect.objectContaining({ where: { teamId: "team-a", email: { equals: String.raw`a\_b@example.com`, mode: "insensitive" } } }),
+            );
+        });
+
         it("never creates a lead from an unverified checkout email", async () => {
             mockDb.order.findUnique.mockResolvedValue(pending);
             await onCheckoutStarted("order-1");
