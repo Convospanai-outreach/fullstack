@@ -1,38 +1,83 @@
+<div align="center">
+
 # CraftMyFunnel
 
-> Split branch (`feat/site-app-split`, 2026-11-24): `apps/site` now owns public marketing, content, SEO, and site assets. `apps/web` retains authenticated product UI, customer landing pages, CMS, and app-owned API handlers. Site requests to public APIs are rewritten to the app; old marketing URLs on the app redirect to the site. This is local work pending CI and deployment review; the production topology described below has not yet changed.
+```
+ \‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾/
+  \  signals     replies    /
+   \   leads      pages    /
+    \    draft · check    /
+     \___________________/
+              ||
+        a conversation
+```
 
-### Site and app split rollout
+**Turn buyer signals into follow-ups your team can stand behind.**
 
-1. Deploy `apps/site` with `NEXT_PUBLIC_APP_URL` set to the future app host. Its production build fails when this variable is missing.
-2. Point the public domain at the site service.
-3. Move `apps/web` to its own app host and configure its auth callbacks and cookies for that host.
-4. Set `NEXT_PUBLIC_SITE_URL` on `apps/web` to the public site host, then deploy the app. Its marketing redirects remain disabled until this variable is set.
+[![CI](https://github.com/Convospanai-outreach/fullstack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Convospanai-outreach/fullstack/actions/workflows/ci.yml)
+![Status: controlled beta](https://img.shields.io/badge/status-controlled%20beta-b8860b)
+![Node 22](https://img.shields.io/badge/node-22-339933)
+![License: not yet chosen](https://img.shields.io/badge/license-not%20yet%20chosen-lightgrey)
 
-This branch includes merged #1039 and uses Montserrat in the shared font source and both browser style checks. Remote CI, deployed redirects, and cross-host cookie behavior remain unverified.
+[Website](https://craftmyfunnel.live) · [About](#about) · [What works today](#what-works-today) · [Quick start](#quick-start) · [Runtime Topology](#runtime-topology) · [Contribute](#contributing)
 
-CraftMyFunnel is a multi-app monorepo for AI-assisted outbound operations, landing-page funnels, buyer-signal review, and team governance. The repo ships three deployable services with shared contracts and shared operational docs.
+</div>
 
-## Current Status
+## About
 
-Remote customer MCP support is being added behind `MCP_ENABLED=false` by default. It runs in the existing API and delegates web-owned operations to the existing web service. See [the setup/tool inventory](docs/MCP_INTEGRATION.md) and [the runtime review](docs/MCP_RUNTIME_REVIEW.md). Local MCP verification does not establish public rollout readiness.
+Most outreach tools help you send more. CraftMyFunnel is built around a harder question: **should this message go at all?**
 
-The platform is live and in controlled beta. Open work, owner-side setup and known risks are tracked in [OPEN_ITEMS.md](./OPEN_ITEMS.md). Treat that file, the CI results on `main` and each service's `/health` endpoint as the source of truth, not dated snapshots in older documents.
+It brings leads, buyer signals, replies, landing pages and AI-assisted drafts into one workspace, with approvals, opt-out checks, audit trails and spending limits in the path a message travels. It is for small teams who want help with outreach without handing their reputation to a bot.
 
-## Monorepo Layout
+It is a real product, running in the open, and still being sharpened. If that sounds like your kind of problem, [come and help](#contributing).
 
-| Path | Service | Role |
+> [!IMPORTANT]
+> **Before you use or build on this**
+> - It is in **controlled beta**. Expect rough edges and breaking changes.
+> - **No license has been chosen yet.** See [License](#license).
+> - You are responsible for how you contact people. See [Responsible use](#responsible-use).
+
+## What works today
+
+✅ in the product · 🔑 needs your own provider account or keys · 🚧 optional or off by default · ✋ done by a person, on purpose
+
+| Area | What you get | Status |
 | --- | --- | --- |
-| `apps/web` | Next.js app | Marketing pages, authenticated product UI, public landing pages, the CMS (`/cms`), selected route handlers |
-| `apps/api` | Fastify app | Core API, background workers, Prisma access, webhooks, AI runtime integration, readiness checks |
-| `apps/api/src/extension` | Chrome extension | LinkedIn assistant; see its own [README](./apps/api/src/extension/README.md) |
-| `apps/edge-fastapi` | FastAPI edge runtime | Optional private execution service for edge or hardware-backed tasks |
-| `packages/db` | Shared package | Shared database schema and client |
-| `packages/toon-core` | Shared package | Shared serialization/helpers for AI context handling |
-| `deploy/oracle` | Compose files | The API and worker containers on the Oracle VMs |
-| `deploy/aws/mautic` | CloudFormation | The Mautic server on AWS |
-| `.github/workflows` | CI/CD | Build, test, migrate and deploy pipelines |
-| `docs/*` | Docs | Architecture, deployment, QA and implementation records (some are historical) |
+| Leads and pipeline | Import, stages, scoring, activity history | ✅ |
+| Buyer signals | Intent signals turned into follow-up context you can review | ✅ |
+| Inbox and approvals | Replies in one place, drafts held for a person when your settings ask for it | ✅ |
+| Landing pages | Pages with lead capture and event tracking | ✅ |
+| Email outreach | Gmail, SMTP or Resend sending, with unsubscribe and suppression handling | 🔑 |
+| WhatsApp and Instagram | Webhooks, messaging and reply flows | 🔑 |
+| Enrichment | Find and fill in contact details | 🔑 |
+| LinkedIn | A Chrome extension that saves what you select. It does not send outreach on its own | ✋ |
+| Calling | A call queue with outcomes your callers record | ✋ |
+| Remote MCP access | Let an MCP client work with your workspace ([setup](docs/MCP_INTEGRATION.md)) | 🚧 |
+| Edge runtime | Private execution service for edge or hardware-backed tasks | 🚧 |
+
+What we do **not** claim: guaranteed meetings, fully autonomous outreach, or automated LinkedIn sending from our servers.
+
+## Quick start
+
+You need Node 22 and Docker.
+
+```bash
+git clone https://github.com/Convospanai-outreach/fullstack.git
+cd fullstack
+npm install
+npm run beta:start
+```
+
+This brings up or reuses Postgres, Redis, `apps/api` (port 3001) and `apps/web` (port 3000). Use `npm run beta:start:all` to include the optional edge runtime. Features that call outside services need your own keys: see [`apps/api/.env.example`](apps/api/.env.example) and [`apps/web/.env.example`](apps/web/.env.example).
+
+Useful checks:
+
+```bash
+npm run readiness:audit --workspace apps/api
+npm run lint --workspace apps/web
+npm run test:coverage --workspace apps/web
+npm run test:e2e --workspace apps/web -- e2e/auth.spec.ts e2e/dashboard.spec.ts
+```
 
 ## Runtime Topology
 
@@ -40,14 +85,15 @@ The platform is live and in controlled beta. Open work, owner-side setup and kno
 flowchart TB
     subgraph People
         User[Signed-in users]
-        Visitor[Landing page visitors]
+        Visitor[Website and landing page visitors]
         Ext[Chrome extension on LinkedIn]
     end
 
     CF[Cloudflare: DNS, CDN, bot protection]
 
     subgraph Render[Render]
-        Web[apps/web: Next.js]
+        Site[apps/site: public website]
+        Web[apps/web: Next.js product app]
     end
 
     subgraph Oracle[Oracle Cloud: two VMs running Docker images from GHCR]
@@ -66,7 +112,7 @@ flowchart TB
     subgraph External[External services]
         AI[AI providers and Jev]
         Mail[Resend and SMTP]
-        Pay[Razorpay]
+        Pay[Razorpay, plus Dodo Payments behind a flag]
         Meta[WhatsApp and Instagram webhooks]
         Obs[Sentry and PostHog]
         GH[GitHub: CMS content pull requests]
@@ -75,7 +121,9 @@ flowchart TB
     User --> CF
     Visitor --> CF
     Ext --> CF
+    CF --> Site
     CF --> Web
+    Site -->|public APIs| Web
     Web -->|"/api/proxy"| API
     Web --> DB
     API --> DB
@@ -99,90 +147,67 @@ How a change reaches production:
 
 | Service | Built by | Deployed by |
 | --- | --- | --- |
+| `apps/site` | `Site Build` in CI | Manual deploy in Render |
 | `apps/web` | `Web Build` in CI | `deploy-render.yml` (manual or six-hourly; Render auto-deploy is off) |
 | `apps/api` | `docker-ghcr.yml` pushes an image to GHCR | `deploy-oracle.yml` on merge to `main` |
 | Database schema | not built | `web-prisma-migrate.yml`, behind the `production-migrate` approval gate. Run it before a web deploy that needs a new migration. |
 
-## What The Product Actually Does Today
+The full procedure is in [docs/DEPLOYMENT_RUNBOOK.md](docs/DEPLOYMENT_RUNBOOK.md).
 
-The safe description is:
+## Repository layout
 
-- helps teams manage outreach campaigns, leads, approvals, landing funnels, and setup
-- ingests buyer-intent signals and turns them into review-ready follow-up context
-- supports AI-assisted drafting and analysis with centralized guardrails and credit enforcement
-- tracks landing-page leads and events
-- keeps governance, audit, and feature gating inside the runtime path
+| Path | Role |
+| --- | --- |
+| `apps/site` | Public marketing site, content and SEO |
+| `apps/web` | Signed-in product UI, customer landing pages, the CMS (`/cms`), selected route handlers |
+| `apps/api` | Core API, background workers, webhooks, AI runtime integration, health checks |
+| `apps/api/src/extension` | Chrome extension ([its README](apps/api/src/extension/README.md)) |
+| `apps/edge-fastapi` | Optional private edge runtime |
+| `packages/db` | Shared database schema and client |
+| `packages/toon-core` | Shared serialization helpers for AI context |
+| `deploy/oracle`, `deploy/aws/mautic` | Infrastructure for the API VMs and Mautic |
 
-The docs and UI should avoid stronger claims such as guaranteed meetings, fully autonomous outreach, or outcome-based billing unless the implementation is explicitly verified.
+## Documentation
 
-## Local Development
+| Read | For |
+| --- | --- |
+| [docs/README.md](docs/README.md) | The documentation index |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the system fits together |
+| [MASTER_SYSTEM_ARCHITECTURE.md](MASTER_SYSTEM_ARCHITECTURE.md) | The long version |
+| [OPEN_ITEMS.md](OPEN_ITEMS.md) | Open work and known risks |
 
-Install dependencies from the repo root:
+Some documents are historical. The code, the CI results on `main` and each service's `/health` endpoint are the source of truth.
 
-```bash
-npm install
-```
+## Contributing
 
-Start the local beta stack:
+Help is welcome, and small help counts. You do not need to understand the whole system.
 
-```bash
-npm run beta:start
-```
+**Good places to start**
+- Try the quick start and tell us exactly where it broke or confused you.
+- Fix or simplify a document.
+- Add a test for behaviour that has none.
+- Improve accessibility or plain-language copy in the product.
+- Propose a connector or integration you actually need.
 
-This brings up or reuses:
+**How**
+1. For anything bigger than a small fix, open an [issue](https://github.com/Convospanai-outreach/fullstack/issues) or a [discussion](https://github.com/Convospanai-outreach/fullstack/discussions) first.
+2. Branch from `main`, keep one topic per pull request, and include a test when behaviour changes.
+3. Never commit secrets or real customer data.
 
-- Postgres
-- Redis
-- `apps/web`
-- `apps/api`
+**What to expect**
+- `main` feeds a live service, so review is careful. It may take a while, and not every change will be merged.
+- Because no license is set yet, please raise substantial contributions in a discussion before writing them.
 
-To include the optional edge runtime:
+Not a coder? A star, a clear bug report or an honest account of how you do outreach all help.
 
-```bash
-npm run beta:start:all
-```
+## Security
 
-## Verification Commands
+Please do **not** open a public issue for a vulnerability. [Report it privately](https://github.com/Convospanai-outreach/fullstack/security/advisories/new).
 
-Useful local checks:
+## Responsible use
 
-```bash
-npm run readiness:audit --workspace apps/api
-npm run lint --workspace apps/web
-npm run test:coverage --workspace apps/web
-npm run test:e2e --workspace apps/web -- e2e/auth.spec.ts e2e/dashboard.spec.ts
-```
+Only contact people you have a lawful basis to contact, honour every opt-out, and follow the anti-spam and privacy laws that apply to you, as well as the terms of LinkedIn, WhatsApp, Instagram and your email provider. The built-in checks help; they do not make you compliant on their own, and nothing here is legal advice.
 
-## Deployment Model
+## License
 
-Each app deploys separately from this monorepo:
-
-| Service | Root | Where it runs | Visibility |
-| --- | --- | --- | --- |
-| Web | `apps/web` | Render | Public, behind Cloudflare |
-| API | `apps/api` | Two Oracle VMs (`api-main`, `api-worker`) | Public API; the worker is internal |
-| Edge | `apps/edge-fastapi` | Optional | Private/internal |
-| Postgres | n/a | Supabase (pooled connection) | Private |
-| Redis | n/a | Managed service, for example Upstash | Private, optional |
-| Mautic | `deploy/aws/mautic` | AWS | Public at `mautic.craftmyfunnel.live` |
-
-Path-based deploy triggers stay the norm:
-
-- `apps/web/**` -> web deploy
-- `apps/api/**` -> API deploy
-- `apps/edge-fastapi/**` -> edge deploy
-
-Shared root changes such as the lockfile, root scripts or schema changes affect the services that use them. See [docs/DEPLOYMENT_RUNBOOK.md](./docs/DEPLOYMENT_RUNBOOK.md) for the full procedure.
-
-## Source Of Truth Docs
-
-- [MASTER_SYSTEM_ARCHITECTURE.md](./MASTER_SYSTEM_ARCHITECTURE.md)
-- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
-- [docs/README.md](./docs/README.md)
-- [docs/PRODUCTION_READINESS_ASSESSMENT_2026-06-02.md](./docs/PRODUCTION_READINESS_ASSESSMENT_2026-06-02.md)
-- [docs/context/ARCHITECTURE.md](./docs/context/ARCHITECTURE.md)
-- [docs/context/LAUNCH_READINESS.md](./docs/context/LAUNCH_READINESS.md)
-
-## Chrome Extension
-
-The LinkedIn assistant runs only on LinkedIn profile pages, acts only when the user asks, and saves what the user selects to their CraftMyFunnel workspace. It does not send outreach on its own. Setup, permissions and release notes are in [apps/api/src/extension/README.md](./apps/api/src/extension/README.md).
+No license has been chosen yet, so default copyright applies. The source is public to read, and GitHub lets you view and fork it, but that does not grant permission to use, modify or distribute it elsewhere. If you want to, [ask first](https://github.com/Convospanai-outreach/fullstack/discussions).
