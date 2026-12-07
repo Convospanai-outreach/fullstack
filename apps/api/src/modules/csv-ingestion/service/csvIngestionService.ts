@@ -118,7 +118,7 @@ class CSVIngestionService {
             for (const row of rows) {
                 try {
                     const rawEmail = emailKey ? row[emailKey] : undefined;
-                    const email = rawEmail ? rawEmail.trim().toLowerCase() : undefined;
+                    const email = rawEmail?.trim().toLowerCase() || undefined;
 
                     const linkedIn = linkedInKey ? linkedInForStorage(row[linkedInKey]?.trim()) : undefined;
 

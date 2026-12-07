@@ -32,7 +32,7 @@ export type NetjanaCriteria = { industry?: string; role?: string; location?: str
 type Rule = { field: string; operator: "contains"; value: string };
 type Group = { op: "and" | "or"; rules: Array<Rule | Group> };
 
-// NetJana refuses more than 30 rules in one filter: 5 industries + 6 roles (3 fields each) + 5 places = 28.
+// NetJana refuses more than 30 rules in one filter: 5 industries + 6 roles (3 fields each) + 6 places = 29.
 const terms = (value: string | undefined, max: number) =>
     String(value ?? "").split(/[,;/|]/).map((t) => t.trim()).filter(Boolean).slice(0, max);
 
@@ -49,17 +49,20 @@ export function criteriaToFilter(criteria: NetjanaCriteria): Group {
     const groups = [
         any(terms(criteria.industry, 5).map((v) => rule("industry", v))),
         any(terms(criteria.role, 6).flatMap((v) => ["custom:job_title", "department", "seniority"].map((f) => rule(f, v)))),
-        any(terms(criteria.location, 5).map((v) => rule("location", v))),
+        any(terms(criteria.location, 6).map((v) => rule("location", v))),
     ].filter((g) => g.rules.length > 0);
     return { op: "and", rules: groups };
+}
+
+export function netjanaTeamAllowed(teamId: string) {
+    return (process.env["NETJANA_DATA_TEAM_IDS"] || "").split(",").map((t) => t.trim()).filter(Boolean).includes(teamId);
 }
 
 /** The NetJana key opens one NetJana workspace, so only the teams named here may use it. */
 export function netjanaConfigFor(teamId: string) {
     const url = (process.env["NETJANA_URL"] || "").trim().replace(/\/+$/, "");
     const apiKey = (process.env["NETJANA_DATA_API_KEY"] || "").trim();
-    const teams = (process.env["NETJANA_DATA_TEAM_IDS"] || "").split(",").map((t) => t.trim()).filter(Boolean);
-    return url && apiKey && teams.includes(teamId) ? { url, apiKey } : null;
+    return url && apiKey && netjanaTeamAllowed(teamId) ? { url, apiKey } : null;
 }
 
 export async function searchNetjana(teamId: string, criteria: NetjanaCriteria) {
@@ -107,7 +110,7 @@ export function toLeadFields(contact: NetjanaContact) {
         phone: clean(contact.phone, 40),
         linkedIn,
         company: clean(contact.company),
-        domain: tryNormalizeDomain(contact.domain) ?? (email ? extractDomainFromEmail(email) : null) ?? undefined,
+        domain: tryNormalizeDomain(clean(contact.domain)) ?? (email ? extractDomainFromEmail(email) : null) ?? undefined,
         jobTitle: clean(contact.custom?.["job_title"]),
         location: clean(contact.location),
     };
@@ -131,7 +134,7 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
         if (fields.email && suppressed.has(fields.email)) { result.doNotContact++; continue; }
 
         const existing =
-            (fields.email ? await prisma.lead.findFirst({ where: { teamId, email: fields.email } }) : null) ??
+            (fields.email ? await prisma.lead.findFirst({ where: { teamId, email: { equals: fields.email, mode: "insensitive" } } }) : null) ??
             (fields.linkedIn ? await prisma.lead.findFirst({ where: { teamId, linkedIn: fields.linkedIn } }) : null);
 
         const about = {
@@ -180,6 +183,10 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
         await recordLeadDataSources(
             Object.entries(written).map(([field, value]): LeadDataSourceInput => ({ leadId, field, source: "NETJANA", value })),
         );
+    }
+    if (campaignId) {
+        const targetCount = await prisma.lead.count({ where: { campaignId } });
+        await prisma.campaign.update({ where: { id: campaignId }, data: { targetCount } });
     }
     return result;
 }

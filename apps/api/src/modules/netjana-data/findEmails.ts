@@ -8,21 +8,28 @@ import { linkedInHandle } from "@/lib/crm/linkedin";
 import { HunterService } from "@/modules/hunter-email-finder/service/hunterService";
 import { hunterApiKey } from "@/modules/hunter-email-finder/service/hunterApiKey";
 
-export const EMAIL_LOOKUPS_PER_RUN = 10; // keeps one click within the web proxy's time limit
+export const EMAIL_LOOKUPS_PER_RUN = 10;
+const LOOKUP_WINDOW_MS = 60_000; // no new lookup after this, so the answer beats the web proxy's time limit
 
 type Data = Record<string, unknown>;
 const lookedUp = (enrichedData: unknown) => Boolean((enrichedData as Data | null)?.["emailLookedUpAt"]);
 
 /** Imported leads with no email that Hunter has not been asked about yet. */
 export async function leadsAwaitingEmail(teamId: string) {
-    const leads = await prisma.lead.findMany({
+    const page = (after?: string) => prisma.lead.findMany({
         where: { teamId, source: { in: ["netjana", "csv_import"] }, email: null },
-        select: { id: true, fullName: true, company: true, domain: true, linkedIn: true, enrichedData: true },
-        orderBy: { createdAt: "asc" },
+        select: { id: true, fullName: true, company: true, domain: true, linkedIn: true, enrichedData: true, updatedAt: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         take: 500,
+        ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
-    // Hunter needs a LinkedIn handle, or a name with a company to look in.
-    return leads.filter((l) => !lookedUp(l.enrichedData) && (linkedInHandle(l.linkedIn) || (l.fullName && (l.domain || l.company))));
+    const waiting: Awaited<ReturnType<typeof page>> = [];
+    // Leads already tried stay in this query, so read every page rather than only the oldest.
+    for (let leads = await page(); ; leads = await page(leads[leads.length - 1]!.id)) {
+        // Hunter needs a LinkedIn handle, or a name with a company to look in.
+        waiting.push(...leads.filter((l) => !lookedUp(l.enrichedData) && (linkedInHandle(l.linkedIn) || (l.fullName && (l.domain || l.company)))));
+        if (leads.length < 500) return waiting;
+    }
 }
 
 export async function findMissingEmails(teamId: string) {
@@ -32,9 +39,21 @@ export async function findMissingEmails(teamId: string) {
     const waiting = await leadsAwaitingEmail(teamId);
     const result = { found: 0, notFound: 0, alreadyHeld: 0, doNotContact: 0, failed: 0, outOfCredits: false, creditsUsed: 0, remaining: 0 };
     let handled = 0;
+    const stopAt = Date.now() + LOOKUP_WINDOW_MS;
 
     for (const lead of waiting.slice(0, EMAIL_LOOKUPS_PER_RUN)) {
+        if (Date.now() > stopAt) break;
+        const before = (lead.enrichedData ?? {}) as Data;
+        // Claim before paying: a second run must not charge for the same lead.
+        const claim = await prisma.lead.updateMany({
+            where: { id: lead.id, teamId, email: null, updatedAt: lead.updatedAt },
+            data: { enrichedData: { ...before, emailLookedUpAt: new Date().toISOString() } },
+        });
+        if (!claim.count) { handled++; continue; }
+        const release = () => prisma.lead.updateMany({ where: { id: lead.id, teamId }, data: { enrichedData: before as object } });
+
         if (!(await deductCredits(teamId, 1, "Email lookup", { leadId: lead.id }))) {
+            await release();
             result.outOfCredits = true;
             break;
         }
@@ -52,13 +71,9 @@ export async function findMissingEmails(teamId: string) {
                 const same = { equals: email, mode: "insensitive" as const };
                 if (await prisma.suppressionEntry.findFirst({ where: { teamId, email: same }, select: { id: true } })) outcome = "doNotContact";
                 else if (await prisma.lead.findFirst({ where: { teamId, email: same }, select: { id: true } })) outcome = "alreadyHeld";
-                else outcome = "found";
+                // Only fill an empty address: a teammate may have added one while Hunter was answering.
+                else outcome = (await prisma.lead.updateMany({ where: { id: lead.id, teamId, email: null }, data: { email } })).count ? "found" : "alreadyHeld";
             }
-            const enrichedData = { ...((lead.enrichedData ?? {}) as Data), emailLookedUpAt: new Date().toISOString() };
-            await prisma.lead.update({
-                where: { id: lead.id },
-                data: { enrichedData, ...(outcome === "found" ? { email } : {}) },
-            });
             if (outcome === "found") {
                 kept = true;
                 result.creditsUsed++;
@@ -69,8 +84,12 @@ export async function findMissingEmails(teamId: string) {
         } catch (error) {
             console.error("[NetJana] email lookup failed:", error instanceof Error ? error.message : error);
             result.failed++;
+            await release().catch(() => console.error(`[NetJana] could not release lead ${lead.id} for another try`));
         } finally {
-            if (!kept) await refundCredits(teamId, 1, "Email lookup: nothing saved", { leadId: lead.id });
+            if (!kept) {
+                await refundCredits(teamId, 1, "Email lookup: nothing saved", { leadId: lead.id })
+                    .catch(() => console.error(`[NetJana] refund of 1 credit failed: team ${teamId}, lead ${lead.id}`));
+            }
         }
     }
     result.remaining = waiting.length - handled;

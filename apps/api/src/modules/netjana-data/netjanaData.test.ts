@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
-    lead: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    lead: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), count: vi.fn() },
     suppressionEntry: { findMany: vi.fn() },
-    campaign: { findFirst: vi.fn() },
+    campaign: { findFirst: vi.fn(), update: vi.fn() },
     leadDataSource: { create: vi.fn() },
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
@@ -82,6 +82,23 @@ describe("importNetjanaContacts", () => {
         db.lead.findFirst.mockResolvedValue({ id: "lead-1", fullName: "Asha", email: "asha@example.com", company: "Kept", domain: "example.com", jobTitle: "Kept" });
         await expect(importNetjanaContacts("team-a", [person])).resolves.toMatchObject({ created: 0, unchanged: 1 });
         expect(db.lead.update).not.toHaveBeenCalled();
+    });
+
+    it("matches an address already held in different capitals", async () => {
+        await importNetjanaContacts("team-a", [person]);
+        expect(db.lead.findFirst.mock.calls[0]![0].where.email).toEqual({ equals: "asha@example.com", mode: "insensitive" });
+    });
+
+    it("keeps going past a contact with a malformed field", async () => {
+        const bad = { ...person, domain: 42 as unknown as string };
+        await expect(importNetjanaContacts("team-a", [person, bad, person])).resolves.toMatchObject({ created: 3 });
+    });
+
+    it("updates the campaign's lead total", async () => {
+        db.campaign.findFirst.mockResolvedValue({ id: "c1" });
+        db.lead.count.mockResolvedValue(4);
+        await importNetjanaContacts("team-a", [person], "c1");
+        expect(db.campaign.update).toHaveBeenCalledWith({ where: { id: "c1" }, data: { targetCount: 4 } });
     });
 
     it("refuses another team's campaign", async () => {

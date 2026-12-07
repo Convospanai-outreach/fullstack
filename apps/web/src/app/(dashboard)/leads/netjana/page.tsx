@@ -95,8 +95,10 @@ export default function NetjanaLeadsPage() {
 
             <form
                 onSubmit={(e) => { e.preventDefault(); void find(criteria); }}
-                className="rounded-lg border bg-card p-4 grid gap-4 md:grid-cols-2"
+                className="rounded-lg border bg-card p-4"
             >
+                {/* Locked while working, so the matches shown are always for the search shown. */}
+                <fieldset disabled={busy} className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-1 text-sm">
                     <span className="font-medium">Campaign (optional)</span>
                     <select className={fieldClass} value={campaignId} onChange={(e) => { setCampaignId(e.target.value); setIcpId(""); }}>
@@ -128,7 +130,8 @@ export default function NetjanaLeadsPage() {
                         {busy ? "Working…" : "Search NetJana"}
                     </Button>
                 </div>
-                <p className="md:col-span-2 text-xs text-muted-foreground">Separate several values with commas. Any one value in a box matches; every filled box must match.</p>
+                <p className="md:col-span-2 text-xs text-muted-foreground">Separate several values with commas. Any one value in a box matches; every filled box must match. Company size is not searched.</p>
+                </fieldset>
             </form>
 
             {preview && (
