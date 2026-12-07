@@ -101,15 +101,16 @@ export class CampaignService {
             if (lead.status === "NEW") {
                 const selectedVariant = pickWeightedVariant(campaign.variants);
 
-                if (lead.linkedIn) {
-                    if (!(await queueIfStillNew(lead.id))) continue;
-                    console.log(`Starting sequence for lead ${lead.id} with variant ${selectedVariant?.id || 'default'}`);
-                    await SequenceService.startSequence(lead.id, lead.linkedIn, campaign.teamId ?? undefined, selectedVariant?.id);
-                } else if (lead.email) {
-                    // Email-only outreach: schedule EMAIL step immediately
+                // A lead we can email goes straight to email: the server cannot send on LinkedIn,
+                // so the LinkedIn chain stops at CONNECT and never reaches its EMAIL step.
+                if (lead.email) {
                     if (!(await queueIfStillNew(lead.id))) continue;
                     console.log(`Starting email-only sequence for lead ${lead.id}`);
                     await SequenceService.scheduleStep(lead.id, "", "EMAIL", 0, campaign.teamId ?? undefined, selectedVariant?.id);
+                } else if (lead.linkedIn) {
+                    if (!(await queueIfStillNew(lead.id))) continue;
+                    console.log(`Starting sequence for lead ${lead.id} with variant ${selectedVariant?.id || 'default'}`);
+                    await SequenceService.startSequence(lead.id, lead.linkedIn, campaign.teamId ?? undefined, selectedVariant?.id);
                 }
             }
         }
