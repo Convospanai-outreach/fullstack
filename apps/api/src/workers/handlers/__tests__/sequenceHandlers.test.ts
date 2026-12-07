@@ -149,6 +149,89 @@ describe("handleSequenceAction CONNECT", () => {
     });
 });
 
+// A step can wait hours or days in the queue (connect after 1h, message after 24h), so the lead is checked at send time.
+describe("handleSequenceAction do-not-contact", () => {
+    const optedOut = ["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED"];
+
+    it.each(optedOut.flatMap((status) => ["CONNECT", "MESSAGE"].map((action) => [action, status])))(
+        "sends no LinkedIn %s to a lead who became %s while the step was queued",
+        async (action, status) => {
+            vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce({
+                enrichedData: null, teamId: "team-1", status, campaign: { teamId: "team-1", ownerId: "owner-1" },
+            } as any);
+
+            const result = await handleSequenceAction({ leadId: "lead-1", url: "https://linkedin.com/in/x", action, teamId: "team-1" });
+
+            expect(result).toEqual({ ok: false, skipped: "do_not_contact" });
+            expect(runLinkedInAction).not.toHaveBeenCalled();
+            expect(aiService.generateConnectionMessage).not.toHaveBeenCalled();
+            expect(prisma.lead.updateMany).not.toHaveBeenCalled();
+            expect(SequenceService.scheduleNextStep).not.toHaveBeenCalled();
+        }
+    );
+
+    it("still sends a LinkedIn connect to a lead whose email BOUNCED (social ignores email delivery states)", async () => {
+        vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce({
+            enrichedData: null, teamId: "team-1", status: "BOUNCED", campaign: { teamId: "team-1", ownerId: "owner-1" },
+        } as any);
+        vi.mocked(aiService.generateConnectionMessage).mockResolvedValueOnce("Hi there" as any);
+
+        await handleSequenceAction({ leadId: "lead-1", url: "https://linkedin.com/in/x", action: "CONNECT", teamId: "team-1" });
+
+        expect(runLinkedInAction).toHaveBeenCalled();
+    });
+
+    // The first read passes; the person opts out while the message is being written; the second read catches it.
+    it.each(["CONNECT", "MESSAGE"])("sends no LinkedIn %s when the lead opts out while the message is being written", async (action) => {
+        const lead = { enrichedData: null, teamId: "team-1", campaign: { teamId: "team-1", ownerId: "owner-1" } };
+        vi.mocked(prisma.lead.findUnique)
+            .mockResolvedValueOnce({ ...lead, status: "NEW" } as any)
+            .mockResolvedValueOnce({ status: "DNC" } as any);
+        // Queue only what this action consumes, so nothing leaks into the next test.
+        if (action === "CONNECT") vi.mocked(aiService.generateConnectionMessage).mockResolvedValueOnce("Hi there" as any);
+        else vi.mocked(aiService.askAI).mockResolvedValueOnce("Following up" as any);
+
+        const result = await handleSequenceAction({ leadId: "lead-1", url: "https://linkedin.com/in/x", action, teamId: "team-1" });
+
+        expect(result).toEqual({ ok: false, skipped: "do_not_contact" });
+        expect(gateAiMessage).toHaveBeenCalled();
+        expect(runLinkedInAction).not.toHaveBeenCalled();
+        expect(prisma.lead.updateMany).not.toHaveBeenCalled();
+        expect(SequenceService.scheduleNextStep).not.toHaveBeenCalled();
+    });
+
+    it("hands a claimed approval back to a person when the lead opts out before the approved message is sent", async () => {
+        vi.mocked(prisma.lead.findUnique)
+            .mockResolvedValueOnce({ enrichedData: null, teamId: "team-1", status: "NEW", campaign: { teamId: "team-1", ownerId: "owner-1" } } as any)
+            .mockResolvedValueOnce({ status: "OPT_OUT" } as any);
+        vi.mocked(resolveApprovedMessage).mockResolvedValueOnce({ state: "ready", body: "Approved text" } as any);
+
+        const result = await handleSequenceAction({ leadId: "lead-1", url: "https://linkedin.com/in/x", action: "CONNECT", teamId: "team-1", approvedMessageId: "approval-1" });
+
+        expect(result).toEqual({ ok: false, skipped: "do_not_contact" });
+        expect(runLinkedInAction).not.toHaveBeenCalled();
+        expect(settleMessageApproval).toHaveBeenCalledWith("approval-1", "team-1", "NEEDS_ATTENTION", expect.stringContaining("opted out"));
+    });
+
+    it("never writes the step name over an opted-out or advanced status (the check is in the write itself)", async () => {
+        vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce({
+            id: "lead-own", email: "own@example.com", campaignId: "campaign-1", fullName: "Own Lead",
+            campaign: { id: "campaign-1", teamId: "team-1", team: {}, aiConfig: {} },
+        } as any);
+        vi.mocked(composeNodeA).mockResolvedValueOnce({ subject: "s", body: "b" } as any);
+        vi.mocked(emailService.sendEmail).mockResolvedValueOnce({ ok: true } as any);
+
+        await handleSequenceAction({ leadId: "lead-own", action: "EMAIL", teamId: "team-1" });
+
+        const call = vi.mocked(prisma.lead.updateMany).mock.calls[0]![0] as any;
+        expect(call.data).toEqual({ status: "EMAIL" });
+        expect(call.where).toMatchObject({ id: "lead-own", teamId: "team-1" });
+        const excluded = call.where.NOT.flatMap((c: any) => c.status.in).map((s: string) => s.toLowerCase());
+        expect(excluded).toEqual(expect.arrayContaining(["dnc", "do_not_contact", "opt_out", "unsubscribed", "bounced", "stopped", "engaged", "replied", "qualified", "meeting_scheduled", "won", "lost", "converted", "follow_up_needed", "multi_channel_engaged", "multi_channel_contacted"]));
+        expect(call.where.NOT.every((c: any) => c.status.mode === "insensitive")).toBe(true);
+    });
+});
+
 describe("handleSequenceAction EMAIL", () => {
     it("rejects an EMAIL for a lead belonging to another team", async () => {
         vi.mocked(prisma.lead.findUnique).mockResolvedValueOnce({
@@ -191,7 +274,7 @@ describe("handleSequenceAction EMAIL", () => {
         );
         expect(result).toEqual({ ok: true });
         expect(prisma.lead.updateMany).toHaveBeenCalledWith({
-            where: { id: "lead-own", teamId: "team-1" },
+            where: expect.objectContaining({ id: "lead-own", teamId: "team-1" }),
             data: { status: "EMAIL" },
         });
     });

@@ -12,7 +12,25 @@ import { loadLeadConversation } from "@/lib/ai/leadConversation";
 import { fitLinkedinText } from "@/lib/ai/linkedinLength";
 import { linkedinCriticEnabled, reviewLinkedinDraft } from "@/modules/email-campaigner/service/linkedinCritic";
 import { emailService } from "@/modules/email-campaigner";
+import { isBlockedOnChannel, optedOutStatuses } from "@/lib/leadOptOut";
+import { LEAD_STATUS_PRIORITY } from "@/lib/crm/leadStageTransitions";
 import { flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
+
+// ENGAGED and everything after it in the status order, plus the settled statuses outside that order
+// (the same ones extension capture keeps: converted, follow-up needed, engaged or contacted on several channels).
+const ADVANCED_LEAD_STATUSES = [
+    ...Object.keys(LEAD_STATUS_PRIORITY).filter((status) => LEAD_STATUS_PRIORITY[status]! >= LEAD_STATUS_PRIORITY["ENGAGED"]!),
+    "CONVERTED", "FOLLOW_UP_NEEDED", "MULTI_CHANNEL_ENGAGED", "MULTI_CHANNEL_CONTACTED",
+];
+
+// Read again right before a LinkedIn send: writing the message can take a while, and the person may opt out meanwhile.
+// An approval already claimed for this send is handed back to a person, since the early return skips the settle below.
+async function optedOutBeforeSend(leadId: string, claim?: { id: string; teamId: string }) {
+    const current = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true } });
+    if (!current || !isBlockedOnChannel(current.status, "SOCIAL")) return false;
+    if (claim) await settleMessageApproval(claim.id, claim.teamId, "NEEDS_ATTENTION", "The lead opted out before the message was sent.").catch(() => {});
+    return true;
+}
 
 function toRecord(value: unknown): Record<string, unknown> {
     return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
@@ -89,8 +107,10 @@ export async function handleSequenceAction(payload: JobPayload) {
             // Generate smart message based on lead context
             const connectLead = leadId ? await prisma.lead.findUnique({
                 where: { id: leadId },
-                select: { enrichedData: true, teamId: true, campaign: { select: { teamId: true, ownerId: true } } }
+                select: { enrichedData: true, teamId: true, status: true, campaign: { select: { teamId: true, ownerId: true } } }
             }) : null;
+            // The step may have waited in the queue since the person opted out.
+            if (connectLead && isBlockedOnChannel(connectLead.status, "SOCIAL")) return { ok: false, skipped: "do_not_contact" };
             // payload.teamId is caller-supplied (from the enqueuing route), not
             // derived from the lead itself - re-verify it matches the lead's own
             // team before using its data, same as enrichment-worker.ts. Checks
@@ -133,6 +153,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                 linkedinSent = { content: message, provenance: connectProvenance };
             }
 
+            if (await optedOutBeforeSend(leadId, approvedClaim)) return { ok: false, skipped: "do_not_contact" };
             // Connect with note
             result = await runLinkedInAction({
                 action: "INMAIL",
@@ -145,8 +166,9 @@ export async function handleSequenceAction(payload: JobPayload) {
             // Follow up message - Personalized via lead context
             const followUpLead = leadId ? await prisma.lead.findUnique({
                 where: { id: leadId },
-                select: { enrichedData: true, teamId: true, campaign: { select: { teamId: true, ownerId: true } } }
+                select: { enrichedData: true, teamId: true, status: true, campaign: { select: { teamId: true, ownerId: true } } }
             }) : null;
+            if (followUpLead && isBlockedOnChannel(followUpLead.status, "SOCIAL")) return { ok: false, skipped: "do_not_contact" };
             const followUpLeadTeamId = followUpLead?.teamId ?? followUpLead?.campaign?.teamId;
             if (payloadTeamId && followUpLeadTeamId && followUpLeadTeamId !== payloadTeamId) {
                 throw new Error(`Lead ${leadId} does not belong to team ${payloadTeamId}`);
@@ -190,6 +212,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                 linkedinSent = { content: followUpMessage, provenance: followUpProvenance };
             }
 
+            if (await optedOutBeforeSend(leadId, approvedClaim)) return { ok: false, skipped: "do_not_contact" };
             result = await runLinkedInAction({
                 action: "INMAIL",
                 profileUrl: url,
@@ -350,8 +373,16 @@ export async function handleSequenceAction(payload: JobPayload) {
         // ownership checks above holding true (OPEN-231).
         const updateWhere: { id: string; teamId?: string } = { id: leadId };
         if (resolvedTeamId) updateWhere.teamId = resolvedTeamId;
+        // The step name must not replace an opt-out or a status further along (engaged, replied, booked, won,
+        // lost): the check is in the write itself, so a change that landed during the send still holds.
         await prisma.lead.updateMany({
-            where: updateWhere,
+            where: {
+                ...updateWhere,
+                NOT: [
+                    { status: { in: optedOutStatuses(), mode: "insensitive" } },
+                    { status: { in: ADVANCED_LEAD_STATUSES, mode: "insensitive" } },
+                ],
+            },
             data: { status: action } // e.g., "VISIT", "CONNECT"
         }).catch(e => console.error("Failed to update lead status", e));
 
