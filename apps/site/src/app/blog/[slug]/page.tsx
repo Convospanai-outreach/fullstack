@@ -178,7 +178,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             </Link>
             <Link href="/products/human-layer" className="p-4 rounded-xl border border-[#1A1414]/10 bg-white hover:border-amber-500/40 hover:bg-[#E8DFD2] transition-all group">
               <div className="font-semibold text-foreground group-hover:text-amber-400 text-sm mb-1">Human Layer &rarr;</div>
-              <p className="text-xs text-muted-foreground line-clamp-2">Mandatory human review and batch approval queue to ensure 100% brand voice alignment.</p>
+              <p className="text-xs text-muted-foreground line-clamp-2">Caller tasks with the outreach history, for the follow-ups a person should make.</p>
             </Link>
             <Link href="/products/covospan-edge" className="p-4 rounded-xl border border-[#1A1414]/10 bg-white hover:border-[#5C1A2B] hover:bg-[#E8DFD2] transition-all group">
               <div className="font-semibold text-foreground group-hover:text-[#5C1A2B] text-sm mb-1">Covospan EDGE &rarr;</div>
@@ -195,7 +195,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         <div className="mt-12 p-8 rounded-2xl bg-[#E8DFD2] border border-[#1A1414]/10 text-center space-y-4">
           <h3 className="text-2xl font-bold text-[#1A1414]">Outreach Your Team Can Stand Behind</h3>
           <p className="text-muted-foreground max-w-xl mx-auto text-sm">
-            Draft with AI, approve before it is sent, and keep replies and opt-outs in one workspace.
+            Draft with AI, approve AI-written messages before they are sent (on by default), and keep replies and opt-outs in one workspace.
           </p>
           <div className="pt-2 flex justify-center gap-4">
             <Link href={`${APP_URL}/signup`} className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-[#1A1414] font-semibold text-sm transition-all shadow-lg shadow-blue-500/20">

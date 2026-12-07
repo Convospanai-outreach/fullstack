@@ -131,7 +131,7 @@ export default function GovernedOutreachDocPage() {
                             {[
                                 {
                                     step: "1. Intent Signal Ingestion",
-                                    desc: "Prospects come from CSV files, landing page forms, or profiles you save yourself with the Chrome extension."
+                                    desc: "Prospects come from sources such as CSV files, landing page forms, and profiles you save yourself with the Chrome extension."
                                 },
                                 {
                                     step: "2. Contextual AI Draft Synthesis",

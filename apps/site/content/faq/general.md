@@ -11,7 +11,7 @@ The machine does the typing. You do the deciding.
 ### Will automation make my outreach feel robotic?
 Robotic outreach fails because nobody approved it.
 
-Every message here waits for a human "yes" first. That is the whole point of governed.
+AI-written messages wait for a human "yes" by default. That is the point of governed.
 
 ### Is this just another tool to learn?
 Tools ask you to learn them.
@@ -24,14 +24,14 @@ Autonomous outreach burns sending domains and kills credibility.
 Signals disappear. Follow-ups stall. Deals die between unreviewed messages. So AI-written messages wait for a manager by default, which protects deal quality. Admins can turn this off for their workspace.
 
 ### How does the Human-in-the-Loop approval queue work?
-By default, AI-written drafts surface in a single batch review queue with the prospect's live LinkedIn snapshot and signal context.
+By default, AI-written drafts wait in a single review queue.
 
-You approve, edit inline, adjust the sending mailbox, or reject in seconds. When cleared, the Transactional Outbox dispatches the email.
+You approve, edit, or reject. An approved draft is queued and sent, using the text you approved. Messages you write yourself are sent without a per-message approval.
 
 ### Can reps edit AI drafts before sending?
 Yes. Every word is editable.
 
-Reps tweak sentences inline directly in the review queue. Edits are recorded to refine future draft generation for that campaign.
+Reps change the subject or message in the review queue, then approve. The edited text is what gets sent.
 
 ### How does CraftMyFunnel generate personalized drafts?
 Contextual multi-model synthesis.
@@ -49,9 +49,9 @@ Live market intent.
 NetJana monitors hiring surges, office expansions, leadership appointments, and commercial permit filings. Your team works accounts actively in market instead of cold, stale lists.
 
 ### How does LinkedIn contact ingestion work?
-Via our Scraper Bridge extension and verified imports.
+Through our Chrome extension and CSV imports.
 
-Capture prospect profiles directly from LinkedIn Sales Navigator. Context flows into your shared funnel with full team visibility.
+The extension saves visible details from a LinkedIn profile you open, into your shared funnel. It does not send anything.
 
 ### Can we upload existing CSV prospect lists?
 Yes. Clean ingestion in seconds.
@@ -69,31 +69,31 @@ The deals digital channels cannot close, your people do.
 When an email sequence stalls or a high-value account engages, CraftMyFunnel surfaces a stage-specific caller task with talking points and historical touchpoint context.
 
 ### How does inbound reply detection work?
-Through our lease-locked Gmail PubSub synchronization engine.
+From the mailbox you connect.
 
-When a prospect replies, the platform captures the wire thread, classifies response sentiment, updates lead status, and pauses subsequent automated sequence steps instantly.
+When a prospect replies, the platform records it against the lead, updates the lead's status, and stops that lead's remaining sequence steps.
 
 ### How does CraftMyFunnel protect sending domain health?
-At the wire level with four hard guardrails:
+With these guardrails:
 1. **RFC 5322 Message-ID Threading**: Synchronizes exact wire headers post-send for accurate reply matching.
 2. **RFC 8058 One-Click Unsubscribe**: Embeds compliant headers so recipients opt out without marking spam.
-3. **5% Bounce Circuit Breakers**: Automatically pauses mailboxes that hit delivery friction.
-4. **Daily Mailbox Velocity Caps**: Distributes sends with human-like randomized intervals.
+3. **Bounce and complaint guard**: Optional and off by default. It can pause a mailbox that hits delivery trouble.
+4. **Daily mailbox limits**: Caps how many emails a mailbox sends each day.
 
-### How does deterministic HMAC-SHA256 blind indexing work?
-Zero plaintext exposure for prospect PII.
+### What does the application encrypt?
+The credentials you connect.
 
-Sensitive fields like email and phone are encrypted at rest with AES-256. For search, we compute deterministic HMAC-SHA256 hashes salted per workspace. Your team queries exact matches without decrypting the database or leaking data to third parties.
+Access to your mailbox, WhatsApp and other connected accounts is encrypted before it is stored.
 
 ### What is the Transactional Outbox pattern?
-Guaranteed event delivery with zero dropped actions.
+A way to keep follow-up events from getting lost.
 
-Domain updates and OutboxEvent records commit together in a single atomic database transaction. Background relay workers poll and dispatch with lease locks and idempotency keys. If a worker crashes, the event retries safely without duplicate sends.
+For several follow-up events, the change and its OutboxEvent record commit in one database transaction. Background workers pick the events up and use idempotency keys so a retry does not repeat work already done.
 
 ### How is multi-tenant data isolated?
-Strict cryptographic scoping.
+By workspace.
 
-Every query enforces a server-verified `teamId` extracted from authenticated JWT sessions. Cross-tenant data access is blocked at the database and API boundary.
+Requests are scoped to a workspace on the server and checked against your membership before data is read or changed.
 
 ### How do credits and monthly quotas work?
 Transparent pay-for-what-you-use budgeting.
