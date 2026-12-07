@@ -12,6 +12,13 @@ function pickWeightedVariant<T extends { weight: number }>(variants: T[]): T | n
     return variants[0];
 }
 
+// The lead list is read once, before the loop, so the NEW check is repeated in the write:
+// an opt-out saved in the meantime keeps its status and that lead gets no step.
+async function queueIfStillNew(leadId: string) {
+    const { count } = await prisma.lead.updateMany({ where: { id: leadId, status: "NEW" }, data: { status: "QUEUED" } });
+    return count > 0;
+}
+
 export class CampaignService {
     static async createCampaign(data: {
         name: string;
@@ -95,19 +102,13 @@ export class CampaignService {
                 const selectedVariant = pickWeightedVariant(campaign.variants);
 
                 if (lead.linkedIn) {
+                    if (!(await queueIfStillNew(lead.id))) continue;
                     console.log(`Starting sequence for lead ${lead.id} with variant ${selectedVariant?.id || 'default'}`);
-                    await prisma.lead.update({
-                        where: { id: lead.id },
-                        data: { status: "QUEUED" }
-                    });
                     await SequenceService.startSequence(lead.id, lead.linkedIn, campaign.teamId ?? undefined, selectedVariant?.id);
                 } else if (lead.email) {
                     // Email-only outreach: schedule EMAIL step immediately
+                    if (!(await queueIfStillNew(lead.id))) continue;
                     console.log(`Starting email-only sequence for lead ${lead.id}`);
-                    await prisma.lead.update({
-                        where: { id: lead.id },
-                        data: { status: "QUEUED" }
-                    });
                     await SequenceService.scheduleStep(lead.id, "", "EMAIL", 0, campaign.teamId ?? undefined, selectedVariant?.id);
                 }
             }
