@@ -28,113 +28,61 @@ export default function SovereignControlsPage() {
                         Data residency
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        HMAC-SHA256 blind indexing, cryptographic tenant scoping, and zero-data-retention AI governance.
+                        How workspaces are kept apart, what the application encrypts, and how to keep personal data from AI models.
                     </p>
                 </div>
             </div>
 
             {/* Core Security Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {/* Blind Indexing */}
+                {/* Encryption */}
                 <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                            <Key className="w-5 h-5 text-success" />
-                            <h2 className="text-base font-bold text-foreground">Blind Indexing</h2>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-success/10 text-success border border-success/20">
-                            HMAC-SHA256
-                        </span>
+                    <div className="flex items-center gap-2.5">
+                        <Key className="w-5 h-5 text-success" />
+                        <h2 className="text-base font-bold text-foreground">What Is Encrypted</h2>
                     </div>
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                        Deterministic salted hashing on sensitive PII (emails, phones). Exact searches execute without decrypting records or exposing plaintext.
+                        The application encrypts the credentials you connect, such as mailbox and WhatsApp access, before storing them.
                     </p>
-                    <div className="pt-2 border-t border-border space-y-1 text-xs">
-                        <div className="flex justify-between text-muted-foreground">
-                            <span>Salt Scoping</span>
-                            <span className="text-foreground font-mono">Workspace teamId</span>
-                        </div>
-                        <div className="flex justify-between text-muted-foreground">
-                            <span>Cipher Mode</span>
-                            <span className="text-foreground font-mono">AES-256-GCM</span>
-                        </div>
-                    </div>
                 </div>
 
                 {/* Tenant Isolation */}
                 <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                            <Lock className="w-5 h-5 text-primary" />
-                            <h2 className="text-base font-bold text-foreground">Tenant Scoping</h2>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
-                            Enforced
-                        </span>
+                    <div className="flex items-center gap-2.5">
+                        <Lock className="w-5 h-5 text-primary" />
+                        <h2 className="text-base font-bold text-foreground">Workspace Isolation</h2>
                     </div>
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                        Cryptographic JWT boundary verification on every API request. Zero cross-workspace data leakage across database queries.
+                        Requests are scoped to a workspace on the server. A workspace chosen by the browser is checked against your membership before data is read or changed.
                     </p>
-                    <div className="pt-2 border-t border-border space-y-1 text-xs">
-                        <div className="flex justify-between text-muted-foreground">
-                            <span>Isolation Layer</span>
-                            <span className="text-foreground font-mono">Server-Side RLS</span>
-                        </div>
-                        <div className="flex justify-between text-muted-foreground">
-                            <span>Cookie Tamper Check</span>
-                            <span className="text-success font-mono">Passing</span>
-                        </div>
-                    </div>
                 </div>
 
-                {/* AI Zero-Retention */}
+                {/* AI masking */}
                 <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                            <EyeOff className="w-5 h-5 text-primary" />
-                            <h2 className="text-base font-bold text-foreground">AI Sovereignty</h2>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
-                            Zero Retention
-                        </span>
+                    <div className="flex items-center gap-2.5">
+                        <EyeOff className="w-5 h-5 text-primary" />
+                        <h2 className="text-base font-bold text-foreground">Personal Data and AI</h2>
                     </div>
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                        Prompts and prospect data are dispatched under enterprise non-training agreements. No customer data is used for model training.
+                        Hide personal data from AI models is a paid add-on under Settings, Governance. While it is on, emails, Indian mobile numbers, PAN, Aadhaar and known names become placeholders before your text goes to an AI model.
                     </p>
-                    <div className="pt-2 border-t border-border space-y-1 text-xs">
-                        <div className="flex justify-between text-muted-foreground">
-                            <span>Provider Training Policy</span>
-                            <span className="text-success font-mono">Opted-Out</span>
-                        </div>
-                        <div className="flex justify-between text-muted-foreground">
-                            <span>Input Guardrails</span>
-                            <span className="text-foreground font-mono">Active Filter</span>
-                        </div>
-                    </div>
                 </div>
             </div>
 
-            {/* Compliance Matrix */}
+            {/* Email handling */}
             <div className="p-6 rounded-2xl bg-muted border border-border space-y-4">
                 <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
                     <FileCheck className="w-5 h-5 text-success" />
-                    Regulatory Compliance Standards
+                    Email Handling
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs text-foreground pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-foreground pt-2">
                     <div className="p-4 rounded-xl bg-muted border border-border/60 space-y-1">
-                        <p className="font-semibold text-foreground">GDPR & Article 17 (Right to be Forgotten)</p>
-                        <p className="text-muted-foreground">Deterministic blind-index deletion purges all PII traces atomically.</p>
-                        <p className="text-success">● 100% Automated</p>
+                        <p className="font-semibold text-foreground">One-Click Unsubscribe (RFC 8058)</p>
+                        <p className="text-muted-foreground">Outreach emails carry one-click unsubscribe headers.</p>
                     </div>
                     <div className="p-4 rounded-xl bg-muted border border-border/60 space-y-1">
-                        <p className="font-semibold text-foreground">RFC 8058 One-Click Compliance</p>
-                        <p className="text-muted-foreground">One-click unsubscribe headers embedded in all outbound dispatches.</p>
-                        <p className="text-success">● Compliant</p>
-                    </div>
-                    <div className="p-4 rounded-xl bg-muted border border-border/60 space-y-1">
-                        <p className="font-semibold text-foreground">Google API Limited Use Disclosure</p>
-                        <p className="text-muted-foreground">Strict least-privilege Gmail OAuth scopes strictly for outreach & reply detection.</p>
-                        <p className="text-success">● Verified</p>
+                        <p className="font-semibold text-foreground">Gmail Access</p>
+                        <p className="text-muted-foreground">A connected Gmail account is used to send your messages and to read replies.</p>
                     </div>
                 </div>
             </div>

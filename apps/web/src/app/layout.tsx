@@ -139,7 +139,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                       "Human-in-the-Loop AI Review",
                       "Email Deliverability & RFC 5322 Message-ID",
                       "RFC 8058 One-Click Unsubscribe",
-                      "Multi-Tenant Isolation & HMAC-SHA256 Blind Indexing",
+                      "Multi-Tenant Workspace Isolation",
                       "Transactional Outbox Pattern"
                     ]
                   },
@@ -192,7 +192,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     "featureList": [
                       "Human-in-the-loop email draft approval queue",
                       "Google Workspace & Gmail deliverability guardrails",
-                      "Deterministic blind indexing and transactional outbox",
+                      "Transactional outbox for follow-up events",
                       "RFC 5322 Message-ID threading & RFC 8058 unsubscribe support",
                       "Multi-tenant workspace isolation and role-based access control",
                       "Vertical outbound playbooks and AI personalization"
