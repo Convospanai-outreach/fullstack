@@ -48,3 +48,21 @@ describe("CampaignService.startCampaign", () => {
         expect(SequenceService.scheduleStep).not.toHaveBeenCalled();
     });
 });
+
+// The legacy LinkedIn chain cannot send anything (the server runner only reads a page), so it stops at
+// CONNECT and never reaches its EMAIL step. A lead we can email must not be put on it.
+describe("CampaignService.startCampaign with a lead that has both an email and a LinkedIn URL", () => {
+    it("emails the lead instead of starting the LinkedIn chain", async () => {
+        vi.clearAllMocks();
+        (prisma.campaign.findUnique as any).mockResolvedValue({
+            id: "campaign-1", teamId: "team-1", variants: [],
+            leadList: [{ id: "lead-both", status: "NEW", linkedIn: "https://linkedin.com/in/c", email: "c@example.com" }],
+        });
+        (prisma.lead.updateMany as any).mockResolvedValue({ count: 1 });
+
+        await CampaignService.startCampaign("campaign-1");
+
+        expect(SequenceService.scheduleStep).toHaveBeenCalledWith("lead-both", "", "EMAIL", 0, "team-1", undefined);
+        expect(SequenceService.startSequence).not.toHaveBeenCalled();
+    });
+});
