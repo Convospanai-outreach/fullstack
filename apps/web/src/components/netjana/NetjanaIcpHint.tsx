@@ -11,6 +11,11 @@ export function useNetjanaMatches(icpId: string) {
     return useSWR(wanted ? ["netjana-matches", icpId] : null, () => netjanaSearch<Preview>(search!));
 }
 
+/** Whether to go on to "Find in NetJana" after creating: there are matches, or the count is still on its way. */
+export function goToNetjana({ data, isLoading }: { data?: { total: number } | undefined; isLoading: boolean }) {
+    return data ? data.total > 0 : isLoading;
+}
+
 export function NetjanaIcpHint({ matches }: { matches: ReturnType<typeof useNetjanaMatches> }) {
     const { data, error, isLoading } = matches;
     if (isLoading) return <p className="mt-2 text-xs text-muted-foreground">Asking NetJana who matches this ICP…</p>;

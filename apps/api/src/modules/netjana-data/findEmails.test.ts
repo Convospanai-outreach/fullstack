@@ -79,6 +79,14 @@ describe("findMissingEmails", () => {
         expect(db.lead.updateMany.mock.calls.at(-1)![0].data.enrichedData).toEqual({});
     });
 
+    it("leaves the lead to be tried again when charging errors", async () => {
+        credits.deductCredits.mockRejectedValue(new Error("db"));
+        await expect(findMissingEmails("t")).resolves.toMatchObject({ failed: 1, creditsUsed: 0, remaining: 1 });
+        expect(db.lead.updateMany.mock.calls.at(-1)![0].data.enrichedData).toEqual({});
+        expect(find).not.toHaveBeenCalled();
+        expect(credits.refundCredits).not.toHaveBeenCalled();
+    });
+
     it("carries on when a refund fails", async () => {
         db.lead.findMany.mockResolvedValue([lead, { ...lead, id: "l2" }]);
         find.mockResolvedValue({ email: null });

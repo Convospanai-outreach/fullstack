@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { NetjanaIcpHint, useNetjanaMatches } from "@/components/netjana/NetjanaIcpHint";
+import { goToNetjana, NetjanaIcpHint, useNetjanaMatches } from "@/components/netjana/NetjanaIcpHint";
 import { ArrowLeft, Loader2, Megaphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -147,7 +147,7 @@ export default function NewCampaignPage() {
             }
 
             toast.success(`Campaign "${data.name || name}" created successfully!`);
-            router.push(netjana.data?.total && data.id ? `/leads/netjana?campaignId=${data.id}` : "/campaigns");
+            router.push(goToNetjana(netjana) && data.id ? `/leads/netjana?campaignId=${data.id}` : "/campaigns");
         } catch (err: any) {
             toast.error(err.message || "An unexpected error occurred.");
         } finally {

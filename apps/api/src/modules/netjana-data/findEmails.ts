@@ -53,7 +53,16 @@ export async function findMissingEmails(teamId: string) {
         if (!claim.count) { handled++; continue; }
         const release = () => prisma.lead.updateMany({ where: { id: lead.id, teamId }, data: { enrichedData: before as object } });
 
-        if (!(await deductCredits(teamId, 1, "Email lookup", { leadId: lead.id }))) {
+        let paid: unknown;
+        try {
+            paid = await deductCredits(teamId, 1, "Email lookup", { leadId: lead.id });
+        } catch (error) {
+            console.error("[NetJana] could not charge for a lookup:", error instanceof Error ? error.message : error);
+            result.failed++;
+            await release().catch(() => console.error(`[NetJana] could not release lead ${lead.id} for another try`));
+            break;
+        }
+        if (!paid) {
             await release();
             result.outOfCredits = true;
             break;
