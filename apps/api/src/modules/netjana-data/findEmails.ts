@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { APIError } from "@/lib/apiResponse";
 import { deductCredits, refundCredits } from "@/lib/credits";
 import { recordLeadDataSources } from "@/lib/crm/leadDataSource";
+import { sameEmail } from "@/lib/crm/emailMatch";
 import { linkedInHandle } from "@/lib/crm/linkedin";
 import { HunterService } from "@/modules/hunter-email-finder/service/hunterService";
 import { hunterApiKey } from "@/modules/hunter-email-finder/service/hunterApiKey";
@@ -68,7 +69,7 @@ export async function findMissingEmails(teamId: string) {
             const email = hit.email?.trim().toLowerCase();
             let outcome: "found" | "notFound" | "alreadyHeld" | "doNotContact" = "notFound";
             if (email) {
-                const same = { equals: email, mode: "insensitive" as const };
+                const same = sameEmail(email);
                 if (await prisma.suppressionEntry.findFirst({ where: { teamId, email: same }, select: { id: true } })) outcome = "doNotContact";
                 else if (await prisma.lead.findFirst({ where: { teamId, email: same }, select: { id: true } })) outcome = "alreadyHeld";
                 // Only fill an empty address: a teammate may have added one while Hunter was answering.

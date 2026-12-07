@@ -5,6 +5,7 @@ import { APIError } from "@/lib/apiResponse";
 import { recordLeadDataSources, type LeadDataSourceInput } from "@/lib/crm/leadDataSource";
 import { canonicalLinkedInProfileUrl, linkedInForStorage } from "@/lib/crm/linkedin";
 import { extractDomainFromEmail, tryNormalizeDomain } from "@/lib/crm/domain";
+import { sameEmail } from "@/lib/crm/emailMatch";
 import { readIcpCriteria } from "@/modules/icp-builder/service/icpCriteria";
 
 export const NETJANA_MAX_IMPORT = 500;
@@ -134,7 +135,7 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
         if (fields.email && suppressed.has(fields.email)) { result.doNotContact++; continue; }
 
         const existing =
-            (fields.email ? await prisma.lead.findFirst({ where: { teamId, email: { equals: fields.email, mode: "insensitive" } } }) : null) ??
+            (fields.email ? await prisma.lead.findFirst({ where: { teamId, email: sameEmail(fields.email) } }) : null) ??
             (fields.linkedIn ? await prisma.lead.findFirst({ where: { teamId, linkedIn: fields.linkedIn } }) : null);
 
         const about = {
