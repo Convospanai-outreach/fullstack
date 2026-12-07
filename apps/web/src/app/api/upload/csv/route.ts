@@ -145,7 +145,12 @@ export async function POST(req: NextRequest) {
                 const rawEmail = emailKey ? row[emailKey] : undefined;
                 const email = rawEmail ? rawEmail.trim().toLowerCase() : undefined;
 
-                if (!email || !email.includes("@")) {
+                const linkedIn = linkedInKey ? linkedInForStorage(row[linkedInKey]?.trim()) : undefined;
+                const profileUrl = canonicalLinkedInProfileUrl(linkedIn);
+
+                // Without an email, a person's LinkedIn profile is enough to identify them: the email can be found later.
+                if (email ? !email.includes("@") : !profileUrl) {
+                    errors.push({ message: `Row ${created + skipped + 1}: Needs an email address or a LinkedIn profile URL` });
                     skipped++;
                     continue;
                 }
@@ -153,25 +158,21 @@ export async function POST(req: NextRequest) {
                 const fullName = fullNameKey ? row[fullNameKey]?.trim() : undefined;
                 const company = companyKey ? row[companyKey]?.trim() : undefined;
                 const jobTitle = jobTitleKey ? row[jobTitleKey]?.trim() : undefined;
-                const linkedIn = linkedInKey ? linkedInForStorage(row[linkedInKey]?.trim()) : undefined;
                 const location = locationKey ? row[locationKey]?.trim() : undefined;
 
+                // Never query with an undefined email: Prisma would drop the condition and match any lead.
                 let existing = await prisma.lead.findFirst({
-                    where: {
-                        email,
-                        teamId,
-                    },
+                    where: email ? { email, teamId } : { teamId, linkedIn: profileUrl! },
                 });
                 // A lead the Chrome extension captured has the LinkedIn URL but no email yet:
                 // this row gives it the email instead of adding the same person again.
-                const profileUrl = canonicalLinkedInProfileUrl(linkedIn);
-                if (!existing && profileUrl) {
+                if (!existing && email && profileUrl) {
                     existing = await prisma.lead.findFirst({ where: { teamId, linkedIn: profileUrl, email: null } });
                 }
 
                 // A consent column that plainly says yes is the person's consent on record; no column or any other
                 // value records nothing. The proof is the row's own proof cell when it has one.
-                const rowConsent = consentKey && isAffirmative(row[consentKey])
+                const rowConsent = email && consentKey && isAffirmative(row[consentKey])
                     ? {
                         notes: "Consent column in a CSV import",
                         proof: (consentProofKey && row[consentProofKey]?.trim()) || "CSV import: consent column said yes",
@@ -184,7 +185,7 @@ export async function POST(req: NextRequest) {
                 if (existing) {
                     await recordRowConsent(existing.id);
                     const updateData: any = {};
-                    if (!existing.email) updateData.email = email;
+                    if (email && !existing.email) updateData.email = email;
                     if (campaignId) updateData.campaignId = campaignId;
                     if (fullName) updateData.fullName = fullName;
                     if (company) updateData.company = company;
@@ -204,6 +205,8 @@ export async function POST(req: NextRequest) {
                         status: "NEW",
                         pipelineState: "COLD",
                     };
+                    // Marks the lead as waiting for an email lookup.
+                    if (!email) createData.source = "csv_import";
                     if (campaignId) createData.campaignId = campaignId;
                     if (fullName) createData.fullName = fullName;
                     if (company) createData.company = company;

@@ -1,4 +1,4 @@
-// Fills in the missing email on leads that came from NetJana, through Hunter.
+// Fills in the missing email on imported leads (NetJana or CSV), through Hunter.
 // A credit is held for each lookup and given back unless an email is saved on the lead.
 import { prisma } from "@/lib/db";
 import { APIError } from "@/lib/apiResponse";
@@ -13,10 +13,10 @@ export const EMAIL_LOOKUPS_PER_RUN = 10; // keeps one click within the web proxy
 type Data = Record<string, unknown>;
 const lookedUp = (enrichedData: unknown) => Boolean((enrichedData as Data | null)?.["emailLookedUpAt"]);
 
-/** NetJana leads with no email that Hunter has not been asked about yet. */
+/** Imported leads with no email that Hunter has not been asked about yet. */
 export async function leadsAwaitingEmail(teamId: string) {
     const leads = await prisma.lead.findMany({
-        where: { teamId, source: "netjana", email: null },
+        where: { teamId, source: { in: ["netjana", "csv_import"] }, email: null },
         select: { id: true, fullName: true, company: true, domain: true, linkedIn: true, enrichedData: true },
         orderBy: { createdAt: "asc" },
         take: 500,

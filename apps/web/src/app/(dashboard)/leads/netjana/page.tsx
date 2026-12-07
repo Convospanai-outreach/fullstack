@@ -187,7 +187,7 @@ export default function NetjanaLeadsPage() {
             {(options.missingEmail > 0 || emails) && (
                 <div className="rounded-lg border bg-card p-4 text-sm space-y-2">
                     <p className="font-medium">
-                        {options.missingEmail} {options.missingEmail === 1 ? "lead from NetJana has" : "leads from NetJana have"} no email yet.
+                        {options.missingEmail} {options.missingEmail === 1 ? "imported lead has" : "imported leads have"} no email yet.
                     </p>
                     <p className="text-muted-foreground">Looked up through Hunter, 10 at a time. 1 credit for each email found, nothing otherwise.</p>
                     {options.missingEmail > 0 && (
