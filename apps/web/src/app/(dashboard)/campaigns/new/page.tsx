@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { NetjanaIcpHint, useNetjanaMatches } from "@/components/netjana/NetjanaIcpHint";
 import { ArrowLeft, Loader2, Megaphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ export default function NewCampaignPage() {
     const [icps, setIcps] = useState<ICP[]>([]);
     const [icpId, setIcpId] = useState("");
     const [loadingIcps, setLoadingIcps] = useState(true);
+    const netjana = useNetjanaMatches(icpId);
     // Only a business profile from the website scan makes the ranking mean anything.
     const drip = useDripPlaybooks();
     const recommended = drip.data?.hasProfile ? drip.data.playbooks.slice(0, 3) : [];
@@ -145,7 +147,7 @@ export default function NewCampaignPage() {
             }
 
             toast.success(`Campaign "${data.name || name}" created successfully!`);
-            router.push("/campaigns");
+            router.push(netjana.data?.total && data.id ? `/leads/netjana?campaignId=${data.id}` : "/campaigns");
         } catch (err: any) {
             toast.error(err.message || "An unexpected error occurred.");
         } finally {
@@ -213,6 +215,7 @@ export default function NewCampaignPage() {
                                     ))}
                                 </select>
                             )}
+                            <NetjanaIcpHint matches={netjana} />
                         </div>
 
                         <div>

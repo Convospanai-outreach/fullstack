@@ -1,0 +1,185 @@
+// Contacts held in NetJana, brought into this team's leads. Both directions end in importNetjanaContacts:
+// "find in NetJana" (we ask, with an ICP) and the webhook (NetJana sends a segment).
+import { prisma } from "@/lib/db";
+import { APIError } from "@/lib/apiResponse";
+import { recordLeadDataSources, type LeadDataSourceInput } from "@/lib/crm/leadDataSource";
+import { canonicalLinkedInProfileUrl, linkedInForStorage } from "@/lib/crm/linkedin";
+import { extractDomainFromEmail, tryNormalizeDomain } from "@/lib/crm/domain";
+import { readIcpCriteria } from "@/modules/icp-builder/service/icpCriteria";
+
+export const NETJANA_MAX_IMPORT = 500;
+
+export type NetjanaContact = {
+    id?: string;
+    full_name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    linkedin_url?: string | null;
+    department?: string | null;
+    seniority?: string | null;
+    location?: string | null;
+    company?: string | null;
+    domain?: string | null;
+    industry?: string | null;
+    group?: string | null;
+    review_status?: string | null;
+    score?: number | null;
+    custom?: Record<string, string> | null;
+};
+
+export type NetjanaCriteria = { industry?: string; role?: string; location?: string };
+
+type Rule = { field: string; operator: "contains"; value: string };
+type Group = { op: "and" | "or"; rules: Array<Rule | Group> };
+
+// NetJana refuses more than 30 rules in one filter: 5 industries + 6 roles (3 fields each) + 5 places = 28.
+const terms = (value: string | undefined, max: number) =>
+    String(value ?? "").split(/[,;/|]/).map((t) => t.trim()).filter(Boolean).slice(0, max);
+
+/** The search a saved ICP stands for, whichever of the saved shapes it has. */
+export function searchFromIcp(criteria: unknown): Required<NetjanaCriteria> {
+    const facts = readIcpCriteria(criteria);
+    return { industry: facts.industries.join(", "), role: facts.roles.join(", "), location: facts.geographies.join(", ") };
+}
+
+/** Any of the values within one criterion, all of the criteria together. */
+export function criteriaToFilter(criteria: NetjanaCriteria): Group {
+    const any = (rules: Rule[]): Group => ({ op: "or", rules });
+    const rule = (field: string, value: string): Rule => ({ field, operator: "contains", value });
+    const groups = [
+        any(terms(criteria.industry, 5).map((v) => rule("industry", v))),
+        any(terms(criteria.role, 6).flatMap((v) => ["custom:job_title", "department", "seniority"].map((f) => rule(f, v)))),
+        any(terms(criteria.location, 5).map((v) => rule("location", v))),
+    ].filter((g) => g.rules.length > 0);
+    return { op: "and", rules: groups };
+}
+
+/** The NetJana key opens one NetJana workspace, so only the teams named here may use it. */
+export function netjanaConfigFor(teamId: string) {
+    const url = (process.env["NETJANA_URL"] || "").trim().replace(/\/+$/, "");
+    const apiKey = (process.env["NETJANA_DATA_API_KEY"] || "").trim();
+    const teams = (process.env["NETJANA_DATA_TEAM_IDS"] || "").split(",").map((t) => t.trim()).filter(Boolean);
+    return url && apiKey && teams.includes(teamId) ? { url, apiKey } : null;
+}
+
+export async function searchNetjana(teamId: string, criteria: NetjanaCriteria) {
+    const config = netjanaConfigFor(teamId);
+    if (!config) throw new APIError("NetJana is not connected for this workspace.", 403, "NETJANA_NOT_CONNECTED");
+    const filter = criteriaToFilter(criteria);
+    if (!filter.rules.length) throw new APIError("Give an industry, role or location to search for.", 400, "VALIDATION_ERROR");
+
+    const contacts: NetjanaContact[] = [];
+    let total = 0;
+    let after = 0;
+    // NetJana answers 100 at a time, ordered by id.
+    while (contacts.length < NETJANA_MAX_IMPORT) {
+        let page: { total: number; rows: NetjanaContact[] };
+        try {
+            const res = await fetch(`${config.url}/api/v1/data/search`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-api-key": config.apiKey },
+                body: JSON.stringify({ filter, after }),
+                signal: AbortSignal.timeout(10_000),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            page = (await res.json()) as typeof page;
+        } catch (error) {
+            console.error("[NetJana] search failed:", error instanceof Error ? error.message : error);
+            throw new APIError("NetJana did not answer. Try again in a minute.", 502, "NETJANA_UNAVAILABLE");
+        }
+        total = page.total;
+        contacts.push(...page.rows);
+        if (page.rows.length < 100) break;
+        after = Number(page.rows[page.rows.length - 1]!.id);
+    }
+    return { total, contacts: contacts.slice(0, NETJANA_MAX_IMPORT) };
+}
+
+const clean = (value: unknown, max = 200) => (typeof value === "string" ? value.trim().slice(0, max) : "") || undefined;
+
+export function toLeadFields(contact: NetjanaContact) {
+    const email = clean(contact.email, 320)?.toLowerCase();
+    const rawLinkedIn = clean(contact.linkedin_url, 500);
+    const linkedIn = rawLinkedIn && canonicalLinkedInProfileUrl(rawLinkedIn) ? linkedInForStorage(rawLinkedIn) : undefined;
+    return {
+        fullName: clean(contact.full_name),
+        email: email?.includes("@") ? email : undefined,
+        phone: clean(contact.phone, 40),
+        linkedIn,
+        company: clean(contact.company),
+        domain: tryNormalizeDomain(contact.domain) ?? (email ? extractDomainFromEmail(email) : null) ?? undefined,
+        jobTitle: clean(contact.custom?.["job_title"]),
+        location: clean(contact.location),
+    };
+}
+
+export async function importNetjanaContacts(teamId: string, contacts: NetjanaContact[], campaignId?: string) {
+    if (contacts.length > NETJANA_MAX_IMPORT) {
+        throw new APIError(`Send at most ${NETJANA_MAX_IMPORT} contacts at a time.`, 400, "TOO_MANY_CONTACTS");
+    }
+    if (campaignId && !(await prisma.campaign.findFirst({ where: { id: campaignId, teamId }, select: { id: true } }))) {
+        throw new APIError("Campaign not found.", 404, "NOT_FOUND");
+    }
+
+    const blocked = await prisma.suppressionEntry.findMany({ where: { teamId }, select: { email: true } });
+    const suppressed = new Set(blocked.map((s) => s.email.toLowerCase()));
+    const result = { received: contacts.length, created: 0, filled: 0, unchanged: 0, doNotContact: 0, unusable: 0 };
+
+    for (const contact of contacts) {
+        const fields = toLeadFields(contact);
+        if (!fields.email && !fields.linkedIn) { result.unusable++; continue; }
+        if (fields.email && suppressed.has(fields.email)) { result.doNotContact++; continue; }
+
+        const existing =
+            (fields.email ? await prisma.lead.findFirst({ where: { teamId, email: fields.email } }) : null) ??
+            (fields.linkedIn ? await prisma.lead.findFirst({ where: { teamId, linkedIn: fields.linkedIn } }) : null);
+
+        const about = {
+            contactId: contact.id ?? null,
+            group: clean(contact.group) ?? null,
+            industry: clean(contact.industry) ?? null,
+            department: clean(contact.department) ?? null,
+            seniority: clean(contact.seniority) ?? null,
+        };
+        let leadId: string;
+        let written: Record<string, string>;
+
+        if (existing) {
+            // Only empty fields are filled: what the team already holds wins.
+            written = Object.fromEntries(
+                Object.entries(fields).filter(([key, value]) => value && !(existing as Record<string, unknown>)[key]),
+            ) as Record<string, string>;
+            const joinCampaign = campaignId && !existing.campaignId ? { campaignId } : {};
+            if (!Object.keys(written).length && !joinCampaign.campaignId) { result.unchanged++; continue; }
+            const enriched = (existing.enrichedData ?? {}) as Record<string, unknown>;
+            await prisma.lead.update({
+                where: { id: existing.id },
+                data: { ...written, ...joinCampaign, enrichedData: { ...enriched, netjanaData: about } },
+            });
+            leadId = existing.id;
+            result.filled++;
+        } else {
+            written = Object.fromEntries(Object.entries(fields).filter(([, value]) => value)) as Record<string, string>;
+            // No consent or lawful basis is recorded: a row in a file is not the person agreeing to be contacted.
+            const lead = await prisma.lead.create({
+                data: {
+                    ...written,
+                    teamId,
+                    campaignId,
+                    source: "netjana",
+                    status: "NEW",
+                    tags: ["netjana", about.industry, about.group].filter((t): t is string => !!t),
+                    enrichedData: { netjanaData: about },
+                },
+                select: { id: true },
+            });
+            leadId = lead.id;
+            result.created++;
+        }
+
+        await recordLeadDataSources(
+            Object.entries(written).map(([field, value]): LeadDataSourceInput => ({ leadId, field, source: "NETJANA", value })),
+        );
+    }
+    return result;
+}
