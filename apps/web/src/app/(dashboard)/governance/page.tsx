@@ -44,7 +44,6 @@ export default function GovernancePage() {
                                 { label: "AI Output Sanitization", status: "Active", variant: "info" },
                                 { label: "Brute Force Protection", status: "Healthy", variant: "success" },
                                 { label: "SSO Enforced (Domain Wide)", status: "Disabled", variant: "warning" },
-                                { label: "Two-Factor Auth", status: "Enabled", variant: "success" },
                             ].map((item, i) => (
                                 <div key={i} className="flex justify-between items-center p-3 rounded-xl bg-muted border border-border">
                                     <span className="text-sm font-medium text-foreground">{item.label}</span>

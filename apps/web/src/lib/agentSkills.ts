@@ -63,22 +63,25 @@ Instructions for managing multi-step outbound cadences and deliverability compli
 `,
     },
     'human-in-the-loop-approvals': {
-        description: 'Stage AI-drafted messages and sensitive sequence actions for mandatory human review and verification.',
+        description: 'Hold AI-written messages for human review and approval before they are sent (on by default).',
         markdown: `---
 name: human-in-the-loop-approvals
-description: Stage AI-drafted messages and sensitive sequence actions for mandatory human review and verification.
+description: Hold AI-written messages for human review and approval before they are sent (on by default).
 version: 1.0.0
 ---
 
 # Human-in-the-Loop Approvals
 
-Enforce governance and oversight on outbound communications.
+Review AI-written outbound messages before they are sent.
 
 ## Workflow
 1. AI generates draft outreach messaging based on prospect intent signals
-2. Draft is placed into the Approval Queue (\`/dashboard/approvals\`)
-3. A verified team manager reviews, edits, or approves the transmission
-4. No outbound transmission occurs without explicit human clearance
+2. Draft is placed into the Approval Queue (\`/approvals\`)
+3. An Admin reviews, edits, approves or rejects it
+
+## Limits
+- Review of AI-written messages is on by default and a workspace can turn it off
+- Messages you write yourself are sent without a per-message approval
 `,
     },
 };
