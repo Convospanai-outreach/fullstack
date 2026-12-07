@@ -77,11 +77,12 @@ Review AI-written outbound messages before they are sent.
 ## Workflow
 1. AI generates draft outreach messaging based on prospect intent signals
 2. Draft is placed into the Approval Queue (\`/approvals\`)
-3. An Admin reviews, edits, approves or rejects it
+3. An owner or admin reviews, edits, approves or rejects it
 
 ## Limits
 - Review of AI-written messages is on by default and a workspace can turn it off
 - Messages you write yourself are sent without a per-message approval
+- A workspace can also require an owner or admin to approve a campaign before it starts (off by default)
 `,
     },
 };
