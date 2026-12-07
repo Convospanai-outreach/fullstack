@@ -1,16 +1,26 @@
 <div align="center">
 
-# CraftMyFunnel
+# CraftMyFunnel AI
 
-```
- \‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾/
-  \  signals     replies    /
-   \   leads      pages    /
-    \    draft · check    /
-     \___________________/
-              ||
-        a conversation
-```
+<table align="center"><tr><td><pre>
+      _.-~~~~~~~~~~~~~~~~~~~-._
+    .-'                       '-.  *
+    (                           )
+     '-._                   _.-'
+      \ '~--.._________..--~' /
+       \      \       /      /
+  *     \      \     /      /
+         \      \   /      /
+          \     |   |     /
+           \    |   |    /
+            \   |   |   /
+             \__|   |__/
+                |   |
+                |   |
+                |  /
+                | /
+                |/
+</pre></td></tr></table>
 
 **Turn buyer signals into follow-ups your team can stand behind.**
 
@@ -25,7 +35,7 @@
 
 ## About
 
-Most outreach tools help you send more. CraftMyFunnel is built around a harder question: **should this message go at all?**
+Most outreach tools help you send more. CraftMyFunnel AI is built around a harder question: **should this message go at all?**
 
 It brings leads, buyer signals, replies, landing pages and AI-assisted drafts into one workspace, with approvals, opt-out checks, audit trails and spending limits in the path a message travels. It is for small teams who want help with outreach without handing their reputation to a bot.
 
@@ -210,12 +220,12 @@ Only contact people you have a lawful basis to contact, honour every opt-out, an
 
 ## License
 
-Copyright 2026 Sudhisha Digital Private Limited, under the [Functional Source License 1.1, ALv2 Future License](LICENSE.md) (FSL-1.1-ALv2).
+CraftMyFunnel AI is copyright 2026 Sudhisha Digital Private Limited, under the [Functional Source License 1.1, ALv2 Future License](LICENSE.md) (FSL-1.1-ALv2).
 
 In short:
 - You may use, change and share the code for any purpose except a **competing use**: offering it to others in a commercial product or service that replaces it or does much the same.
 - Two years after a version is made available, you may also use that version under Apache 2.0.
-- The CraftMyFunnel name and logo are not licensed to you.
+- The CraftMyFunnel AI name and logo are not licensed to you.
 - Third-party components keep their own licenses.
 
 This summary is not the license; [LICENSE.md](LICENSE.md) is what applies. For anything it does not allow, [ask us](https://github.com/Convospanai-outreach/fullstack/discussions).
