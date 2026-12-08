@@ -288,6 +288,18 @@ describe("smtpConfigService", () => {
             expect(prisma.connectedMailbox.createMany).toHaveBeenCalledTimes(1);
         });
 
+        it("looks the mailbox up by the literal sender address, with _ escaped", async () => {
+            vi.mocked(prisma.team.findUnique).mockResolvedValue({ aiConfig: { smtpConfig: { ...legacy, fromEmail: "a_b@example.test" } } } as never);
+            vi.mocked(prisma.connectedMailbox.findFirst).mockResolvedValue({ id: "migrated", status: "CONNECTED", metadata: {} } as never);
+            const { ensureLegacySmtpMailbox } = await import("../smtpConfigService");
+
+            await ensureLegacySmtpMailbox("team");
+
+            expect(prisma.connectedMailbox.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+                where: { teamId: "team", email: { equals: String.raw`a\_b@example.test`, mode: "insensitive" } },
+            }));
+        });
+
         it("disables and clears a linked mailbox when its legacy config is removed", async () => {
             vi.mocked(prisma.team.findUnique).mockResolvedValue({ aiConfig: { smtpConfig: legacy } } as never);
             vi.mocked(prisma.connectedMailbox.findMany).mockResolvedValue([{ id: "migrated", email: "outreach@example.test", metadata: { legacyTeamSmtp: true } }] as never);

@@ -331,6 +331,19 @@ describe("/api/admin/invites - the actor's role in the target team", () => {
         });
     });
 
+    it("looks a seat up literally, with _ escaped, and stores the address as typed", async () => {
+        const { POST } = await import("./route");
+
+        await POST(postRequest({ email: "a_b@example.com", teamId: "team-a" }));
+
+        expect(mockPrisma.teamMember.findFirst).toHaveBeenCalledWith({
+            where: { teamId: "team-a", email: { equals: String.raw`a\_b@example.com`, mode: "insensitive" } },
+        });
+        expect(mockPrisma.userInvitation.create).toHaveBeenCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ email: "a_b@example.com" }) })
+        );
+    });
+
     it("lists only invitations for teams the actor administers", async () => {
         const { GET } = await import("./route");
 

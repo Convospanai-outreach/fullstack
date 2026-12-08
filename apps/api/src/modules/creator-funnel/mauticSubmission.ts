@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { verifyLinkToken } from "./linkToken";
 import { mergeSignupIntoSocialLead } from "./socialLinkMerge";
+import { sameEmail } from "@/lib/crm/emailMatch";
 
 // Return path for Mautic-hosted forms: Mautic's "Form submitted" webhook lands here, so a sign-up
 // on a Mautic page becomes (or joins) the CMf lead the Instagram/Facebook auto-reply went to.
@@ -89,7 +90,7 @@ async function ingestOne(item: any): Promise<Outcome> {
         // The auto-reply's lead can't take this sign-up safely (a different email, or the email is
         // another lead's): fall back to the team's lead with that email, or a new one.
         if (!sub.email) return "dropped";
-        const existing = await prisma.lead.findFirst({ where: { teamId, email: { equals: sub.email, mode: "insensitive" } }, select: { id: true } });
+        const existing = await prisma.lead.findFirst({ where: { teamId, email: sameEmail(sub.email) }, select: { id: true } });
         if (existing) {
             leadId = existing.id;
             outcome = "joined";

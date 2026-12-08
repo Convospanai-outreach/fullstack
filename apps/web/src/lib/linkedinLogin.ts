@@ -7,6 +7,7 @@ import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
 import { syncGoogleUserToApp } from "@/lib/googleOnboarding";
 import { referralTokenFromCookies } from "@/lib/referrals";
 import { trackServerSignUp } from "@/lib/analytics/serverSignUp";
+import { sameEmail } from "@/lib/crm/emailMatch";
 
 // "Continue with LinkedIn" as a way to sign in. It has its own LinkedIn app
 // (LINKEDIN_LOGIN_CLIENT_ID/SECRET, setup in docs/linkedin-api-access.md) and is off until those
@@ -168,7 +169,7 @@ export async function linkedInSignIn(providerAccountId: string, profile: Partial
     if (!email || profile?.email_verified !== true) return LINKEDIN_NO_EMAIL;
 
     // Case-insensitive, so an older mixed-case row counts as the existing account it is.
-    const existing = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
+    const existing = await prisma.user.findFirst({ where: { email: sameEmail(email) }, select: { id: true } });
     if (existing) return LINKEDIN_NOT_CONNECTED;
 
     const cookieStore = await cookies();

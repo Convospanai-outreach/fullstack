@@ -47,6 +47,17 @@ describe("CallerBriefService.getBrief", () => {
         expect(p.conversationEntry.findMany).not.toHaveBeenCalled();
     });
 
+    it("matches landing sign-ups on the literal lead email, with _ escaped", async () => {
+        p.lead.findFirst.mockResolvedValue({ id: "lead-1", email: "a_b@acme.com", company: "Acme", enrichedData: null });
+        p.landingLead.findMany.mockResolvedValue([]);
+
+        await CallerBriefService.getBrief("lead-1", "team-a");
+
+        expect(p.landingLead.findMany).toHaveBeenCalledWith(expect.objectContaining({
+            where: { teamId: "team-a", email: { equals: String.raw`a\_b@acme.com`, mode: "insensitive" } },
+        }));
+    });
+
     it("builds the brief: crystal guidance, engagement counts, call notes without auto entries", async () => {
         p.lead.findFirst.mockResolvedValue({
             id: "lead-1", email: "Jane@Acme.com", company: "Acme",

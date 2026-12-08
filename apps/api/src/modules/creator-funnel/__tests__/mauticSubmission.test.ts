@@ -91,6 +91,15 @@ describe("mauticSubmission", () => {
         expect((await ingestMauticWebhook(body(submission({ t: token })))).dropped).toBe(1);
     });
 
+    it("looks the submitted email up literally, with _ escaped, and stores it as submitted", async () => {
+        merge.mockResolvedValue(null);
+        mockDb.lead.findFirst.mockResolvedValueOnce(null);
+        mockDb.lead.create.mockResolvedValue({ id: "lead-new" });
+        await ingestMauticWebhook(body(submission({ t: signLinkToken("reply-1"), email: "a_b@b.co" })));
+        expect(mockDb.lead.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { teamId: "team-a", email: { equals: String.raw`a\_b@b.co`, mode: "insensitive" } } }));
+        expect(mockDb.lead.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ email: "a_b@b.co" }) }));
+    });
+
     it("counts a failing submission so the route answers non-2xx and Mautic retries", async () => {
         merge.mockRejectedValue(new Error("db down"));
         const result = await ingestMauticWebhook(body(submission({ t: signLinkToken("reply-1"), email: "a@b.co" })));

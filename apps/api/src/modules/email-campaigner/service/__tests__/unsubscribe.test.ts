@@ -116,6 +116,13 @@ describe("one-click unsubscribe", () => {
         }));
     });
 
+    it("opts out only the literal recipient address, with _ escaped", async () => {
+        prisma.email.findUnique.mockResolvedValue(null);
+        prisma.emailEvent.findFirst.mockResolvedValueOnce({ teamId: "team", leadId: null, payload: { recipient: "a_b@example.test" } });
+        await post();
+        expect(tx.lead.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { teamId: "team", email: { equals: String.raw`a\_b@example.test`, mode: "insensitive" } } }));
+    });
+
     it("keeps rate limiting repeated hits on one token and still answers 200", async () => {
         const id = "rate-limited-token";
         for (let i = 0; i < 10; i++) expect((await post(id)).status).toBe(200);
