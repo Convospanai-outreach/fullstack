@@ -118,31 +118,33 @@ class CSVIngestionService {
             for (const row of rows) {
                 try {
                     const rawEmail = emailKey ? row[emailKey] : undefined;
-                    const email = rawEmail ? rawEmail.trim().toLowerCase() : undefined;
+                    const email = rawEmail?.trim().toLowerCase() || undefined;
 
-                    if (!email) {
-                        errors.push({ message: `Row ${created + skipped + 1}: Missing email address` });
+                    const linkedIn = linkedInKey ? linkedInForStorage(row[linkedInKey]?.trim()) : undefined;
+
+                    // Without an email, a person's LinkedIn profile is enough to identify them: the email can be found later.
+                    if (!email && !(teamId && canonicalLinkedInProfileUrl(linkedIn))) {
+                        errors.push({ message: `Row ${created + skipped + 1}: Needs an email address or a LinkedIn profile URL` });
                         skipped++;
                         continue;
                     }
 
                     // Check if email format is basic valid
-                    if (!email.includes("@")) {
+                    if (email && !email.includes("@")) {
                         errors.push({ message: `Row ${created + skipped + 1}: Invalid email format "${email}"` });
                         skipped++;
                         continue;
                     }
 
-                    const linkedIn = linkedInKey ? linkedInForStorage(row[linkedInKey]?.trim()) : undefined;
+                    // Never query with an undefined email: Prisma would drop the condition and match any lead.
                     let existing = await prisma.lead.findFirst({
-                        where: {
-                            email,
-                            teamId: teamId || undefined,
-                        }
+                        where: email
+                            ? { email, teamId: teamId || undefined }
+                            : { teamId: teamId!, linkedIn },
                     });
                     // A lead the Chrome extension captured has the LinkedIn URL but no email yet:
                     // this row gives it the email instead of adding the same person again.
-                    if (!existing && teamId && canonicalLinkedInProfileUrl(linkedIn)) {
+                    if (!existing && email && teamId && canonicalLinkedInProfileUrl(linkedIn)) {
                         existing = await prisma.lead.findFirst({ where: { teamId, linkedIn, email: null } });
                     }
 
@@ -151,12 +153,12 @@ class CSVIngestionService {
                     // company-name text, which is the exact free-text-matching failure
                     // mode this field exists to replace.
                     const domain = domainKey
-                        ? (tryNormalizeDomain(row[domainKey]) ?? extractDomainFromEmail(email))
-                        : extractDomainFromEmail(email);
+                        ? (tryNormalizeDomain(row[domainKey]) ?? (email ? extractDomainFromEmail(email) : null))
+                        : email ? extractDomainFromEmail(email) : null;
 
                     // A consent column that plainly says yes is the person's consent on record; no column or any other
                     // value records nothing. The proof is the row's own proof cell when it has one.
-                    const rowConsent = consentKey && isAffirmative(row[consentKey])
+                    const rowConsent = email && consentKey && isAffirmative(row[consentKey])
                         ? {
                             notes: "Consent column in a CSV import",
                             proof: (consentProofKey && row[consentProofKey]?.trim()) || "CSV import: consent column said yes",
@@ -168,13 +170,13 @@ class CSVIngestionService {
 
                     if (existing) {
                         await recordRowConsent(existing.id);
-                        if (teamId && (!existing.email || campaignId)) {
+                        if (teamId && ((email && !existing.email) || campaignId)) {
                             const { onLeadHumanAction } = await import("@/modules/inbox/replySubsequenceService");
                             await onLeadHumanAction(teamId, existing.id, consent?.userId ?? null, "csv_update");
                         }
                     }
 
-                    if (existing && !existing.email) {
+                    if (existing && email && !existing.email) {
                         const filledDomain = existing.domain || domain || undefined;
                         await prisma.lead.update({ where: { id: existing.id }, data: { email, domain: filledDomain } });
                         await recordLeadDataSources([
@@ -228,19 +230,21 @@ class CSVIngestionService {
                             teamId: teamId || undefined,
                             campaignId: campaignId || undefined,
                             status: "NEW",
+                            // Marks the lead as waiting for an email lookup.
+                            ...(email ? {} : { source: "csv_import" }),
                         }
                     });
 
-                    const provenance: Parameters<typeof recordLeadDataSources>[0] = [
-                        { leadId: createdLead.id, field: "email", source: "CSV_IMPORT", value: email },
-                    ];
+                    const provenance: Parameters<typeof recordLeadDataSources>[0] = email
+                        ? [{ leadId: createdLead.id, field: "email", source: "CSV_IMPORT", value: email }]
+                        : [{ leadId: createdLead.id, field: "linkedIn", source: "CSV_IMPORT", value: linkedIn! }];
                     if (company) provenance.push({ leadId: createdLead.id, field: "company", source: "CSV_IMPORT", value: company });
                     if (domain) provenance.push({ leadId: createdLead.id, field: "domain", source: "CSV_IMPORT", value: domain });
                     await recordLeadDataSources(provenance);
 
                     if (rowConsent) {
                         await recordRowConsent(createdLead.id);
-                    } else if (consent?.hasConsent) {
+                    } else if (email && consent?.hasConsent) {
                         // DPDP Act 2023 / GDPR: log the importer's attestation of consent to the ledger.
                         // Non-blocking: recordCaptureConsent never throws into the row's lead creation.
                         await recordCaptureConsent({
