@@ -4,6 +4,7 @@ const { mockGetCurrentContext, mockPrisma } = vi.hoisted(() => ({
     mockGetCurrentContext: vi.fn(),
     mockPrisma: {
         lead: { updateMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn() },
+        teamMember: { findFirst: vi.fn() },
     },
 }));
 
@@ -29,6 +30,7 @@ describe("PATCH /api/leads/[id] - campaignId reassignment is not allowed", () =>
         mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-1" });
         mockPrisma.lead.updateMany.mockResolvedValue({ count: 1 });
         mockPrisma.lead.findUnique.mockResolvedValue({ id: "lead-1" });
+        mockPrisma.teamMember.findFirst.mockResolvedValue({ role: "member" });
     });
 
     it("strips a caller-supplied campaignId from the update payload", async () => {
