@@ -67,16 +67,9 @@ export async function deleteLeadsWithRecords(
                 where: { id: { in: attempted.map((email) => email.id) } },
                 data: { leadId: null, subject: "", body: "" },
             });
-            // The SENT event carries its own copy of the subject.
-            const copies = await tx.emailEvent.findMany({
-                where: { emailId: { in: attempted.map((email) => email.id) }, type: "SENT" },
-                select: { id: true, payload: true },
-            });
-            for (const { id, payload } of copies) {
-                if (payload && typeof payload === "object" && !Array.isArray(payload) && "subject" in payload) {
-                    await tx.emailEvent.update({ where: { id }, data: { payload: { ...payload, subject: "" } } });
-                }
-            }
+            // The SENT event carries its own copy of the subject. One statement, however many were sent.
+            await tx.$executeRaw`UPDATE "EmailEvent" SET "payload" = jsonb_set("payload", '{subject}', '""'::jsonb)
+                WHERE "emailId" = ANY(${attempted.map((email) => email.id)}) AND "type" = 'SENT' AND "payload" -> 'subject' IS NOT NULL`;
         }
         await tx.email.deleteMany({ where: byLead }); // what is left was never sent
 

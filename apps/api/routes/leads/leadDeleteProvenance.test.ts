@@ -28,7 +28,6 @@ const { db, mockPrisma, CHILDREN, locks } = vi.hoisted(() => {
             rows.forEach((row) => Object.assign(row, data));
             return { count: rows.length };
         },
-        update: async ({ where, data }: any) => Object.assign(db[name]!.find((row) => matches(row, where))!, data),
         deleteMany: async ({ where }: any) => {
             const doomed = db[name]!.filter((row) => matches(row, where));
             if (name === "lead") {
@@ -48,6 +47,13 @@ const { db, mockPrisma, CHILDREN, locks } = vi.hoisted(() => {
     mockPrisma.$queryRaw = async (sql: TemplateStringsArray, ...values: unknown[]) => {
         locks.push({ sql: sql.join("?"), values, leads: db.lead!.length });
         return [];
+    };
+    // Stands in for the one statement that blanks subjects; deleteLeads.db.test.ts runs the real SQL.
+    mockPrisma.$executeRaw = async (_sql: TemplateStringsArray, emailIds: string[]) => {
+        for (const event of db.emailEvent!) {
+            if (emailIds.includes(event.emailId) && event.type === "SENT" && event.payload?.subject !== undefined) event.payload = { ...event.payload, subject: "" };
+        }
+        return 0;
     };
     mockPrisma.$transaction = async (run: (tx: any) => Promise<unknown>) => {
         const snapshot = structuredClone(db);
