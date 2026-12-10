@@ -105,6 +105,16 @@ describe("linkedInSignIn - a LinkedIn profile not connected to any account", () 
         expect(mockSyncGoogleUserToApp).not.toHaveBeenCalled();
     });
 
+    it("looks the email up literally, with _ and % escaped", async () => {
+        mockPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+
+        await linkedInSignIn("li-sub", { ...verified, email: "a_b%c@example.com" });
+
+        expect(mockPrisma.user.findFirst).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { email: { equals: String.raw`a\_b\%c@example.com`, mode: "insensitive" } } })
+        );
+    });
+
     it("is sent to Settings when someone is already signed in, before any account is created", async () => {
         mockGetToken.mockResolvedValue({ sub: "user-7" });
         mockPrisma.user.findUnique.mockResolvedValue({ id: "user-7" });

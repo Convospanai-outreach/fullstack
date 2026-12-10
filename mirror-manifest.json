@@ -5,6 +5,7 @@
     "lib/ai/approvalWorkflow.ts",
     "lib/ai/piiMask.ts",
     "lib/apiRateLimit.ts",
+    "lib/crm/emailMatch.ts",
     "lib/governance/PIIScrubber.ts",
     "lib/governance/limits.ts",
     "lib/leadOptOut.ts",

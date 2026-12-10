@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { verifyLinkToken } from "./linkToken";
+import { sameEmail } from "@/lib/crm/emailMatch";
 
 // A landing page sign-up that came through a keyword auto-reply link (?t=, linkToken.ts) is
 // merged into the lead that auto-reply went to: the DM/comment person and the sign-up become
@@ -40,8 +41,8 @@ export async function mergeSignupIntoSocialLead(signUp: SignUp, campaignId?: str
     const email = clean(signUp.email)?.toLowerCase();
     if (email && lead.email && lead.email.toLowerCase() !== email) return null;
     const addingEmail = Boolean(email && !lead.email);
-    if (addingEmail) {
-        const other = await prisma.lead.findFirst({ where: { teamId, email: { equals: email, mode: "insensitive" }, id: { not: lead.id } }, select: { id: true } });
+    if (email && addingEmail) {
+        const other = await prisma.lead.findFirst({ where: { teamId, email: sameEmail(email), id: { not: lead.id } }, select: { id: true } });
         if (other) return null;
     }
 

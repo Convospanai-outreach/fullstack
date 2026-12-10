@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/db";
+import { sameEmail } from "@/lib/crm/emailMatch";
 
 // Any team: a verified payment ends the buyer's live email sequences (stopBuyerSequences below).
 // Creator funnel checkout hooks (teams with the flag on):
@@ -30,7 +31,7 @@ function normalEmail(email: string | null | undefined) {
 
 async function findLeadByEmail(teamId: string, email: string) {
     return prisma.lead.findFirst({
-        where: { teamId, email: { equals: email, mode: "insensitive" } },
+        where: { teamId, email: sameEmail(email) },
         orderBy: { createdAt: "asc" },
         select: { id: true },
     });
@@ -104,10 +105,10 @@ async function stopBuyerSequences(teamId: string, orderId: string) {
     if (!order) return;
     const email = normalEmail(order.customerEmail);
     // Every lead the team has with the buyer's email (duplicates happen), plus the order's own lead.
-    const sameEmail = email
-        ? await prisma.lead.findMany({ where: { teamId, email: { equals: email, mode: "insensitive" } }, select: { id: true } })
+    const matches = email
+        ? await prisma.lead.findMany({ where: { teamId, email: sameEmail(email) }, select: { id: true } })
         : [];
-    const leadIds = [...new Set([...(order.leadId ? [order.leadId] : []), ...sameEmail.map((lead) => lead.id)])];
+    const leadIds = [...new Set([...(order.leadId ? [order.leadId] : []), ...matches.map((lead) => lead.id)])];
     if (leadIds.length === 0) return;
     const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
     for (const leadId of leadIds) await SequenceService.stopEnrollmentsForLead(teamId, leadId, "EXIT_NURTURE_PURCHASED");

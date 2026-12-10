@@ -11,8 +11,8 @@ const DB_FIELDS = [
     { key: "fullName", label: "Full name" },
     { key: "email", label: "Email" },
     { key: "company", label: "Company" },
-    { key: "role", label: "Role / job title" },
-    { key: "linkedin", label: "LinkedIn" },
+    { key: "jobTitle", label: "Role / job title" },
+    { key: "linkedIn", label: "LinkedIn" },
     { key: "location", label: "Location" }
 ];
 

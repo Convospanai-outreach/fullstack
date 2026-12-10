@@ -13,6 +13,7 @@ import {
     maybeSendInviteEmail
 } from "@/lib/invitations";
 import { checkSeatsAvailable, SEATS_FULL_MESSAGE } from "@/lib/teamSeats";
+import { sameEmail } from "@/lib/crm/emailMatch";
 
 type AdminActor = {
     id: string;
@@ -160,7 +161,7 @@ export async function POST(req: NextRequest) {
 
     const prisma = await loadPrisma();
     const existingMember = await prisma.teamMember.findFirst({
-        where: { teamId, email: { equals: email, mode: "insensitive" } }
+        where: { teamId, email: sameEmail(email) }
     });
     if (existingMember && isTakenSeat(existingMember)) {
         return NextResponse.json({ error: "This person is already a member of the team." }, { status: 409 });
@@ -291,7 +292,7 @@ async function handleBulkInvite(actor: AdminActor, body: any) {
 
     const results = await Promise.all(emails.map(async (email) => {
         try {
-            const existingMember = await prisma.teamMember.findFirst({ where: { teamId, email: { equals: email, mode: "insensitive" } } });
+            const existingMember = await prisma.teamMember.findFirst({ where: { teamId, email: sameEmail(email) } });
             if (existingMember && isTakenSeat(existingMember)) {
                 return { email, ok: false as const, error: "Already a member of this team" };
             }

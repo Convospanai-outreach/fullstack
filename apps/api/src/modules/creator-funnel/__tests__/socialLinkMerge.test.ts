@@ -78,6 +78,11 @@ describe("mergeSignupIntoSocialLead", () => {
         expect(mockDb.lead.updateMany).not.toHaveBeenCalled();
     });
 
+    it("looks for another lead with the literal email, with _ escaped", async () => {
+        await mergeSignupIntoSocialLead(signUp({ email: "a_b@example.com" }));
+        expect(mockDb.lead.findFirst).toHaveBeenCalledWith({ where: { teamId: "team-a", email: { equals: String.raw`a\_b@example.com`, mode: "insensitive" }, id: { not: "lead-1" } }, select: { id: true } });
+    });
+
     it("falls back when the lead changed under it", async () => {
         mockDb.lead.updateMany.mockResolvedValue({ count: 0 });
         await expect(mergeSignupIntoSocialLead(signUp())).resolves.toBeNull();
