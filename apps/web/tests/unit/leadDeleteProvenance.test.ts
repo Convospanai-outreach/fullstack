@@ -7,6 +7,8 @@ vi.mock("../../../../packages/db/leadDeletion", () => ({ deleteLeadsWithRecords:
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/auth", () => ({ getCurrentContext: async () => ({ teamId: "team-1", userId: "user-1" }) }));
 
+vi.mock("@/lib/permissions", () => ({ checkTeamPermission: async () => true, TeamRole: { MEMBER: "member" } }));
+
 import { DELETE } from "@/app/api/leads/[id]/route";
 import { bulkService } from "@/modules/bulk/service/BulkService";
 
