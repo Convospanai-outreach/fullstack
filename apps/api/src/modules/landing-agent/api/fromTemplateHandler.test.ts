@@ -114,3 +114,26 @@ describe("POST /landing-agent/campaigns/from-template with a page address", () =
         expect(mockCreate).not.toHaveBeenCalled();
     });
 });
+
+describe("POST /landing-agent/campaigns/from-template with a domain", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockGetContext.mockResolvedValue({ userId: "user-1", teamId: "team-1" });
+        mockAuthorizeRole.mockResolvedValue(undefined);
+        mockCreate.mockResolvedValue({ campaignId: "lc-1", pageId: "lp-1" });
+    });
+
+    it("passes a chosen domain through, lower-cased and trimmed", async () => {
+        const res = await postCampaignFromTemplate(request({ templateId: "free-guide", name: "Spring guide", path: "spring-guide", domain: " Offers.Acme.com " }));
+
+        expect(res.status).toBe(201);
+        expect(mockCreate.mock.calls[0]?.[0].domain).toBe("offers.acme.com");
+    });
+
+    it("rejects an empty domain and creates nothing", async () => {
+        const res = await postCampaignFromTemplate(request({ templateId: "free-guide", name: "Spring guide", domain: "" }));
+
+        expect(res.status).toBe(400);
+        expect(mockCreate).not.toHaveBeenCalled();
+    });
+});

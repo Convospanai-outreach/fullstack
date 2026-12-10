@@ -7,7 +7,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { landingAgentApi } from "@/modules/landing-agent/service/landingAgentApi";
 import type { LandingCampaignSummary } from "@/modules/landing-agent/types";
 import { galleryTemplates } from "./landingTemplateGallery";
-import { pageLink, readShownDomain, shownDomain, validatePagePath, writeShownDomain } from "./landingPageAddress";
+import { linkDomain, pageLink, readShownDomain, shownDomain, suggestPagePath, validatePagePath, writeShownDomain } from "./landingPageAddress";
 
 // Where a landing campaign picks up again: the editor once a page exists, else the step it stopped at.
 export function nextStep(campaign: LandingCampaignSummary): { href: string; label: string; status: string } {
@@ -37,6 +37,10 @@ export default function LandingPageList() {
     const [chosenDomain, setChosenDomain] = useState<string | null>(() => readShownDomain());
     const [error, setError] = useState<string | null>(null);
     const [newPath, setNewPath] = useState("");
+    // Until the user types a path, the field shows a suggestion made from the chosen template's name.
+    const [pathTouched, setPathTouched] = useState(false);
+    const [newDomain, setNewDomain] = useState<string | null>(null);
+    const [domainError, setDomainError] = useState<string | null>(null);
     const [newTemplateId, setNewTemplateId] = useState(TEMPLATES[0]?.id ?? "");
     const [creating, setCreating] = useState(false);
     const [createError, setCreateError] = useState<string | null>(null);
@@ -45,6 +49,10 @@ export default function LandingPageList() {
     const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
 
     const shown = shownDomain(domains, chosenDomain ?? liveDomain);
+    const takenPaths = (campaigns ?? []).flatMap((campaign) => campaign.pages.map((page) => page.slug));
+    const newTemplateName = TEMPLATES.find((t) => t.id === newTemplateId)?.name ?? "";
+    const pathValue = pathTouched ? newPath : suggestPagePath(newTemplateName, takenPaths);
+    const newPageDomain = shownDomain(domains, newDomain ?? shown);
 
     async function load() {
         try {
@@ -62,7 +70,7 @@ export default function LandingPageList() {
     }, []);
 
     async function createDraft() {
-        const checked = validatePagePath(newPath);
+        const checked = validatePagePath(pathValue);
         if (!checked.ok) {
             setCreateError(checked.error);
             return;
@@ -75,8 +83,14 @@ export default function LandingPageList() {
         setCreating(true);
         setCreateError(null);
         try {
-            await landingAgentApi.createCampaignFromTemplate({ templateId: template.id, name: `${template.name} (/${checked.path})`, path: checked.path });
+            await landingAgentApi.createCampaignFromTemplate({
+                templateId: template.id,
+                name: `${template.name} (/${checked.path})`,
+                path: checked.path,
+                ...(newPageDomain ? { domain: newPageDomain } : {}),
+            });
             setNewPath("");
+            setPathTouched(false);
             await load();
         } catch (err) {
             setCreateError(err instanceof Error ? err.message : "Could not create the page.");
@@ -102,9 +116,19 @@ export default function LandingPageList() {
         }
     }
 
-    async function copyLink(slug: string) {
+    async function savePageDomain(campaignId: string, pageId: string, domain: string | null) {
+        setDomainError(null);
         try {
-            await navigator.clipboard.writeText(pageLink(shown, slug));
+            await landingAgentApi.setPageDomain(campaignId, pageId, domain);
+            await load();
+        } catch (err) {
+            setDomainError(err instanceof Error ? err.message : "Could not change the page's domain.");
+        }
+    }
+
+    async function copyLink(domain: string | null, slug: string) {
+        try {
+            await navigator.clipboard.writeText(pageLink(domain, slug));
             setCopiedSlug(slug);
         } catch {
             setCopiedSlug(null);
@@ -127,19 +151,39 @@ export default function LandingPageList() {
 
             <GlassCard className="p-6 space-y-3">
                 <h2 className="text-base font-semibold text-foreground">New page at /something</h2>
-                <p className="text-sm text-muted-foreground">Choose a template and a path. The page is saved as a draft and goes live only when you publish it.</p>
+                <p className="text-sm text-muted-foreground">Choose a template, a domain and a path. The page is saved as a draft and goes live only when you publish it.</p>
                 <div className="flex flex-wrap items-end gap-3">
                     <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                         Path
                         <input
                             aria-label="New page path"
-                            value={newPath}
+                            value={pathValue}
                             maxLength={63}
                             placeholder="spring-guide"
-                            onChange={(e) => setNewPath(e.target.value)}
+                            onChange={(e) => {
+                                setPathTouched(true);
+                                setNewPath(e.target.value);
+                            }}
                             className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
                         />
                     </label>
+                    {domains.length > 0 ? (
+                        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                            Domain
+                            <select
+                                aria-label="New page domain"
+                                value={newPageDomain ?? ""}
+                                onChange={(e) => setNewDomain(e.target.value)}
+                                className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                            >
+                                {domains.map((domain) => (
+                                    <option key={domain} value={domain}>
+                                        {domain}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    ) : null}
                     <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                         Template
                         <select
@@ -159,6 +203,7 @@ export default function LandingPageList() {
                         {creating ? "Creating..." : "Create draft"}
                     </Button>
                 </div>
+                <p className="text-xs text-muted-foreground">Address: {newPageDomain ? `${newPageDomain}/${pathValue}` : `/p/${pathValue}`}</p>
                 {createError ? (
                     <p role="alert" className="text-sm text-destructive">
                         {createError}
@@ -168,7 +213,7 @@ export default function LandingPageList() {
 
             {domains.length > 0 ? (
                 <label className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    Show addresses on
+                    Pages without their own domain use
                     <select
                         aria-label="Domain"
                         value={shown ?? ""}
@@ -187,6 +232,11 @@ export default function LandingPageList() {
                 </label>
             ) : null}
 
+            {domainError ? (
+                <p role="alert" className="text-sm text-destructive">
+                    {domainError}
+                </p>
+            ) : null}
             {error ? <GlassCard className="p-8 text-destructive">{error}</GlassCard> : null}
             {!error && campaigns === null ? <GlassCard className="p-8 text-muted-foreground">Loading landing pages...</GlassCard> : null}
             {campaigns?.length === 0 ? <GlassCard className="p-8 text-muted-foreground">No landing pages yet.</GlassCard> : null}
@@ -198,12 +248,13 @@ export default function LandingPageList() {
                             const page = campaign.pages[0];
                             const step = nextStep(campaign);
                             const editingThis = editing !== null && page !== undefined && editing.pageId === page.id;
+                            const rowDomain = linkDomain(page?.domain, domains, shown);
                             return (
                                 <li key={campaign.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                                     <div className="min-w-0">
                                         <p className="truncate font-medium text-foreground">{page?.title || campaign.name}</p>
                                         {page ? (
-                                            <p className="mt-1 truncate text-xs text-foreground">{shown ? `${shown}/${page.slug}` : `/p/${page.slug}`}</p>
+                                            <p className="mt-1 truncate text-xs text-foreground">{rowDomain ? `${rowDomain}/${page.slug}` : `/p/${page.slug}`}</p>
                                         ) : null}
                                         <p className="mt-1 text-xs text-muted-foreground">
                                             {step.status} · {campaign._count.leads} sign-up{campaign._count.leads === 1 ? "" : "s"} · edited{" "}
@@ -240,14 +291,29 @@ export default function LandingPageList() {
                                         ) : null}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
+                                        {page && domains.length > 1 ? (
+                                            <select
+                                                aria-label="Page domain"
+                                                value={page.domain && domains.includes(page.domain) ? page.domain : ""}
+                                                onChange={(e) => void savePageDomain(campaign.id, page.id, e.target.value || null)}
+                                                className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                                            >
+                                                <option value="">Default ({shown})</option>
+                                                {domains.map((domain) => (
+                                                    <option key={domain} value={domain}>
+                                                        {domain}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        ) : null}
                                         {page?.status === "published" ? (
                                             <>
                                                 <Button asChild variant="outline">
-                                                    <a href={pageLink(shown, page.slug)} target="_blank" rel="noopener noreferrer">
+                                                    <a href={pageLink(rowDomain, page.slug)} target="_blank" rel="noopener noreferrer">
                                                         View live
                                                     </a>
                                                 </Button>
-                                                <Button variant="outline" onClick={() => copyLink(page.slug)}>
+                                                <Button variant="outline" onClick={() => copyLink(rowDomain, page.slug)}>
                                                     {copiedSlug === page.slug ? "Copied" : "Copy link"}
                                                 </Button>
                                             </>

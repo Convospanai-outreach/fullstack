@@ -238,7 +238,17 @@ async function getCampaignOrThrow(campaignId: string, teamId: string) {
 // OPEN-99/109/110/118/120/121/122/123/127. A page/campaign id resolved through
 // getCampaignOrThrow is already team-owned at call time, so this is
 // defense-in-depth, not currently exploitable.
-async function updateOwnedPage(id: string, teamId: string, data: Prisma.LandingPageUpdateInput) {
+// The id of one of the team's active connected domains, else a 400. Every active domain serves every
+// published page, so a page's domain only decides which address the app shows and links to.
+async function activeDomainIdOrThrow(teamId: string, domain: string): Promise<string> {
+    const record = await prisma.customDomain.findFirst({ where: { teamId, domain, status: "active" }, select: { id: true } });
+    if (!record) {
+        throw new APIError("That domain isn't connected and active for this team. Add it in Settings → Branding first.", 400, "VALIDATION_ERROR");
+    }
+    return record.id;
+}
+
+async function updateOwnedPage(id: string, teamId: string, data: Prisma.LandingPageUncheckedUpdateManyInput) {
     const result = await prisma.landingPage.updateMany({ where: { id, teamId }, data });
     if (result.count === 0) {
         throw new Error("Landing page not found");
@@ -324,6 +334,7 @@ export const landingAgentService = {
         templateId: string;
         name: string;
         path?: string;
+        domain?: string;
         env?: Record<string, string | undefined>;
     }) {
         const template = getLandingTemplate(input.templateId);
@@ -345,6 +356,7 @@ export const landingAgentService = {
             await assertAddressFree(input.path);
         }
         const slug = input.path ?? (await generateUniqueSlug(name));
+        const customDomainId = input.domain ? await activeDomainIdOrThrow(input.teamId, input.domain) : undefined;
         return prisma.$transaction(async (tx) => {
             // The team's default audience, created on first use. The team can rename or edit it in the
             // ICP Builder. A landing campaign needs an ICP; this keeps the template path free of one.
@@ -380,6 +392,7 @@ export const landingAgentService = {
                     status: "draft",
                     version: 1,
                     renderedJson,
+                    ...(customDomainId ? { customDomainId } : {}),
                 },
             });
             return { campaignId: campaign.id, pageId: page.id };
@@ -424,7 +437,7 @@ export const landingAgentService = {
                 pages: {
                     orderBy: { createdAt: "desc" },
                     take: 1,
-                    select: { id: true, slug: true, title: true, status: true, updatedAt: true, draftRenderedJson: true },
+                    select: { id: true, slug: true, title: true, status: true, updatedAt: true, draftRenderedJson: true, customDomain: { select: { domain: true, status: true } } },
                 },
                 _count: { select: { wireframeOptions: true, leads: true } },
             },
@@ -448,8 +461,10 @@ export const landingAgentService = {
         }
         return campaigns.map((campaign) => ({
             ...campaign,
-            pages: campaign.pages.map(({ draftRenderedJson, ...page }) => ({
+            pages: campaign.pages.map(({ draftRenderedJson, customDomain, ...page }) => ({
                 ...page,
+                // The page's chosen domain while it is still active; null means the team's default domain.
+                domain: customDomain?.status === "active" ? customDomain.domain : null,
                 hasUnpublishedChanges: draftRenderedJson != null,
                 autoReplies: autoRepliesByPage.get(page.id) ?? { total: 0, active: 0 },
             })),
@@ -805,6 +820,19 @@ export const landingAgentService = {
         }
         await assertAddressFree(path, page.id);
         return updateOwnedPage(page.id, input.teamId, { slug: path }).catch(rethrowAddressTaken);
+    },
+
+    // Picks the connected domain a page's links use (null = the team's default). Allowed after publishing:
+    // every active domain already serves the page, so nothing is pushed again.
+    async setPageDomain(input: { teamId: string; campaignId: string; pageId: string; domain: string | null }) {
+        const campaign = await getCampaignOrThrow(input.campaignId, input.teamId);
+        const page = campaign.pages.find((p) => p.id === input.pageId);
+        if (!page) {
+            throw new Error("Landing page not found");
+        }
+        const customDomainId = input.domain ? await activeDomainIdOrThrow(input.teamId, input.domain) : null;
+        await updateOwnedPage(page.id, input.teamId, { customDomainId });
+        return { id: page.id, domain: input.domain };
     },
 
     // Throws away unpublished edits; the live page is unchanged and not pushed again.

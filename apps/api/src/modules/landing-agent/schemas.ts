@@ -58,10 +58,19 @@ export const landingPagePathSchema = z
     .regex(/^[a-z0-9][a-z0-9-]{1,62}$/, "Use 2 to 63 letters, numbers or hyphens, starting with a letter or number.")
     .refine((path) => !isReservedPath(path), RESERVED_PATH_MESSAGE);
 
+// A connected domain, as the team's CustomDomain rows store it. The service checks it is one of the team's active ones.
+const pageDomainSchema = z.string().trim().toLowerCase().min(1).max(253);
+
 export const createLandingFromTemplateSchema = z.object({
     templateId: z.string().max(60).refine((id) => getLandingTemplate(id) !== undefined, "Unknown template"),
     name: z.string().trim().min(1).max(200),
     path: landingPagePathSchema.optional(),
+    domain: pageDomainSchema.optional(),
+});
+
+// null clears the choice: the page's links then use the team's default domain.
+export const setPageDomainSchema = z.object({
+    domain: pageDomainSchema.nullable(),
 });
 
 // Any length here: the service checks the format only after it has confirmed the path is not the page's

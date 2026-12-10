@@ -34,6 +34,25 @@ export function shownDomain(domains: readonly string[], preferred: string | null
     return domains[0] ?? null;
 }
 
+// The domain one page's links use: its own while the team still has it, else the list's domain.
+export function linkDomain(pageDomain: string | null | undefined, domains: readonly string[], listDomain: string | null): string | null {
+    if (pageDomain && domains.includes(pageDomain)) return pageDomain;
+    return listDomain;
+}
+
+// A suggested path for a new page, made from a name such as the template's. `taken` holds the team's
+// existing page paths. The result must always pass validatePagePath: the form saves it as it is.
+export function suggestPagePath(source: string, taken: readonly string[]): string {
+    // Cut to 50 so a "-NN" suffix still fits the 63-character limit.
+    const cut = source.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50).replace(/-+$/, "");
+    const base = cut.length >= 2 ? cut : "page";
+    const used = (path: string) => taken.includes(path) || RESERVED_PATHS.includes(path);
+    if (!used(base)) return base;
+    let n = 2;
+    while (used(`${base}-${n}`)) n += 1;
+    return `${base}-${n}`;
+}
+
 // The domain the list was last set to show. The browser does not know the team id, so this is one key per browser;
 // a value that is not one of the team's domains is ignored by shownDomain, so another team's value does no harm.
 export const SHOWN_DOMAIN_KEY = "cmf.landing.shownDomain";

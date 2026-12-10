@@ -7,6 +7,7 @@ const { mockPrisma } = vi.hoisted(() => ({
         landingCampaign: { create: vi.fn() },
         landingPage: { findUnique: vi.fn(), create: vi.fn() },
         landingExperiment: { findUnique: vi.fn().mockResolvedValue(null) },
+        customDomain: { findFirst: vi.fn() },
         $transaction: vi.fn(),
     },
 }));
@@ -171,5 +172,44 @@ describe("landingAgentService.createCampaignFromTemplate with a page address", (
         const attempt = landingAgentService.createCampaignFromTemplate(createInput({ path: "spring-guide" }));
 
         await expect(attempt).rejects.toMatchObject({ message: "This web address is taken. Try another.", statusCode: 409 });
+    });
+});
+
+describe("landingAgentService.createCampaignFromTemplate with a domain", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockPrisma) => unknown) => fn(mockPrisma));
+        mockPrisma.iCP.findFirst.mockResolvedValue({ id: "icp-1" });
+        mockPrisma.landingCampaign.create.mockResolvedValue({ id: "lc-1" });
+        mockPrisma.landingPage.findUnique.mockResolvedValue(null);
+        mockPrisma.landingPage.create.mockResolvedValue({ id: "lp-1" });
+        mockPrisma.customDomain.findFirst.mockResolvedValue({ id: "cd-2" });
+    });
+
+    it("ties the new page to the chosen active domain of the team", async () => {
+        await landingAgentService.createCampaignFromTemplate(createInput({ path: "spring-guide", domain: "offers.acme.com" }));
+
+        expect(mockPrisma.customDomain.findFirst).toHaveBeenCalledWith({
+            where: { teamId: "team-1", domain: "offers.acme.com", status: "active" },
+            select: { id: true },
+        });
+        expect(mockPrisma.landingPage.create.mock.calls[0]?.[0]?.data.customDomainId).toBe("cd-2");
+    });
+
+    it("refuses a domain the team has not connected, and creates nothing", async () => {
+        mockPrisma.customDomain.findFirst.mockResolvedValue(null);
+
+        const attempt = landingAgentService.createCampaignFromTemplate(createInput({ domain: "other-team.com" }));
+
+        await expect(attempt).rejects.toMatchObject({ statusCode: 400 });
+        expect(mockPrisma.landingCampaign.create).not.toHaveBeenCalled();
+        expect(mockPrisma.landingPage.create).not.toHaveBeenCalled();
+    });
+
+    it("leaves the page on the team's default domain when none is chosen", async () => {
+        await landingAgentService.createCampaignFromTemplate(createInput());
+
+        expect(mockPrisma.customDomain.findFirst).not.toHaveBeenCalled();
+        expect(mockPrisma.landingPage.create.mock.calls[0]?.[0]?.data.customDomainId).toBeUndefined();
     });
 });

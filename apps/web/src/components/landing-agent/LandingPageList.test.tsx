@@ -3,17 +3,18 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockListCampaigns, mockCreateFromTemplate, mockSetPageSlug } = vi.hoisted(() => ({
+const { mockListCampaigns, mockCreateFromTemplate, mockSetPageSlug, mockSetPageDomain } = vi.hoisted(() => ({
     mockListCampaigns: vi.fn(),
     mockCreateFromTemplate: vi.fn(),
     mockSetPageSlug: vi.fn(),
+    mockSetPageDomain: vi.fn(),
 }));
 vi.mock("@/modules/landing-agent/service/landingAgentApi", () => ({
-    landingAgentApi: { listCampaigns: mockListCampaigns, createCampaignFromTemplate: mockCreateFromTemplate, setPageSlug: mockSetPageSlug },
+    landingAgentApi: { listCampaigns: mockListCampaigns, createCampaignFromTemplate: mockCreateFromTemplate, setPageSlug: mockSetPageSlug, setPageDomain: mockSetPageDomain },
 }));
 
 import LandingPageList from "./LandingPageList";
-import { SHOWN_DOMAIN_KEY } from "./landingPageAddress";
+import { SHOWN_DOMAIN_KEY, suggestPagePath } from "./landingPageAddress";
 
 const campaign = (autoReplies: { total: number; active: number } | undefined) => ({
     id: "campaign-1",
@@ -232,5 +233,92 @@ describe("LandingPageList addresses, domains and new pages", () => {
         await renderList(container, root);
 
         expect(Array.from(container.querySelectorAll("button")).some((b) => b.textContent === "Change address")).toBe(false);
+    });
+});
+
+describe("LandingPageList per-page domain", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+
+    beforeEach(() => {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
+        window.localStorage?.removeItem(SHOWN_DOMAIN_KEY);
+        mockCreateFromTemplate.mockReset();
+        mockSetPageDomain.mockReset();
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+        mockListCampaigns.mockReset();
+    });
+
+    const DOMAINS = { liveDomain: "yourbrand.com", domains: ["yourbrand.com", "offers.yourbrand.com"] };
+    const guideOn = (domain: string | null) => ({ ...publishedGuide, pages: [{ ...publishedGuide.pages[0]!, domain }] });
+
+    it("shows and links a page on its own domain, whatever the list default is", async () => {
+        mockListCampaigns.mockResolvedValue({ campaigns: [guideOn("offers.yourbrand.com")], ...DOMAINS });
+
+        await renderList(container, root);
+
+        expect(container.textContent).toContain("offers.yourbrand.com/guide");
+        expect(linkWithText(container, "View live")?.getAttribute("href")).toBe("https://offers.yourbrand.com/guide");
+    });
+
+    it("saves a page's domain from its row, and Default clears it", async () => {
+        mockListCampaigns.mockResolvedValue({ campaigns: [guideOn(null)], ...DOMAINS });
+        mockSetPageDomain.mockResolvedValue({ id: "page-2", domain: "offers.yourbrand.com" });
+        await renderList(container, root);
+
+        const picker = container.querySelector<HTMLSelectElement>('select[aria-label="Page domain"]')!;
+        await act(async () => setFieldValue(picker, "offers.yourbrand.com"));
+        expect(mockSetPageDomain).toHaveBeenCalledWith("campaign-2", "page-2", "offers.yourbrand.com");
+
+        await act(async () => setFieldValue(container.querySelector<HTMLSelectElement>('select[aria-label="Page domain"]')!, ""));
+        expect(mockSetPageDomain).toHaveBeenLastCalledWith("campaign-2", "page-2", null);
+    });
+
+    it("offers no per-page domain choice when the team has a single domain", async () => {
+        mockListCampaigns.mockResolvedValue({ campaigns: [guideOn(null)], liveDomain: "yourbrand.com", domains: ["yourbrand.com"] });
+
+        await renderList(container, root);
+
+        expect(container.querySelector('select[aria-label="Page domain"]')).toBeNull();
+    });
+
+    it("creates a new page on the chosen domain", async () => {
+        mockListCampaigns.mockResolvedValue({ campaigns: [], ...DOMAINS });
+        mockCreateFromTemplate.mockResolvedValue({ campaignId: "c-new", pageId: "p-new" });
+        await renderList(container, root);
+
+        await act(async () => setFieldValue(container.querySelector<HTMLSelectElement>('select[aria-label="New page domain"]')!, "offers.yourbrand.com"));
+        await act(async () => setFieldValue(container.querySelector<HTMLInputElement>('input[aria-label="New page path"]')!, "spring-guide"));
+        await act(async () => buttonWithText(container, "Create draft").click());
+
+        expect(mockCreateFromTemplate).toHaveBeenCalledWith(expect.objectContaining({ path: "spring-guide", domain: "offers.yourbrand.com" }));
+    });
+
+    it("sends no domain for a new page when the team has none", async () => {
+        mockListCampaigns.mockResolvedValue({ campaigns: [], liveDomain: null, domains: [] });
+        mockCreateFromTemplate.mockResolvedValue({ campaignId: "c-new", pageId: "p-new" });
+        await renderList(container, root);
+
+        await act(async () => setFieldValue(container.querySelector<HTMLInputElement>('input[aria-label="New page path"]')!, "spring-guide"));
+        await act(async () => buttonWithText(container, "Create draft").click());
+
+        expect(mockCreateFromTemplate.mock.calls[0]?.[0]).not.toHaveProperty("domain");
+    });
+
+    it("fills the path with a suggestion from the template until the user types one", async () => {
+        mockListCampaigns.mockResolvedValue({ campaigns: [], liveDomain: null, domains: [] });
+        await renderList(container, root);
+
+        const path = container.querySelector<HTMLInputElement>('input[aria-label="New page path"]')!;
+        const templateName = container.querySelector<HTMLSelectElement>('select[aria-label="Template"]')!.selectedOptions[0]!.textContent ?? "";
+        expect(path.value).not.toBe("");
+        expect(path.value).toBe(suggestPagePath(templateName, []));
     });
 });
