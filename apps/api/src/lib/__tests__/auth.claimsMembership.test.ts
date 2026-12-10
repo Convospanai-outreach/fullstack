@@ -7,8 +7,14 @@ vi.mock("@/lib/db", () => ({
         user: {
             findUnique: vi.fn(),
         },
+        teamMember: {
+            findFirst: vi.fn(),
+        },
     },
 }));
+
+const { auditLog } = vi.hoisted(() => ({ auditLog: vi.fn() }));
+vi.mock("@/modules/audit/auditService", () => ({ AuditService: { log: auditLog } }));
 
 vi.mock("@/lib/redis", () => ({ safeGet: vi.fn().mockResolvedValue(null), safeSet: vi.fn() }));
 
@@ -41,5 +47,16 @@ describe("team membership read in the NextAuth token callback", () => {
             orderBy: { createdAt: "asc" },
             take: 1,
         });
+    });
+
+    // Deactivation does not stop a user signing in, so the entry must not be lost.
+    test("still records a sign-in when no membership is active", async () => {
+        (prisma.teamMember.findFirst as Mock).mockImplementation(async (args: any) =>
+            args.where.status ? null : { teamId: "team_inactive" },
+        );
+
+        await authOptions.events!.signIn!({ user: { id: "user_2", email: "user_2@example.com" } } as any);
+
+        expect(auditLog.mock.calls[0]?.[0]).toBe("team_inactive");
     });
 });

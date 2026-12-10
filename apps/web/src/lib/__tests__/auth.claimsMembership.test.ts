@@ -64,4 +64,19 @@ describe("team membership reads in the NextAuth callbacks", () => {
 
         expect(auditLog.mock.calls[0]?.[0]).toBe("team_active");
     });
+
+    // Deactivation does not stop a user signing in, so the entry must not be lost.
+    it("still records sign-in and sign-out when no membership is active", async () => {
+        mockPrisma.teamMember.findFirst.mockImplementation(async (args: any) =>
+            args.where.status ? null : row("team_inactive", "ENTERPRISE_CORE", "outreach"),
+        );
+
+        await events.signIn({ user: { id: "u-in-off", email: "u-in-off@example.com" } });
+        await events.signOut({ token: { id: "u-out-off", email: "u-out-off@example.com" } });
+
+        expect(auditLog.mock.calls.map((call) => [call[0], call[2]])).toEqual([
+            ["team_inactive", "USER_LOGIN"],
+            ["team_inactive", "USER_LOGOUT"],
+        ]);
+    });
 });

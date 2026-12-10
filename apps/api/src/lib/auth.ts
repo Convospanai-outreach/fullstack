@@ -97,8 +97,12 @@ export const authOptions: NextAuthOptions = {
                     const { AuditService } = await import("@/modules/audit/auditService");
 
                     // Fetch user's team for logging context
+                    // Oldest active team; a deactivated user can still sign in, so fall back to any.
                     const membership = await prisma.teamMember.findFirst({
                         where: { userId: message.user.id, status: "active" },
+                        orderBy: { createdAt: "asc" }
+                    }) ?? await prisma.teamMember.findFirst({
+                        where: { userId: message.user.id },
                         orderBy: { createdAt: "asc" }
                     });
 
