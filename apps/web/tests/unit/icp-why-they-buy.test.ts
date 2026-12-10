@@ -35,6 +35,12 @@ describe("why-they-buy form", () => {
         expect(p.industries).toEqual(["SaaS"]);
     });
 
+    it("does not save a field holding only a currency sign or comma as zero", () => {
+        const c = whyTheyBuyCriteria({ ...EMPTY_WHY_THEY_BUY, revenueMin: "$", revenueMax: " , ", dealValue: "$" });
+        expect(c["revenue"]).toBeNull();
+        expect(c["dealValue"]).toBeNull();
+    });
+
     it("opens an older ICP with no signals picked, not the defaults", () => {
         expect(whyTheyBuyForm({ industry: "SaaS" }).challengeSignals).toEqual([]);
     });

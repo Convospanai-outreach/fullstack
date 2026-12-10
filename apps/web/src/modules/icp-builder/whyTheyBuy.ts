@@ -35,8 +35,10 @@ export const EMPTY_WHY_THEY_BUY: WhyTheyBuyForm = {
 };
 
 const toNumber = (text: string): number | undefined => {
-    const n = Number(text.replace(/[,\s$]/g, ""));
-    return text.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : undefined;
+    // Only the digits count: "$" or "," alone is an unfinished field, not zero.
+    const digits = text.replace(/[,\s$]/g, "");
+    const n = Number(digits);
+    return digits !== "" && Number.isFinite(n) && n >= 0 ? n : undefined;
 };
 
 function range(min: string, max: string): Range | undefined {
