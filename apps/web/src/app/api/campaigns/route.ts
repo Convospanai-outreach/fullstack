@@ -3,7 +3,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { createCampaignSchema } from "@/lib/validation/schemas";
 import { mailboxSendingHold } from "@/lib/email/mailboxReputationHold";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
-import { scoreLeadAgainstIcp, leadDataForIcpScoring } from "@/lib/icpScoring";
+import { icpFitUpdate } from "@/lib/icpScoring";
 import { internalErrorMessage } from "@/lib/internalError";
 import { applyStrategyInput, parseStrategyInput } from "@/lib/campaigns/strategies";
 
@@ -117,7 +117,7 @@ export async function POST(req: Request) {
         if (Array.isArray(leads) && leads.length > 0) {
             const attachedLeads = await prisma.lead.findMany({
                 where: { id: { in: leads }, teamId },
-                select: { id: true, jobTitle: true, enrichedData: true },
+                select: { id: true, jobTitle: true, location: true, enrichedData: true },
             });
             await Promise.all(
                 attachedLeads.map((lead) =>
@@ -125,7 +125,7 @@ export async function POST(req: Request) {
                         where: { id: lead.id },
                         data: {
                             campaignId: campaign.id,
-                            icpFitScore: scoreLeadAgainstIcp(icp.criteria, leadDataForIcpScoring(lead)),
+                            ...icpFitUpdate(icp.id, icp.criteria, lead),
                         },
                     })
                 )

@@ -1,45 +1,43 @@
-// Mirrors apps/api/src/modules/icp-builder/service/icpService.ts's scoreLead formula
-// exactly. apps/web and apps/api are separate deployables sharing one database (no
-// shared package for this), and this route already has the ICP row and the lead
-// rows in hand - computing here avoids an apps/api round-trip per lead.
-export function scoreLeadAgainstIcp(
-    criteria: any,
-    leadData: { industry?: string | null; jobTitle?: string | null; companySize?: number | null }
-): number {
-    let totalScore = 0;
+// ICP fit uses the rules both apps share (packages/db/icpFit.ts). The campaign routes have the ICP
+// row and the lead rows in hand, so they score here instead of an apps/api round-trip per lead.
+export {
+    icpFitWrite,
+    scoreLeadAgainstCriteria,
+    storedIcpFit,
+    priorityScore,
+    valuePotential,
+    readIcpProfile,
+    leadFactsFrom,
+    dealRole,
+    FIT_DIMENSIONS,
+    SIGNAL_KEYS,
+    SIGNAL_LABELS,
+    DEFAULT_CHALLENGE_SIGNALS,
+    DEFAULT_TRIGGER_SIGNALS,
+    DECISION_PROCESSES,
+    DECISION_PROCESS_LABELS,
+} from "../../../../packages/db/icpFit";
+export type {
+    IcpFit,
+    IcpProfile,
+    StoredIcpFit,
+    FitDimension,
+    FitStatus,
+    SignalKey,
+    DecisionProcess,
+    DealRole,
+    Range,
+} from "../../../../packages/db/icpFit";
 
-    if (criteria?.industries?.length > 0) {
-        if (criteria.industries.includes(leadData.industry)) totalScore += 30;
-    } else {
-        totalScore += 30;
-    }
+import type { Prisma } from "@/lib/db";
+import { icpFitWrite as write } from "../../../../packages/db/icpFit";
 
-    if (criteria?.jobTitles?.length > 0) {
-        const titleMatch = criteria.jobTitles.some((title: string) =>
-            leadData.jobTitle?.toLowerCase().includes(title.toLowerCase())
-        );
-        if (titleMatch) totalScore += 40;
-    } else {
-        totalScore += 40;
-    }
-
-    if (criteria?.companySize) {
-        const size = leadData.companySize;
-        if (typeof size === "number" && size >= criteria.companySize.min && size <= criteria.companySize.max) {
-            totalScore += 30;
-        }
-    } else {
-        totalScore += 30;
-    }
-
-    return totalScore;
-}
-
-export function leadDataForIcpScoring(lead: { jobTitle?: string | null; enrichedData?: unknown }) {
-    const enriched = (lead.enrichedData || {}) as Record<string, unknown>;
-    return {
-        jobTitle: lead.jobTitle ?? null,
-        industry: typeof enriched["industry"] === "string" ? (enriched["industry"] as string) : null,
-        companySize: typeof enriched["company_size"] === "number" ? (enriched["company_size"] as number) : null,
-    };
+/** Lead data to save after scoring a lead against its campaign's ICP. */
+export function icpFitUpdate(
+    icpId: string,
+    criteria: unknown,
+    lead: { jobTitle?: string | null; location?: string | null; enrichedData?: unknown },
+): { icpFitScore: number | null; enrichedData: Prisma.InputJsonObject } {
+    const { icpFitScore, enrichedData } = write(icpId, criteria, lead);
+    return { icpFitScore, enrichedData: enrichedData as Prisma.InputJsonObject };
 }

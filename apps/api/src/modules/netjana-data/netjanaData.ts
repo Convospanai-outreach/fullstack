@@ -6,7 +6,8 @@ import { recordLeadDataSources, type LeadDataSourceInput } from "@/lib/crm/leadD
 import { canonicalLinkedInProfileUrl, linkedInForStorage } from "@/lib/crm/linkedin";
 import { extractDomainFromEmail, tryNormalizeDomain } from "@/lib/crm/domain";
 import { sameEmail } from "@/lib/crm/emailMatch";
-import { readIcpCriteria } from "@/modules/icp-builder/service/icpCriteria";
+import { readIcpProfile } from "@/modules/icp-builder/service/icpCriteria";
+import { rescoreIcpLeads, SIGNAL_KEYS, type SignalKey, type StoredWebsiteSignals } from "@/modules/icp-builder/service/icpFit";
 
 export const NETJANA_MAX_IMPORT = 500;
 
@@ -39,8 +40,10 @@ const terms = (value: string | undefined, max: number) =>
 
 /** The search a saved ICP stands for, whichever of the saved shapes it has. */
 export function searchFromIcp(criteria: unknown): Required<NetjanaCriteria> {
-    const facts = readIcpCriteria(criteria);
-    return { industry: facts.industries.join(", "), role: facts.roles.join(", "), location: facts.geographies.join(", ") };
+    const icp = readIcpProfile(criteria);
+    // The buyer and the budget owner are both worth reaching. NetJana takes 6 roles at most.
+    const roles = [...new Set([...icp.roles, ...icp.budgetOwners])].slice(0, 6);
+    return { industry: icp.industries.join(", "), role: roles.join(", "), location: icp.geographies.join(", ") };
 }
 
 /** Any of the values within one criterion, all of the criteria together. */
@@ -128,6 +131,7 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
     const blocked = await prisma.suppressionEntry.findMany({ where: { teamId }, select: { email: true } });
     const suppressed = new Set(blocked.map((s) => s.email.toLowerCase()));
     const result = { received: contacts.length, created: 0, filled: 0, unchanged: 0, doNotContact: 0, unusable: 0 };
+    const touched: string[] = [];
 
     for (const contact of contacts) {
         const fields = toLeadFields(contact);
@@ -181,13 +185,108 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
             result.created++;
         }
 
+        touched.push(leadId);
         await recordLeadDataSources(
             Object.entries(written).map(([field, value]): LeadDataSourceInput => ({ leadId, field, source: "NETJANA", value })),
         );
     }
     if (campaignId) {
         const targetCount = await prisma.lead.count({ where: { campaignId } });
-        await prisma.campaign.update({ where: { id: campaignId }, data: { targetCount } });
+        const campaign = await prisma.campaign.update({ where: { id: campaignId }, data: { targetCount }, select: { icpId: true } });
+        // Leads that joined the campaign are scored against its ICP, as when leads are added in the app.
+        if (campaign.icpId && touched.length) await rescoreIcpLeads(teamId, campaign.icpId, touched);
     }
     return result;
+}
+
+// --- Website signals ------------------------------------------------------------------------
+// What NetJana read from a company's own website (no online booking, hiring, funding, tech stack...).
+// The ICP fit uses them for the business challenge, buying trigger and tech maturity parts.
+
+type NetjanaSignal = { signal_key: string; value?: { present?: unknown; number?: unknown } | null; evidence_url?: string | null; observed_at?: string };
+type NetjanaSignalsAnswer = { companies?: Array<{ domain?: string; signals?: NetjanaSignal[] }> };
+
+export const SIGNAL_DOMAINS_PER_CALL = 200;
+
+/** NetJana's answer as what a lead stores. Companies NetJana has not checked are left out. */
+export function toStoredSignals(answer: NetjanaSignalsAnswer): Map<string, StoredWebsiteSignals> {
+    const out = new Map<string, StoredWebsiteSignals>();
+    for (const company of answer.companies ?? []) {
+        const domain = typeof company.domain === "string" ? company.domain.toLowerCase() : "";
+        if (!domain || !Array.isArray(company.signals) || !company.signals.length) continue;
+        const values: StoredWebsiteSignals["values"] = {};
+        let checkedAt = "";
+        for (const signal of company.signals) {
+            if (!(SIGNAL_KEYS as readonly string[]).includes(signal.signal_key) || typeof signal.value?.present !== "boolean") continue;
+            values[signal.signal_key as SignalKey] = {
+                present: signal.value.present,
+                ...(typeof signal.value.number === "number" ? { number: signal.value.number } : {}),
+                evidenceUrl: typeof signal.evidence_url === "string" ? signal.evidence_url : null,
+            };
+            if (typeof signal.observed_at === "string" && signal.observed_at > checkedAt) checkedAt = signal.observed_at;
+        }
+        if (Object.keys(values).length) out.set(domain, { domain, checkedAt, values });
+    }
+    return out;
+}
+
+async function askNetjanaForSignals(config: { url: string; apiKey: string }, domains: string[]): Promise<NetjanaSignalsAnswer> {
+    const res = await fetch(`${config.url}/api/v1/data/signals`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": config.apiKey },
+        // collect: NetJana reads the sites it has not checked yet, within its plan's company limit.
+        body: JSON.stringify({ domains, collect: true }),
+        signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as NetjanaSignalsAnswer;
+}
+
+/**
+ * Brings NetJana's website signals onto the team's leads that have a company domain (the given
+ * leads, or every lead in the given campaign), then re-scores their ICP fit. One NetJana call per
+ * request, so it fits the proxy's time limit: companiesLeft says how many are still to do.
+ */
+export async function refreshWebsiteSignals(teamId: string, scope: { leadIds?: string[]; campaignId?: string }) {
+    const config = netjanaConfigFor(teamId);
+    if (!config) throw new APIError("NetJana is not connected for this workspace.", 403, "NETJANA_NOT_CONNECTED");
+    const leads = await prisma.lead.findMany({
+        where: {
+            teamId,
+            domain: { not: null },
+            ...(scope.leadIds ? { id: { in: scope.leadIds } } : {}),
+            ...(scope.campaignId ? { campaignId: scope.campaignId } : {}),
+        },
+        select: { id: true, domain: true, enrichedData: true, campaign: { select: { icpId: true } } },
+        take: 5000,
+    });
+    // Companies never checked, or checked longest ago, first.
+    const checkedAt = (lead: (typeof leads)[number]) =>
+        String(((lead.enrichedData as Record<string, unknown> | null)?.["websiteSignals"] as StoredWebsiteSignals | undefined)?.checkedAt ?? "");
+    leads.sort((a, b) => checkedAt(a).localeCompare(checkedAt(b)));
+    const allDomains = [...new Set(leads.map((l) => l.domain!.toLowerCase()))];
+    const domains = allDomains.slice(0, SIGNAL_DOMAINS_PER_CALL);
+
+    let found: Map<string, StoredWebsiteSignals>;
+    try {
+        found = domains.length ? toStoredSignals(await askNetjanaForSignals(config, domains)) : new Map();
+    } catch (error) {
+        console.error("[NetJana] signals failed:", error instanceof Error ? error.message : error);
+        throw new APIError("NetJana did not answer. Try again in a minute.", 502, "NETJANA_UNAVAILABLE");
+    }
+
+    const byIcp = new Map<string, string[]>();
+    let leadsUpdated = 0;
+    for (const lead of leads) {
+        const stored = found.get(lead.domain!.toLowerCase());
+        if (!stored) continue;
+        const enriched = (lead.enrichedData ?? {}) as Record<string, unknown>;
+        await prisma.lead.update({ where: { id: lead.id }, data: { enrichedData: { ...enriched, websiteSignals: stored } as object } });
+        leadsUpdated++;
+        const icpId = lead.campaign?.icpId;
+        if (icpId) byIcp.set(icpId, [...(byIcp.get(icpId) ?? []), lead.id]);
+    }
+    for (const [icpId, ids] of byIcp) await rescoreIcpLeads(teamId, icpId, ids);
+
+    return { companies: domains.length, companiesChecked: found.size, companiesLeft: allDomains.length - domains.length, leadsUpdated };
 }

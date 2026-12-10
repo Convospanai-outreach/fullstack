@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { SequenceService } from "@/lib/sequenceService";
-import { scoreLeadAgainstIcp, leadDataForIcpScoring } from "@/lib/icpScoring";
+import { icpFitUpdate } from "@/lib/icpScoring";
 
 type CampaignVariantWeight = {
     weight?: number | string | null;
@@ -52,12 +52,12 @@ export class CampaignService {
             select: { icpId: true }
         });
         const icp = campaign?.icpId
-            ? await prisma.iCP.findUnique({ where: { id: campaign.icpId }, select: { criteria: true } })
+            ? await prisma.iCP.findUnique({ where: { id: campaign.icpId }, select: { id: true, criteria: true } })
             : null;
 
         const leads = await prisma.lead.findMany({
             where: { id: { in: leadIds }, teamId },
-            select: { id: true, jobTitle: true, enrichedData: true }
+            select: { id: true, jobTitle: true, location: true, enrichedData: true }
         });
 
         if (icp) {
@@ -67,7 +67,7 @@ export class CampaignService {
                         where: { id: lead.id },
                         data: {
                             campaignId,
-                            icpFitScore: scoreLeadAgainstIcp(icp.criteria, leadDataForIcpScoring(lead))
+                            ...icpFitUpdate(icp.id, icp.criteria, lead)
                         }
                     })
                 )
