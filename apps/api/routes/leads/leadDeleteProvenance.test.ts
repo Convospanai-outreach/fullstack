@@ -25,6 +25,7 @@ const { db, mockPrisma } = vi.hoisted(() => {
     };
 
     const mockPrisma = {
+        $queryRaw: () => op(() => []), // row lock; no effect in memory
         lead: {
             count: ({ where }: any) =>
                 op(() => db.leads.filter((l) => matches(l.id, where.id) && l.teamId === where.teamId).length),

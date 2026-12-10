@@ -5,6 +5,7 @@ const { mockGetCurrentContext, mockPrisma, mockAuthorizeRole } = vi.hoisted(() =
     mockPrisma: {
         lead: { count: vi.fn(), deleteMany: vi.fn() },
         leadDataSource: { deleteMany: vi.fn() },
+        $queryRaw: vi.fn(),
         $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
     },
     mockAuthorizeRole: vi.fn(),

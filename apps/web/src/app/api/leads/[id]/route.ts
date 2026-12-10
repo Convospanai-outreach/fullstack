@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
 import { internalErrorMessage } from "@/lib/internalError";
+import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { consentChannels } from "@/modules/governance/consentChannels";
 
 export async function GET(
@@ -95,6 +96,9 @@ export async function DELETE(
         const { userId, teamId } = await getCurrentContext();
         if (!userId || !teamId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+        if (!(await checkTeamPermission(userId, teamId, TeamRole.MEMBER))) {
+            return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
         }
 
         const { id } = await params;
