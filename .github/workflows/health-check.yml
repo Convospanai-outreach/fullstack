@@ -30,10 +30,10 @@ jobs:
           # Probes one endpoint: hard-fails on non-200 / DB down (outage signal,
           # kept separate from latency), and classifies TTFB against the SLO.
           # --max-time must outlast a cold start: apps/web sleeps on Render's free
-          # plan and has taken 50s to wake.
+          # plan and has taken 72s to wake.
           probe() {
             local name="$1" url="$2" out meta body http_code ttfb
-            out="$(curl -sS --max-time 90 -w '\n%{http_code}|%{time_starttransfer}' "$url")" || true
+            out="$(curl -sS --max-time 120 -w '\n%{http_code}|%{time_starttransfer}' "$url")" || true
             meta="$(echo "$out" | tail -n1)"
             http_code="${meta%%|*}"
             ttfb="${meta##*|}"
@@ -41,7 +41,7 @@ jobs:
             body="$(echo "$out" | sed '$d')"
 
             if [[ -z "$http_code" || ! "$http_code" =~ ^[0-9]+$ ]]; then
-              echo "::error::$name ($url) no response within 90s (curl timeout or connection error)"
+              echo "::error::$name ($url) no response within 120s (curl timeout or connection error)"
               failed=true
               return
             fi
@@ -69,7 +69,7 @@ jobs:
           probe "apps/web" "https://app.craftmyfunnel.live/api/health"
 
           # A severe breach is re-probed once after 20s: a cold instance is warm
-          # again within that window (cold ~50s -> warm ~1.5s),
+          # again within that window (cold ~72s -> warm ~1.5s),
           # whereas a real slow window persists 20+ minutes and stays severe.
           if [[ "$severe" == "true" && "$failed" != "true" ]]; then
             echo "Severe latency observed; re-probing in 20s to rule out a cold start..."
