@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiKey } from "@/lib/apiAuth";
 import { prisma } from "@/lib/db";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
+import { deleteLeads } from "@/lib/crm/deleteLeads";
 
 // Same allowlist as routes/leads/[id]/route.ts - system-managed fields
 // (pipelineState, intentScore, leadScore, isEnriched, wonAt/lostAt,
@@ -98,9 +99,10 @@ export async function DELETE(
     }
 
     try {
-        await prisma.lead.delete({
-            where: { id, teamId: auth.teamId }
-        });
+        const deleted = await deleteLeads(auth.teamId, [id]);
+        if (deleted.count === 0) {
+            return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+        }
 
         return NextResponse.json({ success: true });
     } catch (error: any) {

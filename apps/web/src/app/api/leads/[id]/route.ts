@@ -96,7 +96,6 @@ export async function DELETE(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const { prisma } = await import("@/lib/db");
         const { userId, teamId } = await getCurrentContext();
         if (!userId || !teamId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -110,9 +109,8 @@ export async function DELETE(
             return NextResponse.json({ error: "Invalid lead ID" }, { status: 400 });
         }
 
-        const deleted = await prisma.lead.deleteMany({
-            where: { id, teamId },
-        });
+        const { deleteLeads } = await import("@/lib/crm/deleteLeads");
+        const deleted = await deleteLeads(teamId, [id]);
 
         if (deleted.count === 0) {
             return NextResponse.json({ error: "Lead not found or unauthorized" }, { status: 404 });
