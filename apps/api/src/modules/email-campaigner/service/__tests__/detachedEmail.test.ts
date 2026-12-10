@@ -6,7 +6,7 @@ const tx = {
     emailEvent: { findFirst: vi.fn() },
     suppressionEntry: { upsert: vi.fn() },
 };
-const record = (extra: { kind: "bounce" | "reply"; from?: string; body?: string }) =>
+const record = (extra: { kind: "bounce" | "reply"; from?: string; body?: string; headers?: Record<string, string> }) =>
     recordDetachedFeedback(tx as any, { teamId: "team-1", emailId: "email-1", trackingId: "token-1", source: "IMAP_SYNC", ...extra });
 const suppressed = () => tx.suppressionEntry.upsert.mock.calls.map(([arg]) => [arg.create.email, arg.create.reason]);
 
@@ -25,6 +25,11 @@ describe("mail about a deleted lead's email", () => {
     it("suppresses both addresses when the reply asks to stop", async () => {
         await record({ kind: "reply", from: "Alias@example.com", body: "unsubscribe" });
         expect(suppressed()).toEqual([["gone@example.com", "OPT_OUT"], ["alias@example.com", "OPT_OUT"]]);
+    });
+
+    it("does not read an automatic reply as a request to stop", async () => {
+        await record({ kind: "reply", from: "gone@example.com", body: "unsubscribe", headers: { "Auto-Submitted": "auto-replied" } });
+        expect(tx.suppressionEntry.upsert).not.toHaveBeenCalled();
     });
 
     it("counts any other reply without suppressing", async () => {

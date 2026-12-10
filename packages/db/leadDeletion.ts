@@ -67,21 +67,30 @@ export async function deleteLeadsWithRecords(
                 where: { id: { in: attempted.map((email) => email.id) } },
                 data: { leadId: null, subject: "", body: "" },
             });
+            // The SENT event carries its own copy of the subject.
+            const copies = await tx.emailEvent.findMany({
+                where: { emailId: { in: attempted.map((email) => email.id) }, type: "SENT" },
+                select: { id: true, payload: true },
+            });
+            for (const { id, payload } of copies) {
+                if (payload && typeof payload === "object" && !Array.isArray(payload) && "subject" in payload) {
+                    await tx.emailEvent.update({ where: { id }, data: { payload: { ...payload, subject: "" } } });
+                }
+            }
         }
         await tx.email.deleteMany({ where: byLead }); // what is left was never sent
 
         const withConsent = new Set((await tx.consentLedger.findMany({ where: byLead, select: { leadId: true } })).map((row) => row.leadId));
         for (const lead of leads.filter((l) => withConsent.has(l.id))) {
+            const kept = { leadId: null, teamId, emailHash: hashContact("email", lead.email), ipAddress: null, notes: null };
+            // Each row is filed under the number its channel used. WhatsApp first; the second call takes the rest.
+            await tx.consentLedger.updateMany({
+                where: { leadId: lead.id, channel: "WHATSAPP" },
+                data: { ...kept, phoneHash: hashContact("phone", lead.whatsappNumber || lead.phone) },
+            });
             await tx.consentLedger.updateMany({
                 where: { leadId: lead.id },
-                data: {
-                    leadId: null,
-                    teamId,
-                    emailHash: hashContact("email", lead.email),
-                    phoneHash: hashContact("phone", lead.whatsappNumber || lead.phone),
-                    ipAddress: null,
-                    notes: null,
-                },
+                data: { ...kept, phoneHash: hashContact("phone", lead.phone || lead.whatsappNumber) },
             });
         }
 

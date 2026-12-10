@@ -28,6 +28,7 @@ const { db, mockPrisma, CHILDREN, locks } = vi.hoisted(() => {
             rows.forEach((row) => Object.assign(row, data));
             return { count: rows.length };
         },
+        update: async ({ where, data }: any) => Object.assign(db[name]!.find((row) => matches(row, where))!, data),
         deleteMany: async ({ where }: any) => {
             const doomed = db[name]!.filter((row) => matches(row, where));
             if (name === "lead") {
@@ -171,6 +172,24 @@ describe.each(paths)("%s for a contacted lead", (_name, deleteLead) => {
         expect(locks[0]!.sql).toContain("FOR UPDATE");
         expect(locks[0]!.values).toEqual([["mine"], "team-1"]);
         expect(locks[0]!.leads).toBe(before);
+    });
+
+    it("files each consent row under the number its channel used", async () => {
+        db.lead!.find((l) => l.id === "mine")!.whatsappNumber = "+10000000009";
+        db.consentLedger = [{ leadId: "mine", channel: "PHONE" }, { leadId: "mine", channel: "WHATSAPP" }];
+        await deleteLead("mine");
+
+        expect(db.consentLedger!.map((row) => [row.channel, row.phoneHash])).toEqual([
+            ["PHONE", hashContact("phone", "+10000000001")],
+            ["WHATSAPP", hashContact("phone", "+10000000009")],
+        ]);
+    });
+
+    it("blanks the subject copied onto a kept email's events", async () => {
+        db.emailEvent = [{ id: "event-1", emailId: "mine-sent", type: "SENT", payload: { subject: "Hi Jane", threadId: "thread-1" } }];
+        await deleteLead("mine");
+
+        expect(db.emailEvent!.find((e) => e.id === "event-1")!.payload).toEqual({ subject: "", threadId: "thread-1" });
     });
 
     it("suppresses an opted-out lead's address before deleting it", async () => {

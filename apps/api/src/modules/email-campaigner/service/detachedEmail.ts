@@ -16,13 +16,14 @@ export async function recordDetachedFeedback(
         from?: string;
         subject?: string;
         body?: string;
+        headers?: Record<string, string>;
     },
 ) {
     await tx.email.update({
         where: { id: input.emailId },
         data: input.kind === "bounce" ? { bouncedAt: new Date(), status: "bounced" } : { repliedAt: new Date(), status: "replied" },
     });
-    if (input.kind === "reply" && readOptOut({ subject: input.subject ?? "", body: input.body ?? "" })?.class !== "OPT_OUT") return;
+    if (input.kind === "reply" && readOptOut({ subject: input.subject ?? "", body: input.body ?? "", headers: input.headers })?.class !== "OPT_OUT") return;
 
     // deleteLeads() kept the address the mail went to under the unsubscribe token.
     const token = await tx.emailEvent.findFirst({

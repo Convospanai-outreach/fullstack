@@ -469,3 +469,22 @@ describe("POST /webhooks/resend - failed side effects are retried, not lost", ()
         expect(mockPrisma.emailEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ type: "COMPLAINED" }) });
     });
 });
+
+describe("POST /webhooks/resend - a bounce for a deleted lead's email", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockPrisma.email.findFirst.mockResolvedValue({ id: "email-1", leadId: null, campaignId: "campaign-1", mailboxId: "mailbox-1", trackingId: null });
+        mockPrisma.connectedMailbox.findUnique.mockResolvedValue({ id: "mailbox-1", teamId: "team-1", encryptedRefreshToken: "encrypted" });
+        mockDecryptCredential.mockResolvedValue("webhook-secret");
+        mockVerifySvixSignature.mockReturnValue(true);
+        mockPrisma.emailEvent.create.mockResolvedValue({});
+    });
+
+    it("counts a temporary bounce without suppressing the address", async () => {
+        const res = await POST(request({ type: "email.bounced", data: { email_id: "provider-1", to: ["gone@example.com"], bounce: { type: "Transient" } } }));
+
+        expect(res.status).toBe(200);
+        expect(mockPrisma.email.update).toHaveBeenCalledWith({ where: { id: "email-1" }, data: { bouncedAt: expect.any(Date), status: "bounced" } });
+        expect(mockPrisma.suppressionEntry.upsert).not.toHaveBeenCalled();
+    });
+});

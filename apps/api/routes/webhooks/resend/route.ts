@@ -175,8 +175,13 @@ async function recordResendForDeletedLead(
       });
       if (event.type === "email.opened" && !email.openedAt) await tx.email.update({ where: { id: email.id }, data: { openedAt: new Date() } });
       if (event.type === "email.clicked" && !email.clickedAt) await tx.email.update({ where: { id: email.id }, data: { clickedAt: new Date() } });
-      if (event.type === "email.bounced" && event.data?.bounce?.type === "Permanent") {
-        await recordDetachedFeedback(tx, { teamId, emailId: email.id, trackingId: email.trackingId, kind: "bounce", source: "RESEND_WEBHOOK" });
+      if (event.type === "email.bounced") {
+        // Every bounce counts against the email; only a permanent one stops mail to the address.
+        if (event.data?.bounce?.type === "Permanent") {
+          await recordDetachedFeedback(tx, { teamId, emailId: email.id, trackingId: email.trackingId, kind: "bounce", source: "RESEND_WEBHOOK" });
+        } else {
+          await tx.email.update({ where: { id: email.id }, data: { bouncedAt: new Date(), status: "bounced" } });
+        }
       }
       if (event.type === "email.complained" && recipient) {
         await tx.suppressionEntry.upsert({

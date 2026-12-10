@@ -88,6 +88,7 @@ export async function removeTeardown(prisma: PrismaClient, rows: TeardownRows): 
     prisma.leadDataSource.deleteMany({ where: { leadId: { in: leadIds } } }),
     // Includes sent mail kept after its lead was deleted, which still points at the campaign.
     prisma.email.deleteMany({ where: { campaign: { teamId } } }),
+    prisma.consentLedger.deleteMany({ where: { teamId } }),
     prisma.lead.deleteMany({ where: { teamId } }),
     prisma.campaign.deleteMany({ where: { teamId } }),
     prisma.iCP.deleteMany({ where: { teamId } }),

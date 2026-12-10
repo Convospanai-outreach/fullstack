@@ -115,6 +115,7 @@ async function processParsedMessage(input: {
                 await recordDetachedFeedback(tx, {
                     teamId, emailId: matchedEmail.id, trackingId: matchedEmail.trackingId, source: "IMAP_SYNC",
                     kind: isBounce ? "bounce" : "reply", from: fromEmail, subject, body: replyBodyText(parsed.text, parsed.html) ?? "",
+                    headers: Object.fromEntries(parsed.headers ?? []) as Record<string, string>,
                 });
                 await tx.connectedMailbox.update({ where: { id: mailbox.id }, data: isBounce ? { bounceCount: { increment: 1 } } : { replyCount: { increment: 1 } } });
                 await tx.emailEvent.update({ where: { id: emailEvent.id }, data: { processedAt: new Date() } });

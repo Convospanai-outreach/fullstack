@@ -91,7 +91,7 @@ describe('removeTeardown', () => {
       knowledgeBase: { findMany: vi.fn().mockResolvedValue([]), deleteMany: op('knowledgeBase') },
       message: { deleteMany: op('message') }, leadActivity: { deleteMany: op('leadActivity') }, task: { deleteMany: op('task') },
       leadDataSource: { deleteMany: op('leadDataSource') },
-      email: { deleteMany: op('email') },
+      email: { deleteMany: op('email') }, consentLedger: { deleteMany: op('consentLedger') },
       meeting: { deleteMany: op('meeting') }, campaign: { deleteMany: op('campaign') }, iCP: { deleteMany: op('icp') },
       emailTemplate: { deleteMany: op('template') }, knowledgeItem: { deleteMany: op('knowledgeItem') },
       teamMember: { updateMany: op('teamMember') }, team: { delete: vi.fn(), findUnique: vi.fn().mockResolvedValue({ name: 'Tear-down: Acme Security' }) },
@@ -100,6 +100,8 @@ describe('removeTeardown', () => {
     await removeTeardown(prisma as never, rows);
 
     expect(prisma.team.delete).not.toHaveBeenCalled();
+    // Records kept after a lead was deleted hang off the team, which teardown does not delete.
+    expect(calls).toContainEqual(['consentLedger', { where: { teamId: 'teardown-acme-sec' } }]);
     const json = JSON.stringify(calls);
     expect(json).not.toContain('"where":{}');
     for (const [name, args] of calls) {

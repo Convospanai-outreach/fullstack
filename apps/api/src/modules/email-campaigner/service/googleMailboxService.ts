@@ -1536,6 +1536,7 @@ async function createInboundCampaignEvent(input: {
                 await recordDetachedFeedback(tx, {
                     teamId, emailId: matchedEmail.id, trackingId: matchedEmail.trackingId, source: "GMAIL_SYNC",
                     kind: isBounce ? "bounce" : "reply", from: fromEmail, subject, body: gmailReplyText(message.payload) ?? "",
+                    headers: Object.fromEntries((message.payload?.headers ?? []).map((header: any) => [header.name, header.value])),
                 });
                 await tx.connectedMailbox.update({ where: { id: mailbox.id }, data: isBounce ? { bounceCount: { increment: 1 } } : { replyCount: { increment: 1 } } });
                 await tx.emailEvent.update({ where: { id: emailEvent.id }, data: { processedAt: new Date() } });
