@@ -53,6 +53,9 @@ export async function PATCH(
         if (!userId || !teamId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
+        if (!(await checkTeamPermission(userId, teamId, TeamRole.MEMBER))) {
+            return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
+        }
 
         const { id } = await params;
         if (!id || id === "undefined" || id === "null" || id === "new") {

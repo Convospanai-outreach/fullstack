@@ -6,6 +6,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import LeadsSelectionGrid from "@/components/leads/LeadsSelectionGrid";
 import { leadPropertyFilterWhere } from "@/lib/leadProperties/filter";
 import { FindEmailsButton } from "@/components/leads/FindEmailsButton";
+import { NetjanaLeadsLink } from "@/components/netjana/NetjanaLeadsLink";
 
 const PIPELINE_STAGES = ["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED", "CLOSED_WON", "CLOSED_LOST"];
 
@@ -124,6 +125,8 @@ export default async function LeadsPage({
                             Discover
                         </Link>
                     )}
+
+                    <NetjanaLeadsLink />
 
                     <FindEmailsButton />
 
