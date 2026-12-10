@@ -46,7 +46,7 @@ export async function fetchWithBackoff(url: string, options?: RequestInit, backo
         } catch (error) {
             attempt++;
             if (attempt > config.retries) {
-                logger.error(`[FetchBackoff] Failed after ${attempt} attempts: ${url}`, error);
+                logger.error(`[FetchBackoff] Failed after ${attempt} attempts: ${url.split("?")[0]}`, error);
                 throw error;
             }
 
