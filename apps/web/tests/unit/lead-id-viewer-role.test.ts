@@ -12,7 +12,16 @@ vi.mock("@/lib/auth", () => ({
     getCurrentContext: vi.fn(async () => ({ userId: "user-1", teamId: "team-1" })),
 }));
 // @/lib/permissions is deliberately real: the role comes from the mocked membership row.
-vi.mock("@/lib/db", () => ({ prisma: { lead: mockLead, teamMember: mockTeamMember } }));
+// DELETE goes through deleteLeads, which locks and removes in one transaction.
+vi.mock("@/lib/db", () => ({
+    prisma: {
+        lead: mockLead,
+        teamMember: mockTeamMember,
+        leadDataSource: { deleteMany: vi.fn() },
+        $queryRaw: vi.fn(),
+        $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
+    },
+}));
 
 import { DELETE, PATCH } from "@/app/api/leads/[id]/route";
 
