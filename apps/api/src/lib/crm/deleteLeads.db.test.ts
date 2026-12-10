@@ -41,6 +41,13 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
         await prisma.team.delete({ where: { id: teamId } });
     });
 
+    it("deletes a lead that was never emailed", async () => {
+        const { id } = await prisma.lead.create({ data: { teamId, email: "never@example.com" } });
+        const { deleteLeads } = await import("./deleteLeads");
+
+        await expect(deleteLeads(teamId, [id])).resolves.toEqual({ count: 1 });
+    }, 60_000);
+
     it("deletes a contacted lead, keeping the send and consent records without it", async () => {
         const { deleteLeads } = await import("./deleteLeads");
         await expect(deleteLeads(teamId, [ids.lead])).resolves.toEqual({ count: 1 });

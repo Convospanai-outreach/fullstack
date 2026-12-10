@@ -68,8 +68,11 @@ export async function deleteLeadsWithRecords(
                 data: { leadId: null, subject: "", body: "" },
             });
             // The SENT event carries its own copy of the subject. One statement, however many were sent.
-            await tx.$executeRaw`UPDATE "EmailEvent" SET "payload" = jsonb_set("payload", '{subject}', '""'::jsonb)
-                WHERE "emailId" = ANY(${attempted.map((email) => email.id)}) AND "type" = 'SENT' AND "payload" -> 'subject' IS NOT NULL`;
+            // Most deleted leads were never emailed, so there is usually nothing to run it on.
+            if (attempted.length > 0) {
+                await tx.$executeRaw`UPDATE "EmailEvent" SET "payload" = jsonb_set("payload", '{subject}', '""'::jsonb)
+                    WHERE "emailId" = ANY(${attempted.map((email) => email.id)}) AND "type" = 'SENT' AND "payload" -> 'subject' IS NOT NULL`;
+            }
         }
         await tx.email.deleteMany({ where: byLead }); // what is left was never sent
 
