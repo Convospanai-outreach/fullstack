@@ -4,6 +4,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
 import { handleAPIError, successResponse, APIError } from "@/lib/apiResponse";
 import { z } from "zod";
+import { deleteLeads } from "@/lib/crm/deleteLeads";
 
 const BulkDeleteSchema = z.object({
     ids: z.array(z.string()).min(1, "No IDs provided"),
@@ -43,12 +44,7 @@ export async function DELETE(req: NextRequest) {
         // Scoped by teamId here too, not just in the count check above - the
         // mutation's own safety must not depend solely on a separate pre-check
         // holding true (see OPEN-99/OPEN-109/OPEN-110 for the same anti-pattern).
-        const deleted = await prisma.lead.deleteMany({
-            where: {
-                id: { in: ids },
-                teamId
-            }
-        });
+        const deleted = await deleteLeads(teamId, ids);
 
         return successResponse({ success: true, count: deleted.count });
     } catch (error) {

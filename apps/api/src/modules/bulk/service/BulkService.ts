@@ -1,5 +1,6 @@
 
 import { prisma } from "@/lib/db";
+import { deleteLeads } from "@/lib/crm/deleteLeads";
 
 type ResourceType = "lead" | "campaign";
 
@@ -13,10 +14,7 @@ class BulkService {
         // Scoped by teamId - without this, any caller could delete another team's
         // leads/campaigns by guessing/enumerating IDs (cross-tenant IDOR).
         if (type === "lead") {
-            const result = await prisma.lead.deleteMany({
-                where: { id: { in: ids }, teamId }
-            });
-            return result;
+            return deleteLeads(teamId, ids);
         } else if (type === "campaign") {
             const result = await prisma.campaign.deleteMany({
                 where: { id: { in: ids }, teamId }
