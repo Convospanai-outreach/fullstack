@@ -48,6 +48,18 @@ function range(min: string, max: string): Range | undefined {
 
 const text = (n: number | undefined) => (n === undefined ? "" : String(n));
 
+/** What is wrong with the form, or null. A range must not end below where it starts. */
+export function whyTheyBuyError(form: WhyTheyBuyForm): string | null {
+    const reversed = (min: string, max: string) => {
+        const lo = toNumber(min);
+        const hi = toNumber(max);
+        return lo !== undefined && hi !== undefined && lo > hi;
+    };
+    if (reversed(form.revenueMin, form.revenueMax)) return "Annual revenue: the first number must not be above the second.";
+    if (reversed(form.techMin, form.techMax)) return "Tech maturity: the first number must not be above the second.";
+    return null;
+}
+
 /** The criteria keys this form owns. An empty field is saved as null so an edit can clear it. */
 export function whyTheyBuyCriteria(form: WhyTheyBuyForm): Record<string, unknown> {
     const owners = form.budgetOwners.split(/[,;]/).map((t) => t.trim()).filter(Boolean).slice(0, 6);

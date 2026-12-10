@@ -7,6 +7,8 @@ const { mockGetCurrentContext, mockAuthorizeRole, mockPrisma } = vi.hoisted(() =
         campaign: { create: vi.fn(), findMany: vi.fn() },
         lead: { updateMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]), update: vi.fn() },
         iCP: { findFirst: vi.fn() },
+        $executeRaw: vi.fn((strings: string[], ...values: unknown[]) => Promise.resolve({ sql: strings.join("?"), values })),
+        $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     },
 }));
 
@@ -70,16 +72,16 @@ describe("POST /api/campaigns", () => {
         });
         expect(mockPrisma.lead.findMany).toHaveBeenCalledWith({
             where: { id: { in: ["lead-1", "lead-2"] }, teamId: "team-a" },
-            select: { id: true, jobTitle: true, location: true, enrichedData: true },
+            select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
         });
-        expect(mockPrisma.lead.update).toHaveBeenCalledWith({
-            where: { id: "lead-1" },
-            data: { campaignId: "campaign-1", icpFitScore: expect.toBeOneOf([expect.any(Number), null]), enrichedData: { icpFit: expect.objectContaining({ parts: expect.any(Array) }) } },
+        expect(mockPrisma.lead.updateMany).toHaveBeenCalledWith({
+            where: { id: { in: ["lead-1", "lead-2"] }, teamId: "team-a" },
+            data: { campaignId: "campaign-1" },
         });
-        expect(mockPrisma.lead.update).toHaveBeenCalledWith({
-            where: { id: "lead-2" },
-            data: { campaignId: "campaign-1", icpFitScore: expect.toBeOneOf([expect.any(Number), null]), enrichedData: { icpFit: expect.objectContaining({ parts: expect.any(Array) }) } },
-        });
+        // One database-side merge of enrichedData.icpFit per lead.
+        const writes = mockPrisma.$executeRaw.mock.calls;
+        expect(writes.map((w) => w.find((v) => v === "lead-1" || v === "lead-2"))).toEqual(["lead-1", "lead-2"]);
+        for (const w of writes) expect((w[0] as string[]).join("?")).toContain("'{icpFit}'");
     });
 
     it("leaves sourcePipelineStage unset for a plain campaign", async () => {

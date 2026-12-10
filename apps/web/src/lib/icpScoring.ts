@@ -31,15 +31,47 @@ export type {
     LeadFitView,
 } from "../../../../packages/db/icpFit";
 
-import type { Prisma } from "@/lib/db";
-import { icpFitWrite as write } from "../../../../packages/db/icpFit";
+import type { prisma } from "@/lib/db";
+import { icpFitRecord } from "../../../../packages/db/icpFit";
 
-/** Lead data to save after scoring a lead against its campaign's ICP. */
-export function icpFitUpdate(
-    icpId: string,
-    criteria: unknown,
-    lead: { jobTitle?: string | null; location?: string | null; enrichedData?: unknown },
-): { icpFitScore: number | null; enrichedData: Prisma.InputJsonObject } {
-    const { icpFitScore, enrichedData } = write(icpId, criteria, lead);
-    return { icpFitScore, enrichedData: enrichedData as Prisma.InputJsonObject };
+type RawWriter = Pick<typeof prisma, "$executeRaw">;
+type ScorableLead = { id: string; jobTitle?: string | null; location?: string | null; domain?: string | null; enrichedData?: unknown };
+
+/**
+ * Scores the lead and writes icpFitScore and enrichedData.icpFit in the database, leaving every other
+ * enrichedData key as it is there now (an enrichment saved since the lead was read is kept).
+ */
+export function saveIcpFit(db: RawWriter, icpId: string, criteria: unknown, lead: ScorableLead) {
+    const { icpFitScore, icpFit } = icpFitRecord(icpId, criteria, lead);
+    return db.$executeRaw`
+        UPDATE "Lead"
+        SET "enrichedData" = jsonb_set(
+                CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb ELSE '{}'::jsonb END,
+                '{icpFit}', ${JSON.stringify(icpFit)}::jsonb, true),
+            "icpFitScore" = ${icpFitScore}
+        WHERE "id" = ${lead.id}`;
+}
+
+/** Removes the fit of leads moved to a campaign without an ICP, so no score from the old ICP stays on them. */
+export function clearIcpFit(db: RawWriter, teamId: string, leadIds: string[]) {
+    return db.$executeRaw`
+        UPDATE "Lead"
+        SET "enrichedData" = CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb - 'icpFit' ELSE "enrichedData" END,
+            "icpFitScore" = NULL
+        WHERE "teamId" = ${teamId} AND "id" = ANY(${leadIds}::text[])`;
+}
+
+/** After leads join or leave a campaign: score them against its ICP, or clear the fit an old ICP left. */
+export async function refitMovedLeads(db: typeof prisma, teamId: string, icpId: string | null, leadIds: string[]): Promise<void> {
+    if (!leadIds.length) return;
+    const icp = icpId ? await db.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true, criteria: true } }) : null;
+    if (!icp) {
+        await clearIcpFit(db, teamId, leadIds);
+        return;
+    }
+    const leads = await db.lead.findMany({
+        where: { id: { in: leadIds }, teamId },
+        select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
+    });
+    await db.$transaction(leads.map((lead) => saveIcpFit(db, icp.id, icp.criteria, lead)));
 }

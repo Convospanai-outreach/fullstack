@@ -1,6 +1,7 @@
 // Contacts held in NetJana, brought into this team's leads. Both directions end in importNetjanaContacts:
 // "find in NetJana" (we ask, with an ICP) and the webhook (NetJana sends a segment).
 import { prisma } from "@/lib/db";
+import { Prisma } from "@prisma/client";
 import { APIError } from "@/lib/apiResponse";
 import { recordLeadDataSources, type LeadDataSourceInput } from "@/lib/crm/leadDataSource";
 import { canonicalLinkedInProfileUrl, linkedInForStorage } from "@/lib/crm/linkedin";
@@ -41,8 +42,11 @@ const terms = (value: string | undefined, max: number) =>
 /** The search a saved ICP stands for, whichever of the saved shapes it has. */
 export function searchFromIcp(criteria: unknown): Required<NetjanaCriteria> {
     const icp = readIcpProfile(criteria);
-    // The buyer and the budget owner are both worth reaching. NetJana takes 6 roles at most.
-    const roles = [...new Set([...icp.roles, ...icp.budgetOwners])].slice(0, 6);
+    // The buyer and the budget owner are both worth reaching. NetJana takes 6 roles at most, so each
+    // side keeps up to half and the other side's unused room is shared.
+    const owners = icp.budgetOwners.filter((o) => !icp.roles.includes(o));
+    const ownerRoom = Math.max(3, 6 - icp.roles.length);
+    const roles = [...icp.roles.slice(0, 6 - Math.min(owners.length, ownerRoom)), ...owners.slice(0, ownerRoom)].slice(0, 6);
     return { industry: icp.industries.join(", "), role: roles.join(", "), location: icp.geographies.join(", ") };
 }
 
@@ -210,28 +214,41 @@ type NetjanaSignalsAnswer = {
     failed?: Array<{ domain?: string; reason?: string }>;
     /** Companies not read this time: past NetJana's per-request batch or its plan's company limit. */
     skipped?: number;
+    skipped_domains?: string[];
 };
 
 export const SIGNAL_DOMAINS_PER_CALL = 200;
 
-/** NetJana's answer as what a lead stores. Companies NetJana has not checked are left out. */
-export function toStoredSignals(answer: NetjanaSignalsAnswer): Map<string, StoredWebsiteSignals> {
+/**
+ * NetJana's answer as what a lead stores, for every company it answered for: what it found (maybe
+ * nothing), or that the site could not be read. Companies it skipped are left out and asked again.
+ */
+export function toStoredSignals(answer: NetjanaSignalsAnswer, now: string = new Date().toISOString()): Map<string, StoredWebsiteSignals> {
+    const skipped = new Set((answer.skipped_domains ?? []).map((d) => String(d).toLowerCase()));
     const out = new Map<string, StoredWebsiteSignals>();
     for (const company of answer.companies ?? []) {
         const domain = typeof company.domain === "string" ? company.domain.toLowerCase() : "";
-        if (!domain || !Array.isArray(company.signals) || !company.signals.length) continue;
+        if (!domain || skipped.has(domain)) continue;
         const values: StoredWebsiteSignals["values"] = {};
-        let checkedAt = "";
-        for (const signal of company.signals) {
+        let observedAt = "";
+        for (const signal of Array.isArray(company.signals) ? company.signals : []) {
             if (!(SIGNAL_KEYS as readonly string[]).includes(signal.signal_key) || typeof signal.value?.present !== "boolean") continue;
             values[signal.signal_key as SignalKey] = {
                 present: signal.value.present,
                 ...(typeof signal.value.number === "number" ? { number: signal.value.number } : {}),
                 evidenceUrl: typeof signal.evidence_url === "string" ? signal.evidence_url : null,
             };
-            if (typeof signal.observed_at === "string" && signal.observed_at > checkedAt) checkedAt = signal.observed_at;
+            if (typeof signal.observed_at === "string" && signal.observed_at > observedAt) observedAt = signal.observed_at;
         }
-        if (Object.keys(values).length) out.set(domain, { domain, checkedAt, values });
+        out.set(domain, { domain, checkedAt: now, ...(observedAt ? { observedAt } : {}), values });
+    }
+    for (const f of answer.failed ?? []) {
+        const domain = typeof f.domain === "string" ? f.domain.toLowerCase() : "";
+        if (!domain || skipped.has(domain)) continue;
+        const known = out.get(domain);
+        // Older readings still count; only a site NetJana has never read is unreadable.
+        if (known && Object.keys(known.values).length) continue;
+        out.set(domain, { domain, checkedAt: now, values: {}, unreadable: String(f.reason ?? "Could not be read").slice(0, 200) });
     }
     return out;
 }
@@ -265,61 +282,70 @@ async function targetRolesFor(teamId: string, campaignId?: string): Promise<stri
 export async function refreshWebsiteSignals(teamId: string, scope: { leadIds?: string[]; campaignId?: string }) {
     const config = netjanaConfigFor(teamId);
     if (!config) throw new APIError("NetJana is not connected for this workspace.", 403, "NETJANA_NOT_CONNECTED");
-    const leads = await prisma.lead.findMany({
-        where: {
-            teamId,
-            domain: { not: null },
-            ...(scope.leadIds ? { id: { in: scope.leadIds } } : {}),
-            ...(scope.campaignId ? { campaignId: scope.campaignId } : {}),
-        },
-        select: { id: true, domain: true, enrichedData: true, campaign: { select: { icpId: true } } },
-        take: 5000,
-    });
-    // Companies never checked, or checked longest ago, first.
-    const checkedAt = (lead: (typeof leads)[number]) =>
-        String(((lead.enrichedData as Record<string, unknown> | null)?.["websiteSignals"] as StoredWebsiteSignals | undefined)?.checkedAt ?? "");
-    leads.sort((a, b) => checkedAt(a).localeCompare(checkedAt(b)));
-    const allDomains = [...new Set(leads.map((l) => l.domain!.toLowerCase()))];
-    const domains = allDomains.slice(0, SIGNAL_DOMAINS_PER_CALL);
+
+    const inScope = Prisma.sql`"teamId" = ${teamId} AND "domain" IS NOT NULL
+        ${scope.campaignId ? Prisma.sql`AND "campaignId" = ${scope.campaignId}` : Prisma.empty}
+        ${scope.leadIds ? Prisma.sql`AND "id" = ANY(${scope.leadIds}::text[])` : Prisma.empty}`;
+    // When a lead's signals were stored, or '' when never, or when read from a domain it no longer has.
+    const checkedAt = Prisma.sql`CASE WHEN "enrichedData"::jsonb #>> '{websiteSignals,domain}' = "domain"
+        THEN COALESCE("enrichedData"::jsonb #>> '{websiteSignals,checkedAt}', '') ELSE '' END`;
+    const uncheckedCompanies = async () => {
+        const [row] = await prisma.$queryRaw<{ n: bigint | number }[]>`
+            SELECT COUNT(*) AS n FROM (
+                SELECT "domain" FROM "Lead" WHERE ${inScope} GROUP BY "domain" HAVING MIN(${checkedAt}) = ''
+            ) unchecked`;
+        return Number(row?.n ?? 0);
+    };
+
+    // Companies never checked first, then those checked longest ago.
+    const picked = await prisma.$queryRaw<{ domain: string }[]>`
+        SELECT "domain" FROM "Lead" WHERE ${inScope}
+        GROUP BY "domain" ORDER BY MIN(${checkedAt}) ASC, "domain" ASC
+        LIMIT ${SIGNAL_DOMAINS_PER_CALL}`;
+    const domains = picked.map((r) => r.domain);
 
     let found: Map<string, StoredWebsiteSignals>;
-    let skipped = 0;
-    let unreadable = 0;
     try {
-        const answer: NetjanaSignalsAnswer = domains.length ? await askNetjanaForSignals(config, domains, await targetRolesFor(teamId, scope.campaignId)) : {};
-        found = toStoredSignals(answer);
-        skipped = typeof answer.skipped === "number" ? answer.skipped : 0;
-        // Marked checked, so the next request moves on to other companies instead of retrying these.
-        const now = new Date().toISOString();
-        for (const f of answer.failed ?? []) {
-            const domain = typeof f.domain === "string" ? f.domain.toLowerCase() : "";
-            if (!domain || found.has(domain)) continue;
-            found.set(domain, { domain, checkedAt: now, values: {}, unreadable: String(f.reason ?? "Could not be read").slice(0, 200) });
-            unreadable++;
-        }
+        found = domains.length ? toStoredSignals(await askNetjanaForSignals(config, domains, await targetRolesFor(teamId, scope.campaignId))) : new Map();
     } catch (error) {
         console.error("[NetJana] signals failed:", error instanceof Error ? error.message : error);
         throw new APIError("NetJana did not answer. Try again in a minute.", 502, "NETJANA_UNAVAILABLE");
     }
 
+    // One write per company, to every lead in scope at that domain. jsonb_set keeps every other
+    // enrichedData key as the database has it now.
+    const written = await prisma.$transaction(
+        domains
+            .filter((d) => found.has(d.toLowerCase()))
+            .map((d) => prisma.$queryRaw<{ id: string; campaignId: string | null }[]>`
+                UPDATE "Lead"
+                SET "enrichedData" = jsonb_set(
+                        CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb ELSE '{}'::jsonb END,
+                        '{websiteSignals}', ${JSON.stringify({ ...found.get(d.toLowerCase())!, domain: d })}::jsonb, true)
+                WHERE ${inScope} AND "domain" = ${d}
+                RETURNING "id", "campaignId"`),
+    );
+    const updated = written.flat();
+
+    const campaignIds = [...new Set(updated.map((l) => l.campaignId).filter((c): c is string => !!c))];
+    const icpOf = new Map(
+        campaignIds.length
+            ? (await prisma.campaign.findMany({ where: { id: { in: campaignIds }, teamId }, select: { id: true, icpId: true } })).map((c) => [c.id, c.icpId])
+            : [],
+    );
     const byIcp = new Map<string, string[]>();
-    let leadsUpdated = 0;
-    for (const lead of leads) {
-        const stored = found.get(lead.domain!.toLowerCase());
-        if (!stored) continue;
-        const enriched = (lead.enrichedData ?? {}) as Record<string, unknown>;
-        await prisma.lead.update({ where: { id: lead.id }, data: { enrichedData: { ...enriched, websiteSignals: stored } as object } });
-        leadsUpdated++;
-        const icpId = lead.campaign?.icpId;
+    for (const lead of updated) {
+        const icpId = lead.campaignId ? icpOf.get(lead.campaignId) : null;
         if (icpId) byIcp.set(icpId, [...(byIcp.get(icpId) ?? []), lead.id]);
     }
     for (const [icpId, ids] of byIcp) await rescoreIcpLeads(teamId, icpId, ids);
 
+    const unreadable = [...found.values()].filter((s) => s.unreadable).length;
     return {
         companies: domains.length,
         companiesChecked: found.size - unreadable,
         companiesUnreadable: unreadable,
-        companiesLeft: allDomains.length - domains.length + skipped,
-        leadsUpdated,
+        companiesLeft: await uncheckedCompanies(),
+        leadsUpdated: updated.length,
     };
 }

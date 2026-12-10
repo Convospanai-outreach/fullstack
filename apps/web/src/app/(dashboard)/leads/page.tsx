@@ -63,32 +63,58 @@ async function loadLeads(searchParams: PageSearchParams) {
         }
     }
 
-    const [leads, total] = await Promise.all([
-        prisma.lead.findMany({
+    if (!byPriority) {
+        const [leads, total] = await Promise.all([
+            prisma.lead.findMany({ where, take: 100, orderBy: { updatedAt: "desc" }, include: { channelStatuses: true, campaign: { select: { icpId: true } } } }),
+            prisma.lead.count({ where }),
+        ]);
+        return { leads: leads.map(withPriority), total, unauthorized: false };
+    }
+
+    // Priority is fit weighed by how much of the ICP could be checked, raised by intent. The database
+    // can only order by fit, so leads are read best fit first until no unread lead can make the top 100:
+    // a lead with fit f has priority at most max(f, 50).
+    const ranked: { id: string; priority: number | null }[] = [];
+    for (let skip = 0; skip < MAX_PRIORITY_SCAN; skip += PRIORITY_PAGE) {
+        const page = await prisma.lead.findMany({
             where,
-            // Priority is fit raised by intent and weighed by how much of the ICP could be checked.
-            // The database can only order by fit, so a wider set is read and this page orders it.
-            take: byPriority ? 500 : 100,
-            orderBy: byPriority
-                ? [{ icpFitScore: { sort: "desc", nulls: "last" } }, { intentScore: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }]
-                : { updatedAt: "desc" },
-            include: { channelStatuses: true },
-        }),
+            orderBy: [{ icpFitScore: { sort: "desc", nulls: "last" } }, { intentScore: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
+            skip,
+            take: PRIORITY_PAGE,
+            select: { id: true, icpFitScore: true, intentScore: true, enrichedData: true, campaign: { select: { icpId: true } } },
+        });
+        ranked.push(...page.map((lead) => ({ id: lead.id, priority: withPriority(lead).priority })));
+        const last = page[page.length - 1]?.icpFitScore;
+        if (page.length < PRIORITY_PAGE || last === null || last === undefined) break;
+        const top = ranked.map((r) => r.priority ?? -1).sort((x, y) => y - x);
+        if (top.length >= 100 && top[99]! >= Math.max(last, 50)) break;
+    }
+    ranked.sort((a, b) => (b.priority ?? -1) - (a.priority ?? -1));
+    const ids = ranked.slice(0, 100).map((r) => r.id);
+    const [rows, total] = await Promise.all([
+        prisma.lead.findMany({ where: { id: { in: ids } }, include: { channelStatuses: true, campaign: { select: { icpId: true } } } }),
         prisma.lead.count({ where }),
     ]);
+    const byId = new Map(rows.map((r) => [r.id, withPriority(r)]));
+    return { leads: ids.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => !!r), total, unauthorized: false };
+}
 
-    const scored = leads.map((lead) => {
-        const fit = storedIcpFit(lead.enrichedData);
-        return {
-            ...lead,
-            priority: priorityScore(lead.icpFitScore, lead.intentScore, fit),
-            fitKnown: fit?.known ?? null,
-            fitSpecified: fit?.specified ?? null,
-        };
-    });
-    if (byPriority) scored.sort((a, b) => (b.priority ?? -1) - (a.priority ?? -1));
+const PRIORITY_PAGE = 500;
+const MAX_PRIORITY_SCAN = 5000;
 
-    return { leads: scored.slice(0, 100), total, unauthorized: false };
+/**
+ * Adds priority and coverage. A fit stored for another ICP than the lead's campaign uses gives no
+ * priority; a score saved before coverage was kept counts as nothing checked.
+ */
+function withPriority<T extends { icpFitScore: number | null; intentScore: number | null; enrichedData: unknown; campaign?: { icpId: string | null } | null }>(lead: T) {
+    const fit = storedIcpFit(lead.enrichedData);
+    const stale = !!fit && !!lead.campaign?.icpId && fit.icpId !== lead.campaign.icpId;
+    return {
+        ...lead,
+        priority: stale ? null : priorityScore(lead.icpFitScore, lead.intentScore, fit ?? { known: 0, specified: 1 }),
+        fitKnown: stale ? null : fit?.known ?? null,
+        fitSpecified: stale ? null : fit?.specified ?? null,
+    };
 }
 
 export default async function LeadsPage({

@@ -68,6 +68,18 @@ describe("ICP fit screens", () => {
         expect(container.querySelectorAll("select option").length).toBe(4);
     });
 
+    it("gives each form on the page its own field ids, and flags a range that ends below its start", async () => {
+        await act(async () => root.render(<>
+            <WhyTheyBuyFields value={{ ...EMPTY_WHY_THEY_BUY, revenueMin: "50", revenueMax: "10" }} onChange={() => {}} />
+            <WhyTheyBuyFields value={EMPTY_WHY_THEY_BUY} onChange={() => {}} />
+        </>));
+        const ids = [...container.querySelectorAll("label[for]")].map((l) => (l as HTMLLabelElement).htmlFor);
+        expect(new Set(ids).size).toBe(ids.length);
+        for (const id of ids) expect(document.getElementById(id)).not.toBeNull();
+        expect(container.querySelectorAll("[role=alert]")).toHaveLength(1);
+        expect(container.querySelector("[role=alert]")!.textContent).toContain("Annual revenue");
+    });
+
     it("saves why-they-buy changes into a saved profile and keeps its other criteria", async () => {
         fetchMock.mockImplementation((url: string, init?: RequestInit) =>
             init?.method === "PUT" ? json(200, { ok: true }) : json(200, { icps: [{ id: "i1", name: "SaaS", criteria: { industry: "SaaS", geographies: ["US"] } }] }),
@@ -76,7 +88,8 @@ describe("ICP fit screens", () => {
         await flush();
         const open = [...container.querySelectorAll("button")].find((b) => b.textContent === "Why they buy")!;
         await act(async () => open.click());
-        const owners = container.querySelector<HTMLInputElement>("#icp-budget-owners")!;
+        const label = [...container.querySelectorAll("label")].find((l) => l.textContent === "Who holds the budget")!;
+        const owners = document.getElementById(label.htmlFor) as HTMLInputElement;
         await act(async () => {
             const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
             set.call(owners, "CFO");

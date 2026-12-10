@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 import SavedProfileMarkets from "./SavedProfileMarkets";
 import { WhyTheyBuyFields } from "@/components/icp/WhyTheyBuyFields";
-import { EMPTY_WHY_THEY_BUY, whyTheyBuyCriteria, type WhyTheyBuyForm } from "@/modules/icp-builder/whyTheyBuy";
+import { EMPTY_WHY_THEY_BUY, whyTheyBuyCriteria, whyTheyBuyError, type WhyTheyBuyForm } from "@/modules/icp-builder/whyTheyBuy";
 
 export default function ICPBuilderPage() {
     const [_step, setStep] = useState(1);
@@ -57,6 +57,11 @@ export default function ICPBuilderPage() {
 
     const handleSaveProfile = async () => {
         if (!result) return;
+        const problem = whyTheyBuyError(whyForm);
+        if (problem) {
+            toast.error(problem);
+            return;
+        }
         setSaving(true);
         try {
             const name = [formData.industry, formData.role].filter(Boolean).join(" – ") || "ICP Profile";

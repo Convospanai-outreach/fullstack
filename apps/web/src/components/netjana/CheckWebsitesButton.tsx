@@ -10,8 +10,8 @@ import { netjanaOptions } from "./netjana";
 
 type Round = { companies: number; companiesChecked: number; companiesUnreadable: number; companiesLeft: number; leadsUpdated: number };
 
-// NetJana reads a few new sites per request, so one click makes several requests. It stops when
-// nothing is left, or when a request made no progress (NetJana's plan limit was reached).
+// NetJana reads a few new sites per request, so one click makes several requests. It stops when no
+// company is left unchecked, or when a request left as many as before (NetJana's plan limit was reached).
 const MAX_ROUNDS = 15;
 
 /** Asks NetJana what the campaign's companies' websites show, then re-scores the leads' ICP fit. */
@@ -25,7 +25,7 @@ export function CheckWebsitesButton({ campaignId, onDone }: { campaignId: string
         let checked = 0;
         let unreadable = 0;
         let updated = 0;
-        let left = 0;
+        let left = Number.POSITIVE_INFINITY;
         try {
             for (let round = 0; round < MAX_ROUNDS; round++) {
                 const res = await fetch(getBrowserApiUrl("/netjana/signals"), {
@@ -38,8 +38,9 @@ export function CheckWebsitesButton({ campaignId, onDone }: { campaignId: string
                 checked += body.companiesChecked ?? 0;
                 unreadable += body.companiesUnreadable ?? 0;
                 updated += body.leadsUpdated ?? 0;
+                const before = left;
                 left = body.companiesLeft ?? 0;
-                if (!left || !((body.companiesChecked ?? 0) + (body.companiesUnreadable ?? 0))) break;
+                if (!left || left >= before) break;
             }
             const parts = [`Checked ${checked} companies; ${updated} leads re-scored`];
             if (unreadable) parts.push(`${unreadable} sites could not be read`);

@@ -3,7 +3,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { createCampaignSchema } from "@/lib/validation/schemas";
 import { mailboxSendingHold } from "@/lib/email/mailboxReputationHold";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
-import { icpFitUpdate } from "@/lib/icpScoring";
+import { saveIcpFit } from "@/lib/icpScoring";
 import { internalErrorMessage } from "@/lib/internalError";
 import { applyStrategyInput, parseStrategyInput } from "@/lib/campaigns/strategies";
 
@@ -117,19 +117,12 @@ export async function POST(req: Request) {
         if (Array.isArray(leads) && leads.length > 0) {
             const attachedLeads = await prisma.lead.findMany({
                 where: { id: { in: leads }, teamId },
-                select: { id: true, jobTitle: true, location: true, enrichedData: true },
+                select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
             });
-            await Promise.all(
-                attachedLeads.map((lead) =>
-                    prisma.lead.update({
-                        where: { id: lead.id },
-                        data: {
-                            campaignId: campaign.id,
-                            ...icpFitUpdate(icp.id, icp.criteria, lead),
-                        },
-                    })
-                )
-            );
+            await prisma.$transaction([
+                prisma.lead.updateMany({ where: { id: { in: attachedLeads.map((l) => l.id) }, teamId }, data: { campaignId: campaign.id } }),
+                ...attachedLeads.map((lead) => saveIcpFit(prisma, icp.id, icp.criteria, lead)),
+            ]);
         }
 
         return NextResponse.json(campaign, { status: 201 });

@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({
     lead: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), count: vi.fn() },
     suppressionEntry: { findMany: vi.fn() },
-    campaign: { findFirst: vi.fn(), update: vi.fn() },
+    campaign: { findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     leadDataSource: { create: vi.fn() },
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
 const rescore = vi.hoisted(() => vi.fn());
@@ -46,6 +48,11 @@ describe("criteriaToFilter", () => {
 describe("searchFromIcp", () => {
     it("searches for the budget owner as well as the buyer", () => {
         expect(searchFromIcp({ industries: ["Retail"], buyerTitles: ["Facility Head"], budgetOwners: ["COO", "Facility Head"] }).role).toBe("Facility Head, COO");
+    });
+
+    it("keeps room for budget owners when buyer titles fill the six search roles", () => {
+        const role = searchFromIcp({ buyerTitles: ["A1", "A2", "A3", "A4", "A5", "A6"], budgetOwners: ["CFO"] }).role;
+        expect(role.split(", ")).toEqual(["A1", "A2", "A3", "A4", "A5", "CFO"]);
     });
 
     it("reads every shape an ICP is saved in", () => {
@@ -127,7 +134,8 @@ describe("importNetjanaContacts", () => {
 });
 
 describe("toStoredSignals", () => {
-    it("keeps known signals with a yes/no answer and leaves out companies NetJana has not checked", () => {
+    const now = "2026-12-10T00:00:00.000Z";
+    it("keeps yes/no signals, stamps when they were stored, and leaves out companies NetJana skipped", () => {
         const stored = toStoredSignals({
             companies: [
                 {
@@ -139,37 +147,74 @@ describe("toStoredSignals", () => {
                         { signal_key: "blog_stale", value: null },
                     ],
                 },
-                { domain: "unchecked.com", signals: [] },
+                { domain: "quiet.com", signals: [] },
+                { domain: "later.com", signals: [] },
             ],
-        });
-        expect([...stored.keys()]).toEqual(["acme.com"]);
+            skipped_domains: ["later.com"],
+        }, now);
+        expect([...stored.keys()]).toEqual(["acme.com", "quiet.com"]);
         expect(stored.get("acme.com")).toEqual({
             domain: "acme.com",
-            checkedAt: "2026-12-02T00:00:00.000Z",
+            checkedAt: now,
+            observedAt: "2026-12-02T00:00:00.000Z",
             values: {
                 hiring_open_roles: { present: true, number: 3, evidenceUrl: "https://acme.com/jobs" },
                 no_online_booking: { present: false, evidenceUrl: null },
             },
         });
+        // Read, nothing to report: checked, so the next round moves on.
+        expect(stored.get("quiet.com")).toEqual({ domain: "quiet.com", checkedAt: now, values: {} });
+    });
+
+    it("marks a site never read as unreadable but keeps older readings of one that failed this time", () => {
+        const stored = toStoredSignals({
+            companies: [
+                { domain: "down.com", signals: [] },
+                { domain: "flaky.com", signals: [{ signal_key: "running_ads", value: { present: true } }] },
+            ],
+            failed: [{ domain: "down.com", reason: "Homepage returned HTTP 500" }, { domain: "flaky.com", reason: "Timed out" }],
+        }, now);
+        expect(stored.get("down.com")).toEqual({ domain: "down.com", checkedAt: now, values: {}, unreadable: "Homepage returned HTTP 500" });
+        expect(stored.get("flaky.com")?.unreadable).toBeUndefined();
+        expect(stored.get("flaky.com")?.values.running_ads?.present).toBe(true);
     });
 });
 
 describe("refreshWebsiteSignals", () => {
+    const sqlOf = (call: unknown[]) => (call[0] as string[]).join("?");
+    let picked: string[];
+    let unchecked: number;
+    let byDomain: Record<string, { id: string; campaignId: string | null }[]>;
+
     beforeEach(() => {
         vi.stubEnv("NETJANA_URL", "https://nj.test");
         vi.stubEnv("NETJANA_DATA_API_KEY", "k");
         vi.stubEnv("NETJANA_DATA_TEAM_IDS", "team-a");
+        picked = [];
+        unchecked = 0;
+        byDomain = {};
+        db.$queryRaw.mockImplementation((strings: string[], ...values: unknown[]) => {
+            const sql = strings.join("?");
+            if (sql.includes("COUNT(*)")) return Promise.resolve([{ n: BigInt(unchecked) }]);
+            if (sql.includes("UPDATE")) return Promise.resolve(byDomain[values.find((v) => typeof v === "string" && v in byDomain) as string] ?? []);
+            return Promise.resolve(picked.map((domain) => ({ domain })));
+        });
+        db.campaign.findMany.mockResolvedValue([{ id: "c1", icpId: "icp-1" }]);
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    it("stores what NetJana found on each lead at that company and re-scores them", async () => {
-        db.lead.findMany.mockResolvedValue([
-            { id: "l1", domain: "acme.com", enrichedData: { hunter: { score: 1 } }, campaign: { icpId: "icp-1" } },
-            { id: "l2", domain: "other.com", enrichedData: null, campaign: null },
-        ]);
+    it("asks about the least recently checked companies and writes each answer to every lead there in one merge", async () => {
+        picked = ["acme.com", "other.com"];
+        byDomain = { "acme.com": [{ id: "l1", campaignId: "c1" }, { id: "l3", campaignId: "c1" }], "other.com": [{ id: "l2", campaignId: null }] };
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ companies: [{ domain: "acme.com", signals: [{ signal_key: "running_ads", value: { present: true }, observed_at: "2026-12-01T00:00:00.000Z" }] }] }),
+            json: async () => ({
+                companies: [
+                    { domain: "acme.com", signals: [{ signal_key: "running_ads", value: { present: true }, observed_at: "2026-12-01T00:00:00.000Z" }] },
+                    { domain: "other.com", signals: [] },
+                ],
+                skipped_domains: [],
+            }),
         });
         vi.stubGlobal("fetch", fetchMock);
         db.campaign.findFirst.mockResolvedValue({ icp: { criteria: { buyerTitles: ["Head of Growth"], budgetOwners: ["CMO"] } } });
@@ -177,24 +222,38 @@ describe("refreshWebsiteSignals", () => {
         const result = await refreshWebsiteSignals("team-a", { campaignId: "c1" });
 
         expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({ domains: ["acme.com", "other.com"], collect: true, target_roles: ["Head of Growth", "CMO"] });
-        expect(db.lead.update).toHaveBeenCalledTimes(1);
-        expect(db.lead.update.mock.calls[0]![0].data.enrichedData).toEqual({
-            hunter: { score: 1 },
-            websiteSignals: { domain: "acme.com", checkedAt: "2026-12-01T00:00:00.000Z", values: { running_ads: { present: true, evidenceUrl: null } } },
+        const pick = db.$queryRaw.mock.calls.find((c) => sqlOf(c).includes("ORDER BY MIN"))!;
+        expect(sqlOf(pick)).toContain("GROUP BY \"domain\"");
+        const updates = db.$queryRaw.mock.calls.filter((c) => sqlOf(c).includes("UPDATE"));
+        expect(updates).toHaveLength(2);
+        expect(sqlOf(updates[0]!)).toMatch(/jsonb_set\(/);
+        expect(JSON.parse(updates[0]!.find((v) => typeof v === "string" && v.startsWith("{")) as string)).toMatchObject({
+            domain: "acme.com",
+            observedAt: "2026-12-01T00:00:00.000Z",
+            values: { running_ads: { present: true, evidenceUrl: null } },
         });
-        expect(rescore).toHaveBeenCalledWith("team-a", "icp-1", ["l1"]);
-        expect(result).toEqual({ companies: 2, companiesChecked: 1, companiesUnreadable: 0, companiesLeft: 0, leadsUpdated: 1 });
+        expect(rescore).toHaveBeenCalledWith("team-a", "icp-1", ["l1", "l3"]);
+        expect(result).toEqual({ companies: 2, companiesChecked: 2, companiesUnreadable: 0, companiesLeft: 0, leadsUpdated: 3 });
     });
 
-    it("marks sites NetJana could not read as checked and counts the ones it skipped as left", async () => {
-        db.lead.findMany.mockResolvedValue([{ id: "l2", domain: "down.com", enrichedData: null, campaign: null }]);
+    it("leaves skipped companies unwritten and reports how many are still unchecked", async () => {
+        picked = ["down.com", "later.com"];
+        unchecked = 1;
+        byDomain = { "down.com": [{ id: "l2", campaignId: null }], "later.com": [{ id: "l4", campaignId: null }] };
         vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ companies: [{ domain: "down.com", signals: [] }], failed: [{ domain: "down.com", reason: "Homepage returned HTTP 500" }], skipped: 12 }),
+            json: async () => ({
+                companies: [{ domain: "down.com", signals: [] }, { domain: "later.com", signals: [] }],
+                failed: [{ domain: "down.com", reason: "Homepage returned HTTP 500" }],
+                skipped_domains: ["later.com"],
+            }),
         }));
-        const result = await refreshWebsiteSignals("team-a", { leadIds: ["l2"] });
-        expect(db.lead.update.mock.calls[0]![0].data.enrichedData.websiteSignals).toMatchObject({ domain: "down.com", values: {}, unreadable: "Homepage returned HTTP 500" });
-        expect(result).toMatchObject({ companiesChecked: 0, companiesUnreadable: 1, companiesLeft: 12 });
+        const result = await refreshWebsiteSignals("team-a", { leadIds: ["l2", "l4"] });
+        const updates = db.$queryRaw.mock.calls.filter((c) => sqlOf(c).includes("UPDATE"));
+        expect(updates).toHaveLength(1);
+        expect(updates[0]).toContain("down.com");
+        expect(result).toEqual({ companies: 2, companiesChecked: 0, companiesUnreadable: 1, companiesLeft: 1, leadsUpdated: 1 });
+        expect(rescore).not.toHaveBeenCalled();
     });
 
     it("refuses a team NetJana is not connected for", async () => {

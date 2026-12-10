@@ -358,7 +358,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
             });
             if (!res.ok) throw new Error("Failed to update consent");
             const freshLead = await res.json();
-            setLead({ ...freshLead, instagramSource: lead.instagramSource });
+            // PATCH answers with the lead row only; the fit view comes with GET, and consent doesn't change it.
+            setLead({ ...freshLead, instagramSource: lead.instagramSource, icpFitView: lead.icpFitView });
             alert("Consent updated successfully!");
         } catch (error) {
             console.error("Failed to toggle consent", error);

@@ -53,6 +53,7 @@ COPY --from=builder /repo/node_modules ./node_modules
 COPY --from=builder /repo/apps/api ./apps/api
 COPY --from=builder /repo/packages/db/mailboxQuota.ts ./packages/db/mailboxQuota.ts
 COPY --from=builder /repo/packages/db/teamSeats.ts ./packages/db/teamSeats.ts
+COPY --from=builder /repo/packages/db/icpFit.ts ./packages/db/icpFit.ts
 
 WORKDIR /app/apps/api
 

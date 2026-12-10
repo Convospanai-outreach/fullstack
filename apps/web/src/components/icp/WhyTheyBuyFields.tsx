@@ -1,7 +1,8 @@
 "use client";
 
+import { useId } from "react";
 import { DECISION_PROCESSES, DECISION_PROCESS_LABELS, SIGNAL_KEYS, SIGNAL_LABELS, type SignalKey } from "@/lib/icpScoring";
-import type { WhyTheyBuyForm } from "@/modules/icp-builder/whyTheyBuy";
+import { whyTheyBuyError, type WhyTheyBuyForm } from "@/modules/icp-builder/whyTheyBuy";
 
 const field = "w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/50";
 const CHALLENGE_CHOICES: SignalKey[] = ["no_online_booking", "no_structured_data", "blog_stale", "blocks_ai_crawlers", "has_contact_form"];
@@ -22,7 +23,7 @@ function SignalPicks({ label, help, choices, value, onChange }: {
                 {choices.filter((k) => (SIGNAL_KEYS as readonly string[]).includes(k)).map((key) => {
                     const on = value.includes(key);
                     return (
-                        <label key={key} className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs cursor-pointer ${on ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`}>
+                        <label key={key} className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/60 has-[:focus-visible]:ring-offset-1 ${on ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`}>
                             <input
                                 type="checkbox"
                                 className="sr-only"
@@ -63,6 +64,9 @@ function RangeInputs({ label, help, min, max, onMin, onMax, placeholder }: {
 /** Revenue and the "why they buy" parts of an ICP. Signals come from NetJana reading the company's own website. */
 export function WhyTheyBuyFields({ value, onChange }: { value: WhyTheyBuyForm; onChange: (next: WhyTheyBuyForm) => void }) {
     const set = <K extends keyof WhyTheyBuyForm>(key: K, v: WhyTheyBuyForm[K]) => onChange({ ...value, [key]: v });
+    // Each form on the page (new profile, every saved profile) needs its own ids for its labels.
+    const id = useId();
+    const error = whyTheyBuyError(value);
     return (
         <div className="space-y-4">
             <RangeInputs
@@ -96,22 +100,23 @@ export function WhyTheyBuyFields({ value, onChange }: { value: WhyTheyBuyForm; o
                 onMax={(v) => set("techMax", v)}
                 placeholder={["2", "15"]}
             />
+            {error ? <p role="alert" className="text-xs text-red-500">{error}</p> : null}
             <div>
-                <label className="block text-sm font-medium text-foreground mb-1" htmlFor="icp-budget-owners">Who holds the budget</label>
-                <input id="icp-budget-owners" className={field} placeholder="e.g. CFO, VP Marketing" value={value.budgetOwners} onChange={(e) => set("budgetOwners", e.target.value)} />
+                <label className="block text-sm font-medium text-foreground mb-1" htmlFor={`${id}-owners`}>Who holds the budget</label>
+                <input id={`${id}-owners`} className={field} placeholder="e.g. CFO, VP Marketing" value={value.budgetOwners} onChange={(e) => set("budgetOwners", e.target.value)} />
                 <p className="text-xs text-muted-foreground mt-1">Titles that sign off, when they differ from the people who use your product.</p>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                    <label className="block text-sm font-medium text-foreground mb-1" htmlFor="icp-decision">How they decide</label>
-                    <select id="icp-decision" className={field} value={value.decisionProcess} onChange={(e) => set("decisionProcess", e.target.value as WhyTheyBuyForm["decisionProcess"])}>
+                    <label className="block text-sm font-medium text-foreground mb-1" htmlFor={`${id}-decision`}>How they decide</label>
+                    <select id={`${id}-decision`} className={field} value={value.decisionProcess} onChange={(e) => set("decisionProcess", e.target.value as WhyTheyBuyForm["decisionProcess"])}>
                         <option value="">Not sure</option>
                         {DECISION_PROCESSES.map((d) => <option key={d} value={d}>{DECISION_PROCESS_LABELS[d]}</option>)}
                     </select>
                 </div>
                 <div>
-                    <label className="block text-sm font-medium text-foreground mb-1" htmlFor="icp-deal">Typical first-year deal (USD)</label>
-                    <input id="icp-deal" inputMode="numeric" className={field} placeholder="e.g. 12,000" value={value.dealValue} onChange={(e) => set("dealValue", e.target.value)} />
+                    <label className="block text-sm font-medium text-foreground mb-1" htmlFor={`${id}-deal`}>Typical first-year deal (USD)</label>
+                    <input id={`${id}-deal`} inputMode="numeric" className={field} placeholder="e.g. 12,000" value={value.dealValue} onChange={(e) => set("dealValue", e.target.value)} />
                 </div>
             </div>
         </div>

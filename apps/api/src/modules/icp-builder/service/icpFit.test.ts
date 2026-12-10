@@ -176,3 +176,47 @@ describe("icpFitWrite", () => {
         });
     });
 });
+
+describe("review regressions", () => {
+    const role = (criteria: unknown, jobTitle: string) => scoreLeadAgainstCriteria(criteria, { jobTitle }).parts[0]!.status;
+    const place = (geographies: string[], location: string) => scoreLeadAgainstCriteria({ geographies }, { location }).parts[0]!.status;
+
+    it("matches a title as whole words: CTO in 'CTO & Co-founder', not in 'Director'", () => {
+        expect(role({ buyerTitles: ["CTO"] }, "Director of Ops")).toBe("miss");
+        expect(role({ buyerTitles: ["CTO"] }, "CTO & Co-founder")).toBe("match");
+        expect(role({ buyerTitles: ["Head of Growth"] }, "Head of Growth, EMEA")).toBe("match");
+    });
+
+    it("matches a market as whole words: India in 'Mumbai, India', not in 'Indianapolis, Indiana'", () => {
+        expect(place(["India"], "Indianapolis, Indiana, United States")).toBe("miss");
+        expect(place(["India"], "Mumbai, India")).toBe("match");
+        expect(place(["US"], "Austin, Texas, United States")).toBe("match");
+        expect(place(["New York"], "New York, NY")).toBe("match");
+    });
+
+    it("keeps picked size bands apart: 30 people is in neither 1-10 nor 51-200", () => {
+        const criteria = { companySizes: ["1-10", "51-200"] };
+        const size = (n: number) => scoreLeadAgainstCriteria(criteria, { enrichedData: { employee_count: n } }).parts[0]!.status;
+        expect(size(30)).toBe("miss");
+        expect(size(5)).toBe("match");
+        expect(size(120)).toBe("match");
+    });
+
+    it("reads the sample workspaces' shape: titles, regions and a companySize band", () => {
+        const p = readIcpProfile({ titles: ["Controller", "CFO"], regions: ["US", "UK"], companySize: "50-500", industries: ["Software"] });
+        expect(p).toMatchObject({ roles: ["Controller", "CFO"], geographies: ["US", "UK"], employees: { min: 50, max: 500 } });
+        expect(scoreLeadAgainstCriteria({ titles: ["CFO"] }, { jobTitle: "CFO" }).fit).toBe(100);
+    });
+
+    it("treats a range that ends below its start as not given", () => {
+        expect(readIcpProfile({ revenue: { min: 50, max: 10 } }).revenue).toBeUndefined();
+    });
+
+    it("ignores website signals read from a domain the lead no longer has", () => {
+        const enrichedData = { websiteSignals: { domain: "old.com", checkedAt: "2026-12-01T00:00:00.000Z", values: { running_ads: { present: true } } } };
+        const criteria = { triggerSignals: ["running_ads"] };
+        expect(scoreLeadAgainstCriteria(criteria, { domain: "old.com", enrichedData }).parts[0]!.status).toBe("match");
+        expect(scoreLeadAgainstCriteria(criteria, { domain: "new.com", enrichedData }).parts[0]!.status).toBe("unknown");
+        expect(leadFitView({ name: "x", criteria }, { domain: "new.com", enrichedData })!.websiteSignalsCheckedAt).toBeNull();
+    });
+});

@@ -56,6 +56,8 @@ export interface IcpProfile {
     roles: string[];
     geographies: string[];
     employees?: Range;
+    /** The employee bands picked, when there were several; a company in any of them matches. */
+    employeeBands?: Range[];
     /** Annual revenue, USD. */
     revenue?: Range;
     /** The problem the team solves, in its own words. Used for writing, not scoring. */
@@ -109,6 +111,8 @@ function readRange(value: unknown): Range | undefined {
     const hi = num(max);
     if (lo !== undefined) range.min = lo;
     if (hi !== undefined) range.max = hi;
+    // A range that ends below where it starts can match nothing; it is treated as not given.
+    if (range.min !== undefined && range.max !== undefined && range.min > range.max) return undefined;
     return range.min !== undefined || range.max !== undefined ? range : undefined;
 }
 
@@ -144,7 +148,10 @@ const signalList = (value: unknown): SignalKey[] =>
 
 export function readIcpProfile(criteria: unknown): IcpProfile {
     const c = (criteria && typeof criteria === "object" && !Array.isArray(criteria) ? criteria : {}) as Record<string, unknown>;
-    const employees = readRange(c["employees"]) ?? readRange(c["companySize"]) ?? parseSizeBands(firstList(c, ["size", "companySizes"], 5));
+    // "companySize" is a {min,max} range from the matcher or a "50-500" band from sample workspaces.
+    const bands = firstList(c, ["size", "companySizes", "companySize"], 5);
+    const employees = readRange(c["employees"]) ?? readRange(c["companySize"]) ?? parseSizeBands(bands);
+    const employeeBands = readRange(c["employees"]) ?? readRange(c["companySize"]) ? [] : bands.map((b) => parseSizeBands([b])).filter((r): r is Range => !!r);
     const revenue = readRange(c["revenue"]);
     const techMaturity = readRange(c["techMaturity"]);
     const challenge = typeof c["challenge"] === "string" && c["challenge"].trim() ? clip(c["challenge"].trim(), 500)
@@ -153,9 +160,10 @@ export function readIcpProfile(criteria: unknown): IcpProfile {
     const dealValue = num(c["dealValue"]);
     return {
         industries: firstList(c, ["industries", "industry"], 5),
-        roles: firstList(c, ["buyerTitles", "jobTitles", "role"], 6),
-        geographies: firstList(c, ["geographies", "geography"], 6),
+        roles: firstList(c, ["buyerTitles", "jobTitles", "role", "titles"], 6),
+        geographies: firstList(c, ["geographies", "geography", "regions"], 6),
         ...(employees ? { employees } : {}),
+        ...(employeeBands.length > 1 ? { employeeBands } : {}),
         ...(revenue ? { revenue } : {}),
         ...(challenge ? { challenge } : {}),
         challengeSignals: signalList(c["challengeSignals"]),
@@ -174,6 +182,8 @@ export interface StoredWebsiteSignals {
     domain: string;
     checkedAt: string;
     values: Partial<Record<SignalKey, { present: boolean; number?: number; evidenceUrl?: string | null }>>;
+    /** When NetJana last saw these on the site (checkedAt is when they were stored here). */
+    observedAt?: string;
     /** Set when NetJana tried the site and could not read it; every website part stays unknown. */
     unreadable?: string;
 }
@@ -192,12 +202,25 @@ const str = (value: unknown): string | undefined => (typeof value === "string" &
 const obj = (value: unknown): Record<string, unknown> =>
     value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
+/**
+ * Website signals stored on the lead, unless they were read from another domain than the lead's
+ * current one (the company changed after the check).
+ */
+export function currentWebsiteSignals(lead: { domain?: string | null; enrichedData?: unknown }): StoredWebsiteSignals | undefined {
+    const stored = obj(obj(lead.enrichedData)["websiteSignals"]);
+    if (!stored["values"] || typeof stored["values"] !== "object") return undefined;
+    const from = str(stored["domain"])?.toLowerCase();
+    const now = str(lead.domain ?? undefined)?.toLowerCase();
+    if (from && now && from !== now) return undefined;
+    return stored as unknown as StoredWebsiteSignals;
+}
+
 /** The facts a lead row carries, wherever enrichment put them. */
-export function leadFactsFrom(lead: { jobTitle?: string | null; location?: string | null; enrichedData?: unknown }): LeadFacts {
+export function leadFactsFrom(lead: { jobTitle?: string | null; location?: string | null; domain?: string | null; enrichedData?: unknown }): LeadFacts {
     const e = obj(lead.enrichedData);
     const netjanaData = obj(e["netjanaData"]); // contacts pulled from NetJana's data layer
     const netjana = obj(e["netjana"]); // NetJana intel signals
-    const signals = obj(e["websiteSignals"])["values"];
+    const signals = currentWebsiteSignals(lead)?.values;
     const facts: LeadFacts = {};
     const industry = str(e["industry"]) ?? str(netjanaData["industry"]) ?? str(netjana["industry"]);
     const jobTitle = str(lead.jobTitle);
@@ -246,11 +269,19 @@ export interface IcpFit {
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
-const overlaps = (a: string, b: string) => {
-    const x = norm(a);
-    const y = norm(b);
-    return x !== "" && y !== "" && (x.includes(y) || y.includes(x));
-};
+const tokens = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** The phrase's words appear together, as whole words, in the text: "CTO" in "CTO & Co-founder", not in "Director". */
+function hasPhrase(text: string, phrase: string): boolean {
+    const t = tokens(text);
+    const p = tokens(phrase);
+    if (!p.length || p.length > t.length) return false;
+    for (let i = 0; i + p.length <= t.length; i++) {
+        if (p.every((w, j) => t[i + j] === w)) return true;
+    }
+    return false;
+}
+const overlaps = (a: string, b: string) => hasPhrase(a, b) || hasPhrase(b, a);
 
 const PLACE_ALIASES: Record<string, string[]> = {
     us: ["united states", "usa", "u.s."],
@@ -259,14 +290,9 @@ const PLACE_ALIASES: Record<string, string[]> = {
     uae: ["united arab emirates", "dubai", "abu dhabi"],
 };
 
+/** The place as whole words in the location ("India" in "Mumbai, India", not "Indianapolis"), or one of its other spellings. */
 function placeMatches(place: string, location: string): boolean {
-    const p = norm(place);
-    const words = new Set(norm(location).split(/[\s,]+/));
-    if (p.length <= 3) {
-        // "US", "UK": a whole word in the location, or one of its spellings.
-        return words.has(p) || (PLACE_ALIASES[p] ?? []).some((alias) => norm(location).includes(alias));
-    }
-    return overlaps(place, location);
+    return [place, ...(PLACE_ALIASES[norm(place)] ?? [])].some((p) => hasPhrase(location, p));
 }
 
 const inRange = (value: number, range: Range) =>
@@ -275,7 +301,7 @@ const inRange = (value: number, range: Range) =>
 function titleStatus(titles: string[], facts: LeadFacts): FitStatus {
     if (!facts.jobTitle && !facts.seniority) return "unknown";
     const said = [facts.jobTitle, facts.seniority].filter((v): v is string => !!v);
-    return titles.some((t) => said.some((s) => norm(s).includes(norm(t)))) ? "match" : "miss";
+    return titles.some((t) => said.some((s) => hasPhrase(s, t))) ? "match" : "miss";
 }
 
 /** Any chosen signal present: match. Every chosen signal checked and absent: miss. Otherwise unknown. */
@@ -298,7 +324,8 @@ export function scoreIcpFit(profile: IcpProfile, facts: LeadFacts): IcpFit {
         add("industry", !facts.industry ? "unknown" : profile.industries.some((i) => overlaps(i, facts.industry!)) ? "match" : "miss");
     }
     if (profile.employees) {
-        add("employees", facts.employees === undefined ? "unknown" : inRange(facts.employees, profile.employees) ? "match" : "miss");
+        const bands = profile.employeeBands ?? [profile.employees];
+        add("employees", facts.employees === undefined ? "unknown" : bands.some((b) => inRange(facts.employees!, b)) ? "match" : "miss");
     }
     if (profile.revenue) {
         add("revenue", facts.revenue === undefined ? "unknown" : inRange(facts.revenue, profile.revenue) ? "match" : "miss");
@@ -334,7 +361,7 @@ export function scoreIcpFit(profile: IcpProfile, facts: LeadFacts): IcpFit {
 /** Score a lead row against saved ICP criteria. */
 export function scoreLeadAgainstCriteria(
     criteria: unknown,
-    lead: { jobTitle?: string | null; location?: string | null; enrichedData?: unknown },
+    lead: { jobTitle?: string | null; location?: string | null; domain?: string | null; enrichedData?: unknown },
 ): IcpFit {
     return scoreIcpFit(readIcpProfile(criteria), leadFactsFrom(lead));
 }
@@ -352,12 +379,22 @@ export interface StoredIcpFit extends IcpFit {
 export function icpFitWrite(
     icpId: string,
     criteria: unknown,
-    lead: { jobTitle?: string | null; location?: string | null; enrichedData?: unknown },
+    lead: { jobTitle?: string | null; location?: string | null; domain?: string | null; enrichedData?: unknown },
     now: Date = new Date(),
 ): { icpFitScore: number | null; enrichedData: Record<string, unknown> } {
+    const { icpFitScore, icpFit } = icpFitRecord(icpId, criteria, lead, now);
+    return { icpFitScore, enrichedData: { ...obj(lead.enrichedData), icpFit } };
+}
+
+/** The score and the breakdown to keep under enrichedData.icpFit; apps write that one key in the database. */
+export function icpFitRecord(
+    icpId: string,
+    criteria: unknown,
+    lead: { jobTitle?: string | null; location?: string | null; domain?: string | null; enrichedData?: unknown },
+    now: Date = new Date(),
+): { icpFitScore: number | null; icpFit: StoredIcpFit } {
     const result = scoreLeadAgainstCriteria(criteria, lead);
-    const stored: StoredIcpFit = { ...result, icpId, scoredAt: now.toISOString() };
-    return { icpFitScore: result.fit, enrichedData: { ...obj(lead.enrichedData), icpFit: stored } };
+    return { icpFitScore: result.fit, icpFit: { ...result, icpId, scoredAt: now.toISOString() } };
 }
 
 export function storedIcpFit(enrichedData: unknown): StoredIcpFit | null {
@@ -412,13 +449,13 @@ export interface LeadFitView extends IcpFit {
 
 export function leadFitView(
     icp: { name?: string | null; criteria: unknown } | null | undefined,
-    lead: { jobTitle?: string | null; location?: string | null; enrichedData?: unknown; intentScore?: number | null },
+    lead: { jobTitle?: string | null; location?: string | null; domain?: string | null; enrichedData?: unknown; intentScore?: number | null },
 ): LeadFitView | null {
     if (!icp) return null;
     const profile = readIcpProfile(icp.criteria);
     const facts = leadFactsFrom(lead);
     const result = scoreIcpFit(profile, facts);
-    const checkedAt = obj(obj(lead.enrichedData)["websiteSignals"])["checkedAt"];
+    const checkedAt = currentWebsiteSignals(lead)?.checkedAt;
     return {
         ...result,
         icpName: icp.name ?? null,

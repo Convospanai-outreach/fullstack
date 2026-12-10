@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 import { WhyTheyBuyFields } from "@/components/icp/WhyTheyBuyFields";
-import { whyTheyBuyCriteria, whyTheyBuyForm, type WhyTheyBuyForm } from "@/modules/icp-builder/whyTheyBuy";
+import { whyTheyBuyCriteria, whyTheyBuyError, whyTheyBuyForm, type WhyTheyBuyForm } from "@/modules/icp-builder/whyTheyBuy";
 
 type SavedIcp = { id: string; name: string; criteria?: Record<string, unknown> | null };
 
@@ -43,6 +43,11 @@ export default function SavedProfileMarkets() {
         try {
             const geographies = (values[icp.id] ?? "").split(/[,;]/).map((g) => g.trim()).filter(Boolean);
             const whyForm = edited.has(icp.id) ? why[icp.id] : undefined;
+            const problem = whyForm ? whyTheyBuyError(whyForm) : null;
+            if (problem) {
+                toast.error(problem);
+                return;
+            }
             const criteria = { ...(icp.criteria ?? {}), geographies, ...(whyForm ? whyTheyBuyCriteria(whyForm) : {}) };
             const res = await fetch(getBrowserApiBase() + `/icp-builder/${encodeURIComponent(icp.id)}`, {
                 method: "PUT",
@@ -67,8 +72,8 @@ export default function SavedProfileMarkets() {
             <p className="text-sm text-muted-foreground">Set target markets so emails, drips and playbooks use the right spelling and tone, and why each profile buys so lead fit counts it.</p>
             {icps.map((icp) => (
                 <div key={icp.id} className="space-y-3">
-                <div className="flex items-center gap-2">
-                    <span className="w-48 shrink-0 truncate text-sm">{icp.name}</span>
+                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                    <span className="w-full truncate text-sm sm:w-48 sm:shrink-0">{icp.name}</span>
                     <Input
                         value={values[icp.id] ?? ""}
                         onChange={(e) => setValues({ ...values, [icp.id]: e.target.value })}

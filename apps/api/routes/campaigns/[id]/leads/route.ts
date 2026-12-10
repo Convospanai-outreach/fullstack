@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { refitMovedLeads } from "@/modules/icp-builder/service/icpFit";
 import { getCurrentContext } from "@/lib/auth";
 import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 
@@ -45,6 +46,8 @@ export async function POST(
                 campaignId: id,
             },
         });
+        // Fit follows the campaign's ICP: scored against it, or cleared when the campaign has none.
+        await refitMovedLeads(teamId, campaign.icpId, leadIds);
 
         // Get updated lead count
         const leadCount = await prisma.lead.count({
@@ -86,6 +89,9 @@ export async function DELETE(
             );
         }
 
+        // Leads leave with no fit: it was scored against this campaign's ICP.
+        const leaving = await prisma.lead.findMany({ where: { id: { in: leadIds }, campaignId: id, teamId }, select: { id: true } });
+
         // Update leads to remove them from this campaign
         await prisma.lead.updateMany({
             where: {
@@ -97,6 +103,7 @@ export async function DELETE(
                 campaignId: null,
             },
         });
+        await refitMovedLeads(teamId, null, leaving.map((l) => l.id));
 
         // Get updated lead count
         const leadCount = await prisma.lead.count({
