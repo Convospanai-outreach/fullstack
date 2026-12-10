@@ -554,7 +554,7 @@ export default function CampaignDetailPage({
                                         <div>
                                             <p className="text-sm text-muted-foreground">Total Leads</p>
                                             <p className="text-2xl font-bold text-foreground">
-                                                {analytics?.totalLeads || 0}
+                                                {Object.values<number>(analytics?.leadsByStatus ?? {}).reduce((a, b) => a + b, 0)}
                                             </p>
                                         </div>
                                         <div>
