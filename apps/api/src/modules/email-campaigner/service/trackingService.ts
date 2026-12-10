@@ -303,15 +303,17 @@ export async function recordEmailUnsubscribe(token: string) {
     } as const;
     const email = await prisma.email.findUnique({ where: { trackingId: token }, select })
         ?? await prisma.email.findUnique({ where: { id: token }, select });
-    const standalone = email ? null : await prisma.emailEvent.findFirst({
+    // A sent email whose lead was deleted has no lead; its token row holds the recipient.
+    const lead = email?.lead ?? null;
+    const standalone = lead ? null : await prisma.emailEvent.findFirst({
         where: { provider: "UNSUBSCRIBE_LINK", providerMessageId: token, type: "UNSUBSCRIBE_TOKEN" },
         select: { teamId: true, leadId: true, payload: true },
     });
     const teamId = email?.campaign.teamId ?? standalone?.teamId;
     const initialRecipient = standalone?.payload && typeof standalone.payload === "object" && !Array.isArray(standalone.payload)
         ? standalone.payload["recipient"] : null;
-    const recipientEmail = email?.lead.email?.trim().toLowerCase() ?? (typeof initialRecipient === "string" ? initialRecipient : null);
-    if (!teamId || (email && email.lead.teamId !== teamId) || !recipientEmail) return;
+    const recipientEmail = lead?.email?.trim().toLowerCase() ?? (typeof initialRecipient === "string" ? initialRecipient : null);
+    if (!teamId || (lead && lead.teamId !== teamId) || !recipientEmail) return;
 
     const { SequenceService } = await import("./sequenceService");
     const now = new Date();

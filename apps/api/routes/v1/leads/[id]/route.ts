@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiKey } from "@/lib/apiAuth";
 import { prisma } from "@/lib/db";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
-import { deleteLeads } from "@/lib/crm/deleteLeads";
+import { deleteLeads, LeadDeleteBlockedError } from "@/lib/crm/deleteLeads";
 
 // Same allowlist as routes/leads/[id]/route.ts - system-managed fields
 // (pipelineState, intentScore, leadScore, isEnriched, wonAt/lostAt,
@@ -106,6 +106,6 @@ export async function DELETE(
 
         return NextResponse.json({ success: true });
     } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 400 });
+        return NextResponse.json({ error: error.message }, { status: error instanceof LeadDeleteBlockedError ? 409 : 400 });
     }
 }

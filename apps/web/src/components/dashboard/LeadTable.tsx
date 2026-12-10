@@ -56,11 +56,15 @@ export function LeadTable({ leads = [] }: LeadTableProps) {
     const handleBulkDelete = async () => {
         if (!confirm(`Delete ${selectedIds.length} leads?`)) return;
         try {
-            await fetch(getBrowserApiBase() + "/leads/bulk", {
+            const res = await fetch(getBrowserApiBase() + "/leads/bulk", {
                 method: "DELETE",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ ids: selectedIds })
             });
+            if (!res.ok) {
+                alert((await res.json().catch(() => null))?.error ?? "Could not delete the leads.");
+                return;
+            }
             window.location.reload();
         } catch (error) {
             console.error("Failed to delete leads", error);

@@ -12,6 +12,7 @@ import { replyBodyText } from "@/modules/email-campaigner/service/replyBody";
 import { resendFeedbackPayload } from "@/modules/email-campaigner/service/resendFeedback";
 import type { EmailBouncedEvent, EmailFailedEvent } from "resend";
 import { captureException } from "@/lib/sentry";
+import { recordDetachedFeedback } from "@/modules/email-campaigner/service/detachedEmail";
 
 // Moved here from apps/web (which sleeps on Render's free tier, delaying webhook
 // delivery/retries) so this always-on apps/api service receives Resend's webhooks
@@ -110,6 +111,7 @@ async function resolveCandidateMailbox(event: ResendWebhookEvent) {
     leadId: true,
     campaignId: true,
     mailboxId: true,
+    trackingId: true,
     openedAt: true,
     clickedAt: true,
     repliedAt: true,
@@ -138,6 +140,67 @@ async function resolveCandidateMailbox(event: ResendWebhookEvent) {
   return mailbox ? { email, mailbox } : null;
 }
 
+// The email's lead was deleted: keep the delivery record and the suppression list right, and touch nothing else.
+async function recordResendForDeletedLead(
+  event: ResendWebhookEvent,
+  email: { id: string; campaignId: string; trackingId: string | null; openedAt: Date | null; clickedAt: Date | null },
+  teamId: string,
+  mailbox: any,
+) {
+  const type = ({
+    "email.delivered": "DELIVERED",
+    "email.delivery_delayed": "DELIVERY_DELAYED",
+    "email.failed": "DELIVERY_FAILED",
+    "email.opened": "OPENED",
+    "email.clicked": "CLICKED",
+    "email.bounced": "BOUNCED",
+    "email.complained": "COMPLAINED",
+    "email.received": "REPLY_RECEIVED",
+  } as Record<string, string>)[event.type];
+  if (!type) return;
+
+  const received = event.type === "email.received";
+  const providerMessageId = event.data?.email_id || null;
+  if (received && !providerMessageId) return; // nothing to dedupe on, as for a live lead
+  const recipient = event.data?.to?.[0]?.toLowerCase().trim();
+  const reply = received && providerMessageId ? await fetchReceivedEmailBody(mailbox, providerMessageId) : null;
+  if (received && !reply) throw new Error("Could not retrieve the Resend reply body");
+
+  const { prisma } = await import("@/lib/db");
+  const payload = await resendFeedbackPayload(event.data, received ? event.data?.from : recipient, event.type);
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.emailEvent.create({
+        data: { teamId, emailId: email.id, mailboxId: mailbox.id, campaignId: email.campaignId, type, provider: "RESEND", providerMessageId, payload },
+      });
+      if (event.type === "email.opened" && !email.openedAt) await tx.email.update({ where: { id: email.id }, data: { openedAt: new Date() } });
+      if (event.type === "email.clicked" && !email.clickedAt) await tx.email.update({ where: { id: email.id }, data: { clickedAt: new Date() } });
+      if (event.type === "email.bounced" && event.data?.bounce?.type === "Permanent") {
+        await recordDetachedFeedback(tx, { teamId, emailId: email.id, trackingId: email.trackingId, kind: "bounce", source: "RESEND_WEBHOOK" });
+      }
+      if (event.type === "email.complained" && recipient) {
+        await tx.suppressionEntry.upsert({
+          where: { teamId_email: { teamId, email: recipient } },
+          create: { teamId, email: recipient, reason: "SPAM_COMPLAINT", source: "RESEND_WEBHOOK" },
+          update: { reason: "SPAM_COMPLAINT", source: "RESEND_WEBHOOK" },
+        });
+      }
+      if (reply) {
+        await recordDetachedFeedback(tx, {
+          teamId, emailId: email.id, trackingId: email.trackingId, kind: "reply", source: "RESEND_WEBHOOK",
+          from: ((value: string) => value.match(/<([^>]+)>/)?.[1] ?? value)(reply.from || event.data?.from || ""), subject: event.data?.subject ?? "", body: reply.content,
+        });
+      }
+    });
+  } catch (error: any) {
+    if (error?.code !== "P2002") throw error; // redelivery of an event already recorded
+  }
+  if (event.type === "email.bounced" || event.type === "email.complained") {
+    const { requestMailboxReputationCheck } = await import("@/modules/overseer/mailboxReputation");
+    await requestMailboxReputationCheck(teamId, mailbox.id);
+  }
+}
+
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
 
@@ -152,7 +215,7 @@ export async function POST(req: NextRequest) {
   if (!candidate) {
     return NextResponse.json({ ok: true, skipped: true });
   }
-  const { email, mailbox } = candidate;
+  const { email: found, mailbox } = candidate;
   const teamId = mailbox.teamId;
 
   // This mailbox's own webhook signing secret (pasted back from its own Resend dashboard) is
@@ -177,6 +240,16 @@ export async function POST(req: NextRequest) {
   }
 
   const { prisma } = await import("@/lib/db");
+  const leadId = found.leadId;
+  if (!leadId) {
+    try {
+      await recordResendForDeletedLead(event, found, teamId, mailbox);
+    } catch (error) {
+      return NextResponse.json({ error: internalErrorMessage(error, "Could not process the webhook event") }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, leadDeleted: true });
+  }
+  const email = { ...found, leadId };
   const advanceParams = { leadId: email.leadId, teamId, campaignId: email.campaignId, emailId: email.id };
 
   const recipient = event.type === "email.received" ? event.data?.from : event.data?.to?.[0];

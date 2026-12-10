@@ -1,41 +1,40 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockPrisma } = vi.hoisted(() => ({
-    mockPrisma: {
-        lead: { deleteMany: vi.fn() },
-        leadDataSource: { deleteMany: vi.fn() },
-        $transaction: vi.fn(),
-    },
-}));
+const { mockPrisma, mockDelete } = vi.hoisted(() => ({ mockPrisma: {}, mockDelete: vi.fn() }));
 
+// The deletion rules are shared with apps/api and tested there (routes/leads/leadDeleteProvenance.test.ts).
+vi.mock("../../../../packages/db/leadDeletion", () => ({ deleteLeadsWithRecords: mockDelete }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/auth", () => ({ getCurrentContext: async () => ({ teamId: "team-1", userId: "user-1" }) }));
 
 import { DELETE } from "@/app/api/leads/[id]/route";
 import { bulkService } from "@/modules/bulk/service/BulkService";
 
-const paths: [string, () => Promise<unknown>][] = [
-    [
-        "DELETE /api/leads/[id]",
-        () => DELETE(new Request("http://localhost/api/leads/lead-1"), { params: Promise.resolve({ id: "lead-1" }) }),
-    ],
-    ["bulkService.deleteResources", () => bulkService.deleteResources("lead", ["lead-1"], "team-1")],
-];
+const del = () => DELETE(new Request("http://localhost/api/leads/lead-1"), { params: Promise.resolve({ id: "lead-1" }) });
+const bulk = () => bulkService.deleteResources("lead", ["lead-1"], "team-1");
 
-describe.each(paths)("%s", (_name, deleteLead) => {
+describe.each([["DELETE /api/leads/[id]", del], ["bulkService.deleteResources", bulk]])("%s", (_name, deleteLead) => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mockPrisma.leadDataSource.deleteMany.mockReturnValue("provenance-delete");
-        mockPrisma.lead.deleteMany.mockReturnValue("lead-delete");
-        mockPrisma.$transaction.mockResolvedValue([{ count: 1 }, { count: 1 }]);
+        mockDelete.mockResolvedValue({ count: 1, blocked: [] });
     });
 
-    it("removes team-scoped provenance rows before the lead, in one transaction", async () => {
+    it("deletes through the shared rules, scoped to the caller's team", async () => {
         await deleteLead();
+        expect(mockDelete).toHaveBeenCalledWith(mockPrisma, "team-1", ["lead-1"], expect.any(Function));
+    });
+});
 
-        expect(mockPrisma.leadDataSource.deleteMany).toHaveBeenCalledWith({
-            where: { leadId: { in: ["lead-1"] }, lead: { teamId: "team-1" } },
-        });
-        expect(mockPrisma.$transaction).toHaveBeenCalledWith(["provenance-delete", "lead-delete"]);
+describe("an opted-out lead with no email", () => {
+    beforeEach(() => mockDelete.mockResolvedValue({ count: 0, blocked: ["lead-1"] }));
+
+    it("answers 409 with the reason", async () => {
+        const res = await del();
+        expect(res.status).toBe(409);
+        expect((await res.json()).error).toContain("opted out");
+    });
+
+    it("rejects from the bulk service", async () => {
+        await expect(bulk()).rejects.toMatchObject({ statusCode: 409 });
     });
 });

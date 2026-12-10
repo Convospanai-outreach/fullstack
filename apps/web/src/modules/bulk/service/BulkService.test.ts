@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockPrisma } = vi.hoisted(() => ({
+const { mockPrisma, mockDeleteLeads } = vi.hoisted(() => ({
+    mockDeleteLeads: vi.fn(),
     mockPrisma: {
-        lead: { deleteMany: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+        lead: { findMany: vi.fn(), update: vi.fn() },
         campaign: { deleteMany: vi.fn() },
-        leadDataSource: { deleteMany: vi.fn() },
-        $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
     },
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
+vi.mock("@/lib/crm/deleteLeads", () => ({ deleteLeads: mockDeleteLeads }));
 
 import { bulkService } from "./BulkService";
 
@@ -17,13 +17,11 @@ describe("bulkService.deleteResources - cross-tenant scoping", () => {
     beforeEach(() => vi.clearAllMocks());
 
     it("scopes lead deletion to the requesting team", async () => {
-        mockPrisma.lead.deleteMany.mockResolvedValue({ count: 2 });
+        mockDeleteLeads.mockResolvedValue({ count: 2 });
 
         const result = await bulkService.deleteResources("lead", ["lead-1", "lead-2"], "team-1");
 
-        expect(mockPrisma.lead.deleteMany).toHaveBeenCalledWith({
-            where: { id: { in: ["lead-1", "lead-2"] }, teamId: "team-1" },
-        });
+        expect(mockDeleteLeads).toHaveBeenCalledWith("team-1", ["lead-1", "lead-2"]);
         expect(result).toEqual({ count: 2 });
     });
 
