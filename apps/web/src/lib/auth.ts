@@ -241,8 +241,10 @@ export const authOptions: NextAuthOptions = {
 
                     token.plan = planName;
 
+                    // Same row as getCurrentContext's default team below.
                     const membership = await prisma.teamMember.findFirst({
-                        where: { userId: token.id as string },
+                        where: { userId: token.id as string, status: "active" },
+                        orderBy: { createdAt: "asc" },
                         include: {
                             team: {
                                 include: { organizationPolicy: true }
@@ -280,7 +282,8 @@ export const authOptions: NextAuthOptions = {
 
                     // Fetch user's team for logging context
                     const membership = await prisma.teamMember.findFirst({
-                        where: { userId: message.user.id }
+                        where: { userId: message.user.id, status: "active" },
+                        orderBy: { createdAt: "asc" }
                     });
 
                     if (membership) {
@@ -306,7 +309,8 @@ export const authOptions: NextAuthOptions = {
                 try {
                     const { AuditService } = await import("@/modules/audit/auditService");
                     const membership = await prisma.teamMember.findFirst({
-                        where: { userId: message.token.id as string }
+                        where: { userId: message.token.id as string, status: "active" },
+                        orderBy: { createdAt: "asc" }
                     });
                     if (membership) {
                         await AuditService.log(

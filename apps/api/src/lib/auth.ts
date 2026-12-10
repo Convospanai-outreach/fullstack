@@ -56,6 +56,8 @@ export const authOptions: NextAuthOptions = {
                             enterpriseRole: true,
                             subscription: { include: { plan: true } },
                             memberships: {
+                                where: { status: "active" },
+                                orderBy: { createdAt: "asc" },
                                 take: 1,
                                 include: { team: { include: { organizationPolicy: true } } }
                             }
@@ -96,7 +98,8 @@ export const authOptions: NextAuthOptions = {
 
                     // Fetch user's team for logging context
                     const membership = await prisma.teamMember.findFirst({
-                        where: { userId: message.user.id }
+                        where: { userId: message.user.id, status: "active" },
+                        orderBy: { createdAt: "asc" }
                     });
 
                     if (membership) {
