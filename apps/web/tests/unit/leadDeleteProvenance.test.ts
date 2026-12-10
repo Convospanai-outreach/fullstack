@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockPrisma, mockDelete } = vi.hoisted(() => ({ mockPrisma: {}, mockDelete: vi.fn() }));
+const { mockPrisma, mockDelete, mockAllowed } = vi.hoisted(() => ({ mockPrisma: {}, mockDelete: vi.fn(), mockAllowed: vi.fn(async () => true) }));
 
 // The deletion rules are shared with apps/api and tested there (routes/leads/leadDeleteProvenance.test.ts).
 vi.mock("../../../../packages/db/leadDeletion", () => ({ deleteLeadsWithRecords: mockDelete }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/auth", () => ({ getCurrentContext: async () => ({ teamId: "team-1", userId: "user-1" }) }));
 
-vi.mock("@/lib/permissions", () => ({ checkTeamPermission: async () => true, TeamRole: { MEMBER: "member" } }));
+vi.mock("@/lib/permissions", () => ({ checkTeamPermission: mockAllowed, TeamRole: { MEMBER: "member" } }));
 
 import { DELETE } from "@/app/api/leads/[id]/route";
 import { bulkService } from "@/modules/bulk/service/BulkService";
@@ -24,6 +24,18 @@ describe.each([["DELETE /api/leads/[id]", del], ["bulkService.deleteResources", 
     it("deletes through the shared rules, scoped to the caller's team", async () => {
         await deleteLead();
         expect(mockDelete).toHaveBeenCalledWith(mockPrisma, "team-1", ["lead-1"], expect.any(Function));
+    });
+});
+
+describe("DELETE /api/leads/[id] as a viewer", () => {
+    it("403s and deletes nothing", async () => {
+        vi.clearAllMocks();
+        mockAllowed.mockResolvedValueOnce(false);
+
+        const res = await del();
+
+        expect(res.status).toBe(403);
+        expect(mockDelete).not.toHaveBeenCalled();
     });
 });
 

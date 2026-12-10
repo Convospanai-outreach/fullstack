@@ -28,6 +28,8 @@ export async function deleteLeadsWithRecords(
     isDoNotContact: (status: string) => boolean,
 ): Promise<{ count: number; blocked: string[] }> {
     return db.$transaction(async (tx: Prisma.TransactionClient) => {
+        // Locked first, so a row written for one of these leads mid-delete cannot slip in between.
+        await tx.$queryRaw`SELECT "id" FROM "Lead" WHERE "id" = ANY(${ids}) AND "teamId" = ${teamId} FOR UPDATE`;
         const leads = await tx.lead.findMany({
             where: { id: { in: ids }, teamId },
             select: { id: true, email: true, phone: true, whatsappNumber: true, status: true },

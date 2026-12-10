@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // In-memory stand-in that enforces every ON DELETE RESTRICT foreign key to Lead.
-const { db, mockPrisma, CHILDREN } = vi.hoisted(() => {
+const { db, mockPrisma, CHILDREN, locks } = vi.hoisted(() => {
     const CHILDREN = [
         "leadDataSource", "email", "generation", "conversationEntry", "conversationThread",
         "whatsAppMessage", "meetingCoordinationQueue", "consentLedger", "replyTracker",
@@ -42,6 +42,12 @@ const { db, mockPrisma, CHILDREN } = vi.hoisted(() => {
         },
     });
     const mockPrisma: any = Object.fromEntries(TABLES.map((name) => [name, table(name)]));
+    // The row lock has no effect in memory, so record what it asked for and what still existed then.
+    const locks: { sql: string; values: unknown[]; leads: number }[] = [];
+    mockPrisma.$queryRaw = async (sql: TemplateStringsArray, ...values: unknown[]) => {
+        locks.push({ sql: sql.join("?"), values, leads: db.lead!.length });
+        return [];
+    };
     mockPrisma.$transaction = async (run: (tx: any) => Promise<unknown>) => {
         const snapshot = structuredClone(db);
         try {
@@ -51,7 +57,7 @@ const { db, mockPrisma, CHILDREN } = vi.hoisted(() => {
             throw error;
         }
     };
-    return { db, mockPrisma, CHILDREN };
+    return { db, mockPrisma, CHILDREN, locks };
 });
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
@@ -153,6 +159,18 @@ describe.each(paths)("%s for a contacted lead", (_name, deleteLead) => {
             }),
         ]);
         expect(db["suppressionEntry"]).toEqual([]);
+    });
+
+    it("locks the team's leads before removing anything", async () => {
+        locks.length = 0;
+        const before = db.lead!.length;
+        await deleteLead("mine");
+
+        expect(locks).toHaveLength(1);
+        expect(locks[0]!.sql).toContain('FROM "Lead"');
+        expect(locks[0]!.sql).toContain("FOR UPDATE");
+        expect(locks[0]!.values).toEqual([["mine"], "team-1"]);
+        expect(locks[0]!.leads).toBe(before);
     });
 
     it("suppresses an opted-out lead's address before deleting it", async () => {

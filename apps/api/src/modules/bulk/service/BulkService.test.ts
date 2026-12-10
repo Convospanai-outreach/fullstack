@@ -5,6 +5,9 @@ const { mockPrisma, mockDeleteLeads } = vi.hoisted(() => ({
     mockPrisma: {
         lead: { findMany: vi.fn(), update: vi.fn() },
         campaign: { deleteMany: vi.fn() },
+        leadDataSource: { deleteMany: vi.fn() },
+        $queryRaw: vi.fn(),
+        $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
     },
 }));
 
