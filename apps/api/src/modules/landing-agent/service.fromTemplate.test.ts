@@ -206,10 +206,55 @@ describe("landingAgentService.createCampaignFromTemplate with a domain", () => {
         expect(mockPrisma.landingPage.create).not.toHaveBeenCalled();
     });
 
+    it("answers the domain message when the domain is removed between the check and the write", async () => {
+        mockPrisma.landingPage.create.mockRejectedValue(
+            Object.assign(new Error("Foreign key constraint violated"), { code: "P2003", meta: { field_name: "LandingPage_customDomainId_fkey (index)" } }),
+        );
+
+        const attempt = landingAgentService.createCampaignFromTemplate(createInput({ domain: "offers.acme.com" }));
+
+        await expect(attempt).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("isn't connected and active") });
+    });
+
     it("leaves the page on the team's default domain when none is chosen", async () => {
         await landingAgentService.createCampaignFromTemplate(createInput());
 
         expect(mockPrisma.customDomain.findFirst).not.toHaveBeenCalled();
         expect(mockPrisma.landingPage.create.mock.calls[0]?.[0]?.data.customDomainId).toBeUndefined();
+    });
+});
+
+describe("landingAgentService.createCampaignFromTemplate with a suggested path", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockPrisma) => unknown) => fn(mockPrisma));
+        mockPrisma.iCP.findFirst.mockResolvedValue({ id: "icp-1" });
+        mockPrisma.landingCampaign.create.mockResolvedValue({ id: "lc-1" });
+        mockPrisma.landingPage.findUnique.mockResolvedValue(null);
+        mockPrisma.landingPage.create.mockResolvedValue({ id: "lp-1" });
+    });
+
+    it("uses the suggestion as it is when it is free", async () => {
+        await landingAgentService.createCampaignFromTemplate(createInput({ suggestedPath: "free-guide" }));
+
+        expect(mockPrisma.landingPage.create.mock.calls[0]?.[0]?.data.slug).toBe("free-guide");
+    });
+
+    it("picks a free variant instead of refusing when another team or a test already uses the suggestion", async () => {
+        mockPrisma.landingPage.findUnique.mockImplementation(async ({ where }: { where: { slug: string } }) => (where.slug === "free-guide" ? { id: "lp-other-team" } : null));
+
+        await landingAgentService.createCampaignFromTemplate(createInput({ suggestedPath: "free-guide" }));
+
+        const slug = mockPrisma.landingPage.create.mock.calls[0]?.[0]?.data.slug as string;
+        expect(slug).toMatch(/^free-guide-[a-z0-9]+$/);
+        expect(slug.length).toBeLessThanOrEqual(63);
+    });
+
+    it("prefers a typed path over a suggestion, and still refuses it when taken", async () => {
+        mockPrisma.landingPage.findUnique.mockResolvedValue({ id: "lp-other" });
+
+        const attempt = landingAgentService.createCampaignFromTemplate(createInput({ path: "spring-guide", suggestedPath: "free-guide" }));
+
+        await expect(attempt).rejects.toThrow("This web address is taken");
     });
 });

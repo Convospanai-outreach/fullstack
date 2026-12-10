@@ -34,7 +34,7 @@ export const landingAgentApi = {
         });
     },
 
-    createCampaignFromTemplate(input: { templateId: string; name: string; path?: string; domain?: string }) {
+    createCampaignFromTemplate(input: { templateId: string; name: string; path?: string; suggestedPath?: string; domain?: string }) {
         return request<{ campaignId: string; pageId: string }>("/landing-agent/campaigns/from-template", {
             method: "POST",
             body: JSON.stringify(input),

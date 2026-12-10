@@ -41,6 +41,8 @@ export default function LandingPageList() {
     const [pathTouched, setPathTouched] = useState(false);
     const [newDomain, setNewDomain] = useState<string | null>(null);
     const [domainError, setDomainError] = useState<string | null>(null);
+    // Pages whose domain change is still saving; their picker stays locked so a later pick can't be overtaken.
+    const [savingDomainFor, setSavingDomainFor] = useState<ReadonlySet<string>>(new Set());
     const [newTemplateId, setNewTemplateId] = useState(TEMPLATES[0]?.id ?? "");
     const [creating, setCreating] = useState(false);
     const [createError, setCreateError] = useState<string | null>(null);
@@ -86,7 +88,8 @@ export default function LandingPageList() {
             await landingAgentApi.createCampaignFromTemplate({
                 templateId: template.id,
                 name: `${template.name} (/${checked.path})`,
-                path: checked.path,
+                // An untouched suggestion only knows this team's pages; the server swaps in a free variant if needed.
+                ...(pathTouched ? { path: checked.path } : { suggestedPath: checked.path }),
                 ...(newPageDomain ? { domain: newPageDomain } : {}),
             });
             setNewPath("");
@@ -118,11 +121,18 @@ export default function LandingPageList() {
 
     async function savePageDomain(campaignId: string, pageId: string, domain: string | null) {
         setDomainError(null);
+        setSavingDomainFor((saving) => new Set(saving).add(pageId));
         try {
             await landingAgentApi.setPageDomain(campaignId, pageId, domain);
             await load();
         } catch (err) {
             setDomainError(err instanceof Error ? err.message : "Could not change the page's domain.");
+        } finally {
+            setSavingDomainFor((saving) => {
+                const next = new Set(saving);
+                next.delete(pageId);
+                return next;
+            });
         }
     }
 
@@ -199,7 +209,7 @@ export default function LandingPageList() {
                             ))}
                         </select>
                     </label>
-                    <Button onClick={createDraft} disabled={creating}>
+                    <Button onClick={createDraft} disabled={creating || campaigns === null}>
                         {creating ? "Creating..." : "Create draft"}
                     </Button>
                 </div>
@@ -293,8 +303,9 @@ export default function LandingPageList() {
                                     <div className="flex flex-wrap items-center gap-2">
                                         {page && domains.length > 1 ? (
                                             <select
-                                                aria-label="Page domain"
+                                                aria-label={`Domain for ${page.title || campaign.name}`}
                                                 value={page.domain && domains.includes(page.domain) ? page.domain : ""}
+                                                disabled={savingDomainFor.has(page.id)}
                                                 onChange={(e) => void savePageDomain(campaign.id, page.id, e.target.value || null)}
                                                 className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
                                             >

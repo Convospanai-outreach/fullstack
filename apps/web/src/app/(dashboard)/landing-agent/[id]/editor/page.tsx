@@ -6,7 +6,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import GrapesEditor from "@/components/landing-agent/GrapesEditor";
 import PageTrackingPanel from "@/components/landing-agent/PageTrackingPanel";
 import InstantConfirmationPanel from "@/components/landing-agent/InstantConfirmationPanel";
-import { linkDomain, pageLink, readShownDomain, shownDomain } from "@/components/landing-agent/landingPageAddress";
+import { pageLink, readShownDomain, shownDomain } from "@/components/landing-agent/landingPageAddress";
 import UnpublishedChangesBanner from "./UnpublishedChangesBanner";
 import { landingAgentApi } from "@/modules/landing-agent/service/landingAgentApi";
 import type { LandingCampaign } from "@/modules/landing-agent/types";
@@ -122,13 +122,14 @@ export default function LandingAgentEditorPage() {
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({ slug }),
                         }).catch(() => {});
-                        if (result?.liveDomain) {
-                            // The team's connected domain serves the page from Cloudflare: the page's own domain, else the one
-                            // picked in the page list, else the oldest.
-                            const list = await landingAgentApi.listCampaigns().catch(() => null);
-                            const domains = list?.domains ?? [];
-                            const pageDomain = list?.campaigns.flatMap((c) => c.pages).find((p) => p.slug === slug)?.domain;
-                            window.location.assign(pageLink(linkDomain(pageDomain, domains, shownDomain(domains, readShownDomain())) ?? result.liveDomain, slug));
+                        if (result?.pageDomain) {
+                            // The page's own connected domain, as the publish answer reports it.
+                            window.location.assign(pageLink(result.pageDomain, slug));
+                        } else if (result?.liveDomain) {
+                            // The team's connected domain serves the page from Cloudflare: the one picked in the page list,
+                            // else the oldest.
+                            const domains = (await landingAgentApi.listCampaigns().catch(() => null))?.domains ?? [];
+                            window.location.assign(pageLink(shownDomain(domains, readShownDomain()) ?? result.liveDomain, slug));
                         } else {
                             router.push(`/p/${slug}`);
                         }

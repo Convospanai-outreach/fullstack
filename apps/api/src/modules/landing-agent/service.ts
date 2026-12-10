@@ -216,6 +216,18 @@ function rethrowAddressTaken(error: unknown): never {
     throw error;
 }
 
+const DOMAIN_NOT_ACTIVE_MESSAGE = "That domain isn't connected and active for this team. Add it in Settings → Branding first.";
+
+// A domain removed between activeDomainIdOrThrow and the write fails the foreign key; answer that like the
+// pre-check. Any other error is returned unchanged.
+function domainGoneError(error: unknown): unknown {
+    const { code, meta } = (error ?? {}) as { code?: unknown; meta?: { field_name?: unknown; constraint?: unknown } };
+    if (code === "P2003" && String(meta?.field_name ?? meta?.constraint ?? "").includes("customDomainId")) {
+        return new APIError(DOMAIN_NOT_ACTIVE_MESSAGE, 400, "VALIDATION_ERROR");
+    }
+    return error;
+}
+
 async function getCampaignOrThrow(campaignId: string, teamId: string) {
     const campaign = await prisma.landingCampaign.findFirst({
         where: { id: campaignId, teamId },
@@ -243,7 +255,7 @@ async function getCampaignOrThrow(campaignId: string, teamId: string) {
 async function activeDomainIdOrThrow(teamId: string, domain: string): Promise<string> {
     const record = await prisma.customDomain.findFirst({ where: { teamId, domain, status: "active" }, select: { id: true } });
     if (!record) {
-        throw new APIError("That domain isn't connected and active for this team. Add it in Settings → Branding first.", 400, "VALIDATION_ERROR");
+        throw new APIError(DOMAIN_NOT_ACTIVE_MESSAGE, 400, "VALIDATION_ERROR");
     }
     return record.id;
 }
@@ -334,6 +346,7 @@ export const landingAgentService = {
         templateId: string;
         name: string;
         path?: string;
+        suggestedPath?: string;
         domain?: string;
         env?: Record<string, string | undefined>;
     }) {
@@ -355,7 +368,10 @@ export const landingAgentService = {
         if (input.path) {
             await assertAddressFree(input.path);
         }
-        const slug = input.path ?? (await generateUniqueSlug(name));
+        // A suggestion the user left untouched is only a starting point: when another team or a test already
+        // has it, take a free variant rather than refusing. Cut so the "-xxxxx" variant suffix still fits 63.
+        const slug =
+            input.path ?? (await generateUniqueSlug(input.suggestedPath ? input.suggestedPath.slice(0, 57).replace(/-+$/, "") : name));
         const customDomainId = input.domain ? await activeDomainIdOrThrow(input.teamId, input.domain) : undefined;
         return prisma.$transaction(async (tx) => {
             // The team's default audience, created on first use. The team can rename or edit it in the
@@ -396,7 +412,7 @@ export const landingAgentService = {
                 },
             });
             return { campaignId: campaign.id, pageId: page.id };
-        }).catch(rethrowAddressTaken);
+        }).catch((error) => rethrowAddressTaken(domainGoneError(error)));
     },
 
     async getCampaign(teamId: string, campaignId: string) {
@@ -828,10 +844,12 @@ export const landingAgentService = {
         const campaign = await getCampaignOrThrow(input.campaignId, input.teamId);
         const page = campaign.pages.find((p) => p.id === input.pageId);
         if (!page) {
-            throw new Error("Landing page not found");
+            throw new APIError("Landing page not found", 404, "NOT_FOUND");
         }
         const customDomainId = input.domain ? await activeDomainIdOrThrow(input.teamId, input.domain) : null;
-        await updateOwnedPage(page.id, input.teamId, { customDomainId });
+        await updateOwnedPage(page.id, input.teamId, { customDomainId }).catch((error) => {
+            throw domainGoneError(error);
+        });
         return { id: page.id, domain: input.domain };
     },
 
@@ -994,6 +1012,9 @@ export const landingAgentService = {
             console.error(`[landingAgentService] Cloudflare push failed for page ${updates.updatedPage.id}: ${cloudflareResult.details}`);
         }
 
+        const pushed = cloudflareResult.status === "pushed";
+        const pageDomainId = updates.updatedPage.customDomainId;
+
         // Surface the edge-push outcome so the caller/UI doesn't report an
         // unqualified success when the page never reached Cloudflare (skipped =
         // env not configured, error = KV write failed). Only the status enum is
@@ -1005,7 +1026,11 @@ export const landingAgentService = {
             campaign: updates.updatedCampaign,
             cloudflare: { status: cloudflareResult.status },
             // Connected domains are served from the Cloudflare copy, so only point at one once that push landed.
-            liveDomain: cloudflareResult.status === "pushed" ? await this.getLiveDomain(input.teamId) : null,
+            liveDomain: pushed ? await this.getLiveDomain(input.teamId) : null,
+            // The page's own domain while it is active, so the editor opens the page where its links point.
+            pageDomain: pushed && pageDomainId
+                ? ((await prisma.customDomain.findFirst({ where: { id: pageDomainId, teamId: input.teamId, status: "active" }, select: { domain: true } }))?.domain ?? null)
+                : null,
         };
     },
 

@@ -65,6 +65,8 @@ export const createLandingFromTemplateSchema = z.object({
     templateId: z.string().max(60).refine((id) => getLandingTemplate(id) !== undefined, "Unknown template"),
     name: z.string().trim().min(1).max(200),
     path: landingPagePathSchema.optional(),
+    // The form's own suggestion, sent when the user did not type a path: used as is when free, else a free variant.
+    suggestedPath: landingPagePathSchema.optional(),
     domain: pageDomainSchema.optional(),
 });
 

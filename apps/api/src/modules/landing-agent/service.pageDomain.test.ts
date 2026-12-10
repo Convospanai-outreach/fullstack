@@ -63,6 +63,31 @@ describe("landingAgentService.setPageDomain", () => {
         expect(result).toEqual({ id: "lp-1", domain: null });
     });
 
+    it("answers 404, not a server error, for a page that is not in the campaign", async () => {
+        const attempt = landingAgentService.setPageDomain({ teamId: "team-1", campaignId: "lc-1", pageId: "lp-other", domain: null });
+
+        await expect(attempt).rejects.toMatchObject({ statusCode: 404 });
+        expect(mockPrisma.landingPage.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("answers the domain message when the domain is removed between the check and the write", async () => {
+        mockPrisma.landingPage.updateMany.mockRejectedValue(
+            Object.assign(new Error("Foreign key constraint violated"), { code: "P2003", meta: { field_name: "LandingPage_customDomainId_fkey (index)" } }),
+        );
+
+        const attempt = landingAgentService.setPageDomain({ teamId: "team-1", campaignId: "lc-1", pageId: "lp-1", domain: "offers.acme.com" });
+
+        await expect(attempt).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("isn't connected and active") });
+    });
+
+    it("leaves other database errors alone", async () => {
+        mockPrisma.landingPage.updateMany.mockRejectedValue(Object.assign(new Error("connection lost"), { code: "P1001" }));
+
+        await expect(landingAgentService.setPageDomain({ teamId: "team-1", campaignId: "lc-1", pageId: "lp-1", domain: "offers.acme.com" })).rejects.toThrow(
+            "connection lost",
+        );
+    });
+
     it("looks the campaign up within the team only", async () => {
         mockPrisma.landingCampaign.findFirst.mockResolvedValue(null);
 

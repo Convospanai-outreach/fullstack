@@ -34,6 +34,14 @@ describe("PATCH /landing-agent/campaigns/:id/pages/:pageId/domain", () => {
         mockSetPageDomain.mockResolvedValue({ id: "page-1", domain: "offers.acme.com" });
     });
 
+    it("answers 404 for a page that is not in the campaign", async () => {
+        mockSetPageDomain.mockRejectedValue(new APIError("Landing page not found", 404, "NOT_FOUND"));
+
+        const res = await patchPageDomain(request({ domain: null }), PARAMS);
+
+        expect(res.status).toBe(404);
+    });
+
     it("requires a signed-in user with a team", async () => {
         mockGetContext.mockResolvedValue({});
 

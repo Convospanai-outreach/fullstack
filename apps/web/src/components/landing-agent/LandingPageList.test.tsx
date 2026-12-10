@@ -273,11 +273,11 @@ describe("LandingPageList per-page domain", () => {
         mockSetPageDomain.mockResolvedValue({ id: "page-2", domain: "offers.yourbrand.com" });
         await renderList(container, root);
 
-        const picker = container.querySelector<HTMLSelectElement>('select[aria-label="Page domain"]')!;
+        const picker = container.querySelector<HTMLSelectElement>('select[aria-label="Domain for Free guide"]')!;
         await act(async () => setFieldValue(picker, "offers.yourbrand.com"));
         expect(mockSetPageDomain).toHaveBeenCalledWith("campaign-2", "page-2", "offers.yourbrand.com");
 
-        await act(async () => setFieldValue(container.querySelector<HTMLSelectElement>('select[aria-label="Page domain"]')!, ""));
+        await act(async () => setFieldValue(container.querySelector<HTMLSelectElement>('select[aria-label="Domain for Free guide"]')!, ""));
         expect(mockSetPageDomain).toHaveBeenLastCalledWith("campaign-2", "page-2", null);
     });
 
@@ -286,7 +286,7 @@ describe("LandingPageList per-page domain", () => {
 
         await renderList(container, root);
 
-        expect(container.querySelector('select[aria-label="Page domain"]')).toBeNull();
+        expect(container.querySelector('select[aria-label="Domain for Free guide"]')).toBeNull();
     });
 
     it("creates a new page on the chosen domain", async () => {
@@ -310,6 +310,43 @@ describe("LandingPageList per-page domain", () => {
         await act(async () => buttonWithText(container, "Create draft").click());
 
         expect(mockCreateFromTemplate.mock.calls[0]?.[0]).not.toHaveProperty("domain");
+    });
+
+    it("sends an untouched suggestion as a suggestion, so the server can pick a free variant", async () => {
+        mockListCampaigns.mockResolvedValue({ campaigns: [], liveDomain: null, domains: [] });
+        mockCreateFromTemplate.mockResolvedValue({ campaignId: "c-new", pageId: "p-new" });
+        await renderList(container, root);
+
+        const suggestion = container.querySelector<HTMLInputElement>('input[aria-label="New page path"]')!.value;
+        await act(async () => buttonWithText(container, "Create draft").click());
+
+        const sent = mockCreateFromTemplate.mock.calls[0]?.[0];
+        expect(sent).toMatchObject({ suggestedPath: suggestion });
+        expect(sent).not.toHaveProperty("path");
+    });
+
+    it("keeps Create draft off until the team's domains have loaded", async () => {
+        let finish: (value: unknown) => void = () => {};
+        mockListCampaigns.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+        await renderList(container, root);
+
+        expect(buttonWithText(container, "Create draft").disabled).toBe(true);
+
+        await act(async () => finish({ campaigns: [], ...DOMAINS }));
+        expect(buttonWithText(container, "Create draft").disabled).toBe(false);
+    });
+
+    it("locks a page's domain picker while its change is saving", async () => {
+        mockListCampaigns.mockResolvedValue({ campaigns: [guideOn(null)], ...DOMAINS });
+        let finish: (value: unknown) => void = () => {};
+        mockSetPageDomain.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+        await renderList(container, root);
+
+        await act(async () => setFieldValue(container.querySelector<HTMLSelectElement>('select[aria-label="Domain for Free guide"]')!, "offers.yourbrand.com"));
+        expect(container.querySelector<HTMLSelectElement>('select[aria-label="Domain for Free guide"]')!.disabled).toBe(true);
+
+        await act(async () => finish({ id: "page-2", domain: "offers.yourbrand.com" }));
+        expect(container.querySelector<HTMLSelectElement>('select[aria-label="Domain for Free guide"]')!.disabled).toBe(false);
     });
 
     it("fills the path with a suggestion from the template until the user types one", async () => {
