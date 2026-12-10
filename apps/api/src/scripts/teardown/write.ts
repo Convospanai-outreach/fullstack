@@ -85,6 +85,7 @@ export async function removeTeardown(prisma: PrismaClient, rows: TeardownRows): 
     prisma.leadActivity.deleteMany({ where: { leadId: { in: leadIds } } }),
     prisma.task.deleteMany({ where: { teamId } }),
     prisma.meeting.deleteMany({ where: { teamId } }),
+    prisma.leadDataSource.deleteMany({ where: { leadId: { in: leadIds } } }),
     prisma.lead.deleteMany({ where: { teamId } }),
     prisma.campaign.deleteMany({ where: { teamId } }),
     prisma.iCP.deleteMany({ where: { teamId } }),
