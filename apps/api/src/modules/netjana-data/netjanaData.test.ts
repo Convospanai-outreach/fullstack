@@ -172,17 +172,29 @@ describe("refreshWebsiteSignals", () => {
             json: async () => ({ companies: [{ domain: "acme.com", signals: [{ signal_key: "running_ads", value: { present: true }, observed_at: "2026-12-01T00:00:00.000Z" }] }] }),
         });
         vi.stubGlobal("fetch", fetchMock);
+        db.campaign.findFirst.mockResolvedValue({ icp: { criteria: { buyerTitles: ["Head of Growth"], budgetOwners: ["CMO"] } } });
 
         const result = await refreshWebsiteSignals("team-a", { campaignId: "c1" });
 
-        expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({ domains: ["acme.com", "other.com"], collect: true });
+        expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({ domains: ["acme.com", "other.com"], collect: true, target_roles: ["Head of Growth", "CMO"] });
         expect(db.lead.update).toHaveBeenCalledTimes(1);
         expect(db.lead.update.mock.calls[0]![0].data.enrichedData).toEqual({
             hunter: { score: 1 },
             websiteSignals: { domain: "acme.com", checkedAt: "2026-12-01T00:00:00.000Z", values: { running_ads: { present: true, evidenceUrl: null } } },
         });
         expect(rescore).toHaveBeenCalledWith("team-a", "icp-1", ["l1"]);
-        expect(result).toEqual({ companies: 2, companiesChecked: 1, companiesLeft: 0, leadsUpdated: 1 });
+        expect(result).toEqual({ companies: 2, companiesChecked: 1, companiesUnreadable: 0, companiesLeft: 0, leadsUpdated: 1 });
+    });
+
+    it("marks sites NetJana could not read as checked and counts the ones it skipped as left", async () => {
+        db.lead.findMany.mockResolvedValue([{ id: "l2", domain: "down.com", enrichedData: null, campaign: null }]);
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ companies: [{ domain: "down.com", signals: [] }], failed: [{ domain: "down.com", reason: "Homepage returned HTTP 500" }], skipped: 12 }),
+        }));
+        const result = await refreshWebsiteSignals("team-a", { leadIds: ["l2"] });
+        expect(db.lead.update.mock.calls[0]![0].data.enrichedData.websiteSignals).toMatchObject({ domain: "down.com", values: {}, unreadable: "Homepage returned HTTP 500" });
+        expect(result).toMatchObject({ companiesChecked: 0, companiesUnreadable: 1, companiesLeft: 12 });
     });
 
     it("refuses a team NetJana is not connected for", async () => {

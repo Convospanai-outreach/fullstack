@@ -11,6 +11,7 @@ import { consentChannels } from "@/modules/governance/consentChannels";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
 import { parseBody } from "@/lib/validation/parseBody";
 import { z } from "zod";
+import { leadFitView } from "@/modules/icp-builder/service/icpFit";
 
 // Value types for the PATCH allowlist below, matching the Lead columns. Unknown
 // keys are stripped (they were already ignored by the allowlist); wrong types
@@ -76,7 +77,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         const { id } = await params;
         const { lead, teamId } = await requireLeadContext(id, TeamRole.MEMBER);
         const instagramSource = await getInstagramSourceForLead(teamId, lead.id);
-        return NextResponse.json({ ...lead, instagramSource, consentChannels: await loadConsentChannels(lead.id) });
+        const icp = lead.campaign?.icpId
+            ? await prisma.iCP.findFirst({ where: { id: lead.campaign.icpId, teamId }, select: { name: true, criteria: true } })
+            : null;
+        return NextResponse.json({
+            ...lead,
+            instagramSource,
+            consentChannels: await loadConsentChannels(lead.id),
+            icpFitView: leadFitView(icp, lead),
+        });
     } catch (error) {
         return handleAPIError(error);
     }

@@ -7,6 +7,7 @@ import LeadsSelectionGrid from "@/components/leads/LeadsSelectionGrid";
 import { leadPropertyFilterWhere } from "@/lib/leadProperties/filter";
 import { FindEmailsButton } from "@/components/leads/FindEmailsButton";
 import { NetjanaLeadsLink } from "@/components/netjana/NetjanaLeadsLink";
+import { priorityScore, storedIcpFit } from "@/lib/icpScoring";
 
 const PIPELINE_STAGES = ["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED", "CLOSED_WON", "CLOSED_LOST"];
 
@@ -30,6 +31,7 @@ async function loadLeads(searchParams: PageSearchParams) {
     const pipelineState = firstParam(searchParams["pipelineState"]).trim();
     const clusterLabel = firstParam(searchParams["clusterLabel"]).trim();
     const minIcpFitScore = firstParam(searchParams["minIcpFitScore"]).trim();
+    const byPriority = firstParam(searchParams["sort"]) === "priority";
     const where: any = { teamId };
 
     if (search) {
@@ -64,14 +66,29 @@ async function loadLeads(searchParams: PageSearchParams) {
     const [leads, total] = await Promise.all([
         prisma.lead.findMany({
             where,
-            take: 100,
-            orderBy: { updatedAt: "desc" },
+            // Priority is fit raised by intent and weighed by how much of the ICP could be checked.
+            // The database can only order by fit, so a wider set is read and this page orders it.
+            take: byPriority ? 500 : 100,
+            orderBy: byPriority
+                ? [{ icpFitScore: { sort: "desc", nulls: "last" } }, { intentScore: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }]
+                : { updatedAt: "desc" },
             include: { channelStatuses: true },
         }),
         prisma.lead.count({ where }),
     ]);
 
-    return { leads, total, unauthorized: false };
+    const scored = leads.map((lead) => {
+        const fit = storedIcpFit(lead.enrichedData);
+        return {
+            ...lead,
+            priority: priorityScore(lead.icpFitScore, lead.intentScore, fit),
+            fitKnown: fit?.known ?? null,
+            fitSpecified: fit?.specified ?? null,
+        };
+    });
+    if (byPriority) scored.sort((a, b) => (b.priority ?? -1) - (a.priority ?? -1));
+
+    return { leads: scored.slice(0, 100), total, unauthorized: false };
 }
 
 export default async function LeadsPage({
@@ -88,6 +105,7 @@ export default async function LeadsPage({
     const pipelineState = firstParam(params["pipelineState"]);
     const clusterLabel = firstParam(params["clusterLabel"]);
     const minIcpFitScore = firstParam(params["minIcpFitScore"]);
+    const sort = firstParam(params["sort"]);
     const propertyKey = firstParam(params["property"]);
     const propertyOp = firstParam(params["op"]) || "equals";
     const propertyValue = firstParam(params["value"]);
@@ -229,6 +247,18 @@ export default async function LeadsPage({
                         className="md:w-36 bg-card border border-input rounded-md px-3 py-1.5 text-xs font-medium placeholder:text-muted-foreground text-foreground outline-none focus:ring-1 focus:ring-ring transition-colors"
                         id="lead-icp-fit-input"
                     />
+                    <div className="relative">
+                        <select
+                            name="sort"
+                            defaultValue={sort}
+                            aria-label="Order leads"
+                            className="appearance-none bg-card border border-input rounded-md pl-3 pr-8 py-1.5 text-xs font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
+                        >
+                            <option value="">Recently updated</option>
+                            <option value="priority">Priority (fit × intent)</option>
+                        </select>
+                        <ChevronDown className="absolute right-3 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none" />
+                    </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-border/50">

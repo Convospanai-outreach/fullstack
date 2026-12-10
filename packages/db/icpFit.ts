@@ -174,6 +174,8 @@ export interface StoredWebsiteSignals {
     domain: string;
     checkedAt: string;
     values: Partial<Record<SignalKey, { present: boolean; number?: number; evidenceUrl?: string | null }>>;
+    /** Set when NetJana tried the site and could not read it; every website part stays unknown. */
+    unreadable?: string;
 }
 
 export interface LeadFacts {
@@ -375,16 +377,56 @@ export function dealRole(profile: IcpProfile, facts: LeadFacts): DealRole | null
 
 /**
  * Who to work first: fit, raised by intent (0-1, from engagement and NetJana buying signals).
- * A good fit with no intent yet keeps half its fit; a poor fit stays low however active it is.
+ * A fit checked on few of the ICP's parts is pulled toward neutral (50), so a lead matching the one
+ * part we know doesn't outrank one checked on most parts. A good fit with no intent yet keeps half
+ * its weight; a poor fit stays low however active it is.
  */
-export function priorityScore(fit: number | null, intent: number | null | undefined): number | null {
+export function priorityScore(
+    fit: number | null,
+    intent: number | null | undefined,
+    coverage?: { known: number; specified: number } | null,
+): number | null {
     if (fit === null) return null;
+    const share = coverage && coverage.specified > 0 ? Math.min(1, coverage.known / coverage.specified) : 1;
+    const settled = 50 + (fit - 50) * share;
     const i = Math.min(1, Math.max(0, intent ?? 0));
-    return Math.round(fit * (0.5 + 0.5 * i));
+    return Math.round(settled * (0.5 + 0.5 * i));
 }
 
 /** The ICP's typical deal value weighted by how well this lead fits it. */
 export function valuePotential(profile: IcpProfile, fit: number | null): number | null {
     if (profile.dealValue === undefined || fit === null) return null;
     return Math.round((profile.dealValue * fit) / 100);
+}
+
+/** What the lead page shows about fit: the breakdown, the person's deal role, value and priority. */
+export interface LeadFitView extends IcpFit {
+    icpName: string | null;
+    dealRole: DealRole | null;
+    valuePotential: number | null;
+    priority: number | null;
+    challenge: string | null;
+    decisionProcess: DecisionProcess | null;
+    websiteSignalsCheckedAt: string | null;
+}
+
+export function leadFitView(
+    icp: { name?: string | null; criteria: unknown } | null | undefined,
+    lead: { jobTitle?: string | null; location?: string | null; enrichedData?: unknown; intentScore?: number | null },
+): LeadFitView | null {
+    if (!icp) return null;
+    const profile = readIcpProfile(icp.criteria);
+    const facts = leadFactsFrom(lead);
+    const result = scoreIcpFit(profile, facts);
+    const checkedAt = obj(obj(lead.enrichedData)["websiteSignals"])["checkedAt"];
+    return {
+        ...result,
+        icpName: icp.name ?? null,
+        dealRole: dealRole(profile, facts),
+        valuePotential: valuePotential(profile, result.fit),
+        priority: priorityScore(result.fit, lead.intentScore, result),
+        challenge: profile.challenge ?? null,
+        decisionProcess: profile.decisionProcess ?? null,
+        websiteSignalsCheckedAt: typeof checkedAt === "string" && checkedAt ? checkedAt : null,
+    };
 }

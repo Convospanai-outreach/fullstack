@@ -9,6 +9,7 @@ export {
     readIcpProfile,
     leadFactsFrom,
     dealRole,
+    leadFitView,
     FIT_DIMENSIONS,
     SIGNAL_KEYS,
     SIGNAL_LABELS,
@@ -27,6 +28,7 @@ export type {
     DecisionProcess,
     DealRole,
     Range,
+    LeadFitView,
 } from "../../../../packages/db/icpFit";
 
 import type { Prisma } from "@/lib/db";

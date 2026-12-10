@@ -70,15 +70,15 @@ describe("POST /api/campaigns", () => {
         });
         expect(mockPrisma.lead.findMany).toHaveBeenCalledWith({
             where: { id: { in: ["lead-1", "lead-2"] }, teamId: "team-a" },
-            select: { id: true, jobTitle: true, enrichedData: true },
+            select: { id: true, jobTitle: true, location: true, enrichedData: true },
         });
         expect(mockPrisma.lead.update).toHaveBeenCalledWith({
             where: { id: "lead-1" },
-            data: { campaignId: "campaign-1", icpFitScore: expect.any(Number) },
+            data: { campaignId: "campaign-1", icpFitScore: expect.toBeOneOf([expect.any(Number), null]), enrichedData: { icpFit: expect.objectContaining({ parts: expect.any(Array) }) } },
         });
         expect(mockPrisma.lead.update).toHaveBeenCalledWith({
             where: { id: "lead-2" },
-            data: { campaignId: "campaign-1", icpFitScore: expect.any(Number) },
+            data: { campaignId: "campaign-1", icpFitScore: expect.toBeOneOf([expect.any(Number), null]), enrichedData: { icpFit: expect.objectContaining({ parts: expect.any(Array) }) } },
         });
     });
 

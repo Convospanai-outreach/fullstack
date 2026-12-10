@@ -19,6 +19,10 @@ export interface SelectableLead {
     emailClicks?: number | null;
     socialMentions?: number | null;
     icpFitScore?: number | null;
+    /** Fit raised by intent, and how many of the ICP's parts the fit could check. */
+    priority?: number | null;
+    fitKnown?: number | null;
+    fitSpecified?: number | null;
 }
 
 type Campaign = { id: string; name: string };
@@ -147,9 +151,14 @@ export default function LeadsSelectionGrid({ leads }: { leads: SelectableLead[] 
                                                               ? "text-warning border-warning/25 bg-warning/5"
                                                               : "text-muted-foreground border-border bg-muted"
                                                     }`}
-                                                    title="ICP fit"
+                                                    title={lead.fitSpecified ? `ICP fit over ${lead.fitKnown} of ${lead.fitSpecified} parts that could be checked` : "ICP fit"}
                                                 >
-                                                    Fit · {lead.icpFitScore}%
+                                                    Fit · {lead.icpFitScore}%{lead.fitSpecified ? ` · ${lead.fitKnown}/${lead.fitSpecified}` : ""}
+                                                </span>
+                                            )}
+                                            {lead.priority != null && (
+                                                <span className="text-[10px] px-2 py-0.5 rounded-full font-medium border uppercase tracking-wider text-foreground border-border bg-muted" title="Fit raised by intent">
+                                                    Priority · {lead.priority}
                                                 </span>
                                             )}
                                         </div>

@@ -204,7 +204,13 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
 // The ICP fit uses them for the business challenge, buying trigger and tech maturity parts.
 
 type NetjanaSignal = { signal_key: string; value?: { present?: unknown; number?: unknown } | null; evidence_url?: string | null; observed_at?: string };
-type NetjanaSignalsAnswer = { companies?: Array<{ domain?: string; signals?: NetjanaSignal[] }> };
+type NetjanaSignalsAnswer = {
+    companies?: Array<{ domain?: string; signals?: NetjanaSignal[] }>;
+    /** Companies NetJana tried to read this time and could not. */
+    failed?: Array<{ domain?: string; reason?: string }>;
+    /** Companies not read this time: past NetJana's per-request batch or its plan's company limit. */
+    skipped?: number;
+};
 
 export const SIGNAL_DOMAINS_PER_CALL = 200;
 
@@ -230,16 +236,25 @@ export function toStoredSignals(answer: NetjanaSignalsAnswer): Map<string, Store
     return out;
 }
 
-async function askNetjanaForSignals(config: { url: string; apiKey: string }, domains: string[]): Promise<NetjanaSignalsAnswer> {
+async function askNetjanaForSignals(config: { url: string; apiKey: string }, domains: string[], targetRoles: string[]): Promise<NetjanaSignalsAnswer> {
     const res = await fetch(`${config.url}/api/v1/data/signals`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-api-key": config.apiKey },
         // collect: NetJana reads the sites it has not checked yet, within its plan's company limit.
-        body: JSON.stringify({ domains, collect: true }),
+        // target_roles: the "hiring for your target roles" signal looks for these job titles.
+        body: JSON.stringify({ domains, collect: true, ...(targetRoles.length ? { target_roles: targetRoles } : {}) }),
         signal: AbortSignal.timeout(60_000),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return (await res.json()) as NetjanaSignalsAnswer;
+}
+
+/** The campaign ICP's buyer and budget-owner titles (NetJana takes 10 at most). */
+async function targetRolesFor(teamId: string, campaignId?: string): Promise<string[]> {
+    if (!campaignId) return [];
+    const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, teamId }, select: { icp: { select: { criteria: true } } } });
+    const icp = readIcpProfile(campaign?.icp?.criteria);
+    return [...new Set([...icp.roles, ...icp.budgetOwners])].slice(0, 10);
 }
 
 /**
@@ -268,8 +283,20 @@ export async function refreshWebsiteSignals(teamId: string, scope: { leadIds?: s
     const domains = allDomains.slice(0, SIGNAL_DOMAINS_PER_CALL);
 
     let found: Map<string, StoredWebsiteSignals>;
+    let skipped = 0;
+    let unreadable = 0;
     try {
-        found = domains.length ? toStoredSignals(await askNetjanaForSignals(config, domains)) : new Map();
+        const answer: NetjanaSignalsAnswer = domains.length ? await askNetjanaForSignals(config, domains, await targetRolesFor(teamId, scope.campaignId)) : {};
+        found = toStoredSignals(answer);
+        skipped = typeof answer.skipped === "number" ? answer.skipped : 0;
+        // Marked checked, so the next request moves on to other companies instead of retrying these.
+        const now = new Date().toISOString();
+        for (const f of answer.failed ?? []) {
+            const domain = typeof f.domain === "string" ? f.domain.toLowerCase() : "";
+            if (!domain || found.has(domain)) continue;
+            found.set(domain, { domain, checkedAt: now, values: {}, unreadable: String(f.reason ?? "Could not be read").slice(0, 200) });
+            unreadable++;
+        }
     } catch (error) {
         console.error("[NetJana] signals failed:", error instanceof Error ? error.message : error);
         throw new APIError("NetJana did not answer. Try again in a minute.", 502, "NETJANA_UNAVAILABLE");
@@ -288,5 +315,11 @@ export async function refreshWebsiteSignals(teamId: string, scope: { leadIds?: s
     }
     for (const [icpId, ids] of byIcp) await rescoreIcpLeads(teamId, icpId, ids);
 
-    return { companies: domains.length, companiesChecked: found.size, companiesLeft: allDomains.length - domains.length, leadsUpdated };
+    return {
+        companies: domains.length,
+        companiesChecked: found.size - unreadable,
+        companiesUnreadable: unreadable,
+        companiesLeft: allDomains.length - domains.length + skipped,
+        leadsUpdated,
+    };
 }

@@ -48,7 +48,11 @@ describe("CampaignService.addLeadsToCampaign - ICP fit scoring", () => {
 
         expect(mockPrisma.lead.update).toHaveBeenCalledWith({
             where: { id: "lead-a" },
-            data: { campaignId: "campaign-1", icpFitScore: expect.any(Number) },
+            data: {
+                campaignId: "campaign-1",
+                icpFitScore: 100,
+                enrichedData: { icpFit: expect.objectContaining({ fit: 100, known: 1, specified: 1 }) },
+            },
         });
         expect(mockPrisma.lead.updateMany).not.toHaveBeenCalled();
     });

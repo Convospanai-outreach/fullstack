@@ -3,6 +3,7 @@ import {
     dealRole,
     icpFitWrite,
     leadFactsFrom,
+    leadFitView,
     parseSizeBands,
     priorityScore,
     readIcpProfile,
@@ -128,6 +129,33 @@ describe("ranking and value", () => {
         expect(priorityScore(80, 1)).toBe(80);
         expect(priorityScore(80, undefined)).toBe(40);
         expect(priorityScore(null, 1)).toBeNull();
+    });
+
+    it("ranks a fit checked on most parts above a perfect fit checked on one", () => {
+        const thin = priorityScore(100, 0.5, { known: 1, specified: 6 })!;
+        const solid = priorityScore(90, 0.5, { known: 5, specified: 6 })!;
+        expect(solid).toBeGreaterThan(thin);
+        expect(priorityScore(80, 1, { known: 4, specified: 4 })).toBe(80);
+    });
+
+    it("builds the lead page's view: breakdown, deal role, value and priority", () => {
+        const view = leadFitView(
+            { name: "Agencies", criteria: { jobTitles: ["Marketing"], budgetOwners: ["CMO"], dealValue: 10000, decisionProcess: "committee", painPoints: "slow reporting" } },
+            { jobTitle: "CMO, Marketing", intentScore: 1, enrichedData: { websiteSignals: { domain: "a.com", checkedAt: "2026-12-01T00:00:00.000Z", values: {} } } },
+        );
+        expect(view).toMatchObject({
+            icpName: "Agencies",
+            fit: 100,
+            known: 2,
+            specified: 2,
+            dealRole: "budget_owner",
+            valuePotential: 10000,
+            priority: 100,
+            challenge: "slow reporting",
+            decisionProcess: "committee",
+            websiteSignalsCheckedAt: "2026-12-01T00:00:00.000Z",
+        });
+        expect(leadFitView(null, {})).toBeNull();
     });
 
     it("weights the ICP's deal value by fit", () => {

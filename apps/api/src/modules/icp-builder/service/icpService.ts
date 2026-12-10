@@ -64,8 +64,11 @@ class ICPService {
             },
         });
         if (result.count === 0) return null;
-        // Stored fit scores were made against the old criteria.
-        if (input.criteria) await rescoreIcpLeads(teamId, id);
+        // Stored fit scores were made against the old criteria. Not awaited: a large campaign
+        // takes longer than the request may.
+        if (input.criteria) {
+            void rescoreIcpLeads(teamId, id).catch((error) => console.error("[ICP] re-scoring after an edit failed:", error));
+        }
         return this.getById(teamId, id);
     }
 

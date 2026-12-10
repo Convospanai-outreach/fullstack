@@ -1,0 +1,80 @@
+// The "why they buy" half of an ICP, as the form edits it and as criteria stores it
+// (read back by packages/db/icpFit.ts readIcpProfile).
+import {
+    DECISION_PROCESSES,
+    DEFAULT_CHALLENGE_SIGNALS,
+    DEFAULT_TRIGGER_SIGNALS,
+    readIcpProfile,
+    type DecisionProcess,
+    type Range,
+    type SignalKey,
+} from "@/lib/icpScoring";
+
+export interface WhyTheyBuyForm {
+    revenueMin: string;
+    revenueMax: string;
+    challengeSignals: SignalKey[];
+    triggerSignals: SignalKey[];
+    techMin: string;
+    techMax: string;
+    budgetOwners: string;
+    decisionProcess: DecisionProcess | "";
+    dealValue: string;
+}
+
+export const EMPTY_WHY_THEY_BUY: WhyTheyBuyForm = {
+    revenueMin: "",
+    revenueMax: "",
+    challengeSignals: [...DEFAULT_CHALLENGE_SIGNALS],
+    triggerSignals: [...DEFAULT_TRIGGER_SIGNALS],
+    techMin: "",
+    techMax: "",
+    budgetOwners: "",
+    decisionProcess: "",
+    dealValue: "",
+};
+
+const toNumber = (text: string): number | undefined => {
+    const n = Number(text.replace(/[,\s$]/g, ""));
+    return text.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : undefined;
+};
+
+function range(min: string, max: string): Range | undefined {
+    const lo = toNumber(min);
+    const hi = toNumber(max);
+    if (lo === undefined && hi === undefined) return undefined;
+    return { ...(lo !== undefined ? { min: lo } : {}), ...(hi !== undefined ? { max: hi } : {}) };
+}
+
+const text = (n: number | undefined) => (n === undefined ? "" : String(n));
+
+/** The criteria keys this form owns. An empty field is saved as null so an edit can clear it. */
+export function whyTheyBuyCriteria(form: WhyTheyBuyForm): Record<string, unknown> {
+    const owners = form.budgetOwners.split(/[,;]/).map((t) => t.trim()).filter(Boolean).slice(0, 6);
+    const deal = toNumber(form.dealValue);
+    return {
+        revenue: range(form.revenueMin, form.revenueMax) ?? null,
+        challengeSignals: form.challengeSignals,
+        triggerSignals: form.triggerSignals,
+        techMaturity: range(form.techMin, form.techMax) ?? null,
+        budgetOwners: owners,
+        decisionProcess: (DECISION_PROCESSES as readonly string[]).includes(form.decisionProcess) ? form.decisionProcess : null,
+        dealValue: deal !== undefined && deal > 0 ? deal : null,
+    };
+}
+
+/** A saved ICP's criteria as the form. Signals are empty, not the defaults, when the ICP picked none. */
+export function whyTheyBuyForm(criteria: unknown): WhyTheyBuyForm {
+    const p = readIcpProfile(criteria);
+    return {
+        revenueMin: text(p.revenue?.min),
+        revenueMax: text(p.revenue?.max),
+        challengeSignals: p.challengeSignals,
+        triggerSignals: p.triggerSignals,
+        techMin: text(p.techMaturity?.min),
+        techMax: text(p.techMaturity?.max),
+        budgetOwners: p.budgetOwners.join(", "),
+        decisionProcess: p.decisionProcess ?? "",
+        dealValue: text(p.dealValue),
+    };
+}

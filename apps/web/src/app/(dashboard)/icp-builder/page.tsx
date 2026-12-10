@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 import SavedProfileMarkets from "./SavedProfileMarkets";
+import { WhyTheyBuyFields } from "@/components/icp/WhyTheyBuyFields";
+import { EMPTY_WHY_THEY_BUY, whyTheyBuyCriteria, type WhyTheyBuyForm } from "@/modules/icp-builder/whyTheyBuy";
 
 export default function ICPBuilderPage() {
     const [_step, setStep] = useState(1);
@@ -23,6 +25,7 @@ export default function ICPBuilderPage() {
         geographies: "",
         painPoints: ""
     });
+    const [whyForm, setWhyForm] = useState<WhyTheyBuyForm>(EMPTY_WHY_THEY_BUY);
 
     const handleGenerate = async () => {
         setLoading(true);
@@ -63,7 +66,7 @@ export default function ICPBuilderPage() {
                 body: JSON.stringify({
                     name,
                     description: formData.painPoints || undefined,
-                    criteria: { ...formData, geographies: formData.geographies.split(/[,;]/).map((g) => g.trim()).filter(Boolean), ...result },
+                    criteria: { ...formData, geographies: formData.geographies.split(/[,;]/).map((g) => g.trim()).filter(Boolean), ...whyTheyBuyCriteria(whyForm), ...result },
                 }),
             });
             const data = await res.json().catch(() => ({}));
@@ -164,6 +167,14 @@ export default function ICPBuilderPage() {
                                     onChange={(e) => setFormData({ ...formData, painPoints: e.target.value })}
                                 />
                             </div>
+
+                            <details className="rounded-lg border border-border p-4" open>
+                                <summary className="cursor-pointer text-sm font-semibold text-foreground">Why they buy</summary>
+                                <p className="text-xs text-muted-foreground mt-1 mb-4">
+                                    Lead fit counts these alongside who the company is. Website signs come from NetJana when it is connected.
+                                </p>
+                                <WhyTheyBuyFields value={whyForm} onChange={(v) => { setWhyForm(v); setSaved(false); }} />
+                            </details>
                         </div>
 
                         <Button
