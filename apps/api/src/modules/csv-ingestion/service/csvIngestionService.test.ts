@@ -205,3 +205,42 @@ describe("csvIngestionService.processCSV - per-row consent columns", () => {
         expect(recordCaptureConsent).toHaveBeenCalledWith(expect.objectContaining({ leadId: "id-new@acme.example", userId: "u1", notes: "Attested by importer during CSV import" }));
     });
 });
+
+describe("csvIngestionService.processCSV - rows with a LinkedIn profile but no email", () => {
+    const ROW = "email,fullName,linkedin,consent\n,No Email,https://linkedin.com/in/no-email-person/,yes\n";
+    const PROFILE = "https://www.linkedin.com/in/no-email-person/";
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockPrisma.lead.findFirst.mockResolvedValue(null);
+        mockPrisma.lead.create.mockResolvedValue({ id: "lead-1" });
+    });
+
+    it("keeps the row, matched on the profile, with no consent recorded", async () => {
+        const result = await csvIngestionService.processCSV(ROW, "team-a", undefined, undefined, { userId: "u", hasConsent: true });
+
+        expect(result).toMatchObject({ created: 1, skipped: 0 });
+        expect(mockPrisma.lead.findFirst).toHaveBeenCalledTimes(1);
+        expect(mockPrisma.lead.findFirst).toHaveBeenCalledWith({ where: { teamId: "team-a", linkedIn: PROFILE } });
+        const data = mockPrisma.lead.create.mock.calls[0]![0].data;
+        expect(data).toMatchObject({ linkedIn: PROFILE, source: "csv_import" });
+        expect(data.email).toBeUndefined();
+        expect(recordCaptureConsent).not.toHaveBeenCalled();
+    });
+
+    it("does not add or change a person already held", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1", email: "held@example.com", linkedIn: PROFILE });
+
+        await expect(csvIngestionService.processCSV(ROW, "team-a")).resolves.toMatchObject({ created: 0, skipped: 1 });
+        expect(mockPrisma.lead.create).not.toHaveBeenCalled();
+        expect(mockPrisma.lead.update).not.toHaveBeenCalled();
+        expect(recordCaptureConsent).not.toHaveBeenCalled();
+    });
+
+    it("still rejects a row with neither", async () => {
+        const result = await csvIngestionService.processCSV("email,fullName,linkedin\n,Nobody,https://linkedin.com/company/acme\n", "team-a");
+
+        expect(result).toMatchObject({ created: 0, skipped: 1 });
+        expect(mockPrisma.lead.create).not.toHaveBeenCalled();
+    });
+});

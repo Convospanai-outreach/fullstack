@@ -55,7 +55,9 @@ export class HunterService {
 
             const params = new URLSearchParams(queryParams);
 
-            const response = await fetchWithBackoff(`https://api.hunter.io/v2/email-finder?${params}`);
+            const response = await fetchWithBackoff(`https://api.hunter.io/v2/email-finder?${params}`, { signal: AbortSignal.timeout(10_000) });
+            // A refused key or a used-up plan is not an answer about this person.
+            if ([401, 402, 403].includes(response.status)) throw new Error(`Hunter refused the request (HTTP ${response.status})`);
             const data = await response.json();
 
             if (data.data) {
