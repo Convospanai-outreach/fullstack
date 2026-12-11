@@ -286,20 +286,20 @@ export default function GovernancePage() {
                     </div>
                 </GlassCard>
 
-                {/* Budgeting & Quotas Link (Quick Access) */}
+                {/* Credits Link (Quick Access) */}
                 <GlassCard className="p-6 space-y-4 col-span-1 border-primary/20 bg-primary/5">
                     <div className="flex items-center gap-3">
                         <div className="bg-primary/20 p-2 rounded-lg">
                             <Wallet className="w-5 h-5 text-primary" />
                         </div>
-                        <h3 className="font-bold text-foreground text-sm">Financial Controls</h3>
+                        <h3 className="font-bold text-foreground text-sm">Credits</h3>
                     </div>
-                    <p className="text-[10px] text-muted-foreground">Manage per-user credit limits and overage approvals.</p>
+                    <p className="text-[10px] text-muted-foreground">See your credit balance and buy more credits.</p>
                     <Link
                         href="/settings/budgeting"
                         className="block text-center py-2 bg-primary hover:bg-primary text-primary-foreground text-xs font-bold rounded-lg transition-all"
                     >
-                        Configure Budgeting
+                        View usage
                     </Link>
                 </GlassCard>
 

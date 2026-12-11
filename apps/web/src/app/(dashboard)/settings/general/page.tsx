@@ -209,8 +209,8 @@ export default function GeneralSettingsPage() {
                     className="rounded-xl border border-border bg-muted p-5 transition-colors hover:border-primary/40 hover:bg-primary/5"
                 >
                     <ShieldCheck className="mb-4 h-5 w-5 text-primary" />
-                    <h3 className="font-semibold text-foreground">Usage Controls</h3>
-                    <p className="mt-2 text-sm leading-6 text-muted-foreground">Check credit limits and approval rules for local campaign testing.</p>
+                    <h3 className="font-semibold text-foreground">Usage</h3>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground">See your credit balance and buy more credits.</p>
                 </Link>
             </section>
 

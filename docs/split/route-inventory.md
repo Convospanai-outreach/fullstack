@@ -146,7 +146,7 @@ All site page patterns below have a web-to-site redirect in `apps/web/next.confi
 | `/settings/approvals` | web | Legacy approval settings entry | Redirect to `/inbox?tab=approvals` in web |
 | `/settings/audit` | web | Team audit log | Stay in web |
 | `/settings/branding` | web | Branding settings | Stay in web |
-| `/settings/budgeting` | web | Budget and usage controls | Stay in web |
+| `/settings/budgeting` | web | Credit balance and top-up link | Stay in web |
 | `/settings/crm` | web | CRM integration settings | Stay in web |
 | `/settings/crystal-knows` | web | Crystal Knows integration settings | Stay in web |
 | `/settings/custom-properties` | web | Custom property settings | Stay in web |

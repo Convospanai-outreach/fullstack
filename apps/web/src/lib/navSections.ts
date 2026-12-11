@@ -164,7 +164,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         links: [
             { label: "Team", href: "/settings/team" },
             { label: "Billing", href: "/billing" },
-            { label: "Usage & budgets", href: "/settings/budgeting" },
+            { label: "Usage", href: "/settings/budgeting" },
             { label: "Payments", href: "/settings/payments" },
         ],
     },
