@@ -1,5 +1,5 @@
 import { vi, Mock } from 'vitest';
-import { checkTeamPermission, TeamRole } from "../permissions";
+import { checkTeamPermission, getTeamRole, hasPermission, Permission, TeamRole } from "../permissions";
 import { prisma } from "@/lib/db";
 
 vi.mock("@/lib/db", () => ({
@@ -40,5 +40,32 @@ describe("Permissions Logic", () => {
     it("should return false if not in team", async () => {
         (prisma.teamMember.findFirst as Mock).mockResolvedValue(null);
         expect(await checkTeamPermission("u1", "t1", TeamRole.MEMBER)).toBe(false);
+    });
+});
+
+describe("Membership status", () => {
+    // Answers like the database: the row comes back only if every field in `where` matches it.
+    const storedMembership = (status: string) => {
+        const row: Record<string, string> = { userId: "user-1", teamId: "team-1", role: TeamRole.OWNER, status };
+        (prisma.teamMember.findFirst as Mock).mockImplementation(async ({ where }) =>
+            Object.entries(where).every(([field, value]) => row[field] === value) ? { role: row['role'] } : null
+        );
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("should allow an active membership", async () => {
+        storedMembership("active");
+        expect(await checkTeamPermission("user-1", "team-1", TeamRole.OWNER)).toBe(true);
+        expect(await hasPermission("user-1", "team-1", Permission.MANAGE_BILLING)).toBe(true);
+    });
+
+    it.each(["inactive", "invited"])("should refuse an %s membership", async (status) => {
+        storedMembership(status);
+        expect(await getTeamRole("user-1", "team-1")).toBeNull();
+        expect(await checkTeamPermission("user-1", "team-1", TeamRole.VIEWER)).toBe(false);
+        expect(await hasPermission("user-1", "team-1", Permission.MANAGE_BILLING)).toBe(false);
     });
 });
