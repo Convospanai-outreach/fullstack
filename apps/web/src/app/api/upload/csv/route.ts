@@ -183,7 +183,6 @@ export async function POST(req: NextRequest) {
                     : Promise.resolve(false);
 
                 if (existing) {
-                    await recordRowConsent(existing.id);
                     const updateData: any = {};
                     if (email && !existing.email) updateData.email = email;
                     if (campaignId) updateData.campaignId = campaignId;
@@ -197,6 +196,9 @@ export async function POST(req: NextRequest) {
                         where: { id: existing.id },
                         data: updateData,
                     });
+                    // After the save: the database marks a suppressed new address do-not-contact, and consent
+                    // capture reads that status.
+                    await recordRowConsent(existing.id);
                     created++;
                 } else {
                     const createData: any = {

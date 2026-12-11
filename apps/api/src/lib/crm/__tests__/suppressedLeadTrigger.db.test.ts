@@ -41,6 +41,12 @@ describe.skipIf(!disposable)("suppressed address on a lead, in a real database",
         expect(lead).toMatchObject({ status: "DNC", consentObtained: false });
     });
 
+    it("matches an address padded with tabs and line breaks", async () => {
+        const email = address();
+        await suppress(email, "OPT_OUT");
+        expect((await addLead({ email: `\t${email}\r\n` })).status).toBe("DNC");
+    });
+
     it("leaves a lead alone when the address only bounced", async () => {
         const email = address();
         await suppress(email, "BOUNCE");

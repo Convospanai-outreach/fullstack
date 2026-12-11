@@ -48,5 +48,12 @@ export async function recordDetachedFeedback(
             // Keep the first reason: an unsubscribe must never be relabelled as a bounce.
             update: {},
         });
+        // A bounce entry only means the address was dead. This person has now said no, so record that.
+        if (input.kind === "reply") {
+            await tx.suppressionEntry.updateMany({
+                where: { teamId: input.teamId, email, reason: "BOUNCE" },
+                data: { reason: "OPT_OUT", source: input.source },
+            });
+        }
     }
 }
