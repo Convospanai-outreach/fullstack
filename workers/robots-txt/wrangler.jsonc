@@ -1,0 +1,9 @@
+{
+	// Answers robots.txt at Cloudflare: while a Render free service sleeps, Render replies "disallow all".
+	// Keep src/index.js in step with apps/site/src/app/robots.ts. Deploy: npx wrangler deploy
+	"name": "craftmyfunnel-robots-txt",
+	"main": "src/index.js",
+	"workers_dev": false,
+	"compatibility_date": "2026-12-10",
+	"routes": [{ "pattern": "craftmyfunnel.live/robots.txt", "zone_name": "craftmyfunnel.live" }]
+}
