@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // PATCH and DELETE /api/leads/[id] only checked for a signed-in team member,
 // so a read-only VIEWER could edit or delete leads.
 
-const { mockLead, mockTeamMember } = vi.hoisted(() => ({
-    mockLead: { updateMany: vi.fn(), deleteMany: vi.fn(), findUnique: vi.fn() },
+const { mockLead, mockTeamMember, mockDeleteLeads } = vi.hoisted(() => ({
+    mockDeleteLeads: vi.fn(),
+    mockLead: { updateMany: vi.fn(), findUnique: vi.fn() },
     mockTeamMember: { findFirst: vi.fn() },
 }));
 
@@ -12,16 +13,9 @@ vi.mock("@/lib/auth", () => ({
     getCurrentContext: vi.fn(async () => ({ userId: "user-1", teamId: "team-1" })),
 }));
 // @/lib/permissions is deliberately real: the role comes from the mocked membership row.
-// DELETE goes through deleteLeads, which locks and removes in one transaction.
-vi.mock("@/lib/db", () => ({
-    prisma: {
-        lead: mockLead,
-        teamMember: mockTeamMember,
-        leadDataSource: { deleteMany: vi.fn() },
-        $queryRaw: vi.fn(),
-        $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
-    },
-}));
+vi.mock("@/lib/db", () => ({ prisma: { lead: mockLead, teamMember: mockTeamMember } }));
+
+vi.mock("@/lib/crm/deleteLeads", () => ({ deleteLeads: mockDeleteLeads }));
 
 import { DELETE, PATCH } from "@/app/api/leads/[id]/route";
 
@@ -39,7 +33,7 @@ describe("/api/leads/[id] team role", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockLead.updateMany.mockResolvedValue({ count: 1 });
-        mockLead.deleteMany.mockResolvedValue({ count: 1 });
+        mockDeleteLeads.mockResolvedValue({ count: 1 });
         mockLead.findUnique.mockResolvedValue({ id: "lead-1", teamId: "team-1" });
     });
 
@@ -47,7 +41,7 @@ describe("/api/leads/[id] team role", () => {
         mockTeamMember.findFirst.mockResolvedValue({ role: "viewer" });
         const res = await DELETE(request("DELETE"), context);
         expect(res.status).toBe(403);
-        expect(mockLead.deleteMany).not.toHaveBeenCalled();
+        expect(mockDeleteLeads).not.toHaveBeenCalled();
     });
 
     it("refuses a viewer's PATCH", async () => {
@@ -61,5 +55,6 @@ describe("/api/leads/[id] team role", () => {
         mockTeamMember.findFirst.mockResolvedValue({ role: "member" });
         expect((await PATCH(request("PATCH"), context)).status).toBe(200);
         expect((await DELETE(request("DELETE"), context)).status).toBe(200);
+        expect(mockDeleteLeads).toHaveBeenCalledWith("team-1", ["lead-1"]);
     });
 });

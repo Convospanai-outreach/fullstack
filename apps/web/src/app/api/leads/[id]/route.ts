@@ -119,6 +119,9 @@ export async function DELETE(
         return NextResponse.json({ success: true });
     } catch (error: any) {
         console.error("DELETE /api/leads/[id] error:", error);
+        if (error?.code === "OPTED_OUT_WITHOUT_EMAIL") {
+            return NextResponse.json({ error: error.message }, { status: 409 });
+        }
         return NextResponse.json({ error: internalErrorMessage(error, "Internal Server Error") }, { status: 500 });
     }
 }
