@@ -70,6 +70,8 @@ export interface LandingCampaignSummary {
         title?: string | null;
         status: string;
         updatedAt: string;
+        // The connected domain this page's links use; null = the team's default domain.
+        domain?: string | null;
         hasUnpublishedChanges?: boolean;
         autoReplies?: { total: number; active: number };
     }>;
