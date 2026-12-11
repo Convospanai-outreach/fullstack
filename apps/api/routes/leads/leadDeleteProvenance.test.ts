@@ -19,9 +19,13 @@ const { db, mockPrisma, CHILDREN, locks } = vi.hoisted(() => {
     const table = (name: string) => ({
         findMany: async ({ where }: any) => db[name]!.filter((row) => matches(row, where)).map((row) => ({ ...row })),
         count: async ({ where }: any) => db[name]!.filter((row) => matches(row, where)).length,
-        createMany: async ({ data }: any) => {
-            db[name]!.push(...data);
-            return { count: data.length };
+        createMany: async ({ data, skipDuplicates }: any) => {
+            // SuppressionEntry is unique per team and email: skipDuplicates keeps the row already there.
+            const fresh = skipDuplicates && name === "suppressionEntry"
+                ? data.filter((row: any) => !db[name]!.some((old) => old.teamId === row.teamId && old.email === row.email))
+                : data;
+            db[name]!.push(...fresh);
+            return { count: fresh.length };
         },
         updateMany: async ({ where, data }: any) => {
             const rows = db[name]!.filter((row) => matches(row, where));
@@ -203,6 +207,12 @@ describe.each(paths)("%s for a contacted lead", (_name, deleteLead) => {
         expect(db["suppressionEntry"]).toEqual([
             expect.objectContaining({ teamId: "team-1", email: "optedout@example.com", reason: "OPT_OUT" }),
         ]);
+    });
+
+    it("turns an existing bounce entry into an opt-out", async () => {
+        db["suppressionEntry"] = [{ teamId: "team-1", email: "optedout@example.com", reason: "BOUNCE" }];
+        expect(await deleteLead("optedout")).toBe(200);
+        expect(db["suppressionEntry"]).toEqual([expect.objectContaining({ reason: "OPT_OUT" })]);
     });
 
     it("refuses an opted-out lead with no email, changing nothing", async () => {

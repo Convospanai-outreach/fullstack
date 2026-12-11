@@ -47,6 +47,11 @@ export async function deleteLeadsWithRecords(
                 data: optedOut.map((l) => ({ teamId, email: addresses.get(l.id)!, reason: "OPT_OUT", source: "LEAD_DELETE" })),
                 skipDuplicates: true,
             });
+            // A bounce entry only means the address was dead. This person said no, so record that.
+            await tx.suppressionEntry.updateMany({
+                where: { teamId, email: { in: optedOut.map((l) => addresses.get(l.id)!) }, reason: "BOUNCE" },
+                data: { reason: "OPT_OUT", source: "LEAD_DELETE" },
+            });
         }
 
         const attempted = await tx.email.findMany({
