@@ -95,7 +95,7 @@ describe("importNetjanaContacts", () => {
     });
 
     it("changes nothing when the person is already held", async () => {
-        db.lead.findFirst.mockResolvedValue({ id: "lead-1", fullName: "Asha", email: "asha@example.com", company: "Kept", domain: "example.com", jobTitle: "Kept" });
+        db.lead.findFirst.mockResolvedValue({ id: "lead-1", fullName: "Asha", email: "asha@example.com", company: "Kept", domain: "example.com", jobTitle: "Kept", enrichedData: { netjanaData: { contactId: "1" } } });
         await expect(importNetjanaContacts("team-a", [person])).resolves.toMatchObject({ created: 0, unchanged: 1 });
         expect(db.lead.update).not.toHaveBeenCalled();
     });

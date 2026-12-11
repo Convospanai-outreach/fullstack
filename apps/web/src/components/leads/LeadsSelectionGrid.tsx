@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Globe, Loader2, Mail } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { IntentBadge } from "@/components/leads/IntentBadge";
 import { LeadStepDots, type LeadStepSummary } from "@/components/leads/LeadStepDots";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { websiteSigns } from "@/components/leads/NetjanaIntelCard";
 
 export interface SelectableLead {
     id: string;
@@ -23,6 +24,10 @@ export interface SelectableLead {
     priority?: number | null;
     fitKnown?: number | null;
     fitSpecified?: number | null;
+    jobTitle?: string | null;
+    location?: string | null;
+    domain?: string | null;
+    enrichedData?: unknown;
 }
 
 type Campaign = { id: string; name: string };
@@ -109,33 +114,45 @@ export default function LeadsSelectionGrid({ leads }: { leads: SelectableLead[] 
 
     const grid = useMemo(
         () => (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {leads.map((lead, index) => {
-                    const isSelected = selected.has(lead.id);
-                    return (
-                        <div
-                            key={lead.id}
-                            id={`lead-card-${index}`}
-                            className={`relative flex flex-col justify-between p-6 rounded-lg border bg-card text-card-foreground shadow-sm transition-all duration-200 group min-h-48 ${
-                                isSelected ? "border-primary ring-1 ring-primary/40" : "hover:border-primary/50"
-                            }`}
-                        >
-                            <label className="absolute top-4 left-4 z-10 flex items-center" onClick={(e) => e.stopPropagation()}>
-                                <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={() => toggle(lead.id)}
-                                    className="h-4 w-4 rounded border-input"
-                                    aria-label={`Select ${lead.fullName || lead.email || "lead"}`}
-                                />
-                            </label>
-                            <Link href={`/leads/${lead.id}`} className="contents">
-                                <div>
-                                    <div className="flex justify-end items-start gap-2 mb-4">
-                                        <div className="flex flex-col items-end gap-1">
-                                            <span className="text-[10px] px-2 py-0.5 rounded-full font-medium border uppercase tracking-wider bg-muted text-muted-foreground border-border">
-                                                {displayLeadStatus(lead.status)}
-                                            </span>
+            <div className="overflow-x-auto rounded-lg border bg-card text-card-foreground">
+                <table className="w-full min-w-[820px] text-sm">
+                    <thead className="text-left text-xs text-muted-foreground">
+                        <tr className="border-b border-border">
+                            <th scope="col" className="w-10 p-3"><span className="sr-only">Select</span></th>
+                            {["Lead", "Company", "Location", "Fit and intent", "Website signs", "Status"].map((title) => (
+                                <th key={title} scope="col" className="p-3 font-medium">{title}</th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {leads.map((lead) => {
+                            const isSelected = selected.has(lead.id);
+                            const signs = websiteSigns(lead);
+                            return (
+                                <tr key={lead.id} className={`border-b border-border last:border-0 align-top ${isSelected ? "bg-primary/5" : "hover:bg-muted/50"}`}>
+                                    <td className="p-3">
+                                        <input
+                                            type="checkbox"
+                                            checked={isSelected}
+                                            onChange={() => toggle(lead.id)}
+                                            className="h-4 w-4 rounded border-input"
+                                            aria-label={`Select ${lead.fullName || lead.email || "lead"}`}
+                                        />
+                                    </td>
+                                    <td className="p-3 max-w-[240px]">
+                                        <Link href={`/leads/${lead.id}`} className="font-semibold text-foreground hover:text-primary">
+                                            {lead.fullName || "Unnamed Lead"}
+                                        </Link>
+                                        {lead.jobTitle && <p className="truncate text-xs text-foreground/70">{lead.jobTitle}</p>}
+                                        <p className="truncate text-xs text-muted-foreground">{lead.email}</p>
+                                    </td>
+                                    <td className="p-3 max-w-[200px]">
+                                        <p className="truncate">{lead.company || "Independent"}</p>
+                                        {workflows[lead.id] && <LeadStepDots steps={workflows[lead.id]} />}
+                                    </td>
+                                    <td className="p-3 max-w-[160px]"><p className="truncate">{lead.location}</p></td>
+                                    <td className="p-3">
+                                        <div className="flex flex-col items-start gap-1">
                                             <IntentBadge
                                                 intentScore={lead.intentScore}
                                                 dwellTimeMinutes={lead.dwellTimeMinutes}
@@ -157,33 +174,25 @@ export default function LeadsSelectionGrid({ leads }: { leads: SelectableLead[] 
                                                 </span>
                                             )}
                                             {lead.priority != null && (
-                                                <span className="text-[10px] px-2 py-0.5 rounded-full font-medium border uppercase tracking-wider text-foreground border-border bg-muted" title="Fit raised by intent">
+                                                <span className="text-[10px] px-2 py-0.5 rounded-full font-medium border uppercase tracking-wider text-foreground border-border">
                                                     Priority · {lead.priority}
                                                 </span>
                                             )}
                                         </div>
-                                    </div>
-                                    <div className="space-y-1.5 pl-6">
-                                        <h3 className="text-base font-bold text-foreground group-hover:text-primary transition-colors truncate">
-                                            {lead.fullName || "Unnamed Lead"}
-                                        </h3>
-                                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-sans">
-                                            <Globe className="w-3.5 h-3.5 text-muted-foreground" />
-                                            <span className="truncate">{lead.company || "Independent"}</span>
-                                        </div>
-                                        {workflows[lead.id] && <LeadStepDots steps={workflows[lead.id]} />}
-                                    </div>
-                                </div>
-                                <div className="mt-6 pt-4 border-t border-border">
-                                    <div className="flex items-center gap-2 text-xs text-muted-foreground font-sans">
-                                        <Mail className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
-                                        <span className="truncate">{lead.email}</span>
-                                    </div>
-                                </div>
-                            </Link>
-                        </div>
-                    );
-                })}
+                                    </td>
+                                    <td className="p-3 max-w-[200px] text-xs">
+                                        {signs.found.length ? signs.found.map((s) => s.label).join(", ") : <span className="text-muted-foreground">{signs.note}</span>}
+                                    </td>
+                                    <td className="p-3">
+                                        <span className="text-[10px] px-2 py-0.5 rounded-full font-medium border uppercase tracking-wider bg-muted text-muted-foreground whitespace-nowrap">
+                                            {displayLeadStatus(lead.status)}
+                                        </span>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
             </div>
         ),
         [leads, selected, workflows]

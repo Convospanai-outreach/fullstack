@@ -33,6 +33,7 @@ import LeadCustomFieldsPanel from "./LeadCustomFieldsPanel";
 import { WorkflowEngine } from "@/modules/workflow/workflowEngine";
 import { formatProbability } from "@/lib/formatProbability";
 import { IcpFitBreakdown, fitSummary } from "@/components/leads/IcpFitBreakdown";
+import { NetjanaIntelCard } from "@/components/leads/NetjanaIntelCard";
 import type { LeadFitView } from "@/lib/icpScoring";
 
 interface Lead {
@@ -755,6 +756,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     </GlassCard>
 
                     {lead.icpFitView ? <IcpFitBreakdown view={lead.icpFitView} /> : null}
+
+                    <NetjanaIntelCard lead={lead} />
 
                     {/* Enrichment - one section per source that actually wrote to enrichedData */}
                     {(() => {

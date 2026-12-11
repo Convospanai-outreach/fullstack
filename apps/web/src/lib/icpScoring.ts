@@ -10,6 +10,7 @@ export {
     leadFactsFrom,
     dealRole,
     leadFitView,
+    currentWebsiteSignals,
     FIT_DIMENSIONS,
     SIGNAL_KEYS,
     SIGNAL_LABELS,

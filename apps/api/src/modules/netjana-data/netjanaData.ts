@@ -21,6 +21,8 @@ export type NetjanaContact = {
     department?: string | null;
     seniority?: string | null;
     location?: string | null;
+    email_status?: string | null;
+    tags?: string[] | null;
     company?: string | null;
     domain?: string | null;
     industry?: string | null;
@@ -108,6 +110,38 @@ export async function searchNetjana(teamId: string, criteria: NetjanaCriteria) {
 
 const clean = (value: unknown, max = 200) => (typeof value === "string" ? value.trim().slice(0, max) : "") || undefined;
 
+// A "Job Title" column is stored by NetJana as `jobtitle`; newer uploads may use `job_title`.
+const TITLE_KEYS = ["job_title", "jobtitle"];
+const jobTitleOf = (contact: NetjanaContact) => clean(contact.custom?.["job_title"]) ?? clean(contact.custom?.["jobtitle"]);
+
+/** Everything NetJana knows beyond the lead's own columns. Only what is filled is kept. */
+function intelligenceOf(contact: NetjanaContact) {
+    const details = Object.fromEntries(
+        Object.entries(contact.custom ?? {})
+            .filter(([key]) => !TITLE_KEYS.includes(key))
+            .map(([key, value]) => [key, clean(value, 500)] as const)
+            .filter((entry): entry is readonly [string, string] => !!entry[1])
+            .slice(0, 40),
+    );
+    const found = {
+        contactId: contact.id,
+        group: clean(contact.group),
+        industry: clean(contact.industry),
+        department: clean(contact.department),
+        seniority: clean(contact.seniority),
+        location: clean(contact.location),
+        emailStatus: clean(contact.email_status, 40),
+        tags: contact.tags?.map((t) => clean(t, 60)).filter((t): t is string => !!t).slice(0, 20),
+        score: typeof contact.score === "number" ? contact.score : undefined,
+        details: Object.keys(details).length ? details : undefined,
+    };
+    return Object.fromEntries(Object.entries(found).filter(([, value]) => value !== undefined)) as Partial<typeof found>;
+}
+
+// The database does not keep key order, so compare with the keys sorted.
+const sorted = (value: unknown): string =>
+    JSON.stringify(value, (_key, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+
 export function toLeadFields(contact: NetjanaContact) {
     const email = clean(contact.email, 320)?.toLowerCase();
     const rawLinkedIn = clean(contact.linkedin_url, 500);
@@ -119,7 +153,7 @@ export function toLeadFields(contact: NetjanaContact) {
         linkedIn,
         company: clean(contact.company),
         domain: tryNormalizeDomain(clean(contact.domain)) ?? (email ? extractDomainFromEmail(email) : null) ?? undefined,
-        jobTitle: clean(contact.custom?.["job_title"]),
+        jobTitle: jobTitleOf(contact),
         location: clean(contact.location),
     };
 }
@@ -146,13 +180,8 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
             (fields.email ? await prisma.lead.findFirst({ where: { teamId, email: sameEmail(fields.email) } }) : null) ??
             (fields.linkedIn ? await prisma.lead.findFirst({ where: { teamId, linkedIn: fields.linkedIn } }) : null);
 
-        const about = {
-            contactId: contact.id ?? null,
-            group: clean(contact.group) ?? null,
-            industry: clean(contact.industry) ?? null,
-            department: clean(contact.department) ?? null,
-            seniority: clean(contact.seniority) ?? null,
-        };
+        const about = intelligenceOf(contact);
+        const updatedAt = new Date().toISOString();
         let leadId: string;
         let written: Record<string, string>;
 
@@ -162,11 +191,14 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
                 Object.entries(fields).filter(([key, value]) => value && !(existing as Record<string, unknown>)[key]),
             ) as Record<string, string>;
             const joinCampaign = campaignId && !existing.campaignId ? { campaignId } : {};
-            if (!Object.keys(written).length && !joinCampaign.campaignId) { result.unchanged++; continue; }
             const enriched = (existing.enrichedData ?? {}) as Record<string, unknown>;
+            const { updatedAt: seenAt, ...before } = (enriched["netjanaData"] ?? {}) as Record<string, unknown>;
+            const merged = { ...before, ...about };
+            const learned = sorted(merged) !== sorted(before);
+            if (!Object.keys(written).length && !joinCampaign.campaignId && !learned) { result.unchanged++; continue; }
             await prisma.lead.update({
                 where: { id: existing.id },
-                data: { ...written, ...joinCampaign, enrichedData: { ...enriched, netjanaData: about } },
+                data: { ...written, ...joinCampaign, enrichedData: { ...enriched, netjanaData: { ...merged, updatedAt: learned ? updatedAt : seenAt } } },
             });
             leadId = existing.id;
             result.filled++;
@@ -181,7 +213,7 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
                     source: "netjana",
                     status: "NEW",
                     tags: ["netjana", about.industry, about.group].filter((t): t is string => !!t),
-                    enrichedData: { netjanaData: about },
+                    enrichedData: { netjanaData: { ...about, updatedAt } },
                 },
                 select: { id: true },
             });
