@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { EMPTY_WHY_THEY_BUY, whyTheyBuyCriteria, whyTheyBuyError } from "@/modules/icp-builder/whyTheyBuy";
+
+// Text that is not a number was read as blank, so saving cleared the stored value without a word.
+const fields = ["revenueMin", "revenueMax", "techMin", "techMax", "dealValue"] as const;
+
+describe("whyTheyBuyError on unreadable numbers", () => {
+    it.each(["abc", "$", "-5"])("stops the save for %s in every number field", (text) => {
+        for (const field of fields) {
+            expect(whyTheyBuyError({ ...EMPTY_WHY_THEY_BUY, [field]: text }), field).toContain("number");
+        }
+    });
+
+    it("still lets blank fields clear the saved value and accepts written amounts", () => {
+        expect(whyTheyBuyError({ ...EMPTY_WHY_THEY_BUY, revenueMin: "  " })).toBeNull();
+        expect(whyTheyBuyError({ ...EMPTY_WHY_THEY_BUY, revenueMin: "$1,000", dealValue: "0" })).toBeNull();
+        expect(whyTheyBuyCriteria(EMPTY_WHY_THEY_BUY)).toMatchObject({ revenue: null, techMaturity: null, dealValue: null });
+    });
+});

@@ -50,8 +50,21 @@ function range(min: string, max: string): Range | undefined {
 
 const text = (n: number | undefined) => (n === undefined ? "" : String(n));
 
-/** What is wrong with the form, or null. A range must not end below where it starts. */
+const NUMBER_FIELDS = [
+    ["revenueMin", "Annual revenue"],
+    ["revenueMax", "Annual revenue"],
+    ["techMin", "Tech maturity"],
+    ["techMax", "Tech maturity"],
+    ["dealValue", "Typical first-year deal"],
+] as const;
+
+/**
+ * What is wrong with the form, or null. A filled number field must hold a number, because an
+ * unreadable one would save as blank and clear the stored value. A range must not end below its start.
+ */
 export function whyTheyBuyError(form: WhyTheyBuyForm): string | null {
+    const unreadable = NUMBER_FIELDS.find(([field]) => form[field].trim() !== "" && toNumber(form[field]) === undefined);
+    if (unreadable) return `${unreadable[1]}: enter a number of 0 or more, or leave it blank.`;
     const reversed = (min: string, max: string) => {
         const lo = toNumber(min);
         const hi = toNumber(max);
