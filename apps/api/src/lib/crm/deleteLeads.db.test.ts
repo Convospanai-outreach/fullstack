@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { hashContact } from "../../../../../packages/db/leadDeletion";
+import { hashContact, recordSendAfterDelete } from "../../../../../packages/db/leadDeletion";
 
 const DISPOSABLE = ["/craftmyfunnel_api_ci", "/cmf_mcp_review"];
 const target = (() => { try { return new URL(process.env["DATABASE_URL"] ?? ""); } catch { return null; } })();
@@ -67,5 +67,13 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
             ["PHONE", null, null, hashContact(teamId, "phone", "+10000000001")],
             ["WHATSAPP", null, null, hashContact(teamId, "phone", "+10000000009")],
         ]);
+    }, 60_000);
+
+    it("records a send that finished after its lead was deleted", async () => {
+        const kept = await recordSendAfterDelete(prisma, teamId, "Late@example.com", { campaignId: ids.campaign, status: "sent", trackingId: `${run}-late` });
+
+        expect(kept).toMatchObject({ leadId: null, subject: "", body: "", status: "sent" });
+        const token = await prisma.emailEvent.findFirstOrThrow({ where: { teamId, providerMessageId: `${run}-late` } });
+        expect(token).toMatchObject({ type: "UNSUBSCRIBE_TOKEN", payload: { recipient: "late@example.com" } });
     }, 60_000);
 });

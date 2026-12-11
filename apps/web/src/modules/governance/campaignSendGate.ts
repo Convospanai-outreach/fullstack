@@ -24,7 +24,11 @@ export async function summarizeCampaignSendGate(teamId: string, campaignId: stri
         select: { leadId: true, channel: true, status: true, revokedAt: true, grantedAt: true, purpose: true },
     });
     const byLead = new Map<string, ConsentRow[]>();
-    for (const row of rows) byLead.set(row.leadId!, [...(byLead.get(row.leadId!) ?? []), row]);
+    for (const row of rows) {
+        const list = byLead.get(row.leadId!);
+        if (list) list.push(row);
+        else byLead.set(row.leadId!, [row]);
+    }
 
     const blocked = leads.filter((l) => !canContact(l, "EMAIL", byLead.get(l.id) ?? [])).length;
     return { gateOn: true, total: leads.length, blocked, reason: NO_LAWFUL_BASIS_REASON };

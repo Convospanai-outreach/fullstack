@@ -5,6 +5,7 @@
  * encrypted team SMTP config so existing setups keep working.
  */
 import { prisma } from "@/lib/db";
+import { recordSendAfterDelete } from "../../../../../../packages/db/leadDeletion";
 import { sendViaSMTP } from "@/lib/email/smtpClient";
 import { mailboxReputationGuardEnabled, mailboxSendingHold } from "@/modules/overseer/mailboxReputationHold";
 import { ensureLegacySmtpMailbox, getSmtpConfig, sendViaSmtpMailbox, type SmtpMailboxSendOutcome } from "./smtpConfigService";
@@ -112,7 +113,9 @@ class EmailService {
     }
 
     private async persistDeliveredEmail(input: {
+        to: string;
         metadata?: {
+            teamId?: string;
             leadId?: string;
             campaignId?: string;
             variantId?: string;
@@ -129,23 +132,27 @@ class EmailService {
     }) {
         if (!input.metadata?.leadId || !input.metadata.campaignId) return;
 
-        await prisma.email.create({
-            data: {
-                leadId: input.metadata.leadId,
-                campaignId: input.metadata.campaignId,
-                subject: input.subject,
-                body: input.body,
-                status: "sent",
-                trackingId: input.trackingId,
-                deliveryProvider: input.deliveryProvider,
-                mailboxId: input.mailboxId ?? null,
-                ...(input.metadata.variantId ? { variantId: input.metadata.variantId } : {}),
-                ...(input.metadata.idempotencyKey ? { idempotencyKey: input.metadata.idempotencyKey } : {}),
-                ...(input.metadata.copyProvenance ? { copyProvenance: input.metadata.copyProvenance } : {}),
-                ...(input.providerId ? { providerId: input.providerId } : {}),
-                ...(input.deliveryProvider === "GMAIL_API" && input.threadId ? { threadId: input.threadId } : {}),
-            } as any,
-        });
+        const { leadId, teamId } = input.metadata;
+        const delivered = {
+            campaignId: input.metadata.campaignId,
+            status: "sent",
+            trackingId: input.trackingId,
+            deliveryProvider: input.deliveryProvider,
+            mailboxId: input.mailboxId ?? null,
+            ...(input.metadata.variantId ? { variantId: input.metadata.variantId } : {}),
+            ...(input.metadata.idempotencyKey ? { idempotencyKey: input.metadata.idempotencyKey } : {}),
+            ...(input.metadata.copyProvenance ? { copyProvenance: input.metadata.copyProvenance } : {}),
+            ...(input.providerId ? { providerId: input.providerId } : {}),
+            ...(input.deliveryProvider === "GMAIL_API" && input.threadId ? { threadId: input.threadId } : {}),
+        };
+        try {
+            await prisma.email.create({ data: { ...delivered, leadId, subject: input.subject, body: input.body } as any });
+        } catch (error) {
+            // P2003 with the lead gone: it was deleted while the provider had the message.
+            if ((error as { code?: string })?.code !== "P2003" || !teamId
+                || await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true } })) throw error;
+            await recordSendAfterDelete(prisma, teamId, input.to, delivered as any);
+        }
     }
 
     private async sendViaSmtpAndPersist(input: {
@@ -205,6 +212,7 @@ class EmailService {
         }
 
         await this.persistDeliveredEmail({
+            to: input.to,
             metadata: input.metadata,
             subject: input.subject,
             body: input.body,
@@ -391,6 +399,7 @@ class EmailService {
 
         if (resendOutcome?.success) {
             await this.persistDeliveredEmail({
+                to,
                 metadata,
                 subject,
                 body: trackedBody,
@@ -412,6 +421,7 @@ class EmailService {
 
         if (gmailOutcome?.success) {
             await this.persistDeliveredEmail({
+                to,
                 metadata,
                 subject,
                 body: trackedBody,
@@ -434,6 +444,7 @@ class EmailService {
 
         if (smtpMailboxOutcome?.success) {
             await this.persistDeliveredEmail({
+                to,
                 metadata,
                 subject,
                 body: trackedBody,

@@ -16,6 +16,26 @@ export function hashContact(teamId: string, kind: "email" | "phone", value: stri
 }
 
 /**
+ * Records a send that finished after its lead was deleted, the way the delete leaves an older one: no lead
+ * and no content, and the unsubscribe link in the delivered mail still works.
+ */
+export async function recordSendAfterDelete(
+    db: { $transaction: (...args: any[]) => Promise<any> },
+    teamId: string,
+    recipient: string,
+    email: Omit<Prisma.EmailUncheckedCreateInput, "leadId" | "subject" | "body">,
+) {
+    return db.$transaction(async (tx: Prisma.TransactionClient) => {
+        const kept = await tx.email.create({ data: { ...email, leadId: null, subject: "", body: "" } });
+        await tx.emailEvent.createMany({
+            data: [{ teamId, type: "UNSUBSCRIBE_TOKEN", provider: "UNSUBSCRIBE_LINK", providerMessageId: email.trackingId ?? kept.id, payload: { recipient: recipient.trim().toLowerCase() } }],
+            skipDuplicates: true,
+        });
+        return kept;
+    });
+}
+
+/**
  * Deletes a team's leads. Every foreign key to Lead is ON DELETE RESTRICT, so each table is dealt with here:
  * sent emails and consent records stay without the lead, everything else is erased.
  *
