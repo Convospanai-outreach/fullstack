@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -56,13 +56,19 @@ export default function LandingPageList() {
     const pathValue = pathTouched ? newPath : suggestPagePath(newTemplateName, takenPaths);
     const newPageDomain = shownDomain(domains, newDomain ?? shown);
 
+    // Saves on different rows each reload the list; only the newest reload's answer is shown.
+    const latestLoad = useRef(0);
+
     async function load() {
+        const thisLoad = ++latestLoad.current;
         try {
             const data = await landingAgentApi.listCampaigns();
+            if (thisLoad !== latestLoad.current) return;
             setCampaigns(data.campaigns);
             setDomains(data.domains ?? []);
             setLiveDomain(data.liveDomain);
         } catch (err: any) {
+            if (thisLoad !== latestLoad.current) return;
             setError(err?.message || "Failed to load landing pages");
         }
     }

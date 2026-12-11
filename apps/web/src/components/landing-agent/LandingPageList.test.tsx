@@ -336,6 +336,31 @@ describe("LandingPageList per-page domain", () => {
         expect(buttonWithText(container, "Create draft").disabled).toBe(false);
     });
 
+    it("keeps the newest list when an older reload finishes last", async () => {
+        const other = (domain: string | null) => ({
+            ...publishedGuide,
+            id: "camp-other",
+            name: "Webinar",
+            pages: [{ ...publishedGuide.pages[0]!, id: "page-3", slug: "webinar", title: "Webinar", domain }],
+        });
+        mockListCampaigns.mockResolvedValueOnce({ campaigns: [guideOn(null), other(null)], ...DOMAINS });
+        mockSetPageDomain.mockResolvedValue({});
+        await renderList(container, root);
+
+        let finishOlder: (value: unknown) => void = () => {};
+        let finishNewer: (value: unknown) => void = () => {};
+        mockListCampaigns
+            .mockReturnValueOnce(new Promise((resolve) => (finishOlder = resolve)))
+            .mockReturnValueOnce(new Promise((resolve) => (finishNewer = resolve)));
+        await act(async () => setFieldValue(container.querySelector<HTMLSelectElement>('select[aria-label="Domain for Free guide"]')!, "offers.yourbrand.com"));
+        await act(async () => setFieldValue(container.querySelector<HTMLSelectElement>('select[aria-label="Domain for Webinar"]')!, "offers.yourbrand.com"));
+
+        await act(async () => finishNewer({ campaigns: [guideOn("offers.yourbrand.com"), other("offers.yourbrand.com")], ...DOMAINS }));
+        await act(async () => finishOlder({ campaigns: [guideOn("offers.yourbrand.com"), other(null)], ...DOMAINS }));
+
+        expect(container.querySelector<HTMLSelectElement>('select[aria-label="Domain for Webinar"]')!.value).toBe("offers.yourbrand.com");
+    });
+
     it("locks a page's domain picker while its change is saving", async () => {
         mockListCampaigns.mockResolvedValue({ campaigns: [guideOn(null)], ...DOMAINS });
         let finish: (value: unknown) => void = () => {};
