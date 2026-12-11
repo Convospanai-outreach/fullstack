@@ -5,6 +5,7 @@ import { Page, PageHero, Section, Cards, Steps, Stats, Checklist, Faq, CtaBand, 
 import { INDUSTRIES, MARKET_LABEL, industryBySlug } from "@/lib/marketing/industries";
 import { SANDBOXES } from "@/lib/marketing/sandboxes";
 import { SandboxFunnel } from "@/components/marketing/site/SandboxFunnel";
+import { APP_URL } from "../../../../config/appUrl.mjs";
 
 type Props = { params: Promise<{ slug: string }> };
 export const dynamicParams = false;
@@ -23,7 +24,13 @@ export default async function IndustryPage({ params }: Props) {
   return (
     <Page>
       <JsonLd data={{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: i.faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }} />
-      <PageHero eyebrow={`${i.name} · ${MARKET_LABEL[i.market]}`} title={i.title} lead={i.lead} primary={{ label: "Start a pilot", href: "/contact" }} secondary={{ label: "How it works", href: "/products/fluid-funnel-engine" }} />
+      <PageHero
+        eyebrow={`${i.name} · ${MARKET_LABEL[i.market]}`}
+        title={i.title}
+        lead={i.lead}
+        primary={{ label: "Create an account", href: `${APP_URL}/signup` }}
+        secondary={{ label: "Discuss a pilot", href: "/contact" }}
+      />
       {i.whyNow.stats.length > 0 && (
         <Section tone="fade" eyebrow="Why now" title={i.whyNow.title}>
           <Stats items={i.whyNow.stats} source={i.whyNow.source} />

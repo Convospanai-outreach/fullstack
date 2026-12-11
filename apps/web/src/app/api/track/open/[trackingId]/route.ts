@@ -51,12 +51,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tra
           }).catch(() => undefined);
         }
 
-        await advanceLeadAfterEmailOpened(prisma, {
-          leadId: email.leadId,
-          teamId: mailbox?.teamId || null,
-          campaignId: email.campaignId,
-          emailId: email.id,
-        }).catch(() => undefined);
+        if (email.leadId) {
+          await advanceLeadAfterEmailOpened(prisma, {
+            leadId: email.leadId,
+            teamId: mailbox?.teamId || null,
+            campaignId: email.campaignId,
+            emailId: email.id,
+          }).catch(() => undefined);
+        }
       }
     }
   } catch {

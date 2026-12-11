@@ -6,6 +6,7 @@
 // needed here: only one process (WorkerManager, on the dedicated api-worker VM) ever runs
 // this sync, so the EmailEvent @@unique([teamId, provider, providerMessageId, type])
 // constraint alone is enough to make a re-run idempotent.
+import { recordDetachedFeedback } from "./detachedEmail";
 import { replyBodyText } from "./replyBody";
 import { ImapFlow } from "imapflow";
 import { classifyRecipientProvider } from "./resendFeedback";
@@ -85,7 +86,7 @@ async function processParsedMessage(input: {
                     campaign: { teamId },
                     OR: providerIds.map((providerId) => ({ providerId })),
                 },
-                select: { id: true, leadId: true, campaignId: true, lead: { select: { email: true } } },
+                select: { id: true, leadId: true, campaignId: true, trackingId: true, lead: { select: { email: true } } },
             });
             if (!matchedEmail) return "ignored" as const;
 
@@ -109,6 +110,17 @@ async function processParsedMessage(input: {
                     payload: { recipientProvider },
                 },
             });
+
+            if (!matchedEmail.leadId) {
+                await recordDetachedFeedback(tx, {
+                    teamId, emailId: matchedEmail.id, trackingId: matchedEmail.trackingId, source: "IMAP_SYNC",
+                    kind: isBounce ? "bounce" : "reply", from: fromEmail, subject, body: replyBodyText(parsed.text, parsed.html) ?? "",
+                    headers: Object.fromEntries(parsed.headers ?? []) as Record<string, string>,
+                });
+                await tx.connectedMailbox.update({ where: { id: mailbox.id }, data: isBounce ? { bounceCount: { increment: 1 } } : { replyCount: { increment: 1 } } });
+                await tx.emailEvent.update({ where: { id: emailEvent.id }, data: { processedAt: new Date() } });
+                return isBounce ? ("bounce" as const) : ("reply" as const);
+            }
 
             if (isBounce) {
                 const lead = await tx.lead.findUnique({

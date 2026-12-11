@@ -1,0 +1,13 @@
+{
+	// Keeps apps/web (Render free plan) awake in working hours. Deploy: npx wrangler deploy
+	"name": "craftmyfunnel-keep-warm",
+	"main": "src/index.js",
+	"workers_dev": false,
+	"compatibility_date": "2026-12-10",
+
+	// Every 10 minutes, 01:00-16:59 UTC (06:30-22:29 IST). Render sleeps after 15 idle minutes.
+	// Keep the window short: the web and site services share 750 free instance hours a month.
+	// The window limits only this Worker: the health-check workflow also wakes the app (GitHub has
+	// run it 1-4 times a day), and an awake site service spends the same hours.
+	"triggers": { "crons": ["*/10 1-16 * * *"] }
+}

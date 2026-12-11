@@ -135,3 +135,35 @@ describe("POST /api/upload/csv", () => {
         expect(mockPrisma.lead.create).not.toHaveBeenCalled();
     });
 });
+
+describe("POST /api/upload/csv - rows with a LinkedIn profile but no email", () => {
+    const csv = "email,fullName,linkedin,consent\n,No Email,https://linkedin.com/in/no-email-person,yes";
+    const PROFILE = "https://www.linkedin.com/in/no-email-person/";
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-a" });
+        mockPrisma.lead.findFirst.mockResolvedValue(null);
+        mockPrisma.lead.create.mockResolvedValue({ id: "lead-1" });
+    });
+
+    it("keeps the row, matched on the profile, with no consent recorded", async () => {
+        const body = await (await POST(csvRequest({ csv }))).json();
+
+        expect(body).toMatchObject({ created: 1, skipped: 0 });
+        expect(mockPrisma.lead.findFirst).toHaveBeenCalledTimes(1);
+        expect(mockPrisma.lead.findFirst).toHaveBeenCalledWith({ where: { teamId: "team-a", linkedIn: PROFILE } });
+        const data = mockPrisma.lead.create.mock.calls[0]![0].data;
+        expect(data).toMatchObject({ linkedIn: PROFILE, source: "csv_import" });
+        expect(data.email).toBeUndefined();
+        expect(recordCaptureConsent).not.toHaveBeenCalled();
+    });
+
+    it("says why a row with neither was not added", async () => {
+        const body = await (await POST(csvRequest({ csv: "email,fullName\n,Nobody" }))).json();
+
+        expect(body).toMatchObject({ created: 0, skipped: 1 });
+        expect(body.errors[0].message).toContain("email address or a LinkedIn profile URL");
+        expect(mockPrisma.lead.create).not.toHaveBeenCalled();
+    });
+});
