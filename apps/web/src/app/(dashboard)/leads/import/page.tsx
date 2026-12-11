@@ -10,8 +10,13 @@ const autoDetectFieldMapping = (headers: string[]): Record<string, string> => {
     headers.forEach(h => {
         const nh = h.toLowerCase().replace(/[\s_]+/g, '');
         if (nh.includes('email') || nh === 'mail') mapping[h] = 'email';
+        // Before 'name', or "Company Name" becomes the person's name. Exact, so "Company Size" stays unmapped.
+        else if (/^(current)?(company|organi[sz]ation|org)(name)?$/.test(nh)) mapping[h] = 'company';
         else if (nh.includes('name') || nh === 'fullname' || nh === 'contactname') mapping[h] = 'fullName';
         else if (nh.includes('linkedin') || nh.includes('profile')) mapping[h] = 'linkedIn';
+        else if (nh.includes('title') || nh.includes('role')) mapping[h] = 'jobTitle';
+        // Whole words, or "Capacity" and "Allocation" would be read as a location.
+        else if (/(^|[^a-z])(location|city)([^a-z]|$)/i.test(h)) mapping[h] = 'location';
     });
     return mapping;
 };
@@ -176,6 +181,9 @@ export default function ImportLeadsPage() {
                                         <option value="fullName">Full Name</option>
                                         <option value="email">Email</option>
                                         <option value="linkedIn">LinkedIn</option>
+                                        <option value="company">Company</option>
+                                        <option value="jobTitle">Job Title</option>
+                                        <option value="location">Location</option>
                                     </select>
                                 </div>
                             ))}

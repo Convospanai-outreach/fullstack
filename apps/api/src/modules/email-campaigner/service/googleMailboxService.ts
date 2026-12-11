@@ -1,3 +1,4 @@
+import { recordDetachedFeedback } from "./detachedEmail";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import crypto from "crypto";
@@ -1414,6 +1415,7 @@ type GmailInboundEventType = "REPLY_RECEIVED" | "BOUNCE";
 
 type GmailInboundEventEvidence = {
     id: string;
+    leadId?: string | null;
     processedAt: Date | null;
     message: { id: string } | null;
 };
@@ -1425,7 +1427,7 @@ function assertCompletedInboundEvent(
     if (!existingEvent.processedAt) {
         throw new LegacyGmailEventAmbiguousError(existingEvent.id, "missing_completion_evidence");
     }
-    if (type === "REPLY_RECEIVED" && !existingEvent.message) {
+    if (type === "REPLY_RECEIVED" && existingEvent.leadId !== null && !existingEvent.message) {
         throw new LegacyGmailEventAmbiguousError(existingEvent.id, "missing_reply_message");
     }
 }
@@ -1451,7 +1453,7 @@ async function waitForCompletedInboundEventAfterConflict(input: {
                         providerMessageId: input.providerMessageId,
                         type: input.type,
                     },
-                    select: { id: true, processedAt: true, message: { select: { id: true } } },
+                    select: { id: true, leadId: true, processedAt: true, message: { select: { id: true } } },
                 });
                 if (!existingEvent) return null;
                 lastEventId = existingEvent.id;
@@ -1503,12 +1505,12 @@ async function createInboundCampaignEvent(input: {
                         ...providerIds.map((providerId) => ({ providerId })),
                     ],
                 },
-                select: { id: true, leadId: true, campaignId: true, lead: { select: { email: true } } },
+                select: { id: true, leadId: true, campaignId: true, trackingId: true, lead: { select: { email: true } } },
             });
             if (!matchedEmail) return "ignored" as const;
             const existingEvent = await tx.emailEvent.findFirst({
                 where: { teamId, provider: "GMAIL_API", providerMessageId: message.id, type },
-                select: { id: true, processedAt: true, message: { select: { id: true } } },
+                select: { id: true, leadId: true, processedAt: true, message: { select: { id: true } } },
             });
             if (existingEvent) {
                 assertCompletedInboundEvent(existingEvent, type);
@@ -1529,6 +1531,17 @@ async function createInboundCampaignEvent(input: {
                     payload: { recipientProvider, threadId: message.threadId, gmailId: message.id },
                 },
             });
+
+            if (!matchedEmail.leadId) {
+                await recordDetachedFeedback(tx, {
+                    teamId, emailId: matchedEmail.id, trackingId: matchedEmail.trackingId, source: "GMAIL_SYNC",
+                    kind: isBounce ? "bounce" : "reply", from: fromEmail, subject, body: gmailReplyText(message.payload) ?? "",
+                    headers: Object.fromEntries((message.payload?.headers ?? []).map((header: any) => [header.name, header.value])),
+                });
+                await tx.connectedMailbox.update({ where: { id: mailbox.id }, data: isBounce ? { bounceCount: { increment: 1 } } : { replyCount: { increment: 1 } } });
+                await tx.emailEvent.update({ where: { id: emailEvent.id }, data: { processedAt: new Date() } });
+                return isBounce ? ("bounce" as const) : ("reply" as const);
+            }
 
             if (isBounce) {
                 const lead = await tx.lead.findUnique({

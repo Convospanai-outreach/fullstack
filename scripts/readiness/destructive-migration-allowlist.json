@@ -1,0 +1,17 @@
+[
+  {
+    "path": "apps/api/prisma/migrations/20261210000000_detach_on_lead_delete/migration.sql",
+    "patternId": "ALTER_TABLE_DROP",
+    "reason": "Only DROP NOT NULL on Email.leadId and ConsentLedger.leadId: loosens a column, removes no data."
+  },
+  {
+    "path": "apps/web/prisma/migrations/20261210000000_detach_on_lead_delete/migration.sql",
+    "patternId": "ALTER_TABLE_DROP",
+    "reason": "Only DROP NOT NULL on Email.leadId and ConsentLedger.leadId: loosens a column, removes no data."
+  },
+  {
+    "path": "packages/db/prisma/migrations/20261210000000_detach_on_lead_delete/migration.sql",
+    "patternId": "ALTER_TABLE_DROP",
+    "reason": "Only DROP NOT NULL on Email.leadId and ConsentLedger.leadId: loosens a column, removes no data."
+  }
+]

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
 import { internalErrorMessage } from "@/lib/internalError";
+import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { consentChannels } from "@/modules/governance/consentChannels";
 
 export async function GET(
@@ -52,6 +53,9 @@ export async function PATCH(
         if (!userId || !teamId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
+        if (!(await checkTeamPermission(userId, teamId, TeamRole.MEMBER))) {
+            return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
+        }
 
         const { id } = await params;
         if (!id || id === "undefined" || id === "null" || id === "new") {
@@ -92,10 +96,12 @@ export async function DELETE(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const { prisma } = await import("@/lib/db");
         const { userId, teamId } = await getCurrentContext();
         if (!userId || !teamId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+        if (!(await checkTeamPermission(userId, teamId, TeamRole.MEMBER))) {
+            return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
         }
 
         const { id } = await params;
@@ -103,9 +109,8 @@ export async function DELETE(
             return NextResponse.json({ error: "Invalid lead ID" }, { status: 400 });
         }
 
-        const deleted = await prisma.lead.deleteMany({
-            where: { id, teamId },
-        });
+        const { deleteLeads } = await import("@/lib/crm/deleteLeads");
+        const deleted = await deleteLeads(teamId, [id]);
 
         if (deleted.count === 0) {
             return NextResponse.json({ error: "Lead not found or unauthorized" }, { status: 404 });
@@ -114,6 +119,9 @@ export async function DELETE(
         return NextResponse.json({ success: true });
     } catch (error: any) {
         console.error("DELETE /api/leads/[id] error:", error);
+        if (error?.code === "OPTED_OUT_WITHOUT_EMAIL") {
+            return NextResponse.json({ error: error.message }, { status: 409 });
+        }
         return NextResponse.json({ error: internalErrorMessage(error, "Internal Server Error") }, { status: 500 });
     }
 }

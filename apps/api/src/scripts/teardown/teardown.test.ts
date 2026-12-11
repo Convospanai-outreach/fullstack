@@ -90,6 +90,8 @@ describe('removeTeardown', () => {
       lead: { findMany: vi.fn().mockResolvedValue([{ id: 'teardown-acme-sec-lead-01' }]), deleteMany: op('lead') },
       knowledgeBase: { findMany: vi.fn().mockResolvedValue([]), deleteMany: op('knowledgeBase') },
       message: { deleteMany: op('message') }, leadActivity: { deleteMany: op('leadActivity') }, task: { deleteMany: op('task') },
+      leadDataSource: { deleteMany: op('leadDataSource') },
+      email: { deleteMany: op('email') }, consentLedger: { deleteMany: op('consentLedger') },
       meeting: { deleteMany: op('meeting') }, campaign: { deleteMany: op('campaign') }, iCP: { deleteMany: op('icp') },
       emailTemplate: { deleteMany: op('template') }, knowledgeItem: { deleteMany: op('knowledgeItem') },
       teamMember: { updateMany: op('teamMember') }, team: { delete: vi.fn(), findUnique: vi.fn().mockResolvedValue({ name: 'Tear-down: Acme Security' }) },
@@ -98,6 +100,8 @@ describe('removeTeardown', () => {
     await removeTeardown(prisma as never, rows);
 
     expect(prisma.team.delete).not.toHaveBeenCalled();
+    // A record on a live lead carries only the lead; one kept after a delete carries only the team.
+    expect(calls).toContainEqual(['consentLedger', { where: { OR: [{ teamId: 'teardown-acme-sec' }, { leadId: { in: ['teardown-acme-sec-lead-01'] } }] } }]);
     const json = JSON.stringify(calls);
     expect(json).not.toContain('"where":{}');
     for (const [name, args] of calls) {

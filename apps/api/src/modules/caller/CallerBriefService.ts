@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { sameEmail } from "@/lib/crm/emailMatch";
 
 const TAKE = 30;
 
@@ -56,7 +57,7 @@ export class CallerBriefService {
                 prisma.conversationThread.findMany({ where: { leadId }, select: { id: true } }),
                 lead.email
                     ? prisma.landingLead.findMany({
-                          where: { teamId, email: { equals: lead.email, mode: "insensitive" } },
+                          where: { teamId, email: sameEmail(lead.email) },
                           select: { sessionId: true, landingPage: { select: { title: true, slug: true } } },
                           take: 5,
                       })

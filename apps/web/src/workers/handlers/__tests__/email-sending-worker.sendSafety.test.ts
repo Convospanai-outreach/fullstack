@@ -12,6 +12,8 @@ const { db, send, enqueue } = vi.hoisted(() => ({
         team: { findUnique: vi.fn() },
         auditLog: { create: vi.fn() },
         consentLedger: { findMany: vi.fn() },
+        emailEvent: { create: vi.fn(), createMany: vi.fn() },
+        $transaction: vi.fn(),
         $executeRaw: vi.fn(),
     },
     send: vi.fn(),
@@ -39,12 +41,29 @@ describe("email_sending pre-send gate", () => {
         db.suppressionEntry.findUnique.mockResolvedValue(null);
         db.connectedMailbox.findFirst.mockResolvedValue({ id: "m1", status: "CONNECTED", email: "me@x.test", dailyLimit: 50, isWarmingUp: false, warmupDay: 0, provider: "GOOGLE_WORKSPACE" });
         db.$executeRaw.mockResolvedValue(1);
+        db.$transaction.mockImplementation(async (run: (tx: typeof db) => unknown) => run(db));
         db.email.findFirst.mockResolvedValue(null);
         db.email.create.mockResolvedValue({ id: "e1", trackingId: "tr1" });
         db.email.update.mockResolvedValue({ id: "e1" });
         db.campaignAttachment.findMany.mockResolvedValue([]);
         db.team.findUnique.mockResolvedValue({ sendSafety: { mode: "hold" }, mailingAddress: "1 Main St" });
         send.mockRejectedValue(new Error("stop here"));
+    });
+
+    it("keeps a send whose lead was deleted while the provider had it, without the lead or its content", async () => {
+        send.mockResolvedValue({ providerMessageId: "p1" });
+        db.email.update.mockRejectedValue(Object.assign(new Error("gone"), { code: "P2025" }));
+        db.email.create.mockResolvedValueOnce({ id: "e1", trackingId: "tr1" })
+            .mockImplementationOnce(async ({ data }) => data);
+
+        await expect(handleEmailSending(payload)).resolves.toMatchObject({ status: "sent", providerId: "p1" });
+
+        expect(db.email.create.mock.calls[1]![0].data).toMatchObject({ id: "e1", leadId: null, subject: "", body: "", status: "sent", providerId: "p1" });
+        expect(db.emailEvent.createMany.mock.calls[0]![0].data).toMatchObject([{ type: "UNSUBSCRIBE_TOKEN", payload: { recipient: "sam@acme.example" } }]);
+        const sentEvent = db.emailEvent.create.mock.calls[0]![0].data;
+        expect(sentEvent).toMatchObject({ type: "SENT", emailId: "e1" });
+        expect(sentEvent).not.toHaveProperty("leadId");
+        expect(sentEvent.payload).not.toHaveProperty("subject");
     });
 
     it("sends a healthy email through to the provider", async () => {
