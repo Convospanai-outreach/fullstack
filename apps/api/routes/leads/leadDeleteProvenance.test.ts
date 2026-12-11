@@ -154,8 +154,8 @@ describe.each(paths)("%s for a contacted lead", (_name, deleteLead) => {
         expect(db["consentLedger"]!.filter((c) => c.leadId === null)).toEqual([
             expect.objectContaining({
                 teamId: "team-1",
-                emailHash: hashContact("email", "mine@example.com"),
-                phoneHash: hashContact("phone", "+10000000001"),
+                emailHash: hashContact("team-1", "email", "mine@example.com"),
+                phoneHash: hashContact("team-1", "phone", "+10000000001"),
                 ipAddress: null,
                 notes: null,
                 proof: "form-1",
@@ -190,8 +190,8 @@ describe.each(paths)("%s for a contacted lead", (_name, deleteLead) => {
         await deleteLead("mine");
 
         expect(db.consentLedger!.map((row) => [row.channel, row.phoneHash])).toEqual([
-            ["PHONE", hashContact("phone", "+10000000001")],
-            ["WHATSAPP", hashContact("phone", "+10000000009")],
+            ["PHONE", hashContact("team-1", "phone", "+10000000001")],
+            ["WHATSAPP", hashContact("team-1", "phone", "+10000000009")],
         ]);
     });
 
@@ -231,14 +231,16 @@ describe.each(paths)("%s for a contacted lead", (_name, deleteLead) => {
 
 describe("hashContact", () => {
     it("gives one hash for one address however it is typed", () => {
-        expect(hashContact("email", " Jane.Doe@Example.com ")).toBe(hashContact("email", "jane.doe@example.com"));
-        expect(hashContact("phone", "+1 (000) 000-0001")).toBe(hashContact("phone", "+10000000001"));
-        expect(hashContact("phone", "+10000000001")).not.toBe(hashContact("phone", "+10000000002"));
+        expect(hashContact("team-1", "email", " Jane.Doe@Example.com ")).toBe(hashContact("team-1", "email", "jane.doe@example.com"));
+        expect(hashContact("team-1", "phone", "+1 (000) 000-0001")).toBe(hashContact("team-1", "phone", "+10000000001"));
+        expect(hashContact("team-1", "phone", "+10000000001")).not.toBe(hashContact("team-1", "phone", "+10000000002"));
+        // The same person in two workspaces must not be linkable.
+        expect(hashContact("team-1", "email", "jane@example.com")).not.toBe(hashContact("team-2", "email", "jane@example.com"));
     });
 
     it("does not store the value, and has no hash for a missing one", () => {
-        expect(hashContact("email", "jane@example.com")).toMatch(/^[0-9a-f]{64}$/);
-        expect(hashContact("email", "  ")).toBeNull();
-        expect(hashContact("phone", null)).toBeNull();
+        expect(hashContact("team-1", "email", "jane@example.com")).toMatch(/^[0-9a-f]{64}$/);
+        expect(hashContact("team-1", "email", "  ")).toBeNull();
+        expect(hashContact("team-1", "phone", null)).toBeNull();
     });
 });

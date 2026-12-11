@@ -7,11 +7,12 @@ const ATTEMPTED = ["sent", "delivered", "opened", "clicked", "replied", "bounced
 /**
  * What a kept consent record is looked up by once its lead is gone: a SHA-256 of the email or phone.
  * The same address or number must give the same hash however it was typed. Null when there is no value.
+ * The workspace is part of the hash, so one person's records cannot be matched across workspaces.
  */
-export function hashContact(kind: "email" | "phone", value: string | null | undefined): string | null {
+export function hashContact(teamId: string, kind: "email" | "phone", value: string | null | undefined): string | null {
     // A phone keeps its digits only. A missing country code is not guessed.
     const normalised = kind === "email" ? value?.trim().toLowerCase() : value?.replace(/\D/g, "");
-    return normalised ? createHash("sha256").update(normalised).digest("hex") : null;
+    return normalised ? createHash("sha256").update(`${teamId}\n${normalised}`).digest("hex") : null;
 }
 
 /**
@@ -83,15 +84,15 @@ export async function deleteLeadsWithRecords(
 
         const withConsent = new Set((await tx.consentLedger.findMany({ where: byLead, select: { leadId: true } })).map((row) => row.leadId));
         for (const lead of leads.filter((l) => withConsent.has(l.id))) {
-            const kept = { leadId: null, teamId, emailHash: hashContact("email", lead.email), ipAddress: null, notes: null };
+            const kept = { leadId: null, teamId, emailHash: hashContact(teamId, "email", lead.email), ipAddress: null, notes: null };
             // Each row is filed under the number its channel used. WhatsApp first; the second call takes the rest.
             await tx.consentLedger.updateMany({
                 where: { leadId: lead.id, channel: "WHATSAPP" },
-                data: { ...kept, phoneHash: hashContact("phone", lead.whatsappNumber || lead.phone) },
+                data: { ...kept, phoneHash: hashContact(teamId, "phone", lead.whatsappNumber || lead.phone) },
             });
             await tx.consentLedger.updateMany({
                 where: { leadId: lead.id },
-                data: { ...kept, phoneHash: hashContact("phone", lead.phone || lead.whatsappNumber) },
+                data: { ...kept, phoneHash: hashContact(teamId, "phone", lead.phone || lead.whatsappNumber) },
             });
         }
 

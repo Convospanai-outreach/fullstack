@@ -59,8 +59,8 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
         expect(sent.payload).toEqual({ subject: "", threadId: "thread-1" });
         const consent = await prisma.consentLedger.findMany({ where: { teamId }, orderBy: { channel: "asc" } });
         expect(consent.map((row) => [row.channel, row.leadId, row.ipAddress, row.phoneHash])).toEqual([
-            ["PHONE", null, null, hashContact("phone", "+10000000001")],
-            ["WHATSAPP", null, null, hashContact("phone", "+10000000009")],
+            ["PHONE", null, null, hashContact(teamId, "phone", "+10000000001")],
+            ["WHATSAPP", null, null, hashContact(teamId, "phone", "+10000000009")],
         ]);
     }, 60_000);
 });
