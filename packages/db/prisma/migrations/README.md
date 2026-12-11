@@ -45,3 +45,30 @@ Future migration PRs should include:
 - migration manifest evidence
 - read-only schema verifier output
 - explicit note that app-local schema drift has been checked (`node scripts/db/compare-prisma-schemas.mjs`)
+
+## Drift check, and what stays on it on purpose
+
+Build a fresh database from the migrations, then diff it against the schema:
+
+```
+prisma migrate deploy
+prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script
+```
+
+The output must be empty except for these two lines. Prisma cannot declare a pgvector HNSW index, so it lists
+them as drops. **Never apply them**: vector search would fall back to a sequential scan. If `prisma migrate dev`
+generates them into a migration, delete those lines.
+
+```
+DROP INDEX "AgentMemory_embedding_hnsw_idx";
+DROP INDEX "KnowledgeItem_embedding_hnsw_idx";
+```
+
+Both come from `20260908130000_add_vector_embeddings`. Anything else in the diff is real drift: fix the schema,
+or add a guarded migration, and keep it out of `migrate dev`'s hands.
+
+Kept out of the diff by the schema, not by an exception:
+
+- Six indexes carry the names their migrations gave them (`map:` on the `@@unique`/`@@index`), not Prisma's defaults.
+- `ConnectedMailbox.email` is `@unique`, matching `ConnectedMailbox_email_key` (a mailbox belongs to one team).
+- `EdgeNodeOrphanAudit` is an `@@ignore` model: a one-off quarantine table the client never reads.

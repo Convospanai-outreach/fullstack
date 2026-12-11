@@ -893,7 +893,7 @@ model ConnectedMailbox {
   assignedUserId        String?
   provider              String    @default("GOOGLE_WORKSPACE")
   authType              String    @default("OAUTH")
-  email                 String
+  email                 String    @unique // one team per mailbox: googleMailboxService throws GmailMailboxOwnershipConflictError; index from migration 20260716154211
   displayName           String?
   status                String    @default("CONNECTED")
   scopes                String[]  @default([])
@@ -1039,8 +1039,9 @@ model MailboxHealthSnapshot {
   team    Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
   mailbox ConnectedMailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
 
-  @@index([teamId, checkedAt])
-  @@index([mailboxId, checkedAt])
+  // map: names from migration 20260522170000, kept so migrate diff sees no rename.
+  @@index([teamId, checkedAt], map: "MailboxHealthSnapshot_team_checked_idx")
+  @@index([mailboxId, checkedAt], map: "MailboxHealthSnapshot_mailbox_checked_idx")
   @@index([status])
 }
 
@@ -1064,7 +1065,7 @@ model MailboxSyncCursor {
   team    Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
   mailbox ConnectedMailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
 
-  @@unique([mailboxId, cursorType])
+  @@unique([mailboxId, cursorType], map: "MailboxSyncCursor_mailbox_type_key") // name from migration 20260522170000
   @@index([teamId])
   @@index([status])
   @@index([lastSyncedAt])
@@ -1117,7 +1118,7 @@ model SequenceStep {
   edgesOut   SequenceEdge[]    @relation("SequenceEdgeSource")
   edgesIn    SequenceEdge[]    @relation("SequenceEdgeTarget")
 
-  @@unique([sequenceId, stepOrder])
+  @@unique([sequenceId, stepOrder], map: "SequenceStep_sequence_order_key") // name from migration 20260522170000
   @@index([teamId])
   @@index([sequenceId])
   @@index([status])
@@ -1202,7 +1203,7 @@ model SequenceEnrollment {
   campaign Campaign?         @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   runs     SequenceStepRun[]
 
-  @@unique([sequenceId, leadId])
+  @@unique([sequenceId, leadId], map: "SequenceEnrollment_sequence_lead_key") // name from migration 20260522170000
   @@index([teamId])
   @@index([leadId])
   @@index([mailboxId])
@@ -1282,7 +1283,8 @@ model DomainAuthenticationCheck {
   team    Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
   mailbox ConnectedMailbox? @relation(fields: [mailboxId], references: [id], onDelete: SetNull)
 
-  @@unique([teamId, domain, provider])
+  // map: the name migration 20260914150000 gave the index (not Prisma's default), so migrate diff sees no rename.
+  @@unique([teamId, domain, provider], map: "DomainAuthenticationCheck_team_domain_provider_key")
   @@index([teamId])
   @@index([mailboxId])
   @@index([status])
@@ -2573,6 +2575,7 @@ model AgentMemory {
   value      String // e.g. "Always use emojis", "Never mention 'cheap'"
   confidence Float    @default(1.0)
   createdAt  DateTime @default(now())
+  // HNSW index AgentMemory_embedding_hnsw_idx (migration 20260908130000): Prisma cannot declare it, so migrate diff lists a DROP INDEX. Intentional, never apply it.
   embedding  Unsupported("vector(1536)")?
 
   team Team @relation(fields: [teamId], references: [id])
@@ -2613,6 +2616,7 @@ model KnowledgeBase {
 model KnowledgeItem {
   id              String   @id @default(uuid())
   content         String   @db.Text
+  // HNSW index KnowledgeItem_embedding_hnsw_idx (migration 20260908130000): Prisma cannot declare it, so migrate diff lists a DROP INDEX. Intentional, never apply it.
   embedding       Unsupported("vector(1536)")?
   embeddingModel  String?  @default("text-embedding-3-small")
   version         Int?     @default(1)
@@ -3824,4 +3828,19 @@ model InstantlyWarmupDomain {
   // One warm-up mailbox belongs to one team, so a shared platform account cannot leak one team's health to another.
   @@unique([warmupEmail])
   @@index([teamId])
+}
+
+// Quarantine copy of EdgeNode rows with no Team, written once by migration 20260604140000_edge_runtime_pairing
+// before it added EdgeNode.teamId's foreign key. No key, so @@ignore: the client skips it, migrate diff keeps it.
+model EdgeNodeOrphanAudit {
+  id          String
+  teamId      String
+  hardwareId  String
+  ipAddress   String?
+  status      String
+  lastSync    DateTime
+  auditedAt   DateTime @default(now())
+  auditReason String   @default("pre_fk_orphan_quarantine")
+
+  @@ignore
 }
