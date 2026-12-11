@@ -245,6 +245,8 @@ export async function syncLinkedInExtensionCapture(params: {
             }
         });
 
+    // The database may have saved something else: a suppressed address is stored as do-not-contact.
+    const savedStatus: string = lead.status;
     if (emailTouched) {
         await upsertChannelStatus(db, lead.id, "EMAIL", "CONTACTED", now);
     }
@@ -270,7 +272,7 @@ export async function syncLinkedInExtensionCapture(params: {
                 leadId: lead.id,
                 matchedExisting,
                 linkedinUrl,
-                status
+                status: savedStatus
             }
         }
     }).catch(() => null);
@@ -281,7 +283,7 @@ export async function syncLinkedInExtensionCapture(params: {
         success: true,
         leadId: lead.id,
         matchedExisting,
-        status,
+        status: savedStatus,
         message: matchedExisting ? "LinkedIn capture synced to existing lead" : "LinkedIn capture created new lead",
         enrichmentQueued
     };

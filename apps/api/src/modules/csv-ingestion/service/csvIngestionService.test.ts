@@ -193,6 +193,14 @@ describe("csvIngestionService.processCSV - per-row consent columns", () => {
         expect(mockPrisma.lead.create).not.toHaveBeenCalled();
     });
 
+    it("saves a new address on an existing lead before recording its consent", async () => {
+        // The database marks a suppressed address do-not-contact on save, and consent capture reads that status.
+        mockPrisma.lead.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "lead-1", email: null });
+        await csvIngestionService.processCSV("email,linkedin,consent\nyes@acme.example,https://linkedin.com/in/a-person/,yes\n", "team-a");
+
+        expect(mockPrisma.lead.update.mock.invocationCallOrder[0]!).toBeLessThan(recordCaptureConsent.mock.invocationCallOrder[0]!);
+    });
+
     it("records nothing when there is no consent column", async () => {
         await csvIngestionService.processCSV("email,fullName\nyes@acme.example,A\n", "team-a");
 

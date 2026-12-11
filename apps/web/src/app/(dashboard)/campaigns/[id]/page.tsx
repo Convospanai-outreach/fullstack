@@ -24,6 +24,7 @@ import { CampaignWorkflowRail } from "@/components/campaigns/CampaignWorkflowRai
 import GovernanceLogTab from "@/components/campaigns/GovernanceLogTab";
 import { CampaignApprovalGate } from "@/components/campaigns/CampaignApprovalGate";
 import { CompanyResearchSetting } from "@/components/campaigns/CompanyResearchSetting";
+import { CheckWebsitesButton } from "@/components/netjana/CheckWebsitesButton";
 import { CAMPAIGN_TABS, tabFromQuery } from "@/lib/campaigns/campaignTabs";
 
 // Removed unused Switch import
@@ -433,6 +434,7 @@ export default function CampaignDetailPage({
                                 <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-6">
                                     <h2 className="text-xl font-semibold mb-4 text-foreground">Campaign Actions</h2>
                                     <div className="flex flex-wrap gap-2">
+                                        {campaign.icpId ? <CheckWebsitesButton campaignId={campaignId} onDone={loadCampaign} /> : null}
                                         {!isEditing && (
                                             <button
                                                 onClick={() => setIsEditing(true)}

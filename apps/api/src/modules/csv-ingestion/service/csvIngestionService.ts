@@ -168,8 +168,11 @@ class CSVIngestionService {
                         ? recordCaptureConsent({ leadId, userId: consent?.userId ?? null, method: "WEB_FORM", channel: "EMAIL", ...rowConsent })
                         : Promise.resolve(false);
 
+                    const addsEmail = !!(existing && email && !existing.email);
+                    // A new address is saved before its consent is recorded: the database marks a suppressed one
+                    // do-not-contact, and consent capture reads that status.
+                    if (existing && !addsEmail) await recordRowConsent(existing.id);
                     if (existing) {
-                        await recordRowConsent(existing.id);
                         if (teamId && ((email && !existing.email) || campaignId)) {
                             const { onLeadHumanAction } = await import("@/modules/inbox/replySubsequenceService");
                             await onLeadHumanAction(teamId, existing.id, consent?.userId ?? null, "csv_update");
@@ -179,6 +182,7 @@ class CSVIngestionService {
                     if (existing && email && !existing.email) {
                         const filledDomain = existing.domain || domain || undefined;
                         await prisma.lead.update({ where: { id: existing.id }, data: { email, domain: filledDomain } });
+                        await recordRowConsent(existing.id);
                         await recordLeadDataSources([
                             { leadId: existing.id, field: "email", source: "CSV_IMPORT", value: email },
                             ...(filledDomain && !existing.domain ? [{ leadId: existing.id, field: "domain", source: "CSV_IMPORT" as const, value: filledDomain }] : []),

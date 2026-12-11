@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { refitMovedLeads } from "@/modules/icp-builder/service/icpFit";
 import { SequenceService } from "@/lib/sequenceService";
 
 function pickWeightedVariant<T extends { weight: number }>(variants: T[]): T | null {
@@ -53,6 +54,8 @@ export class CampaignService {
             where: { id: { in: leadIds }, teamId },
             data: { campaignId }
         });
+        const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { icpId: true } });
+        await refitMovedLeads(teamId, campaign?.icpId ?? null, leadIds);
 
         // Update target count
         const count = await prisma.lead.count({ where: { campaignId } });

@@ -13,7 +13,7 @@ export const WEBMAIL_DOMAINS: ReadonlySet<string> = new Set([
     "fastmail.com", "hey.com", "mac.com", "qq.com", "163.com", "126.com",
 ]);
 
-const REGIONAL_WEBMAIL_DOMAIN = /^(?:outlook|hotmail|live|yahoo|gmail)\.(?:(?:co|com)\.)?[a-z]{2}$/;
+export const REGIONAL_WEBMAIL_DOMAIN = /^(?:outlook|hotmail|live|yahoo|gmail)\.(?:(?:co|com)\.)?[a-z]{2}$/;
 
 export function isSharedMailDomain(domain: string): boolean {
     return WEBMAIL_DOMAINS.has(domain) || REGIONAL_WEBMAIL_DOMAIN.test(domain);

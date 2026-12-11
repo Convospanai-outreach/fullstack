@@ -183,13 +183,17 @@ export async function handleLeadEnrichment(payload: JobPayload) {
         await prisma.lead.update({
             where: { id: leadId },
             data: {
-                ...(!lead.status || lead.status === "NEW" ? { status: "enriched" } : {}),
                 isEnriched: true,
                 ...(enrichmentData.email ? { email: enrichmentData.email } : {}),
                 ...(hunterCompanyPromotion ? { company: hunterCompanyPromotion } : {}),
                 ...(hunterDomainPromotion ? { domain: hunterDomainPromotion } : {}),
             },
         });
+        // Conditional on the status read at the start: an opt-out arriving mid-job, or set by the database
+        // for the address just saved, is not overwritten.
+        if (!lead.status || lead.status === "NEW") {
+            await prisma.lead.updateMany({ where: { id: leadId, status: lead.status }, data: { status: "enriched" } });
+        }
 
         // A sequence chosen in the Chrome extension before the lead had an email starts now.
         if (enrichmentData.email) {

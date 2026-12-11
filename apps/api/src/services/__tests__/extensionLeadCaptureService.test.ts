@@ -66,6 +66,12 @@ describe("syncLinkedInExtensionCapture", () => {
         enqueue.mockResolvedValue({ id: "job-1" });
     });
 
+    it("reports the status that was saved, which the database may have set to do-not-contact", async () => {
+        db.lead.create.mockImplementation(async ({ data }: any) => ({ id: "lead-new", ...data, status: "DNC" }));
+        expect((await capture({ email: "jane@example.com" })).status).toBe("DNC");
+        expect(db.systemEvent.create.mock.calls[0]![0].data.payload.status).toBe("DNC");
+    });
+
     it("finds the lead a CSV import created through the stored URL form, and merges into it", async () => {
         db.lead.findFirst.mockResolvedValueOnce({ id: "lead-csv", linkedIn: "https://www.linkedin.com/in/jane-doe/", email: "jane@acme.example", emails: [], channelStatuses: [], isEnriched: false });
 
