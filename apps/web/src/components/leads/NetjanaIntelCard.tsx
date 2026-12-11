@@ -22,6 +22,8 @@ interface IntelLead {
     company?: string | null;
     domain?: string | null;
     email?: string | null;
+    /** CraftMyFunnel's own check of the address; UNKNOWN until it has made one. */
+    emailStatus?: string | null;
     phone?: string | null;
     linkedIn?: string | null;
     enrichedData?: unknown;
@@ -76,7 +78,7 @@ export function NetjanaIntelCard({ lead }: { lead: IntelLead }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-lg font-semibold">NetJana intelligence</h3>
                 <div className="flex flex-wrap items-center gap-2">
-                    {data.emailStatus === "unverified" ? <Badge variant="warning">Email not verified</Badge> : null}
+                    {data.emailStatus === "unverified" && (lead.emailStatus ?? "UNKNOWN") === "UNKNOWN" ? <Badge variant="warning">Email not verified</Badge> : null}
                     {data.updatedAt ? <span className="text-xs text-muted-foreground">Updated {day(data.updatedAt)}</span> : null}
                 </div>
             </div>

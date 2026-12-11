@@ -53,6 +53,11 @@ describe("NetJana intelligence screens", () => {
         expect([...container.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["https://example.com/jobs"]);
     });
 
+    it("drops NetJana's unverified warning once the address has been checked here", () => {
+        render(<NetjanaIntelCard lead={{ ...lead, emailStatus: "VERIFIED" }} />);
+        expect(container.textContent).not.toContain("Email not verified");
+    });
+
     it("shows nothing for a lead that did not come from NetJana", () => {
         render(<NetjanaIntelCard lead={{ ...lead, enrichedData: {} }} />);
         expect(container.innerHTML).toBe("");
