@@ -100,11 +100,6 @@ Transparent pay-for-what-you-use budgeting.
 
 Workspaces receive monthly credit allocations for lead enrichment, AI draft generation, and sequence processing. Requests estimate credits upfront and settle actual usage upon execution.
 
-### Can admins set per-user credit caps?
-Yes. Strict budget controls.
-
-Admins configure monthly credit allowances per team member to prevent accidental overages. When a quota is reached, new generations pause until replenished.
-
 ### What are Vertical Outbound Playbooks?
 Pre-calibrated sequence blueprints engineered for specific B2B service sectors: facility management, physical security, staffing, corporate L&D, consulting, and managed IT.
 
