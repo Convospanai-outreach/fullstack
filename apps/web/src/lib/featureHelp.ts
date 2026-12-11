@@ -72,13 +72,13 @@ const NAV_FEATURE_HELP: Record<string, NavHelpEntry> = {
         pathPrefixes: ["/analytics"],
         blurb: "Revenue, funnel conversion, and campaign performance over a selected time window, with a CSV export.",
         whenToUse: "Use this to answer \"is this working\" and to report results.",
-        overlapNote: "Different from Buyer signals (live signals) and the Trust overview (guardrail blocks, not revenue).",
+        overlapNote: "Different from Buyer signals (live signals) and the Trust overview (guardrail violations, not revenue).",
     },
     "governance": {
         label: "Trust overview",
         href: "/governance",
         pathPrefixes: ["/governance"],
-        blurb: "Guardrail blocks from the last 24 hours, with a link to the audit log.",
+        blurb: "Guardrail violations from the last 24 hours, with a link to the audit log.",
         whenToUse: "Use this to check your platform's safety controls, not your sales performance.",
     },
     "templates": {

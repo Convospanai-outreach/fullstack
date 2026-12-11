@@ -25,7 +25,7 @@ export default function GovernancePage() {
                     label="Policy Violations (24h)"
                     value={violations === null ? "—" : violations.toLocaleString()}
                     icon={ShieldCheck}
-                    description="Messages blocked by inbox, social reply and keyword guardrail checks"
+                    description="Guardrail rejections of inbox replies, social replies and keyword auto-reply text"
                 />
             </div>
 

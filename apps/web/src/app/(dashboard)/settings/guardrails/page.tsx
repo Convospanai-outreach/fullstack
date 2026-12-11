@@ -95,7 +95,7 @@ export default function GuardrailsPage() {
         <div className="space-y-8 max-w-4xl">
             <SectionHeader
                 title="AI Guardrails"
-                subtitle="Define safety boundaries and active blocking rules for your agents."
+                subtitle="Blocking rules checked on inbox and social replies, and on keyword auto-reply text when you save a trigger."
             />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

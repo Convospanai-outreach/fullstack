@@ -48,7 +48,8 @@ export default function AccessControlPage() {
             .catch(() => setSso(null));
     }, []);
 
-    // Mirrors isSsoEnforcedForEmail (lib/sso/oidc.ts): the saved flag alone blocks no one.
+    // The conditions isSsoEnforcedForEmail (lib/sso/oidc.ts) needs from the saved settings. The browser cannot
+    // check that the secret decrypts or that no other workspace claims a domain, so the copy only reports settings.
     const ssoDomains = sso?.allowedDomains ?? [];
     const ssoEnforced = Boolean(
         sso?.enforced && sso.providerType === "OIDC" && sso.clientId && sso.wellKnownUrl && sso.clientSecret && ssoDomains.length
@@ -148,13 +149,13 @@ export default function AccessControlPage() {
                             <Shield className="w-6 h-6" />
                         </div>
                         {sso && (
-                            <Badge variant={ssoEnforced ? "success" : "warning"}>{ssoEnforced ? "Enforced" : "Not enforced"}</Badge>
+                            <Badge variant={ssoEnforced ? "success" : "warning"}>{ssoEnforced ? "Enforcement on" : "Not enforced"}</Badge>
                         )}
                     </div>
                     <h4 className="text-lg font-bold text-foreground">Single sign-on</h4>
                     <p className="text-sm text-muted-foreground mt-1">
                         {ssoEnforced
-                            ? `Users at ${ssoDomains.join(", ")} must sign in through your OIDC provider.`
+                            ? `Saved settings require OIDC sign-in for ${ssoDomains.join(", ")}.`
                             : "Manage how people sign in to this workspace."}
                     </p>
                     <Link href="/settings/sso" className="mt-6 block text-center rounded-xl border border-border px-4 py-2 text-xs font-bold text-foreground hover:bg-accent transition">
