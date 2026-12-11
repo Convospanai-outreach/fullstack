@@ -141,7 +141,7 @@ async function measurements(teamId: string, mailbox: ConnectedMailbox, now: Date
         const payloadProvider = email.events.map((event) => jsonObject(event.payload)["recipientProvider"]).find((value) => typeof value === "string" && value !== "unknown");
         const provider = typeof payloadProvider === "string"
             ? payloadProvider as RecipientProvider
-            : await classifyRecipientProvider(email.lead.email ?? undefined, onlyMailbox);
+            : await classifyRecipientProvider(email.lead?.email ?? undefined, onlyMailbox);
         const total = providerCounts[provider] ?? (providerCounts[provider] = empty());
         add(total, count);
     }

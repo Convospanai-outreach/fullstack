@@ -48,6 +48,16 @@ async function requestIp(): Promise<string | null> {
     }
 }
 
+// The team a sign-in or sign-out entry is filed under: the oldest active one. A deactivated user can
+// still sign in, so with none active the entry goes to their oldest membership rather than nowhere.
+async function auditMembership(userId: string) {
+    const active = await prisma.teamMember.findFirst({
+        where: { userId, status: "active" },
+        orderBy: { createdAt: "asc" },
+    });
+    return active ?? prisma.teamMember.findFirst({ where: { userId }, orderBy: { createdAt: "asc" } });
+}
+
 export const authOptions: NextAuthOptions = {
     adapter: {
         ...prismaAdapter,
@@ -241,8 +251,10 @@ export const authOptions: NextAuthOptions = {
 
                     token.plan = planName;
 
+                    // Same row as getCurrentContext's default team below.
                     const membership = await prisma.teamMember.findFirst({
-                        where: { userId: token.id as string },
+                        where: { userId: token.id as string, status: "active" },
+                        orderBy: { createdAt: "asc" },
                         include: {
                             team: {
                                 include: { organizationPolicy: true }
@@ -279,9 +291,7 @@ export const authOptions: NextAuthOptions = {
                     const { AuditService } = await import("@/modules/audit/auditService");
 
                     // Fetch user's team for logging context
-                    const membership = await prisma.teamMember.findFirst({
-                        where: { userId: message.user.id }
-                    });
+                    const membership = await auditMembership(message.user.id);
 
                     if (membership) {
                         try {
@@ -305,9 +315,7 @@ export const authOptions: NextAuthOptions = {
             if (message.token?.id && message.token?.email) {
                 try {
                     const { AuditService } = await import("@/modules/audit/auditService");
-                    const membership = await prisma.teamMember.findFirst({
-                        where: { userId: message.token.id as string }
-                    });
+                    const membership = await auditMembership(message.token.id as string);
                     if (membership) {
                         await AuditService.log(
                             membership.teamId,

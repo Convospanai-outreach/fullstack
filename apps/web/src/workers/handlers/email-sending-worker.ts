@@ -12,6 +12,7 @@ import { nextSendTime, resolveRecipientTimeZone, resolveSendWindow } from "@/lib
 import { accountReplyHoldUntil } from "@/lib/accountReplyCooldown";
 import { jsonObject, mailboxReputationGuardEnabled, mailboxReputationIncidentOpen, mailboxSendingHold } from "@/lib/email/mailboxReputationHold";
 import { mailboxSendLimit } from "../../../../../packages/db/mailboxQuota";
+import { recordSendAfterDelete } from "../../../../../packages/db/leadDeletion";
 import { missingRequiredPostalAddress, POSTAL_ADDRESS_RETRY_MS } from "@/modules/governance/postalAddressGate";
 
 function stripHtmlTags(input: string): string {
@@ -364,6 +365,8 @@ export async function handleEmailSending(payload: JobPayload) {
     await prisma.email.update({
       where: { id: email.id },
       data: { status: "failed" },
+    }).catch((error) => {
+      if (error?.code !== "P2025") throw error; // P2025: the lead was deleted mid-send, and the row with it
     });
 
     const isAuthExpired = err?.kind === "AUTH_EXPIRED";
@@ -397,13 +400,19 @@ export async function handleEmailSending(payload: JobPayload) {
   }
 
   // 5. On successful send, update email status, lead status, and create SENT event
-  const sent = await prisma.email.update({
-    where: { id: email.id },
-    data: {
-      status: "sent",
-      ...(sendResult?.providerMessageId ? { providerId: sendResult.providerMessageId } : {}),
-      ...(sendResult?.threadId ? { threadId: sendResult.threadId } : {}),
-    },
+  const delivered = {
+    status: "sent",
+    ...(sendResult?.providerMessageId ? { providerId: sendResult.providerMessageId } : {}),
+    ...(sendResult?.threadId ? { threadId: sendResult.threadId } : {}),
+  };
+  let leadDeleted = false;
+  const sent = await prisma.email.update({ where: { id: email.id }, data: delivered }).catch((error) => {
+    if (error?.code !== "P2025") throw error;
+    // The lead was deleted while the provider had the message, taking the queued row with it.
+    leadDeleted = true;
+    return recordSendAfterDelete(prisma, resolvedTeamId, lead.email!, {
+      id: email.id, campaignId, mailboxId: mailbox.id, trackingId, ...(variantId ? { variantId } : {}), ...delivered,
+    });
   });
 
   const sentAt = new Date();
@@ -412,24 +421,16 @@ export async function handleEmailSending(payload: JobPayload) {
       teamId: resolvedTeamId,
       emailId: sent.id,
       mailboxId: mailbox.id,
-      leadId,
+      ...(leadDeleted ? {} : { leadId }),
       campaignId,
       type: "SENT",
       provider: providerKey,
       providerMessageId: sent.providerId || sent.id,
       payload: {
         threadId: sent.threadId,
-        subject,
+        ...(leadDeleted ? {} : { subject }),
         sentAt: sentAt.toISOString(),
       },
-    },
-  });
-
-  await prisma.lead.update({
-    where: { id: leadId },
-    data: {
-      status: "OUTREACH_SENT",
-      campaignId,
     },
   });
 
@@ -439,6 +440,17 @@ export async function handleEmailSending(payload: JobPayload) {
       data: { sentCount: { increment: 1 } },
     }).catch(() => undefined);
   }
+
+  // No lead left to move on.
+  if (leadDeleted) return { emailId: sent.id, status: "sent", providerId: sent.providerId, threadId: sent.threadId };
+
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: {
+      status: "OUTREACH_SENT",
+      campaignId,
+    },
+  });
 
   const leadStage = await advanceLeadAfterEmailSent(prisma, {
     leadId,

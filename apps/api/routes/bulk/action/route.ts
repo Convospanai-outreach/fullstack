@@ -4,6 +4,7 @@ import { bulkService } from "@/modules/bulk/service/BulkService";
 import { getCurrentContext } from "@/lib/auth";
 import { forbiddenUnlessRole, TeamRole } from "@/lib/permissions";
 import { internalErrorMessage } from "@/lib/internalError";
+import { APIError } from "@/lib/apiResponse";
 
 const MAX_BULK_ITEMS = 500;
 
@@ -34,6 +35,9 @@ export async function POST(req: Request) {
 
         return NextResponse.json({ success: true, result });
     } catch (error: any) {
+        if (error instanceof APIError) {
+            return NextResponse.json({ success: false, error: error.message }, { status: error.statusCode });
+        }
         return NextResponse.json({ success: false, error: internalErrorMessage(error) }, { status: 500 });
     }
 }

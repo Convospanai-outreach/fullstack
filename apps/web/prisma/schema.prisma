@@ -848,7 +848,7 @@ model ScrapingJob {
 
 model Email {
   id               String            @id @default(uuid())
-  leadId           String
+  leadId           String? // null once the lead is deleted; a sent row stays for send statistics
   campaignId       String
   mailboxId        String?
   variantId        String?
@@ -868,7 +868,7 @@ model Email {
   copyProvenance   Json? // { v, prompts, flags, critique, ... }: which prompt versions wrote it; null = not AI-written (copyProvenance.ts)
   createdAt        DateTime          @default(now())
   campaign         Campaign          @relation(fields: [campaignId], references: [id])
-  lead             Lead              @relation(fields: [leadId], references: [id])
+  lead             Lead?             @relation(fields: [leadId], references: [id], onDelete: Restrict)
   mailbox          ConnectedMailbox? @relation(fields: [mailboxId], references: [id], onDelete: SetNull)
   variant          CampaignVariant?  @relation(fields: [variantId], references: [id], onDelete: SetNull)
   events           EmailEvent[]
@@ -1552,6 +1552,7 @@ model Team {
   blindIndexes               BlindIndex[]
   dmFlows    DmFlow[]
   dmFlowRuns DmFlowRun[]
+  consentLedger ConsentLedger[]
 }
 
 model CrmIntegration {
@@ -3201,7 +3202,7 @@ enum ConsentStatus {
 
 model ConsentLedger {
   id        String        @id @default(uuid())
-  leadId    String
+  leadId    String? // null once the lead is deleted; teamId and the hashes then identify the row
   userId    String? // Who recorded it
   channel   String // WHATSAPP, EMAIL, PHONE
   purpose   String // "Marketing", "Support", "Transactions"
@@ -3212,9 +3213,16 @@ model ConsentLedger {
   revokedAt DateTime?
   ipAddress String?
 
-  lead Lead @relation(fields: [leadId], references: [id])
+  lead Lead? @relation(fields: [leadId], references: [id], onDelete: Restrict)
+
+  teamId    String?
+  team      Team?   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  emailHash String?
+  phoneHash String?
 
   @@index([leadId])
+  @@index([teamId, emailHash])
+  @@index([teamId, phoneHash])
   @@index([channel, status])
 }
 
