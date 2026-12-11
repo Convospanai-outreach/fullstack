@@ -100,8 +100,8 @@ describe('removeTeardown', () => {
     await removeTeardown(prisma as never, rows);
 
     expect(prisma.team.delete).not.toHaveBeenCalled();
-    // Records kept after a lead was deleted hang off the team, which teardown does not delete.
-    expect(calls).toContainEqual(['consentLedger', { where: { teamId: 'teardown-acme-sec' } }]);
+    // A record on a live lead carries only the lead; one kept after a delete carries only the team.
+    expect(calls).toContainEqual(['consentLedger', { where: { OR: [{ teamId: 'teardown-acme-sec' }, { leadId: { in: ['teardown-acme-sec-lead-01'] } }] } }]);
     const json = JSON.stringify(calls);
     expect(json).not.toContain('"where":{}');
     for (const [name, args] of calls) {
