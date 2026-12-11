@@ -76,8 +76,9 @@ describe("POST /api/campaigns", () => {
         });
         expect(mockPrisma.lead.updateMany).toHaveBeenCalledWith({
             where: { id: { in: ["lead-1", "lead-2"] }, teamId: "team-a" },
-            data: { campaignId: "campaign-1" },
+            data: { campaignId: mockPrisma.campaign.create.mock.calls[0]![0].data.id },
         });
+        expect(mockPrisma.campaign.create.mock.calls[0]![0].data.id).toEqual(expect.any(String));
         // One database-side merge of enrichedData.icpFit per lead.
         const writes = mockPrisma.$executeRaw.mock.calls;
         expect(writes.map((w) => w.find((v) => v === "lead-1" || v === "lead-2"))).toEqual(["lead-1", "lead-2"]);
