@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 vi.mock("@/lib/db", () => ({
     prisma: {
         lead: {
+            updateMany: vi.fn(),
             findUnique: vi.fn(),
             update: vi.fn(),
         },
@@ -118,7 +119,12 @@ describe("enrichment-worker", () => {
 
         expect(prisma.lead.update).toHaveBeenCalledWith({
             where: { id: "lead-1" },
-            data: { status: "enriched", isEnriched: true },
+            data: { isEnriched: true },
+        });
+        // Only while the status is still the one read: an opt-out arriving mid-job is not overwritten.
+        expect(prisma.lead.updateMany).toHaveBeenCalledWith({
+            where: { id: "lead-1", status: undefined },
+            data: { status: "enriched" },
         });
         expect(refundCredits).not.toHaveBeenCalled();
         expect(result).toMatchObject({ leadId: "lead-1" });
@@ -454,7 +460,7 @@ describe("enrichment-worker", () => {
             await handleLeadEnrichment({ leadId: "lead-1", teamId: "team-a" } as any);
 
             const finalUpdateCall = (prisma.lead.update as any).mock.calls.find(
-                (call: any[]) => call[0].data.status === "enriched"
+                (call: any[]) => call[0].data.isEnriched
             );
             expect(finalUpdateCall[0].data.company).toBeUndefined();
         });
@@ -520,7 +526,8 @@ describe("enrichment-worker", () => {
 
             expect(scraperService.scrape).toHaveBeenCalled();
             const finalUpdate = (prisma.lead.update as any).mock.calls.find((call: any[]) => call[0].data.isEnriched)[0];
-            expect(finalUpdate.data.status).toBe("enriched");
+            expect(prisma.lead.updateMany).toHaveBeenCalledWith({ where: { id: "lead-1", status: "NEW" }, data: { status: "enriched" } });
+            expect(finalUpdate.data.status).toBeUndefined();
         });
     });
 

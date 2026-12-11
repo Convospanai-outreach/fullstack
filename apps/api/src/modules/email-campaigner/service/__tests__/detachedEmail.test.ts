@@ -4,7 +4,7 @@ import { recordDetachedFeedback } from "../detachedEmail";
 const tx = {
     email: { update: vi.fn() },
     emailEvent: { findFirst: vi.fn() },
-    suppressionEntry: { upsert: vi.fn() },
+    suppressionEntry: { upsert: vi.fn(), updateMany: vi.fn() },
 };
 const record = (extra: { kind: "bounce" | "reply"; from?: string; body?: string; headers?: Record<string, string> }) =>
     recordDetachedFeedback(tx as any, { teamId: "team-1", emailId: "email-1", trackingId: "token-1", source: "IMAP_SYNC", ...extra });
@@ -30,6 +30,17 @@ describe("mail about a deleted lead's email", () => {
     it("does not read an automatic reply as a request to stop", async () => {
         await record({ kind: "reply", from: "gone@example.com", body: "unsubscribe", headers: { "Auto-Submitted": "auto-replied" } });
         expect(tx.suppressionEntry.upsert).not.toHaveBeenCalled();
+    });
+
+    it("relabels an earlier bounce entry when the reply asks to stop, and not for another bounce", async () => {
+        await record({ kind: "bounce" });
+        expect(tx.suppressionEntry.updateMany).not.toHaveBeenCalled();
+
+        await record({ kind: "reply", from: "gone@example.com", body: "unsubscribe" });
+        expect(tx.suppressionEntry.updateMany).toHaveBeenCalledWith({
+            where: { teamId: "team-1", email: "gone@example.com", reason: "BOUNCE" },
+            data: { reason: "OPT_OUT", source: "IMAP_SYNC" },
+        });
     });
 
     it("counts any other reply without suppressing", async () => {
