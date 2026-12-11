@@ -3,7 +3,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { createCampaignSchema } from "@/lib/validation/schemas";
 import { mailboxSendingHold } from "@/lib/email/mailboxReputationHold";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
-import { scoreLeadAgainstIcp, leadDataForIcpScoring } from "@/lib/icpScoring";
+import { saveIcpFit } from "@/lib/icpScoring";
 import { internalErrorMessage } from "@/lib/internalError";
 import { applyStrategyInput, parseStrategyInput } from "@/lib/campaigns/strategies";
 
@@ -98,8 +98,11 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: "ICP not found for this team" }, { status: 400 });
         }
 
-        const campaign = await prisma.campaign.create({
+        // The id is chosen here so the leads can point at the campaign inside the same transaction.
+        const campaignId = crypto.randomUUID();
+        const createCampaign = prisma.campaign.create({
             data: {
+                id: campaignId,
                 teamId,
                 ownerId: userId,
                 name,
@@ -113,24 +116,23 @@ export async function POST(req: Request) {
             },
         });
 
-        // Attach leads if provided, scoring each against the campaign's ICP as it's attached
-        if (Array.isArray(leads) && leads.length > 0) {
-            const attachedLeads = await prisma.lead.findMany({
+        // Attach leads if provided, scoring each against the campaign's ICP as it's attached. One
+        // transaction: a failed write leaves no campaign behind for a retry to duplicate.
+        const attachedLeads = Array.isArray(leads) && leads.length > 0
+            ? await prisma.lead.findMany({
                 where: { id: { in: leads }, teamId },
-                select: { id: true, jobTitle: true, enrichedData: true },
-            });
-            await Promise.all(
-                attachedLeads.map((lead) =>
-                    prisma.lead.update({
-                        where: { id: lead.id },
-                        data: {
-                            campaignId: campaign.id,
-                            icpFitScore: scoreLeadAgainstIcp(icp.criteria, leadDataForIcpScoring(lead)),
-                        },
-                    })
-                )
-            );
-        }
+                select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
+            })
+            : [];
+        const [campaign] = await prisma.$transaction([
+            createCampaign,
+            ...(attachedLeads.length
+                ? [
+                    prisma.lead.updateMany({ where: { id: { in: attachedLeads.map((l) => l.id) }, teamId }, data: { campaignId } }),
+                    ...attachedLeads.map((lead) => saveIcpFit(prisma, icp.id, icp.criteria, lead)),
+                ]
+                : []),
+        ]);
 
         return NextResponse.json(campaign, { status: 201 });
     } catch (error: any) {

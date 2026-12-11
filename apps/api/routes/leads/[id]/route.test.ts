@@ -11,6 +11,11 @@ const { mockPrisma, mockGetCurrentContext, mockAuthorizeRole, mockRecordLeadData
     mockGetInstagramSourceForLead: vi.fn(),
 }));
 
+const { rescoreIcpLeads } = vi.hoisted(() => ({ rescoreIcpLeads: vi.fn() }));
+vi.mock("@/modules/icp-builder/service/icpFit", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/modules/icp-builder/service/icpFit")>()),
+    rescoreIcpLeads,
+}));
 vi.mock("@/modules/inbox/replySubsequenceService", () => ({ onLeadHumanAction: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
@@ -245,5 +250,32 @@ describe("PATCH /leads/[id] - the consent toggle and the ledger", () => {
         const body = await (await call({ consentObtained: false })).json();
 
         expect(body.consentChannels[0]).toEqual({ channel: "EMAIL", status: "REVOKED" });
+    });
+});
+
+describe("PATCH /leads/[id] keeps the stored fit score in step", () => {
+    const stored = { id: "lead-1", jobTitle: "AE", location: "Pune", domain: "example.com", campaign: { icpId: "icp-1" } };
+    const patch = (body: unknown) => PATCH(
+        new Request("http://localhost/leads/lead-1", { method: "PATCH", body: JSON.stringify(body) }),
+        { params: Promise.resolve({ id: "lead-1" }) },
+    );
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockGetCurrentContext.mockResolvedValue({ teamId: "team-1", userId: "user-1" });
+        mockAuthorizeRole.mockResolvedValue(undefined);
+        mockPrisma.consentLedger.findMany.mockResolvedValue([]);
+        mockPrisma.lead.findFirst.mockResolvedValue(stored);
+        mockPrisma.lead.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it.each([{ jobTitle: "CMO" }, { location: "London" }, { domain: "other.example" }])("rescores after %o changes", async (body) => {
+        expect((await patch(body)).status).toBe(200);
+        expect(rescoreIcpLeads).toHaveBeenCalledWith("team-1", "icp-1", ["lead-1"]);
+    });
+
+    it("does not rescore when no fit input changed", async () => {
+        await patch({ jobTitle: "AE", fullName: "Asha Rao" });
+        expect(rescoreIcpLeads).not.toHaveBeenCalled();
     });
 });

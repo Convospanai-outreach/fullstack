@@ -32,6 +32,9 @@ import { getBrowserApiBase } from "@/lib/api/browserBase";
 import LeadCustomFieldsPanel from "./LeadCustomFieldsPanel";
 import { WorkflowEngine } from "@/modules/workflow/workflowEngine";
 import { formatProbability } from "@/lib/formatProbability";
+import { IcpFitBreakdown, fitSummary } from "@/components/leads/IcpFitBreakdown";
+import { NetjanaIntelCard } from "@/components/leads/NetjanaIntelCard";
+import type { LeadFitView } from "@/lib/icpScoring";
 
 interface Lead {
     id: string;
@@ -51,6 +54,8 @@ interface Lead {
 
     // CRM Intent Scoring
     icpFitScore?: number | null;
+    /** Fit breakdown against the campaign's ICP, from GET /api/leads/[id]. */
+    icpFitView?: LeadFitView | null;
     intentScore?: number;
     leadScore?: number;
     pipelineState?: string;
@@ -354,7 +359,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
             });
             if (!res.ok) throw new Error("Failed to update consent");
             const freshLead = await res.json();
-            setLead({ ...freshLead, instagramSource: lead.instagramSource });
+            // PATCH answers with the lead row only; the fit view comes with GET, and consent doesn't change it.
+            setLead({ ...freshLead, instagramSource: lead.instagramSource, icpFitView: lead.icpFitView });
             alert("Consent updated successfully!");
         } catch (error) {
             console.error("Failed to toggle consent", error);
@@ -403,8 +409,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                 />
                 <div className="flex flex-wrap gap-2">
                     {lead.icpFitScore != null && (
-                        <Badge variant={lead.icpFitScore >= 70 ? "success" : lead.icpFitScore >= 40 ? "warning" : "outline"} title="How well this lead matches the campaign's ICP">
-                            ICP fit {lead.icpFitScore}%
+                        <Badge variant={lead.icpFitScore >= 70 ? "success" : lead.icpFitScore >= 40 ? "warning" : "outline"} title="How well this lead matches the campaign's ICP, over the parts that could be checked">
+                            {lead.icpFitView ? fitSummary(lead.icpFitView).replace("Fit", "ICP fit") : `ICP fit ${lead.icpFitScore}%`}
                         </Badge>
                     )}
                     <Button
@@ -748,6 +754,10 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             <strong>Formula Confidence Explanation:</strong> A weighted matrix of Engagement (dwell time × 40%), Outreach CTR (clicks × 35%), and Social proof (mentions × 25%). Promo thresholds: 40% WARM, 70% HOT with automated caller handover.
                         </div>
                     </GlassCard>
+
+                    {lead.icpFitView ? <IcpFitBreakdown view={lead.icpFitView} /> : null}
+
+                    <NetjanaIntelCard lead={lead} />
 
                     {/* Enrichment - one section per source that actually wrote to enrichedData */}
                     {(() => {

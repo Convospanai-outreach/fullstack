@@ -24,7 +24,7 @@ const PROXY_TIMEOUT_MS = 15_000;
 // The website scan reads up to 6 pages and then calls the model, and a drip playbook draft writes
 // several emails with the model, so both take longer than 15s.
 const SLOW_PROXY_TIMEOUT_MS = 90_000;
-const SLOW_PROXY_PATHS = new Set(["setup/scan", "drip-playbooks/draft", "netjana/find-emails", "netjana/leads"]);
+const SLOW_PROXY_PATHS = new Set(["setup/scan", "drip-playbooks/draft", "netjana/find-emails", "netjana/leads", "netjana/signals"]);
 const timeoutFor = (pathParts: string[] | undefined) =>
     SLOW_PROXY_PATHS.has(pathParts?.join("/") ?? "") ? SLOW_PROXY_TIMEOUT_MS : PROXY_TIMEOUT_MS;
 

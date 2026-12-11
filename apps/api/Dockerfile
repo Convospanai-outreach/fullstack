@@ -54,6 +54,7 @@ COPY --from=builder /repo/apps/api ./apps/api
 COPY --from=builder /repo/packages/db/leadDeletion.ts ./packages/db/leadDeletion.ts
 COPY --from=builder /repo/packages/db/mailboxQuota.ts ./packages/db/mailboxQuota.ts
 COPY --from=builder /repo/packages/db/teamSeats.ts ./packages/db/teamSeats.ts
+COPY --from=builder /repo/packages/db/icpFit.ts ./packages/db/icpFit.ts
 
 WORKDIR /app/apps/api
 
