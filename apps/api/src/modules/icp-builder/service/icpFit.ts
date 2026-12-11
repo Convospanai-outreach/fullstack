@@ -9,6 +9,7 @@ type RawWriter = Pick<typeof prisma, "$executeRaw">;
 /**
  * Scores the lead and writes icpFitScore and enrichedData.icpFit in the database, leaving every other
  * enrichedData key as it is there now (an enrichment saved since the lead was read is kept).
+ * Writes nothing if the lead has left that ICP or the criteria were edited since they were read.
  */
 export function saveIcpFit(db: RawWriter, icpId: string, criteria: unknown, lead: ScorableLead) {
     const { icpFitScore, icpFit } = icpFitRecord(icpId, criteria, lead);
@@ -18,7 +19,9 @@ export function saveIcpFit(db: RawWriter, icpId: string, criteria: unknown, lead
                 CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb ELSE '{}'::jsonb END,
                 '{icpFit}', ${JSON.stringify(icpFit)}::jsonb, true),
             "icpFitScore" = ${icpFitScore}
-        WHERE "id" = ${lead.id}`;
+        WHERE "id" = ${lead.id}
+          AND "campaignId" IN (SELECT "id" FROM "Campaign" WHERE "icpId" = ${icpId})
+          AND EXISTS (SELECT 1 FROM "ICP" WHERE "id" = ${icpId} AND "criteria"::jsonb = ${JSON.stringify(criteria)}::jsonb FOR SHARE)`;
 }
 
 /** Removes the fit of leads that left a campaign with an ICP, so no score from the old ICP stays on them. */
