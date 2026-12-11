@@ -362,8 +362,8 @@ export async function POST(req: NextRequest) {
         const { onLeadHumanAction } = await import("@/modules/inbox/replySubsequenceService");
         // Best-effort: the opt-out is already recorded and the follow-up worker re-checks suppression before every step,
         // so a failure to cancel the plan is reported instead of failing this request.
+        try { await onLeadHumanAction(teamId, email.leadId, null, "spam_complaint"); } catch (error) { captureException(error); }
         try {
-          await onLeadHumanAction(teamId, email.leadId, null, "spam_complaint");
           if (email.leadId) {
             const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
             await SequenceService.stopEnrollmentsForLead(teamId, email.leadId, "EXIT_SUPPRESSED");
