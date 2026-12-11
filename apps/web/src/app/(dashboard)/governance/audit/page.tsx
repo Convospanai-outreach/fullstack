@@ -155,7 +155,7 @@ export default function AuditLogsPage() {
                                                 <LucideUser className="w-3.5 h-3.5 text-muted-foreground" />
                                                 <div className="text-xs">
                                                     <p className="text-foreground font-medium">{log.user?.name || "System"}</p>
-                                                    <p className="text-muted-foreground">{log.user?.email || "contact.us@craftmyfunnel.live"}</p>
+                                                    <p className="text-muted-foreground">{log.user?.email}</p>
                                                 </div>
                                             </div>
                                         </td>
@@ -167,7 +167,7 @@ export default function AuditLogsPage() {
                                         <td className="px-6 py-5">
                                             <div className="flex items-center gap-2">
                                                 <Globe className="w-3.5 h-3.5 text-muted-foreground" />
-                                                <span className="text-xs font-mono text-muted-foreground">{log.ipAddress || "127.0.0.1"}</span>
+                                                <span className="text-xs font-mono text-muted-foreground">{log.ipAddress || "—"}</span>
                                             </div>
                                         </td>
                                     </tr>

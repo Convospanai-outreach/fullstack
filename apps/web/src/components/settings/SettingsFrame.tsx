@@ -13,7 +13,7 @@ export function SettingsFrame({ children }: { children: React.ReactNode }) {
     const lockFor = useFeatureLocks();
     // Every link shows; one tied to a feature that's off is greyed out with the reason.
     const groups = SETTINGS_GROUPS;
-    // The most specific link wins, so /governance/firewall highlights Firewall, not Trust overview.
+    // The most specific link wins, so /governance/access highlights Access control, not Trust overview.
     const activeHref = groups.flatMap((group) => group.links)
         .filter((link) => matchesPath(link.href, pathname))
         .sort((a, b) => b.href.length - a.href.length)[0]?.href;

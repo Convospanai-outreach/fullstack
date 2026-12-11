@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import GovernanceLayout from "@/components/governance/GovernanceLayout";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,8 +11,7 @@ import {
     UserPlus,
     Shield,
     Mail,
-    MoreHorizontal,
-    Lock
+    MoreHorizontal
 } from "lucide-react";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 
@@ -26,9 +26,33 @@ interface Member {
     } | null;
 }
 
+interface SsoConfig {
+    providerType?: string;
+    enforced?: boolean;
+    clientId?: string | null;
+    wellKnownUrl?: string | null;
+    clientSecret?: string;
+    allowedDomains?: string[];
+}
+
 export default function AccessControlPage() {
     const [loading, setLoading] = useState(true);
     const [members, setMembers] = useState<Member[]>([]);
+    // null = not known (loading, no permission, or the request failed), so no status is shown.
+    const [sso, setSso] = useState<SsoConfig | null>(null);
+
+    useEffect(() => {
+        fetch(getBrowserApiBase() + "/settings/sso")
+            .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
+            .then(setSso)
+            .catch(() => setSso(null));
+    }, []);
+
+    // Mirrors isSsoEnforcedForEmail (lib/sso/oidc.ts): the saved flag alone blocks no one.
+    const ssoDomains = sso?.allowedDomains ?? [];
+    const ssoEnforced = Boolean(
+        sso?.enforced && sso.providerType === "OIDC" && sso.clientId && sso.wellKnownUrl && sso.clientSecret && ssoDomains.length
+    );
 
     useEffect(() => {
         fetch(getBrowserApiBase() + "/governance/members")
@@ -61,7 +85,6 @@ export default function AccessControlPage() {
                                     <th className="px-6 py-4">Identity</th>
                                     <th className="px-6 py-4">Role</th>
                                     <th className="px-6 py-4">Status</th>
-                                    <th className="px-6 py-4">2FA</th>
                                     <th className="px-6 py-4 text-right">Actions</th>
                                 </tr>
                             </thead>
@@ -69,7 +92,7 @@ export default function AccessControlPage() {
                                 {loading ? (
                                     Array.from({ length: 4 }).map((_, i) => (
                                         <tr key={i}>
-                                            <td colSpan={5} className="px-6 py-4">
+                                            <td colSpan={4} className="px-6 py-4">
                                                 <Skeleton className="h-12 w-full" />
                                             </td>
                                         </tr>
@@ -106,12 +129,6 @@ export default function AccessControlPage() {
                                                     {member.status}
                                                 </Badge>
                                             </td>
-                                            <td className="px-6 py-5">
-                                                <div className="flex items-center gap-1.5">
-                                                    <div className="w-1.5 h-1.5 rounded-full bg-success" />
-                                                    <span className="text-xs text-muted-foreground">Enforced</span>
-                                                </div>
-                                            </td>
                                             <td className="px-6 py-5 text-right">
                                                 <button className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition">
                                                     <MoreHorizontal className="w-4 h-4" />
@@ -125,29 +142,24 @@ export default function AccessControlPage() {
                     </div>
                 </Card>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="glass p-6 rounded-2xl border border-primary/20 bg-primary/5">
-                        <div className="flex items-start justify-between mb-4">
-                            <div className="p-3 bg-primary/10 rounded-xl text-primary">
-                                <Shield className="w-6 h-6" />
-                            </div>
-                            <Badge variant="info">Enabled</Badge>
+                <div className="glass p-6 rounded-2xl border border-border">
+                    <div className="flex items-start justify-between mb-4">
+                        <div className="p-3 bg-primary/10 rounded-xl text-primary">
+                            <Shield className="w-6 h-6" />
                         </div>
-                        <h4 className="text-lg font-bold text-foreground">SSO Configuration</h4>
-                        <p className="text-sm text-muted-foreground mt-1">SAML/OIDC is currently enforced for all users in the <b>craftmyfunnel.ai</b> domain.</p>
-                        <Button variant="outline" className="mt-6 w-full text-xs">Manage Authentication</Button>
+                        {sso && (
+                            <Badge variant={ssoEnforced ? "success" : "warning"}>{ssoEnforced ? "Enforced" : "Not enforced"}</Badge>
+                        )}
                     </div>
-
-                    <div className="glass p-6 rounded-2xl border border-border hover:bg-muted transition-colors">
-                        <div className="flex items-start justify-between mb-4">
-                            <div className="p-3 bg-muted rounded-xl text-muted-foreground">
-                                <Lock className="w-6 h-6" />
-                            </div>
-                        </div>
-                        <h4 className="text-lg font-bold text-foreground">RBAC Groups</h4>
-                        <p className="text-sm text-muted-foreground mt-1">Assign users to custom roles with granular permission sets (Editor, Reviewer, Ops).</p>
-                        <Button variant="outline" className="mt-6 w-full text-xs" disabled>Available in Enterprise+</Button>
-                    </div>
+                    <h4 className="text-lg font-bold text-foreground">Single sign-on</h4>
+                    <p className="text-sm text-muted-foreground mt-1">
+                        {ssoEnforced
+                            ? `Users at ${ssoDomains.join(", ")} must sign in through your OIDC provider.`
+                            : "Manage how people sign in to this workspace."}
+                    </p>
+                    <Link href="/settings/sso" className="mt-6 block text-center rounded-xl border border-border px-4 py-2 text-xs font-bold text-foreground hover:bg-accent transition">
+                        Manage Authentication
+                    </Link>
                 </div>
             </div>
         </GovernanceLayout>

@@ -219,9 +219,6 @@ export default function GuardrailsPage() {
                                                 className="bg-background border border-border rounded-lg px-2 py-1 w-20 text-right text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary transition-all"
                                             />
                                         </div>
-                                        <div className="h-1 bg-muted rounded-full overflow-hidden">
-                                            <div className="h-full bg-primary w-1/3" />
-                                        </div>
                                     </div>
                                 </div>
                             </div>
