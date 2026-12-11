@@ -122,9 +122,13 @@ export default function LandingAgentEditorPage() {
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({ slug }),
                         }).catch(() => {});
-                        if (result?.liveDomain) {
-                            // The team's connected domain serves the page from Cloudflare: the one picked in the page list, else the oldest.
-                            const domains = await landingAgentApi.listCampaigns().then((data) => data.domains ?? [], () => []);
+                        if (result?.pageDomain) {
+                            // The page's own connected domain, as the publish answer reports it.
+                            window.location.assign(pageLink(result.pageDomain, slug));
+                        } else if (result?.liveDomain) {
+                            // The team's connected domain serves the page from Cloudflare: the one picked in the page list,
+                            // else the oldest.
+                            const domains = (await landingAgentApi.listCampaigns().catch(() => null))?.domains ?? [];
                             window.location.assign(pageLink(shownDomain(domains, readShownDomain()) ?? result.liveDomain, slug));
                         } else {
                             router.push(`/p/${slug}`);

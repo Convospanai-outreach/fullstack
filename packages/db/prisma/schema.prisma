@@ -553,11 +553,13 @@ model LandingPage {
   draftEditorState  Json?
   tracking     Json? // { ga4Id, gtmId, hotjarId }; loaded only on a team's connected domain (tracking.ts)
   instantConfirmation Json? // { enabled, sequenceId }: one nurture message after a form lead is stored; null = off (instantConfirmation.ts)
+  customDomainId String? // the connected domain this page's links use; null = the team's default (oldest active) domain
   publishedAt  DateTime?
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   campaign     LandingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   team         Team            @relation(fields: [teamId], references: [id])
+  customDomain CustomDomain?   @relation(fields: [customDomainId], references: [id], onDelete: SetNull)
   leads        LandingLead[]
   events       LandingEvent[]
   experimentVariants LandingExperimentVariant[]
@@ -566,6 +568,7 @@ model LandingPage {
   @@index([teamId])
   @@index([status])
   @@index([createdAt])
+  @@index([customDomainId])
 }
 
 model LandingLead {
@@ -2640,7 +2643,8 @@ model CustomDomain {
   // Slug of the published landing page served at this domain's root ("/").
   homeSlug                   String?
 
-  team Team @relation(fields: [teamId], references: [id])
+  team         Team          @relation(fields: [teamId], references: [id])
+  landingPages LandingPage[]
 
   @@index([teamId])
 }

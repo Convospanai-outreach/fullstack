@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RESERVED_PATHS, pageLink, readShownDomain, shownDomain, validatePagePath, writeShownDomain } from "./landingPageAddress";
+import { RESERVED_PATHS, linkDomain, pageLink, readShownDomain, shownDomain, suggestPagePath, validatePagePath, writeShownDomain } from "./landingPageAddress";
 
 const reservedFixture = JSON.parse(readFileSync(resolve(__dirname, "../../../tests/fixtures/landing-reserved-paths.json"), "utf8")) as {
     reservedPaths: string[];
@@ -121,5 +121,51 @@ describe("shownDomain", () => {
 
     it("returns null when the team has no active domain", () => {
         expect(shownDomain([], "yourbrand.com")).toBeNull();
+    });
+});
+
+describe("suggestPagePath", () => {
+    it.each([
+        ["Free guide", "free-guide"],
+        ["  Webinar: Q4 Launch!! ", "webinar-q4-launch"],
+        ["Café & Co", "caf-co"],
+    ])("turns %j into %j", (source, expected) => {
+        expect(suggestPagePath(source, [])).toBe(expected);
+    });
+
+    it("adds a number when the address is already used by one of the team's pages", () => {
+        expect(suggestPagePath("Free guide", ["free-guide"])).toBe("free-guide-2");
+        expect(suggestPagePath("Free guide", ["free-guide", "free-guide-2"])).toBe("free-guide-3");
+    });
+
+    it("treats a reserved address as used", () => {
+        expect(suggestPagePath("Thank you", [])).toBe("thank-you-2");
+    });
+
+    it("falls back to 'page' when nothing usable is left", () => {
+        expect(suggestPagePath("!!", [])).toBe("page");
+        expect(suggestPagePath("a", [])).toBe("page");
+    });
+
+    it.each([["x".repeat(80)], ["Spring ".repeat(20)], ["Free guide"], ["!!"], ["Thank you"]])("always returns a path the save rule accepts: %j", (source) => {
+        const path = suggestPagePath(source, ["free-guide"]);
+        expect(validatePagePath(path)).toEqual({ ok: true, path });
+    });
+});
+
+describe("linkDomain", () => {
+    const domains = ["yourbrand.com", "offers.yourbrand.com"];
+
+    it("uses the page's own domain while the team still has it", () => {
+        expect(linkDomain("offers.yourbrand.com", domains, "yourbrand.com")).toBe("offers.yourbrand.com");
+    });
+
+    it("falls back to the list's domain when the page has none or its domain is gone", () => {
+        expect(linkDomain(null, domains, "yourbrand.com")).toBe("yourbrand.com");
+        expect(linkDomain("old.yourbrand.com", domains, "yourbrand.com")).toBe("yourbrand.com");
+    });
+
+    it("gives no domain without one, so the link uses the app's /p address", () => {
+        expect(linkDomain(undefined, [], null)).toBeNull();
     });
 });
