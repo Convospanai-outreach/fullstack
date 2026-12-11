@@ -12,6 +12,7 @@ import {
     publishCampaignSchema,
     selectWireframeSchema,
     setPageSlugSchema,
+    setPageDomainSchema,
     createExperimentSchema,
     pickWinnerSchema,
     instantConfirmationSchema,
@@ -371,6 +372,26 @@ export async function patchPageSlug(req: Request, ctx?: ParamContext) {
             throw new APIError("Use 2 to 63 letters, numbers or hyphens, starting with a letter or number.", 400, "VALIDATION_ERROR");
         }
         const page = await landingAgentService.setPageSlug({ teamId, campaignId, pageId, path: parsed.data.path });
+        return successResponse(page);
+    } catch (error) {
+        return handleAPIError(error);
+    }
+}
+
+// PATCH .../pages/:pageId/domain: the connected domain the page's links use, or null for the team's default.
+export async function patchPageDomain(req: Request, ctx?: ParamContext) {
+    try {
+        const { teamId } = await requireTeamContext(req, TeamRole.MEMBER);
+        const campaignId = await resolveParam(req, ctx, "id", "campaigns");
+        const pageId = await resolveParam(req, ctx, "pageId", "pages");
+        if (!campaignId || !pageId) {
+            throw new APIError("Campaign ID and page ID are required", 400, "VALIDATION_ERROR");
+        }
+        const parsed = setPageDomainSchema.safeParse(await req.json());
+        if (!parsed.success) {
+            throw new APIError("Choose one of your connected domains.", 400, "VALIDATION_ERROR");
+        }
+        const page = await landingAgentService.setPageDomain({ teamId, campaignId, pageId, domain: parsed.data.domain });
         return successResponse(page);
     } catch (error) {
         return handleAPIError(error);

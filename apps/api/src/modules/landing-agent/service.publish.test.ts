@@ -207,4 +207,31 @@ describe("landingAgentService.publishCampaign - live draft (Phase 2)", () => {
         expect(mockTx.landingPage.updateMany.mock.calls[0][0].where).toEqual({ id: "page-1", teamId: "team-1" });
         expect(publishPageToCloudflare).toHaveBeenCalledWith("page-1");
     });
+
+    it("returns the page's own active domain too, so the editor can open it there", async () => {
+        publishPageToCloudflare.mockResolvedValue({ status: "pushed" });
+        givenCurrentPage({ version: 1, renderedJson: LIVE, draftRenderedJson: null });
+        // The second read is the page as published.
+        mockTx.landingPage.findUniqueOrThrow.mockResolvedValueOnce({ id: "page-1", slug: "my-campaign", customDomainId: "cd-2" });
+        mockPrisma.customDomain.findFirst.mockImplementation(async ({ where }: { where: { id?: string } }) =>
+            where.id === "cd-2" ? { domain: "offers.example.com" } : { domain: "go.example.com" },
+        );
+
+        const result = await landingAgentService.publishCampaign({ teamId: "team-1", userId: "user-1", campaignId: "camp-1", requireApproval: false });
+
+        expect(result.pageDomain).toBe("offers.example.com");
+        expect(result.liveDomain).toBe("go.example.com");
+        expect(mockPrisma.customDomain.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "cd-2", teamId: "team-1", status: "active" } }));
+    });
+
+    it("returns no page domain when the page has none or the push did not land", async () => {
+        publishPageToCloudflare.mockResolvedValue({ status: "skipped" });
+        givenCurrentPage({ version: 1, renderedJson: LIVE, draftRenderedJson: null });
+        // The second read is the page as published.
+        mockTx.landingPage.findUniqueOrThrow.mockResolvedValueOnce({ id: "page-1", slug: "my-campaign", customDomainId: "cd-2" });
+
+        const result = await landingAgentService.publishCampaign({ teamId: "team-1", userId: "user-1", campaignId: "camp-1", requireApproval: false });
+
+        expect(result.pageDomain).toBeNull();
+    });
 });

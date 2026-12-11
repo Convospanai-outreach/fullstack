@@ -34,7 +34,7 @@ export const landingAgentApi = {
         });
     },
 
-    createCampaignFromTemplate(input: { templateId: string; name: string; path?: string }) {
+    createCampaignFromTemplate(input: { templateId: string; name: string; path?: string; suggestedPath?: string; domain?: string }) {
         return request<{ campaignId: string; pageId: string }>("/landing-agent/campaigns/from-template", {
             method: "POST",
             body: JSON.stringify(input),
@@ -68,6 +68,14 @@ export const landingAgentApi = {
         return request<{ id: string; slug: string }>(`/landing-agent/campaigns/${campaignId}/pages/${pageId}/slug`, {
             method: "PATCH",
             body: JSON.stringify({ path }),
+        });
+    },
+
+    // null clears the choice, so the page's links use the team's default domain.
+    setPageDomain(campaignId: string, pageId: string, domain: string | null) {
+        return request<{ id: string; domain: string | null }>(`/landing-agent/campaigns/${campaignId}/pages/${pageId}/domain`, {
+            method: "PATCH",
+            body: JSON.stringify({ domain }),
         });
     },
 
