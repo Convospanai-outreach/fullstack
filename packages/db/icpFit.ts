@@ -230,8 +230,14 @@ export function leadFactsFrom(lead: { jobTitle?: string | null; location?: strin
     const jobTitle = str(lead.jobTitle);
     const seniority = str(netjanaData["seniority"]);
     const location = str(lead.location);
-    const employees = num(e["company_size"]) ?? num(e["employee_count"]) ?? num(e["employees"]);
-    const revenue = num(e["annual_revenue"]) ?? num(e["revenue"]);
+    // Columns from a NetJana file keep their own headings ("Company Size"), under netjanaData.details.
+    const columns = Object.fromEntries(
+        Object.entries(obj(netjanaData["details"])).map(([k, v]) => [k.trim().toLowerCase().replace(/[\s-]+/g, "_"), v]),
+    );
+    const firstNumber = (...keys: string[]) =>
+        [e, columns].flatMap((from) => keys.map((k) => num(from[k]))).find((n) => n !== undefined);
+    const employees = firstNumber("company_size", "employee_count", "employees");
+    const revenue = firstNumber("annual_revenue", "revenue");
     if (industry) facts.industry = industry;
     if (jobTitle) facts.jobTitle = jobTitle;
     if (seniority) facts.seniority = seniority;
@@ -287,16 +293,18 @@ function hasPhrase(text: string, phrase: string): boolean {
 }
 const overlaps = (a: string, b: string) => hasPhrase(a, b) || hasPhrase(b, a);
 
-const PLACE_ALIASES: Record<string, string[]> = {
-    us: ["united states", "usa", "u.s."],
-    usa: ["united states", "us", "u.s."],
-    uk: ["united kingdom", "england", "great britain"],
-    uae: ["united arab emirates", "dubai", "abu dhabi"],
-};
+/** Spellings of one country. Any of them matches any other. */
+const COUNTRY_SPELLINGS: { names: string[]; within?: string[] }[] = [
+    { names: ["us", "usa", "u.s.", "united states"] },
+    { names: ["uk", "united kingdom", "great britain"], within: ["england"] },
+    { names: ["uae", "united arab emirates"], within: ["dubai", "abu dhabi"] },
+];
 
 /** The place as whole words in the location ("India" in "Mumbai, India", not "Indianapolis"), or one of its other spellings. */
 function placeMatches(place: string, location: string): boolean {
-    return [place, ...(PLACE_ALIASES[norm(place)] ?? [])].some((p) => hasPhrase(location, p));
+    const country = COUNTRY_SPELLINGS.find((c) => c.names.includes(norm(place)));
+    // A part of the country counts for the whole, not the other way round.
+    return [place, ...(country?.names ?? []), ...(country?.within ?? [])].some((p) => hasPhrase(location, p));
 }
 
 const inRange = (value: number, range: Range) =>

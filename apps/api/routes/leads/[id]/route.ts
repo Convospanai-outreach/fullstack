@@ -11,7 +11,7 @@ import { consentChannels } from "@/modules/governance/consentChannels";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
 import { parseBody } from "@/lib/validation/parseBody";
 import { z } from "zod";
-import { leadFitView } from "@/modules/icp-builder/service/icpFit";
+import { leadFitView, rescoreIcpLeads } from "@/modules/icp-builder/service/icpFit";
 
 // Value types for the PATCH allowlist below, matching the Lead columns. Unknown
 // keys are stripped (they were already ignored by the allowlist); wrong types
@@ -176,6 +176,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
                     value: value === null || value === undefined ? "" : String(value),
                 }))
             );
+        }
+
+        // The stored score, which the list sorts and filters by, follows an edit to what it is made from.
+        const icpId = existingLead.campaign?.icpId;
+        if (icpId && (["jobTitle", "location", "domain"] as const).some((f) => f in safeData && safeData[f] !== existingLead[f])) {
+            await rescoreIcpLeads(teamId, icpId, [id]);
         }
 
         const lead = await prisma.lead.findFirst({
