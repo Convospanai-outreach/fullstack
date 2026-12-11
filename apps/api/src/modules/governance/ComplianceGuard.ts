@@ -120,6 +120,21 @@ export class ComplianceGuard {
             }
         }
 
+        // Stop sequences, including steps waiting on a person (LinkedIn), for the lead and the team's other records of
+        // them. Best-effort for the same reason as the follow-up plan above.
+        try {
+            const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { teamId: true, email: true } });
+            if (lead?.teamId) {
+                const duplicates = lead.email
+                    ? await prisma.lead.findMany({ where: { email: lead.email, teamId: lead.teamId, id: { not: leadId } }, select: { id: true } })
+                    : [];
+                const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
+                for (const id of [leadId, ...duplicates.map((row) => row.id)]) {
+                    await SequenceService.stopEnrollmentsForLead(lead.teamId, id, "EXIT_DO_NOT_CONTACT");
+                }
+            }
+        } catch (error) { captureException(error); }
+
         console.log(`[Compliance] Enforced Opt-Out for Lead ${leadId}: ${reason}`);
 
         // 3. Log into Audit Trail for Legal Proof

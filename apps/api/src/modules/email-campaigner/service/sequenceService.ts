@@ -46,6 +46,7 @@ type SequencePrisma = {
     lead: any;
     email: any;
     team: any;
+    task: any;
 };
 
 type ProcessDueOptions = {
@@ -249,6 +250,12 @@ export function linkedInDraftKind(rawStepType: string): LinkedInDraftKind | null
 function isLinkedInStepFor(run: any, userId: string) {
     const ownerId = run.enrollment?.campaign?.ownerId;
     return !ownerId || ownerId === userId;
+}
+
+// Why a waiting LinkedIn step must not be shown, drafted or ticked off for this lead, or null to allow it.
+// The same rule that ends a sequence: opted out, replied or meeting booked. A bounced email address does not count.
+function linkedInStopReason(lead: { status?: string | null; pipelineState?: string | null }): string | null {
+    return exitReason(lead);
 }
 
 export class SequenceService {
@@ -905,13 +912,14 @@ export class SequenceService {
         if (assigneeId) {
             const { PipelineService } = await import("@/modules/analytics/service/PipelineService");
             const actionLabel = findLinkedInActionLabel(run.step?.stepType);
+            const message = run.step?.body ? resolveMessageTokens(run.step.body, lead).text : "";
             await PipelineService.createTask({
                 teamId: run.teamId,
                 userId: assigneeId,
                 leadId: run.leadId,
                 title: `LinkedIn: ${actionLabel} for ${lead.fullName || lead.email || lead.linkedIn}`,
-                description: run.step?.body
-                    ? `${actionLabel}. Suggested message:\n\n${run.step.body}`
+                description: message
+                    ? `${actionLabel}. Suggested message:\n\n${message}`
                     : `${actionLabel} on ${lead.linkedIn}`,
                 priority: "MEDIUM",
                 sequenceStepRunId: run.id,
@@ -995,15 +1003,21 @@ export class SequenceService {
     // pre-created runs only re-check exitReason before sending.
     static async stopEnrollmentsForLead(
         teamId: string, leadId: string, errorCode: string, now = new Date(),
-        client: Pick<SequencePrisma, "sequenceEnrollment" | "sequenceStepRun"> = db(),
+        client: Pick<SequencePrisma, "sequenceEnrollment" | "sequenceStepRun" | "task"> = db(),
     ) {
         const stopped = await client.sequenceEnrollment.updateMany({
             where: { teamId, leadId, status: { in: ["ACTIVE", "SCHEDULING", "MANUAL_REVIEW"] } },
             data: { status: "EXITED", completedAt: now, cancelledAt: now, nextRunAt: null, exitReason: errorCode.replace(/^EXIT_/, "").toLowerCase() },
         });
+        // Includes steps waiting on a person (LinkedIn, hand-sent WhatsApp); their tasks close too, so nobody is
+        // asked to contact this lead.
         await client.sequenceStepRun.updateMany({
-            where: { teamId, leadId, status: { in: RUN_DUE_STATUSES } },
+            where: { teamId, leadId, status: { in: [...RUN_DUE_STATUSES, "AWAITING_MANUAL_REVIEW"] } },
             data: { status: "SKIPPED_EXITED", completedAt: now, errorCode },
+        });
+        await client.task.updateMany({
+            where: { teamId, leadId, sequenceStepRunId: { not: null }, status: "TODO" },
+            data: { status: "DONE" },
         });
         return { stopped: stopped.count };
     }
@@ -1117,7 +1131,12 @@ export class SequenceService {
             where: { teamId, status: "AWAITING_MANUAL_REVIEW", enrollment: { status: "MANUAL_REVIEW" } },
             include: {
                 step: true,
-                lead: { select: { id: true, fullName: true, email: true, company: true, linkedIn: true } },
+                lead: {
+                    select: {
+                        id: true, fullName: true, email: true, company: true, linkedIn: true,
+                        jobTitle: true, location: true, customFields: true, status: true, pipelineState: true,
+                    },
+                },
                 enrollment: { select: { campaign: { select: { ownerId: true } }, sequence: { select: { name: true } } } },
             },
             orderBy: { completedAt: "asc" },
@@ -1125,19 +1144,23 @@ export class SequenceService {
         });
         return waiting
             .filter((run: any) => LINKEDIN_STEP_TYPES.has(stepType(run.step)) && run.lead?.linkedIn)
-            .filter((run: any) => isLinkedInStepFor(run, userId))
-            .map((run: any) => ({
+            .filter((run: any) => isLinkedInStepFor(run, userId) && !linkedInStopReason(run.lead))
+            .map((run: any) => {
+                const filled = resolveMessageTokens(typeof run.step.body === "string" ? run.step.body : "", run.lead);
+                return {
                 runId: run.id as string,
                 leadId: run.lead.id as string,
                 name: (run.lead.fullName || run.lead.email || "") as string,
                 company: (run.lead.company || "") as string,
                 profileUrl: run.lead.linkedIn as string,
                 action: findLinkedInActionLabel(run.step.stepType),
-                message: typeof run.step.body === "string" ? run.step.body : "",
+                message: filled.text,
+                missingFields: filled.missing.map((entry) => entry.token),
                 canDraft: linkedInDraftKind(run.step.stepType) !== null,
                 sequence: (run.enrollment?.sequence?.name || "") as string,
                 waitingSince: run.completedAt as Date | null,
-            }));
+                };
+            });
     }
 
     // One LinkedIn step still waiting on this person, or null: the same steps the list shows them.
@@ -1148,10 +1171,12 @@ export class SequenceService {
             select: {
                 leadId: true,
                 step: { select: { stepType: true } },
+                lead: { select: { status: true, pipelineState: true } },
                 enrollment: { select: { campaign: { select: { ownerId: true } } } },
             },
         });
         if (!run || !LINKEDIN_STEP_TYPES.has(stepType(run.step)) || !isLinkedInStepFor(run, userId)) return null;
+        if (run.lead && linkedInStopReason(run.lead)) return null;
         return {
             leadId: run.leadId as string | null,
             action: findLinkedInActionLabel(run.step.stepType),

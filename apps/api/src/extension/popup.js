@@ -554,6 +554,12 @@ function renderDueStep(step, onThisProfile, tab) {
     item.append(message);
   }
 
+  if (step.missingFields?.length) {
+    const warning = document.createElement("small");
+    warning.textContent = `No value for ${step.missingFields.join(", ")}. Edit the {{...}} text before you send.`;
+    item.append(warning);
+  }
+
   const actions = document.createElement("div");
   actions.className = "actions two";
   if (!onThisProfile) actions.append(dueButton("Open profile", () => openStepProfile(step)));

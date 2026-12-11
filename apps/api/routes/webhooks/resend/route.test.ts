@@ -457,6 +457,16 @@ describe("POST /webhooks/resend - failed side effects are retried, not lost", ()
         expect(mockPrisma.lead.update).not.toHaveBeenCalled();
     });
 
+    it("stops the lead's sequences on a spam complaint", async () => {
+        const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
+        const stop = vi.spyOn(SequenceService, "stopEnrollmentsForLead").mockResolvedValue({ stopped: 1 });
+
+        await POST(request({ type: "email.complained", data: { email_id: "provider-1", to: ["Lead@Example.com"] } }));
+
+        expect(stop).toHaveBeenCalledWith("team-1", expect.any(String), "EXIT_SUPPRESSED");
+        stop.mockRestore();
+    });
+
     it("answers 500 when the complaint's opt-out update fails, but not when the lead is gone", async () => {
         const complaint = { type: "email.complained", data: { email_id: "provider-1", to: ["Lead@Example.com"] } };
 
