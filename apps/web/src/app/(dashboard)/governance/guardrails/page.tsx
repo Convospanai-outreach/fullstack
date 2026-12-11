@@ -105,7 +105,7 @@ export default function GuardrailsPage() {
                     <Card>
                         <CardHeader>
                             <CardTitle>Restricted Vocabulary</CardTitle>
-                            <CardDescription>AI will be blocked from generating these exact phrases</CardDescription>
+                            <CardDescription>Inbox, social and keyword replies containing these phrases are blocked</CardDescription>
                         </CardHeader>
                         <CardContent>
                             <div className="flex gap-2 mb-4">
@@ -135,7 +135,7 @@ export default function GuardrailsPage() {
                     <Card>
                         <CardHeader>
                             <CardTitle>Competitor Awareness</CardTitle>
-                            <CardDescription>Flag messages that mention these rival entities</CardDescription>
+                            <CardDescription>Inbox, social and keyword replies that mention these names are blocked</CardDescription>
                         </CardHeader>
                         <CardContent>
                             <div className="flex gap-2 mb-4">
@@ -176,8 +176,8 @@ export default function GuardrailsPage() {
                                     <div className="flex gap-3">
                                         <ShieldCheck className="w-5 h-5 text-success" />
                                         <div>
-                                            <label className="text-sm font-bold text-foreground block">PII Redaction</label>
-                                            <span className="text-[10px] text-muted-foreground">Automatically mask emails, phones, and addresses</span>
+                                            <label className="text-sm font-bold text-foreground block">Personal Data Check</label>
+                                            <span className="text-[10px] text-muted-foreground">Block inbox, social and keyword replies that contain an email address or phone number</span>
                                         </div>
                                     </div>
                                     <input
