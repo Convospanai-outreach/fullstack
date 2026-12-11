@@ -101,6 +101,7 @@ describe("admin/users route - platform-admin scoping", () => {
             expect(mockPrisma.user.update).toHaveBeenCalledWith({
                 where: { id: "u1" },
                 data: { enterpriseRole: "ORG_ADMIN" },
+                omit: { password: true },
             });
         });
     });
@@ -154,5 +155,33 @@ describe("admin/users route - platform-admin scoping", () => {
             expect(res.status).toBe(200);
             expect(mockWriteAuditLog).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe("admin/users responses", () => {
+    const row = { id: "u1", email: "a@example.test", password: "stored-hash" };
+    // Applies the query's `omit` to a full row, as Prisma would.
+    const query = async (args: { omit?: Record<string, boolean> } = {}) =>
+        Object.fromEntries(Object.entries(row).filter(([key]) => !args.omit?.[key]));
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockGetAdminUser.mockResolvedValue({ id: "admin-1", enterpriseRole: "SYSTEM_ADMIN" });
+        mockPrisma.teamMember.findFirst.mockResolvedValue(null);
+        mockPrisma.user.findUnique.mockResolvedValue(null);
+        mockPrisma.user.findMany.mockImplementation(async (args) => [await query(args)]);
+        mockPrisma.user.create.mockImplementation(query);
+        mockPrisma.user.update.mockImplementation(query);
+    });
+
+    it.each([
+        ["GET", () => GET()],
+        ["POST", () => POST(jsonRequest({ email: row.email }) as any)],
+        ["PATCH", () => PATCH(jsonRequest({ id: "u1", enterpriseRole: "ORG_ADMIN" }) as any)],
+    ])("%s returns user rows without the password column", async (_method, call) => {
+        const text = await (await call()).text();
+
+        expect(text).toContain(row.email);
+        expect(text).not.toContain("password");
     });
 });

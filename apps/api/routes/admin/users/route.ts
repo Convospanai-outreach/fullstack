@@ -31,6 +31,7 @@ export async function GET() {
 
         const users = await prisma.user.findMany({
             orderBy: { createdAt: "desc" },
+            omit: { password: true },
             include: {
                 memberships: {
                     include: { team: true }
@@ -84,7 +85,8 @@ export async function POST(req: Request) {
                     name,
                     role: role || "user",
                     enterpriseRole: derivedEnterpriseRole,
-                }
+                },
+                omit: { password: true },
             });
             if (!auditTeamId) return { newUser: created, log: null, auditParams: null };
             const params = {
@@ -146,7 +148,8 @@ export async function PATCH(req: Request) {
         const { updated, log, auditParams } = await prisma.$transaction(async (tx) => {
             const user = await tx.user.update({
                 where: { id },
-                data
+                data,
+                omit: { password: true },
             });
             if (!auditTeamId) return { updated: user, log: null, auditParams: null };
             const params = {

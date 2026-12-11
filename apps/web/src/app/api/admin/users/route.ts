@@ -48,6 +48,7 @@ export async function GET() {
     const users = await prisma.user.findMany({
         ...(teamIds ? { where: { memberships: { some: { teamId: { in: teamIds } } } } } : {}),
         orderBy: { createdAt: "desc" },
+        omit: { password: true },
         include: {
             memberships: {
                 include: { team: { select: { id: true, name: true } } }
@@ -77,6 +78,7 @@ export async function PATCH(req: NextRequest) {
     const prisma = await loadPrisma();
     const target = await prisma.user.findUnique({
         where: { id },
+        omit: { password: true },
         include: { memberships: true }
     }) as ManagedUser | null;
 
@@ -121,7 +123,7 @@ export async function PATCH(req: NextRequest) {
     if (Object.keys(data).length > 0) {
         // The role change and its audit row commit together.
         updated = await prisma.$transaction(async (tx) => {
-            const user = await tx.user.update({ where: { id }, data, include: { memberships: true } });
+            const user = await tx.user.update({ where: { id }, data, omit: { password: true }, include: { memberships: true } });
             await AuditService.log(auditTeamId, actor.id, "role_changed", "User", id, {
                 role: data.role,
                 enterpriseRole: data.enterpriseRole
