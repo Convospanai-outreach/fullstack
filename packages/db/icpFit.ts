@@ -116,6 +116,8 @@ function readRange(value: unknown): Range | undefined {
     return range.min !== undefined || range.max !== undefined ? range : undefined;
 }
 
+const ONE_GROUPED_BAND = /^\s*\d{1,3}(,\d{3})+(\s*(-|–|to)\s*\d{1,3}(,\d{3})*|\s*\+)[a-z\s]*$|^\s*\d{1,3}\s*(-|–|to)\s*\d{1,3}(,\d{3})+[a-z\s]*$/i;
+
 /** "50-200", "11-50 employees", "1000+", "1,000 - 5,000". Several bands make one range from the lowest to the highest. */
 export function parseSizeBands(bands: string[]): Range | undefined {
     let min: number | undefined;
@@ -149,7 +151,9 @@ const signalList = (value: unknown): SignalKey[] =>
 export function readIcpProfile(criteria: unknown): IcpProfile {
     const c = (criteria && typeof criteria === "object" && !Array.isArray(criteria) ? criteria : {}) as Record<string, unknown>;
     // "companySize" is a {min,max} range from the matcher or a "50-500" band from sample workspaces.
-    const bands = firstList(c, ["size", "companySizes", "companySize"], 5);
+    // One range such as "1,000 - 5,000" is read whole, so its commas are not taken for a list.
+    const single = ["size", "companySizes", "companySize"].map((k) => c[k]).find((v): v is string => typeof v === "string" && ONE_GROUPED_BAND.test(v));
+    const bands = single ? [single] : firstList(c, ["size", "companySizes", "companySize"], 5);
     const employees = readRange(c["employees"]) ?? readRange(c["companySize"]) ?? parseSizeBands(bands);
     const employeeBands = readRange(c["employees"]) ?? readRange(c["companySize"]) ? [] : bands.map((b) => parseSizeBands([b])).filter((r): r is Range => !!r);
     const revenue = readRange(c["revenue"]);
@@ -211,7 +215,7 @@ export function currentWebsiteSignals(lead: { domain?: string | null; enrichedDa
     if (!stored["values"] || typeof stored["values"] !== "object") return undefined;
     const from = str(stored["domain"])?.toLowerCase();
     const now = str(lead.domain ?? undefined)?.toLowerCase();
-    if (from && now && from !== now) return undefined;
+    if (from && from !== now) return undefined;
     return stored as unknown as StoredWebsiteSignals;
 }
 

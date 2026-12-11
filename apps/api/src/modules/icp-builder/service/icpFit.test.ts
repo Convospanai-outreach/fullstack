@@ -141,7 +141,7 @@ describe("ranking and value", () => {
     it("builds the lead page's view: breakdown, deal role, value and priority", () => {
         const view = leadFitView(
             { name: "Agencies", criteria: { jobTitles: ["Marketing"], budgetOwners: ["CMO"], dealValue: 10000, decisionProcess: "committee", painPoints: "slow reporting" } },
-            { jobTitle: "CMO, Marketing", intentScore: 1, enrichedData: { websiteSignals: { domain: "a.com", checkedAt: "2026-12-01T00:00:00.000Z", values: {} } } },
+            { jobTitle: "CMO, Marketing", domain: "a.com", intentScore: 1, enrichedData: { websiteSignals: { domain: "a.com", checkedAt: "2026-12-01T00:00:00.000Z", values: {} } } },
         );
         expect(view).toMatchObject({
             icpName: "Agencies",

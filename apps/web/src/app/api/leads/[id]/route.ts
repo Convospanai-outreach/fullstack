@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
+import { leadFitView } from "@/lib/icpScoring";
 import { internalErrorMessage } from "@/lib/internalError";
 import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { consentChannels } from "@/modules/governance/consentChannels";
@@ -24,7 +25,7 @@ export async function GET(
         const lead = await prisma.lead.findFirst({
             where: { id, teamId },
             include: {
-                campaign: { select: { id: true, name: true, status: true } },
+                campaign: { select: { id: true, name: true, status: true, icpId: true } },
                 emails: { orderBy: { createdAt: "desc" }, take: 10 },
                 consentLedger: { select: { channel: true, status: true, purpose: true, grantedAt: true } },
             },
@@ -36,7 +37,10 @@ export async function GET(
 
         // The page shows consent per channel (read-only); the raw ledger rows stay on the server.
         const { consentLedger, ...rest } = lead;
-        return NextResponse.json({ ...rest, consentChannels: consentChannels(consentLedger) });
+        const icp = lead.campaign?.icpId
+            ? await prisma.iCP.findFirst({ where: { id: lead.campaign.icpId, teamId }, select: { name: true, criteria: true } })
+            : null;
+        return NextResponse.json({ ...rest, consentChannels: consentChannels(consentLedger), icpFitView: leadFitView(icp, lead) });
     } catch (error: any) {
         console.error("GET /api/leads/[id] error:", error);
         return NextResponse.json({ error: internalErrorMessage(error, "Internal Server Error") }, { status: 500 });

@@ -25,6 +25,7 @@ beforeEach(() => {
     db.lead.findFirst.mockResolvedValue(null);
     db.lead.create.mockResolvedValue({ id: "lead-1" });
     db.leadDataSource.create.mockResolvedValue({});
+    db.lead.findMany.mockResolvedValue([]);
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -123,6 +124,7 @@ describe("importNetjanaContacts", () => {
         db.campaign.findFirst.mockResolvedValue({ id: "c1" });
         db.lead.count.mockResolvedValue(1);
         db.campaign.update.mockResolvedValue({ icpId: "icp-1" });
+        db.lead.findMany.mockResolvedValue([{ id: "lead-1", campaign: { icpId: "icp-1" } }]);
         await importNetjanaContacts("team-a", [person], "c1");
         expect(rescore).toHaveBeenCalledWith("team-a", "icp-1", ["lead-1"]);
     });

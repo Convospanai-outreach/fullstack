@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const db = vi.hoisted(() => ({
-    lead: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), count: vi.fn() },
+    lead: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), count: vi.fn() },
     suppressionEntry: { findMany: vi.fn() },
     campaign: { findFirst: vi.fn(), update: vi.fn() },
     leadDataSource: { create: vi.fn() },
@@ -24,6 +24,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     db.suppressionEntry.findMany.mockResolvedValue([]);
     db.lead.findFirst.mockResolvedValue(null);
+    db.lead.findMany.mockResolvedValue([]);
     db.lead.create.mockResolvedValue({ id: "lead-1" });
     db.leadDataSource.create.mockResolvedValue({});
 });

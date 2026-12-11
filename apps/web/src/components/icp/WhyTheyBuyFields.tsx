@@ -100,7 +100,7 @@ export function WhyTheyBuyFields({ value, onChange }: { value: WhyTheyBuyForm; o
                 onMax={(v) => set("techMax", v)}
                 placeholder={["2", "15"]}
             />
-            {error ? <p role="alert" className="text-xs text-red-500">{error}</p> : null}
+            {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
             <div>
                 <label className="block text-sm font-medium text-foreground mb-1" htmlFor={`${id}-owners`}>Who holds the budget</label>
                 <input id={`${id}-owners`} className={field} placeholder="e.g. CFO, VP Marketing" value={value.budgetOwners} onChange={(e) => set("budgetOwners", e.target.value)} />

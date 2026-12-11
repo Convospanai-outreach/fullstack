@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import { APIError } from "@/lib/apiResponse";
 import { recordLeadDataSources, type LeadDataSourceInput } from "@/lib/crm/leadDataSource";
 import { canonicalLinkedInProfileUrl, linkedInForStorage } from "@/lib/crm/linkedin";
-import { extractDomainFromEmail, tryNormalizeDomain } from "@/lib/crm/domain";
+import { extractDomainFromEmail, isSharedMailDomain, REGIONAL_WEBMAIL_DOMAIN, tryNormalizeDomain, WEBMAIL_DOMAINS } from "@/lib/crm/domain";
 import { sameEmail } from "@/lib/crm/emailMatch";
 import { readIcpProfile } from "@/modules/icp-builder/service/icpCriteria";
 import { rescoreIcpLeads, SIGNAL_KEYS, type SignalKey, type StoredWebsiteSignals } from "@/modules/icp-builder/service/icpFit";
@@ -112,12 +112,14 @@ const clean = (value: unknown, max = 200) => (typeof value === "string" ? value.
 
 // A "Job Title" column is stored by NetJana as `jobtitle`; newer uploads may use `job_title`.
 const TITLE_KEYS = ["job_title", "jobtitle"];
-const jobTitleOf = (contact: NetjanaContact) => clean(contact.custom?.["job_title"]) ?? clean(contact.custom?.["jobtitle"]);
+const customOf = (contact: NetjanaContact): Record<string, unknown> =>
+    contact.custom && typeof contact.custom === "object" && !Array.isArray(contact.custom) ? contact.custom : {};
+const jobTitleOf = (contact: NetjanaContact) => clean(customOf(contact)["job_title"]) ?? clean(customOf(contact)["jobtitle"]);
 
 /** Everything NetJana knows beyond the lead's own columns. Only what is filled is kept. */
 function intelligenceOf(contact: NetjanaContact) {
     const details = Object.fromEntries(
-        Object.entries(contact.custom ?? {})
+        Object.entries(customOf(contact))
             .filter(([key]) => !TITLE_KEYS.includes(key))
             .map(([key, value]) => [key, clean(value, 500)] as const)
             .filter((entry): entry is readonly [string, string] => !!entry[1])
@@ -131,7 +133,7 @@ function intelligenceOf(contact: NetjanaContact) {
         seniority: clean(contact.seniority),
         location: clean(contact.location),
         emailStatus: clean(contact.email_status, 40),
-        tags: contact.tags?.map((t) => clean(t, 60)).filter((t): t is string => !!t).slice(0, 20),
+        tags: Array.isArray(contact.tags) ? contact.tags.map((t) => clean(t, 60)).filter((t): t is string => !!t).slice(0, 20) : undefined,
         score: typeof contact.score === "number" ? contact.score : undefined,
         details: Object.keys(details).length ? details : undefined,
     };
@@ -141,6 +143,11 @@ function intelligenceOf(contact: NetjanaContact) {
 // The database does not keep key order, so compare with the keys sorted.
 const sorted = (value: unknown): string =>
     JSON.stringify(value, (_key, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+
+function companyDomainOf(email: string | undefined): string | undefined {
+    const domain = email ? extractDomainFromEmail(email) : null;
+    return domain && !isSharedMailDomain(domain) ? domain : undefined;
+}
 
 export function toLeadFields(contact: NetjanaContact) {
     const email = clean(contact.email, 320)?.toLowerCase();
@@ -152,7 +159,7 @@ export function toLeadFields(contact: NetjanaContact) {
         phone: clean(contact.phone, 40),
         linkedIn,
         company: clean(contact.company),
-        domain: tryNormalizeDomain(clean(contact.domain)) ?? (email ? extractDomainFromEmail(email) : null) ?? undefined,
+        domain: tryNormalizeDomain(clean(contact.domain)) ?? companyDomainOf(email),
         jobTitle: jobTitleOf(contact),
         location: clean(contact.location),
     };
@@ -193,7 +200,9 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
             const joinCampaign = campaignId && !existing.campaignId ? { campaignId } : {};
             const enriched = (existing.enrichedData ?? {}) as Record<string, unknown>;
             const { updatedAt: seenAt, ...before } = (enriched["netjanaData"] ?? {}) as Record<string, unknown>;
-            const merged = { ...before, ...about };
+            // File columns merge by name: a narrower file must not remove what an earlier one brought.
+            const details = { ...(before["details"] as Record<string, string> | undefined), ...about.details };
+            const merged = { ...before, ...about, ...(Object.keys(details).length ? { details } : {}) };
             const learned = sorted(merged) !== sorted(before);
             if (!Object.keys(written).length && !joinCampaign.campaignId && !learned) { result.unchanged++; continue; }
             await prisma.lead.update({
@@ -228,9 +237,17 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
     }
     if (campaignId) {
         const targetCount = await prisma.lead.count({ where: { campaignId } });
-        const campaign = await prisma.campaign.update({ where: { id: campaignId }, data: { targetCount }, select: { icpId: true } });
-        // Leads that joined the campaign are scored against its ICP, as when leads are added in the app.
-        if (campaign.icpId && touched.length) await rescoreIcpLeads(teamId, campaign.icpId, touched);
+        await prisma.campaign.update({ where: { id: campaignId }, data: { targetCount }, select: { icpId: true } });
+    }
+    // A changed lead is scored against the ICP of the campaign it is in, whether or not this import named one.
+    if (touched.length) {
+        const rows = await prisma.lead.findMany({ where: { teamId, id: { in: touched } }, select: { id: true, campaign: { select: { icpId: true } } } });
+        const byIcp = new Map<string, string[]>();
+        for (const row of rows) {
+            const icpId = row.campaign?.icpId;
+            if (icpId) byIcp.set(icpId, [...(byIcp.get(icpId) ?? []), row.id]);
+        }
+        for (const [icpId, ids] of byIcp) await rescoreIcpLeads(teamId, icpId, ids);
     }
     return result;
 }
@@ -316,6 +333,7 @@ export async function refreshWebsiteSignals(teamId: string, scope: { leadIds?: s
     if (!config) throw new APIError("NetJana is not connected for this workspace.", 403, "NETJANA_NOT_CONNECTED");
 
     const inScope = Prisma.sql`"teamId" = ${teamId} AND "domain" IS NOT NULL
+        AND NOT ("domain" = ANY(${[...WEBMAIL_DOMAINS]}::text[])) AND "domain" !~ ${REGIONAL_WEBMAIL_DOMAIN.source}
         ${scope.campaignId ? Prisma.sql`AND "campaignId" = ${scope.campaignId}` : Prisma.empty}
         ${scope.leadIds ? Prisma.sql`AND "id" = ANY(${scope.leadIds}::text[])` : Prisma.empty}`;
     // When a lead's signals were stored, or '' when never, or when read from a domain it no longer has.
@@ -349,13 +367,21 @@ export async function refreshWebsiteSignals(teamId: string, scope: { leadIds?: s
     const written = await prisma.$transaction(
         domains
             .filter((d) => found.has(d.toLowerCase()))
-            .map((d) => prisma.$queryRaw<{ id: string; campaignId: string | null }[]>`
+            .map((d) => {
+                const signals = found.get(d.toLowerCase())!;
+                return prisma.$queryRaw<{ id: string; campaignId: string | null }[]>`
                 UPDATE "Lead"
                 SET "enrichedData" = jsonb_set(
                         CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb ELSE '{}'::jsonb END,
-                        '{websiteSignals}', ${JSON.stringify({ ...found.get(d.toLowerCase())!, domain: d })}::jsonb, true)
+                        '{websiteSignals}',
+                        CASE WHEN ${Boolean(signals.unreadable)}::boolean
+                                AND "enrichedData"::jsonb #>> '{websiteSignals,domain}' = ${d}
+                                AND COALESCE("enrichedData"::jsonb #> '{websiteSignals,values}', '{}'::jsonb) <> '{}'::jsonb
+                            THEN ("enrichedData"::jsonb -> 'websiteSignals') || jsonb_build_object('checkedAt', ${signals.checkedAt}::text)
+                            ELSE ${JSON.stringify({ ...signals, domain: d })}::jsonb END, true)
                 WHERE ${inScope} AND "domain" = ${d}
-                RETURNING "id", "campaignId"`),
+                RETURNING "id", "campaignId"`;
+            }),
     );
     const updated = written.flat();
 
