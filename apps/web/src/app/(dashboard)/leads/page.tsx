@@ -7,6 +7,7 @@ import LeadsSelectionGrid from "@/components/leads/LeadsSelectionGrid";
 import { leadPropertyFilterWhere } from "@/lib/leadProperties/filter";
 import { FindEmailsButton } from "@/components/leads/FindEmailsButton";
 import { NetjanaLeadsLink } from "@/components/netjana/NetjanaLeadsLink";
+import { priorityScore, storedIcpFit } from "@/lib/icpScoring";
 
 const PIPELINE_STAGES = ["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED", "CLOSED_WON", "CLOSED_LOST"];
 
@@ -30,6 +31,7 @@ async function loadLeads(searchParams: PageSearchParams) {
     const pipelineState = firstParam(searchParams["pipelineState"]).trim();
     const clusterLabel = firstParam(searchParams["clusterLabel"]).trim();
     const minIcpFitScore = firstParam(searchParams["minIcpFitScore"]).trim();
+    const byPriority = firstParam(searchParams["sort"]) === "priority";
     const where: any = { teamId };
 
     if (search) {
@@ -61,17 +63,58 @@ async function loadLeads(searchParams: PageSearchParams) {
         }
     }
 
-    const [leads, total] = await Promise.all([
-        prisma.lead.findMany({
+    if (!byPriority) {
+        const [leads, total] = await Promise.all([
+            prisma.lead.findMany({ where, take: 100, orderBy: { updatedAt: "desc" }, include: { channelStatuses: true, campaign: { select: { icpId: true } } } }),
+            prisma.lead.count({ where }),
+        ]);
+        return { leads: leads.map(withPriority), total, unauthorized: false };
+    }
+
+    // Priority is fit weighed by how much of the ICP could be checked, raised by intent. The database
+    // can only order by fit, so leads are read best fit first until no unread lead can make the top 100:
+    // a lead with fit f has priority at most max(f, 50).
+    const ranked: { id: string; priority: number | null }[] = [];
+    for (let skip = 0; skip < MAX_PRIORITY_SCAN; skip += PRIORITY_PAGE) {
+        const page = await prisma.lead.findMany({
             where,
-            take: 100,
-            orderBy: { updatedAt: "desc" },
-            include: { channelStatuses: true },
-        }),
+            orderBy: [{ icpFitScore: { sort: "desc", nulls: "last" } }, { intentScore: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
+            skip,
+            take: PRIORITY_PAGE,
+            select: { id: true, icpFitScore: true, intentScore: true, enrichedData: true, campaign: { select: { icpId: true } } },
+        });
+        ranked.push(...page.map((lead) => ({ id: lead.id, priority: withPriority(lead).priority })));
+        const last = page[page.length - 1]?.icpFitScore;
+        if (page.length < PRIORITY_PAGE || last === null || last === undefined) break;
+        const top = ranked.map((r) => r.priority ?? -1).sort((x, y) => y - x);
+        if (top.length >= 100 && top[99]! >= Math.max(last, 50)) break;
+    }
+    ranked.sort((a, b) => (b.priority ?? -1) - (a.priority ?? -1));
+    const ids = ranked.slice(0, 100).map((r) => r.id);
+    const [rows, total] = await Promise.all([
+        prisma.lead.findMany({ where: { id: { in: ids } }, include: { channelStatuses: true, campaign: { select: { icpId: true } } } }),
         prisma.lead.count({ where }),
     ]);
+    const byId = new Map(rows.map((r) => [r.id, withPriority(r)]));
+    return { leads: ids.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => !!r), total, unauthorized: false };
+}
 
-    return { leads, total, unauthorized: false };
+const PRIORITY_PAGE = 500;
+const MAX_PRIORITY_SCAN = 5000;
+
+/**
+ * Adds priority and coverage. A fit stored for another ICP than the lead's campaign uses gives no
+ * priority; a score saved before coverage was kept counts as nothing checked.
+ */
+function withPriority<T extends { icpFitScore: number | null; intentScore: number | null; enrichedData: unknown; campaign?: { icpId: string | null } | null }>(lead: T) {
+    const fit = storedIcpFit(lead.enrichedData);
+    const stale = !!fit && !!lead.campaign?.icpId && fit.icpId !== lead.campaign.icpId;
+    return {
+        ...lead,
+        priority: stale ? null : priorityScore(lead.icpFitScore, lead.intentScore, fit ?? { known: 0, specified: 1 }),
+        fitKnown: stale ? null : fit?.known ?? null,
+        fitSpecified: stale ? null : fit?.specified ?? null,
+    };
 }
 
 export default async function LeadsPage({
@@ -88,6 +131,7 @@ export default async function LeadsPage({
     const pipelineState = firstParam(params["pipelineState"]);
     const clusterLabel = firstParam(params["clusterLabel"]);
     const minIcpFitScore = firstParam(params["minIcpFitScore"]);
+    const sort = firstParam(params["sort"]);
     const propertyKey = firstParam(params["property"]);
     const propertyOp = firstParam(params["op"]) || "equals";
     const propertyValue = firstParam(params["value"]);
@@ -229,6 +273,18 @@ export default async function LeadsPage({
                         className="md:w-36 bg-card border border-input rounded-md px-3 py-1.5 text-xs font-medium placeholder:text-muted-foreground text-foreground outline-none focus:ring-1 focus:ring-ring transition-colors"
                         id="lead-icp-fit-input"
                     />
+                    <div className="relative">
+                        <select
+                            name="sort"
+                            defaultValue={sort}
+                            aria-label="Order leads"
+                            className="appearance-none bg-card border border-input rounded-md pl-3 pr-8 py-1.5 text-xs font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
+                        >
+                            <option value="">Recently updated</option>
+                            <option value="priority">Priority (fit × intent)</option>
+                        </select>
+                        <ChevronDown className="absolute right-3 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none" />
+                    </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-border/50">

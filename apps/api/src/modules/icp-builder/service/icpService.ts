@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { Prisma } from "@prisma/client";
+import { rescoreIcpLeads, scoreLeadAgainstCriteria, type IcpFit } from "./icpFit";
 
 type ICPInput = {
     name: string;
@@ -63,6 +64,11 @@ class ICPService {
             },
         });
         if (result.count === 0) return null;
+        // Stored fit scores were made against the old criteria. Not awaited: a large campaign
+        // takes longer than the request may.
+        if (input.criteria) {
+            void rescoreIcpLeads(teamId, id).catch((error) => console.error("[ICP] re-scoring after an edit failed:", error));
+        }
         return this.getById(teamId, id);
     }
 
@@ -76,66 +82,28 @@ class ICPService {
         return result.count > 0;
     }
 
-    // Helper: Match a lead against ICP criteria
+    // Helper: Match a lead against ICP criteria. No score (nothing could be checked) is not a match.
     async matchLead(teamId: string, icpId: string, leadData: any): Promise<boolean> {
         const score = await this.scoreLead(teamId, icpId, leadData);
-        return score.totalScore >= 50; // Threshold
+        return score.fit !== null && score.fit >= 50; // Threshold
     }
 
-    // Calculate a fit score (0-100) for a lead against an ICP
-    async scoreLead(teamId: string, icpId: string, leadData: any): Promise<{ totalScore: number; details: any }> {
+    // Fit (0-100, or null when nothing could be checked) for loose lead data, by the shared rules
+    // (packages/db/icpFit.ts). totalScore is the fit, 0 when there is none.
+    async scoreLead(teamId: string, icpId: string, leadData: any): Promise<IcpFit & { totalScore: number }> {
         const icp = await this.getById(teamId, icpId);
         if (!icp) throw new Error("ICP not found");
-
-        const criteria = icp.criteria as any;
-        let totalScore = 0;
-        const details: any = {};
-
-        // Industry match (30 points)
-        if (criteria.industries?.length > 0) {
-            if (criteria.industries.includes(leadData.industry)) {
-                totalScore += 30;
-                details.industry = 30;
-            } else {
-                details.industry = 0;
-            }
-        } else {
-            // If no industry criteria, give full points (neutral)
-            totalScore += 30;
-            details.industry = 30;
-        }
-
-        // Job title match (40 points)
-        if (criteria.jobTitles?.length > 0) {
-            const titleMatch = criteria.jobTitles.some((title: string) =>
-                leadData.jobTitle?.toLowerCase().includes(title.toLowerCase())
-            );
-            if (titleMatch) {
-                totalScore += 40;
-                details.jobTitle = 40;
-            } else {
-                details.jobTitle = 0;
-            }
-        } else {
-            totalScore += 40;
-            details.jobTitle = 40;
-        }
-
-        // Company size match (30 points)
-        if (criteria.companySize) {
-            const size = leadData.companySize;
-            if (size >= criteria.companySize.min && size <= criteria.companySize.max) {
-                totalScore += 30;
-                details.companySize = 30;
-            } else {
-                details.companySize = 0;
-            }
-        } else {
-            totalScore += 30;
-            details.companySize = 30;
-        }
-
-        return { totalScore, details };
+        const result = scoreLeadAgainstCriteria(icp.criteria, {
+            jobTitle: leadData?.jobTitle ?? null,
+            location: leadData?.location ?? null,
+            enrichedData: {
+                industry: leadData?.industry,
+                company_size: leadData?.companySize,
+                annual_revenue: leadData?.revenue,
+                websiteSignals: leadData?.websiteSignals,
+            },
+        });
+        return { ...result, totalScore: result.fit ?? 0 };
     }
 }
 

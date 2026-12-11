@@ -1,45 +1,78 @@
-// Mirrors apps/api/src/modules/icp-builder/service/icpService.ts's scoreLead formula
-// exactly. apps/web and apps/api are separate deployables sharing one database (no
-// shared package for this), and this route already has the ICP row and the lead
-// rows in hand - computing here avoids an apps/api round-trip per lead.
-export function scoreLeadAgainstIcp(
-    criteria: any,
-    leadData: { industry?: string | null; jobTitle?: string | null; companySize?: number | null }
-): number {
-    let totalScore = 0;
+// ICP fit uses the rules both apps share (packages/db/icpFit.ts). The campaign routes have the ICP
+// row and the lead rows in hand, so they score here instead of an apps/api round-trip per lead.
+export {
+    icpFitWrite,
+    scoreLeadAgainstCriteria,
+    storedIcpFit,
+    priorityScore,
+    valuePotential,
+    readIcpProfile,
+    leadFactsFrom,
+    dealRole,
+    leadFitView,
+    currentWebsiteSignals,
+    FIT_DIMENSIONS,
+    SIGNAL_KEYS,
+    SIGNAL_LABELS,
+    DEFAULT_CHALLENGE_SIGNALS,
+    DEFAULT_TRIGGER_SIGNALS,
+    DECISION_PROCESSES,
+    DECISION_PROCESS_LABELS,
+} from "../../../../packages/db/icpFit";
+export type {
+    IcpFit,
+    IcpProfile,
+    StoredIcpFit,
+    FitDimension,
+    FitStatus,
+    SignalKey,
+    DecisionProcess,
+    DealRole,
+    Range,
+    LeadFitView,
+} from "../../../../packages/db/icpFit";
 
-    if (criteria?.industries?.length > 0) {
-        if (criteria.industries.includes(leadData.industry)) totalScore += 30;
-    } else {
-        totalScore += 30;
-    }
+import type { prisma } from "@/lib/db";
+import { icpFitRecord } from "../../../../packages/db/icpFit";
 
-    if (criteria?.jobTitles?.length > 0) {
-        const titleMatch = criteria.jobTitles.some((title: string) =>
-            leadData.jobTitle?.toLowerCase().includes(title.toLowerCase())
-        );
-        if (titleMatch) totalScore += 40;
-    } else {
-        totalScore += 40;
-    }
+type RawWriter = Pick<typeof prisma, "$executeRaw">;
+type ScorableLead = { id: string; jobTitle?: string | null; location?: string | null; domain?: string | null; enrichedData?: unknown };
 
-    if (criteria?.companySize) {
-        const size = leadData.companySize;
-        if (typeof size === "number" && size >= criteria.companySize.min && size <= criteria.companySize.max) {
-            totalScore += 30;
-        }
-    } else {
-        totalScore += 30;
-    }
-
-    return totalScore;
+/**
+ * Scores the lead and writes icpFitScore and enrichedData.icpFit in the database, leaving every other
+ * enrichedData key as it is there now (an enrichment saved since the lead was read is kept).
+ */
+export function saveIcpFit(db: RawWriter, icpId: string, criteria: unknown, lead: ScorableLead) {
+    const { icpFitScore, icpFit } = icpFitRecord(icpId, criteria, lead);
+    return db.$executeRaw`
+        UPDATE "Lead"
+        SET "enrichedData" = jsonb_set(
+                CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb ELSE '{}'::jsonb END,
+                '{icpFit}', ${JSON.stringify(icpFit)}::jsonb, true),
+            "icpFitScore" = ${icpFitScore}
+        WHERE "id" = ${lead.id}`;
 }
 
-export function leadDataForIcpScoring(lead: { jobTitle?: string | null; enrichedData?: unknown }) {
-    const enriched = (lead.enrichedData || {}) as Record<string, unknown>;
-    return {
-        jobTitle: lead.jobTitle ?? null,
-        industry: typeof enriched["industry"] === "string" ? (enriched["industry"] as string) : null,
-        companySize: typeof enriched["company_size"] === "number" ? (enriched["company_size"] as number) : null,
-    };
+/** Removes the fit of leads moved to a campaign without an ICP, so no score from the old ICP stays on them. */
+export function clearIcpFit(db: RawWriter, teamId: string, leadIds: string[]) {
+    return db.$executeRaw`
+        UPDATE "Lead"
+        SET "enrichedData" = CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb - 'icpFit' ELSE "enrichedData" END,
+            "icpFitScore" = NULL
+        WHERE "teamId" = ${teamId} AND "id" = ANY(${leadIds}::text[])`;
+}
+
+/** After leads join or leave a campaign: score them against its ICP, or clear the fit an old ICP left. */
+export async function refitMovedLeads(db: typeof prisma, teamId: string, icpId: string | null, leadIds: string[]): Promise<void> {
+    if (!leadIds.length) return;
+    const icp = icpId ? await db.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true, criteria: true } }) : null;
+    if (!icp) {
+        await clearIcpFit(db, teamId, leadIds);
+        return;
+    }
+    const leads = await db.lead.findMany({
+        where: { id: { in: leadIds }, teamId },
+        select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
+    });
+    await db.$transaction(leads.map((lead) => saveIcpFit(db, icp.id, icp.criteria, lead)));
 }

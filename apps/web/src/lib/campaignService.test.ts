@@ -6,6 +6,8 @@ const { mockPrisma } = vi.hoisted(() => ({
         campaign: { update: vi.fn(), findUnique: vi.fn().mockResolvedValue({ icpId: null }) },
         iCP: { findUnique: vi.fn() },
         activity: { create: vi.fn() },
+        $executeRaw: vi.fn((strings: string[], ...values: unknown[]) => Promise.resolve({ sql: strings.join("?"), values })),
+        $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     },
 }));
 
@@ -46,10 +48,26 @@ describe("CampaignService.addLeadsToCampaign - ICP fit scoring", () => {
 
         await CampaignService.addLeadsToCampaign("campaign-1", ["lead-a"], "team-1");
 
-        expect(mockPrisma.lead.update).toHaveBeenCalledWith({
-            where: { id: "lead-a" },
-            data: { campaignId: "campaign-1", icpFitScore: expect.any(Number) },
-        });
-        expect(mockPrisma.lead.updateMany).not.toHaveBeenCalled();
+        expect(mockPrisma.lead.updateMany).toHaveBeenCalledWith({ where: { id: { in: ["lead-a"] }, teamId: "team-1" }, data: { campaignId: "campaign-1" } });
+        // The fit is merged into enrichedData in the database, so enrichment written meanwhile is kept.
+        const write = mockPrisma.$executeRaw.mock.calls[0]!;
+        expect((write[0] as string[]).join("?")).toMatch(/jsonb_set\(/);
+        expect(write).toContain(100);
+        expect(write).toContain("lead-a");
+        expect(JSON.parse(write.find((v) => typeof v === "string" && v.startsWith("{")) as string)).toMatchObject({ fit: 100, known: 1, specified: 1 });
+        expect(mockPrisma.lead.update).not.toHaveBeenCalled();
+    });
+
+    it("clears the fit an earlier ICP left when the campaign has no ICP", async () => {
+        mockPrisma.campaign.findUnique.mockResolvedValue({ icpId: null });
+        mockPrisma.lead.count.mockResolvedValue(1);
+        mockPrisma.campaign.update.mockResolvedValue({});
+        mockPrisma.activity.create.mockResolvedValue({});
+
+        await CampaignService.addLeadsToCampaign("campaign-1", ["lead-a"], "team-1");
+
+        const write = mockPrisma.$executeRaw.mock.calls[0]!;
+        expect((write[0] as string[]).join("?")).toContain("- 'icpFit'");
+        expect(write).toContainEqual(["lead-a"]);
     });
 });
