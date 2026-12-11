@@ -142,7 +142,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
             { label: "Guardrails", href: "/settings/guardrails" },
             { label: "API keys", href: "/settings/keys" },
             { label: "Audit log", href: "/settings/audit" },
-            { label: "Firewall", href: "/governance/firewall" },
             { label: "Access control", href: "/governance/access" },
             { label: "Single sign-on", href: "/settings/sso" },
         ],

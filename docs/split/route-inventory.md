@@ -104,7 +104,6 @@ All site page patterns below have a web-to-site redirect in `apps/web/next.confi
 | `/governance` | web | Product governance overview | Stay in web |
 | `/governance/access` | web | Governance access controls | Stay in web |
 | `/governance/audit` | web | Legacy governance audit entry | Redirect to `/settings/audit` in web |
-| `/governance/firewall` | web | Governance firewall controls | Stay in web |
 | `/governance/guardrails` | web | Legacy governance guardrails entry | Redirect to `/settings/guardrails` in web |
 | `/governance/keys` | web | Legacy governance keys entry | Redirect to `/settings/keys` in web |
 | `/hunter-email-finder` | web | Hunter email finder | Stay in web |
