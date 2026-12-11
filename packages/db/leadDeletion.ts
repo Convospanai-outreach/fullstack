@@ -73,13 +73,14 @@ export async function deleteLeadsWithRecords(
                 where: { id: { in: attempted.map((email) => email.id) } },
                 data: { leadId: null, subject: "", body: "" },
             });
-            // The SENT event carries its own copy of the subject. One statement, however many were sent.
-            // Most deleted leads were never emailed, so there is usually nothing to run it on.
-            if (attempted.length > 0) {
-                await tx.$executeRaw`UPDATE "EmailEvent" SET "payload" = jsonb_set("payload", '{subject}', '""'::jsonb)
-                    WHERE "emailId" = ANY(${attempted.map((email) => email.id)}) AND "type" = 'SENT' AND "payload" -> 'subject' IS NOT NULL`;
-            }
         }
+        // Events carry their own copies: the subject on a send, the address on provider feedback. The
+        // unsubscribe token keeps its address, so the link in mail already sent still works.
+        await tx.$executeRaw`UPDATE "EmailEvent"
+            SET "payload" = CASE WHEN "payload" -> 'subject' IS NULL THEN "payload" - 'recipient'
+                ELSE jsonb_set("payload" - 'recipient', '{subject}', '""'::jsonb) END
+            WHERE ("emailId" = ANY(${attempted.map((email) => email.id)}) OR "leadId" = ANY(${leadIds}))
+                AND "type" <> 'UNSUBSCRIBE_TOKEN' AND jsonb_typeof("payload") = 'object'`;
         await tx.email.deleteMany({ where: byLead }); // what is left was never sent
 
         const withConsent = new Set((await tx.consentLedger.findMany({ where: byLead, select: { leadId: true } })).map((row) => row.leadId));

@@ -52,10 +52,12 @@ const { db, mockPrisma, CHILDREN, locks } = vi.hoisted(() => {
         locks.push({ sql: sql.join("?"), values, leads: db.lead!.length });
         return [];
     };
-    // Stands in for the one statement that blanks subjects; deleteLeads.db.test.ts runs the real SQL.
-    mockPrisma.$executeRaw = async (_sql: TemplateStringsArray, emailIds: string[]) => {
+    // Stands in for the one statement that scrubs kept events; deleteLeads.db.test.ts runs the real SQL.
+    mockPrisma.$executeRaw = async (_sql: TemplateStringsArray, emailIds: string[], leadIds: string[]) => {
         for (const event of db.emailEvent!) {
-            if (emailIds.includes(event.emailId) && event.type === "SENT" && event.payload?.subject !== undefined) event.payload = { ...event.payload, subject: "" };
+            if (event.type === "UNSUBSCRIBE_TOKEN" || !event.payload || !(emailIds.includes(event.emailId) || leadIds.includes(event.leadId))) continue;
+            const { recipient: _recipient, ...rest } = event.payload;
+            event.payload = "subject" in rest ? { ...rest, subject: "" } : rest;
         }
         return 0;
     };
@@ -200,6 +202,20 @@ describe.each(paths)("%s for a contacted lead", (_name, deleteLead) => {
         await deleteLead("mine");
 
         expect(db.emailEvent!.find((e) => e.id === "event-1")!.payload).toEqual({ subject: "", threadId: "thread-1" });
+    });
+
+    it("takes the address off kept events, but not off the unsubscribe token", async () => {
+        db.emailEvent = [
+            { id: "bounce", emailId: "mine-sent", type: "BOUNCED", payload: { recipient: "mine@example.com", recipientProvider: "google" } },
+            { id: "by-lead", emailId: null, leadId: "mine", type: "COMPLAINED", payload: { recipient: "mine@example.com" } },
+            { id: "token", emailId: null, leadId: "mine", type: "UNSUBSCRIBE_TOKEN", payload: { recipient: "mine@example.com" } },
+        ];
+        await deleteLead("mine");
+
+        const kept = Object.fromEntries(db.emailEvent!.map((event) => [event.id, event.payload]));
+        expect(kept["bounce"]).toEqual({ recipientProvider: "google" });
+        expect(kept["by-lead"]).toEqual({});
+        expect(kept["token"]).toEqual({ recipient: "mine@example.com" });
     });
 
     it("suppresses an opted-out lead's address before deleting it", async () => {

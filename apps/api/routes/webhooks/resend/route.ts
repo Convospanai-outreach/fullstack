@@ -168,6 +168,7 @@ async function recordResendForDeletedLead(
 
   const { prisma } = await import("@/lib/db");
   const payload = await resendFeedbackPayload(event.data, received ? event.data?.from : recipient, event.type);
+  delete payload["recipient"]; // deleting the lead took the address off its events; don't write it back
   try {
     await prisma.$transaction(async (tx) => {
       await tx.emailEvent.create({

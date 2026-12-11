@@ -26,6 +26,7 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
             await prisma.email.create({ data: { id, status, leadId: ids.lead, campaignId: ids.campaign, subject: "Hi Jane", body: "Hello Jane" } });
         }
         await prisma.emailEvent.create({ data: { teamId, emailId: ids.sent, leadId: ids.lead, type: "SENT", providerMessageId: ids.sent, payload: { subject: "Hi Jane", threadId: "thread-1" } } });
+        await prisma.emailEvent.create({ data: { teamId, emailId: ids.sent, leadId: ids.lead, type: "BOUNCED", providerMessageId: `${ids.sent}-bounce`, payload: { recipient: "gone@example.com", bounceType: "Transient" } } });
         for (const channel of ["PHONE", "WHATSAPP"]) {
             await prisma.consentLedger.create({ data: { leadId: ids.lead, channel, purpose: "Marketing", ipAddress: "192.0.2.1" } });
         }
@@ -57,6 +58,10 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
         expect(emails).toEqual([{ id: ids.sent, leadId: null, subject: "", body: "" }]);
         const sent = await prisma.emailEvent.findFirstOrThrow({ where: { teamId, type: "SENT" } });
         expect(sent.payload).toEqual({ subject: "", threadId: "thread-1" });
+        const bounced = await prisma.emailEvent.findFirstOrThrow({ where: { teamId, type: "BOUNCED" } });
+        expect(bounced.payload).toEqual({ bounceType: "Transient" });
+        const token = await prisma.emailEvent.findFirstOrThrow({ where: { teamId, type: "UNSUBSCRIBE_TOKEN" } });
+        expect(token.payload).toEqual({ recipient: "gone@example.com" });
         const consent = await prisma.consentLedger.findMany({ where: { teamId }, orderBy: { channel: "asc" } });
         expect(consent.map((row) => [row.channel, row.leadId, row.ipAddress, row.phoneHash])).toEqual([
             ["PHONE", null, null, hashContact(teamId, "phone", "+10000000001")],

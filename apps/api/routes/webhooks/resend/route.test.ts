@@ -486,5 +486,7 @@ describe("POST /webhooks/resend - a bounce for a deleted lead's email", () => {
         expect(res.status).toBe(200);
         expect(mockPrisma.email.update).toHaveBeenCalledWith({ where: { id: "email-1" }, data: { bouncedAt: expect.any(Date), status: "bounced" } });
         expect(mockPrisma.suppressionEntry.upsert).not.toHaveBeenCalled();
+        // The lead is gone; a late webhook must not write the address back.
+        expect(mockPrisma.emailEvent.create.mock.calls[0]![0].data.payload).not.toHaveProperty("recipient");
     });
 });
