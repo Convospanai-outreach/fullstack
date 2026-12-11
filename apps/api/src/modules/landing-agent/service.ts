@@ -172,6 +172,15 @@ async function generateUniqueSlug(name: string): Promise<string> {
     return `${base}-${Date.now().toString(36)}`;
 }
 
+// The suggestion itself when no page or test has it, else a free variant. Only the variant is cut, so its
+// "-xxxxx" suffix still fits the 63-character limit.
+async function freeSuggestedPath(suggestion: string): Promise<string> {
+    const taken =
+        (await prisma.landingPage.findUnique({ where: { slug: suggestion }, select: { id: true } })) ??
+        (await prisma.landingExperiment.findUnique({ where: { slug: suggestion }, select: { id: true } }));
+    return taken ? generateUniqueSlug(suggestion.slice(0, 57).replace(/-+$/, "")) : suggestion;
+}
+
 // Editing a page that is an arm of a running test leaves a note in the audit log; the test's panel shows the last edit.
 async function noteArmEdit(teamId: string, userId: string, pageId: string) {
     const arm = await runningArmOf(pageId);
@@ -369,9 +378,8 @@ export const landingAgentService = {
             await assertAddressFree(input.path);
         }
         // A suggestion the user left untouched is only a starting point: when another team or a test already
-        // has it, take a free variant rather than refusing. Cut so the "-xxxxx" variant suffix still fits 63.
-        const slug =
-            input.path ?? (await generateUniqueSlug(input.suggestedPath ? input.suggestedPath.slice(0, 57).replace(/-+$/, "") : name));
+        // has it, take a free variant rather than refusing.
+        const slug = input.path ?? (input.suggestedPath ? await freeSuggestedPath(input.suggestedPath) : await generateUniqueSlug(name));
         const customDomainId = input.domain ? await activeDomainIdOrThrow(input.teamId, input.domain) : undefined;
         return prisma.$transaction(async (tx) => {
             // The team's default audience, created on first use. The team can rename or edit it in the

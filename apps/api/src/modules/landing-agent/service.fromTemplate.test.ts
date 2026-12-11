@@ -240,6 +240,14 @@ describe("landingAgentService.createCampaignFromTemplate with a suggested path",
         expect(mockPrisma.landingPage.create.mock.calls[0]?.[0]?.data.slug).toBe("free-guide");
     });
 
+    it("keeps a long free suggestion whole", async () => {
+        const long = `spring-launch-${"x".repeat(49)}`; // 63 characters, the longest valid path
+
+        await landingAgentService.createCampaignFromTemplate(createInput({ suggestedPath: long }));
+
+        expect(mockPrisma.landingPage.create.mock.calls[0]?.[0]?.data.slug).toBe(long);
+    });
+
     it("picks a free variant instead of refusing when another team or a test already uses the suggestion", async () => {
         mockPrisma.landingPage.findUnique.mockImplementation(async ({ where }: { where: { slug: string } }) => (where.slug === "free-guide" ? { id: "lp-other-team" } : null));
 
