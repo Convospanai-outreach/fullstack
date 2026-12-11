@@ -16,7 +16,7 @@ const ROLE_HIERARCHY: Record<TeamRole, number> = {
 
 export async function getTeamRole(userId: string, teamId: string): Promise<TeamRole | null> {
     const member = await prisma.teamMember.findFirst({
-        where: { userId, teamId },
+        where: { userId, teamId, status: "active" },
         select: { role: true }
     });
     return (member?.role as TeamRole) || null;
