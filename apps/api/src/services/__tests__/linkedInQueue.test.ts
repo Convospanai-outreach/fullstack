@@ -57,6 +57,15 @@ describe("LinkedIn events logged from the extension", () => {
         db.lead.findFirst.mockResolvedValue(lead);
     });
 
+    it("leaves no reply marker behind when stopping the sequences fails, so it can be retried", async () => {
+        stopEnrollmentsForLead.mockRejectedValue(new Error("db down"));
+
+        await expect(record("replied")).rejects.toThrow("db down");
+
+        expect(db.leadChannelStatus.upsert).not.toHaveBeenCalled();
+        expect(db.leadActivity.create).not.toHaveBeenCalled();
+    });
+
     it("looks the lead up in the person's team", async () => {
         db.lead.findFirst.mockResolvedValue(null);
 
@@ -145,11 +154,15 @@ describe("marking a LinkedIn step done again", () => {
 describe("people recently contacted on LinkedIn", () => {
     beforeEach(() => vi.resetAllMocks());
 
-    const row = (leadId: string, kind: string | undefined, over: Record<string, unknown> = {}) => ({
+    const at = (day: number) => new Date(`2026-12-${String(day).padStart(2, "0")}T09:00:00.000Z`);
+    const outreach = (kind: string | undefined, day = 10) => ({ type: "LINKEDIN_OUTREACH_DONE", createdAt: at(day), metadata: kind ? { kind } : null });
+    const event = (type: string, day: number) => ({ type, createdAt: at(day), metadata: null });
+    // The newest outreach is the row itself; its history holds everything this person logged on the lead.
+    const row = (leadId: string, kind: string | undefined, history: unknown[] = []) => ({
         leadId,
-        createdAt: new Date("2026-12-10T09:00:00.000Z"),
+        createdAt: at(10),
         metadata: kind ? { kind } : null,
-        lead: { fullName: "Jane Doe", company: "Acme", linkedIn: "https://www.linkedin.com/in/jane-doe", status: "CONTACTED", leadActivities: [], ...over },
+        lead: { fullName: "Jane Doe", company: "Acme", linkedIn: "https://www.linkedin.com/in/jane-doe", leadActivities: [outreach(kind), ...history] },
     });
 
     it("asks only for what this person did in this team, newest per lead, without those who replied", async () => {
@@ -162,34 +175,55 @@ describe("people recently contacted on LinkedIn", () => {
                 createdBy: "user-1",
                 type: "LINKEDIN_OUTREACH_DONE",
                 createdAt: { gte: new Date("2026-11-12T00:00:00.000Z") },
-                lead: { teamId: "team-a", linkedIn: { not: null }, channelStatuses: { none: { channel: "LINKEDIN", status: "REPLIED" } } },
+                lead: {
+                    teamId: "team-a",
+                    linkedIn: { not: null },
+                    channelStatuses: { none: { channel: "LINKEDIN", status: "REPLIED" } },
+                    // Do-not-contact is left out before the limit. A bounced email doesn't stop LinkedIn.
+                    NOT: { status: { in: ["dnc", "do_not_contact", "opt_out", "unsubscribed"], mode: "insensitive" } },
+                },
             },
             orderBy: { createdAt: "desc" },
             distinct: ["leadId"],
-            take: 200,
+            take: 1000,
+        });
+        // Only this person's own log: a teammate's acceptance or reply says nothing about their invitation.
+        expect(db.leadActivity.findMany.mock.calls[0]![0].select.lead.select.leadActivities.where).toEqual({
+            createdBy: "user-1",
+            type: { in: ["LINKEDIN_OUTREACH_DONE", "LINKEDIN_INVITE_ACCEPTED", "LINKEDIN_REPLIED"] },
         });
     });
 
-    it("offers Accepted only for an invitation that isn't logged as accepted", async () => {
+    it("offers Accepted only for a known invitation that isn't logged as accepted", async () => {
         db.leadActivity.findMany.mockResolvedValue([
             row("invited", "invite"),
-            row("accepted", "invite", { leadActivities: [{ id: "a-1" }] }),
+            row("accepted", "invite", [event("LINKEDIN_INVITE_ACCEPTED", 11)]),
             row("messaged", "message"),
-            row("older", undefined),
+            row("invited-then-messaged", "message", [outreach("invite", 2)]),
+            row("unknown", undefined),
         ]);
 
         const contacts = await recentLinkedInContacts("user-1", "team-a");
 
-        expect(contacts.map((contact) => [contact.leadId, contact.canAccept])).toEqual([["invited", true], ["accepted", false], ["messaged", false], ["older", true]]);
+        expect(contacts.map((contact) => [contact.leadId, contact.kind, contact.canAccept])).toEqual([
+            ["invited", "invite", true],
+            ["accepted", "invite", false],
+            ["messaged", "message", false],
+            ["invited-then-messaged", "message", true],
+            ["unknown", "contact", false],
+        ]);
         expect(contacts[0]).toEqual({
             leadId: "invited", name: "Jane Doe", company: "Acme", profileUrl: "https://www.linkedin.com/in/jane-doe",
             kind: "invite", contactedAt: "2026-12-10T09:00:00.000Z", canAccept: true,
         });
     });
 
-    it("leaves out people who opted out", async () => {
-        db.leadActivity.findMany.mockResolvedValue([row("gone", "invite", { status: "OPT_OUT" })]);
+    it("leaves out a reply logged after the last outreach, even once a recapture reset the status", async () => {
+        db.leadActivity.findMany.mockResolvedValue([
+            row("replied", "invite", [event("LINKEDIN_REPLIED", 11)]),
+            row("messaged-since", "message", [event("LINKEDIN_REPLIED", 5)]),
+        ]);
 
-        expect(await recentLinkedInContacts("user-1", "team-a")).toEqual([]);
+        expect((await recentLinkedInContacts("user-1", "team-a")).map((contact) => contact.leadId)).toEqual(["messaged-since"]);
     });
 });

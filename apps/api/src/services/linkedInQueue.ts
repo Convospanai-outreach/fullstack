@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { isOptedOutStatus } from "@/lib/leadOptOut";
+import { doNotContactStatuses } from "@/lib/leadOptOut";
 
 // The assisted LinkedIn queue: how many invitations a person may be shown, and what they have done.
 // Nothing here contacts anyone; the person sends everything on LinkedIn themselves.
@@ -73,34 +73,49 @@ export async function recentLinkedInContacts(userId: string, teamId: string, now
             createdBy: userId,
             type: "LINKEDIN_OUTREACH_DONE",
             createdAt: { gte: new Date(now.getTime() - 30 * DAY) },
-            lead: { teamId, linkedIn: { not: null }, channelStatuses: { none: { channel: "LINKEDIN", status: "REPLIED" } } },
+            lead: {
+                teamId,
+                linkedIn: { not: null },
+                channelStatuses: { none: { channel: "LINKEDIN", status: "REPLIED" } },
+                // Do-not-contact is left out before the limit. A bounced email doesn't stop LinkedIn.
+                NOT: { status: { in: doNotContactStatuses(), mode: "insensitive" } },
+            },
         },
         orderBy: { createdAt: "desc" },
         distinct: ["leadId"],
-        take: 200,
+        // Above what the highest weekly limit can log in 30 days.
+        take: 1000,
         select: {
             leadId: true,
             createdAt: true,
             metadata: true,
             lead: {
                 select: {
-                    fullName: true, company: true, linkedIn: true, status: true,
-                    leadActivities: { where: { type: "LINKEDIN_INVITE_ACCEPTED" }, select: { id: true }, take: 1 },
+                    fullName: true, company: true, linkedIn: true,
+                    leadActivities: {
+                        where: { createdBy: userId, type: { in: ["LINKEDIN_OUTREACH_DONE", "LINKEDIN_INVITE_ACCEPTED", "LINKEDIN_REPLIED"] } },
+                        select: { type: true, createdAt: true, metadata: true },
+                    },
                 },
             },
         },
     });
-    return rows.filter((row) => !isOptedOutStatus(row.lead.status)).map((row) => {
-        // Outreach logged before the kind was saved could be either, so it still offers "Accepted".
-        const kind = (row.metadata as { kind?: string } | null)?.kind === "message" ? "message" : "invite";
-        return {
-            leadId: row.leadId,
-            name: row.lead.fullName || "",
-            company: row.lead.company || "",
-            profileUrl: row.lead.linkedIn || "",
-            kind,
-            contactedAt: row.createdAt.toISOString(),
-            canAccept: kind === "invite" && !row.lead.leadActivities.length,
-        };
-    });
+    // Outreach logged before the kind was saved is neither, and is not taken for an invitation.
+    const kindOf = (metadata: unknown) => (metadata as { kind?: string } | null)?.kind;
+    return rows
+        // A later capture resets the channel status, so the logged reply is what counts.
+        .filter((row) => !row.lead.leadActivities.some((item) => item.type === "LINKEDIN_REPLIED" && item.createdAt >= row.createdAt))
+        .map((row) => {
+            const history = row.lead.leadActivities;
+            const invited = history.some((item) => item.type === "LINKEDIN_OUTREACH_DONE" && kindOf(item.metadata) === "invite");
+            return {
+                leadId: row.leadId,
+                name: row.lead.fullName || "",
+                company: row.lead.company || "",
+                profileUrl: row.lead.linkedIn || "",
+                kind: kindOf(row.metadata) || "contact",
+                contactedAt: row.createdAt.toISOString(),
+                canAccept: invited && !history.some((item) => item.type === "LINKEDIN_INVITE_ACCEPTED"),
+            };
+        });
 }

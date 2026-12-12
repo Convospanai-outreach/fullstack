@@ -546,6 +546,10 @@ async function loadDueSteps() {
   }
   steps = steps.map((step) => (drafts[step.runId] ? { ...step, message: drafts[step.runId], missingFields: placeholdersIn(drafts[step.runId]) } : step));
   renderQueue(response?.ok ? response.queue : null);
+  const contacted = response?.ok ? response.recent || [] : [];
+  // A step card for someone with an unaccepted invitation offers Accepted too.
+  const acceptable = new Set(contacted.filter((contact) => contact.canAccept).map((contact) => contact.leadId));
+  steps = steps.map((step) => (acceptable.has(step.leadId) ? { ...step, canAccept: true } : step));
   const tab = await getActiveTab();
   const here = cmfLinkedInHandle(tab?.url);
   const isHere = (step) => Boolean(here) && cmfLinkedInHandle(step.profileUrl) === here;
@@ -557,7 +561,7 @@ async function loadDueSteps() {
   els.dueSteps.replaceChildren(...steps.map((step) => renderDueStep(step, isHere(step), tab)));
   // People with a step card above already have these buttons there.
   const carded = new Set(steps.map((step) => step.leadId));
-  const recent = (response?.ok ? response.recent || [] : []).filter((contact) => !carded.has(contact.leadId));
+  const recent = contacted.filter((contact) => !carded.has(contact.leadId));
   recent.sort((a, b) => Number(isHere(b)) - Number(isHere(a)));
   els.recentWrap.classList.toggle("hidden", !recent.length);
   els.recentSummary.textContent = `Recently contacted (${recent.length})`;
@@ -571,11 +575,12 @@ function renderRecent(contact, onThisProfile) {
   const name = document.createElement("strong");
   name.textContent = contact.name || contact.profileUrl;
   const detail = document.createElement("small");
-  const sent = `${contact.kind === "invite" ? "Invited" : "Messaged"} ${new Date(contact.contactedAt).toLocaleDateString()}`;
+  const sent = `${{ invite: "Invited", message: "Messaged" }[contact.kind] || "Contacted"} ${new Date(contact.contactedAt).toLocaleDateString()}`;
   detail.textContent = [sent, contact.company].filter(Boolean).join(" - ");
   const actions = document.createElement("div");
   actions.className = "actions two";
-  if (!onThisProfile) actions.append(dueButton("Open profile", () => chrome.tabs.create({ url: contact.profileUrl })));
+  // The stored address is free text, so only a LinkedIn profile is ever opened.
+  if (!onThisProfile && cmfIsLinkedInProfileUrl(contact.profileUrl)) actions.append(dueButton("Open profile", () => chrome.tabs.create({ url: contact.profileUrl })));
   if (contact.canAccept) actions.append(dueButton("Accepted", (button) => recordEvent(contact, "accepted", button, "Marked as connected.")));
   actions.append(dueButton("They replied", (button) => recordEvent(contact, "replied", button, "Reply recorded. Their sequences are stopped.")));
   actions.append(stopButton(contact));
@@ -678,7 +683,7 @@ function renderDueStep(step, onThisProfile, tab) {
   if (step.message) actions.append(dueButton("Copy message", () => copyStepMessage(step)));
   if (step.canDraft) actions.append(dueButton("Write a fresh draft", (button) => draftStepMessage(step, item, onThisProfile, tab, button)));
   actions.append(dueButton("Mark done", (button) => markStepDone(step, button)));
-  if (step.invitedAt) actions.append(dueButton("Accepted", (button) => recordEvent(step, "accepted", button, "Marked as connected.")));
+  if (step.invitedAt || step.canAccept) actions.append(dueButton("Accepted", (button) => recordEvent(step, "accepted", button, "Marked as connected.")));
   actions.append(dueButton("They replied", (button) => recordEvent(step, "replied", button, "Reply recorded. Their sequences are stopped.")));
   actions.append(stopButton(step));
   item.append(actions);

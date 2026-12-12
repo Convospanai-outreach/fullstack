@@ -87,7 +87,7 @@ For each step the popup shows who it is for, what to do and the suggested messag
   and the sequence moves on to its next step.
 
 **Recently contacted**, below the steps, lists people you invited or messaged in the last 30 days who
-have not replied or opted out, so **Accepted**, **They replied** and **Asked me to stop** can still be
+have not replied or asked not to be contacted, so **Accepted**, **They replied** and **Asked me to stop** can still be
 clicked once no step is waiting. On that person's profile the list opens with them first.
 
 Settings stay where 1.0.0 saved them (`settings.workspaceUrl` and `settings.syncToken` in

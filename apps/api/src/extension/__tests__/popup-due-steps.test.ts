@@ -418,6 +418,32 @@ describe("popup: people recently contacted", () => {
         expect(events()).toEqual([[{ type: "CMF_LINKEDIN_EVENT", leadId: "lead-omar", event: "stop" }]]);
     });
 
+    it("opens no address that is not a LinkedIn profile", async () => {
+        background.CMF_LIST_DUE_STEPS = { ok: true, steps: [], recent: [{ ...invited, profileUrl: "https://evil.example/in/omar-ali" }] };
+
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        expect(button(contacts()[0], "Open profile")).toBeUndefined();
+        expect(button(contacts()[0], "They replied")).toBeDefined();
+    });
+
+    it("calls outreach of an unknown kind a contact", async () => {
+        background.CMF_LIST_DUE_STEPS = { ok: true, steps: [], recent: [{ ...messaged, kind: "contact" }] };
+
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        expect(contacts()[0].textContent).toContain("Contacted ");
+    });
+
+    it("keeps Accepted on a step card that has no invitation date of its own", async () => {
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        button(items()[0], "Accepted")!.click();
+        await settle();
+
+        expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: "CMF_LINKEDIN_EVENT", leadId: "lead-jane", event: "accepted" });
+    });
+
     it("stays hidden when there is nobody to show", async () => {
         background.CMF_LIST_DUE_STEPS = { ok: true, steps: [] };
 
