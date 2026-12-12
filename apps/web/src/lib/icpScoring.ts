@@ -85,7 +85,7 @@ export function clearOrphanedFit(db: RawWriter, teamId: string) {
 }
 
 /** After leads join or leave a campaign: score them against its ICP, or clear the fit an old ICP left. */
-export async function refitMovedLeads(db: typeof prisma, teamId: string, icpId: string | null, leadIds: string[], retry = true): Promise<void> {
+export async function refitMovedLeads(db: typeof prisma, teamId: string, icpId: string | null, leadIds: string[]): Promise<void> {
     if (!leadIds.length) return;
     const icp = icpId ? await db.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true, criteria: true } }) : null;
     if (!icp) {
@@ -97,19 +97,32 @@ export async function refitMovedLeads(db: typeof prisma, teamId: string, icpId: 
         select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
     });
     const written = await db.$transaction(leads.map((lead) => saveIcpFit(db, icp.id, icp.criteria, lead)));
-    if (retry) await refitTurnedDown(db, teamId, icp.id, leads.map((lead) => lead.id), written);
+    await refitTurnedDown(db, teamId, icp.id, leads.map((lead) => lead.id), written);
 }
 
+const LOCKED_CHUNK = 50; // rows stay locked while their scores are written one by one
+
 /**
- * Reads and scores once more the leads whose fit write affected no row (they changed since they were read).
- * `written` holds the row counts in the order of `leadIds`. The caller's own writes are committed by now,
- * so a failure here is logged, not thrown.
+ * Scores again, with their rows locked, the leads whose fit write affected no row (they changed since they
+ * were read). `written` holds the row counts in the order of `leadIds`. The caller's own writes are
+ * committed by now, so a failure here is logged, not thrown.
  */
 export async function refitTurnedDown(db: typeof prisma, teamId: string, icpId: string, leadIds: string[], written: unknown[]): Promise<void> {
     const turnedDown = leadIds.filter((_, i) => written[i] === 0);
-    if (!turnedDown.length) return;
     try {
-        await refitMovedLeads(db, teamId, icpId, turnedDown, false);
+        for (let from = 0; from < turnedDown.length; from += LOCKED_CHUNK) {
+            const ids = turnedDown.slice(from, from + LOCKED_CHUNK);
+            await db.$transaction(async (tx) => {
+                await tx.$queryRaw`SELECT "id" FROM "Lead" WHERE "id" = ANY(${ids}::text[]) AND "teamId" = ${teamId} ORDER BY "id" FOR UPDATE`;
+                const icp = await tx.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true, criteria: true } });
+                if (!icp) return;
+                const leads = await tx.lead.findMany({
+                    where: { id: { in: ids }, teamId },
+                    select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
+                });
+                for (const lead of leads) await saveIcpFit(tx, icp.id, icp.criteria, lead);
+            }, { timeout: 30_000 });
+        }
     } catch (error) {
         console.error("[ICP] scoring a changed lead again failed:", error);
     }

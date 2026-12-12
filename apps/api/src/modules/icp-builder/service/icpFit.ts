@@ -53,14 +53,34 @@ export function clearOrphanedFit(db: RawWriter, teamId: string) {
 }
 
 const CHUNK = 200;
+const LOCKED_CHUNK = 50; // rows stay locked while their scores are written one by one
+
+/** Scores the leads with their rows locked, so no change to a lead can turn its write down. */
+async function scoreLocked(teamId: string, icp: { id: string; criteria: unknown }, leadIds: string[]): Promise<number> {
+    let scored = 0;
+    for (let from = 0; from < leadIds.length; from += LOCKED_CHUNK) {
+        const ids = leadIds.slice(from, from + LOCKED_CHUNK);
+        scored += await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT "id" FROM "Lead" WHERE "id" = ANY(${ids}::text[]) AND "teamId" = ${teamId} ORDER BY "id" FOR UPDATE`;
+            const leads = await tx.lead.findMany({
+                where: { teamId, campaign: { icpId: icp.id }, id: { in: ids } },
+                select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
+            });
+            let saved = 0;
+            for (const lead of leads) saved += await saveIcpFit(tx, icp.id, icp.criteria, lead);
+            return saved;
+        }, { timeout: 30_000 });
+    }
+    return scored;
+}
 
 /**
  * Re-scores the given leads (all of the team's leads in campaigns that use this ICP when no ids
  * are given) after the ICP or the leads' data changed. Returns how many scores were saved. Stops when the
  * criteria are edited meanwhile: the run that edit started scores against the newer ones.
- * A lead whose write is turned down (it changed since it was read) is read and scored once more.
+ * A lead whose write is turned down (it changed since it was read) is scored again with its row locked.
  */
-export async function rescoreIcpLeads(teamId: string, icpId: string, leadIds?: string[], retry = true): Promise<number> {
+export async function rescoreIcpLeads(teamId: string, icpId: string, leadIds?: string[]): Promise<number> {
     const icp = await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true, criteria: true } });
     if (!icp) return 0;
     let scored = 0;
@@ -86,7 +106,7 @@ export async function rescoreIcpLeads(teamId: string, icpId: string, leadIds?: s
         if (leads.length < CHUNK) break;
         after = leads[leads.length - 1]!.id;
     }
-    if (retry && turnedDown.length) scored += await rescoreIcpLeads(teamId, icpId, turnedDown, false);
+    if (turnedDown.length) scored += await scoreLocked(teamId, icp, turnedDown);
     return scored;
 }
 

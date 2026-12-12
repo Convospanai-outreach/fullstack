@@ -4,7 +4,8 @@ const db = vi.hoisted(() => ({
     iCP: { findFirst: vi.fn() },
     lead: { findMany: vi.fn() },
     $executeRaw: vi.fn((strings: string[], ...values: unknown[]) => Promise.resolve({ sql: strings.join("?"), values })),
-    $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn((ops: any) => (typeof ops === "function" ? ops(db) : Promise.all(ops))),
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
 
@@ -96,16 +97,21 @@ describe("re-scoring while the data changes", () => {
 
     it("reads a lead again, once, when its write is turned down", async () => {
         table(() => rows.slice(0, 2));
-        db.$transaction.mockResolvedValueOnce([1, 0] as never).mockResolvedValueOnce([0] as never);
+        db.$transaction.mockResolvedValueOnce([1, 0] as never);
+        db.$executeRaw.mockResolvedValue(0 as never);
         expect(await rescoreIcpLeads("team-a", "icp-1")).toBe(1); // the refused write is not counted
         expect(db.lead.findMany).toHaveBeenCalledTimes(2);
         expect(db.lead.findMany.mock.calls[1]![0].where.id).toEqual({ in: ["l001"] });
     });
 
-    it("counts a lead whose second write is saved", async () => {
+    it("scores a turned-down lead with its row locked, so a later change cannot refuse it again", async () => {
         table(() => rows.slice(0, 2));
-        db.$transaction.mockResolvedValueOnce([1, 0] as never).mockResolvedValueOnce([1] as never);
+        db.$transaction.mockResolvedValueOnce([1, 0] as never);
+        db.$executeRaw.mockResolvedValue(1 as never);
         expect(await rescoreIcpLeads("team-a", "icp-1")).toBe(2);
+        expect(sqlOf(db.$queryRaw.mock.calls[0]!)).toContain("FOR UPDATE");
+        expect(db.$queryRaw.mock.calls[0]).toContainEqual(["l001"]);
+        expect(db.$queryRaw.mock.invocationCallOrder[0]!).toBeLessThan(db.lead.findMany.mock.invocationCallOrder[1]!);
     });
 
     it("writes only while the scored lead fields are still what was read", () => {

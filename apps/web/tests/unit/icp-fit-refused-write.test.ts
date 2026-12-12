@@ -8,6 +8,7 @@ const { db } = vi.hoisted(() => ({
         lead: { findMany: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
         activity: { create: vi.fn() },
         $executeRaw: vi.fn(),
+        $queryRaw: vi.fn(),
         $transaction: vi.fn(),
     },
 }));
@@ -28,15 +29,17 @@ beforeEach(() => {
 });
 
 describe("web: a turned-down fit write", () => {
-    it("is read and scored once more, and only once", async () => {
-        db.$transaction.mockResolvedValueOnce([1, 0]).mockResolvedValueOnce([0]);
+    it("is read and scored once more with its row locked", async () => {
+        db.$transaction.mockResolvedValueOnce([1, 0]).mockImplementationOnce(async (run: (tx: typeof db) => unknown) => run(db));
         await refitMovedLeads(db as never, "team-1", "icp-1", ["lead-1", "lead-2"]);
         expect(db.$transaction).toHaveBeenCalledTimes(2);
         expect(db.lead.findMany.mock.calls[1]![0].where.id).toEqual({ in: ["lead-2"] });
+        expect((db.$queryRaw.mock.calls[0]![0] as string[]).join("?")).toContain("FOR UPDATE");
+        expect(db.$queryRaw.mock.invocationCallOrder[0]!).toBeLessThan(db.lead.findMany.mock.invocationCallOrder[1]!);
     });
 
     it("is retried after leads are added to a campaign", async () => {
-        db.$transaction.mockResolvedValueOnce([{ count: 2 }, 0, 1]).mockResolvedValueOnce([1]);
+        db.$transaction.mockResolvedValueOnce([{ count: 2 }, 0, 1]).mockImplementationOnce(async (run: (tx: typeof db) => unknown) => run(db));
         await CampaignService.addLeadsToCampaign("campaign-1", ["lead-1", "lead-2"], "team-1");
         expect(db.lead.findMany.mock.calls[1]![0].where.id).toEqual({ in: ["lead-1"] });
     });
