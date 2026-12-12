@@ -30,11 +30,15 @@ export function canInviteRole(inviterRole: string | null, role: UserRole): boole
  */
 export function accountCanJoin(accountRole: string, inviteRole: string, hasOtherTeam: boolean): boolean {
     const ordinary = accountRole === UserRole.SALES_USER || accountRole === UserRole.VIEWER;
-    const workspaceRole = ordinary || accountRole === UserRole.ORG_ADMIN || accountRole === UserRole.CALLER;
+    const workspaceRole = ordinary || ([
+        UserRole.ORG_ADMIN, UserRole.CALLER, UserRole.SALES_MANAGER, UserRole.COMPLIANCE_OFFICER,
+    ] as string[]).includes(accountRole);
     if (!hasOtherTeam) return workspaceRole;
     if (ordinary) return inviteRole !== UserRole.CALLER;
     return workspaceRole && accountRole === inviteRole;
 }
+
+class SeatTaken extends Error {}
 
 // An invitation may create or refresh a pending seat, never change one someone already holds
 // (or an owner's seat reserved for a founder).
@@ -163,10 +167,12 @@ export async function inviteTeammates(input: {
                     data: { status: "revoked" }
                 });
                 if (existingMember) {
-                    await tx.teamMember.update({
-                        where: { id: existingMember.id },
+                    // Conditional, because the seat may have been claimed since it was read.
+                    const refreshed = await tx.teamMember.updateMany({
+                        where: { id: existingMember.id, status: "invited", userId: null },
                         data: { role: teamRole, status: "invited" }
                     });
+                    if (!refreshed.count) throw new SeatTaken("Already a member of this team");
                 } else {
                     await tx.teamMember.create({
                         data: { teamId, email, role: teamRole, status: "invited" }
@@ -199,6 +205,7 @@ export async function inviteTeammates(input: {
 
             return { email, ok: true, inviteLink, emailed };
         } catch (error: any) {
+            if (error instanceof SeatTaken) return { email, ok: false, error: error.message };
             console.error("[Invitations] Failed to create invite:", error);
             const detail = hideErrors ? "Couldn't create this invitation. Try again." : error?.message;
             return { email, ok: false, error: detail || "Failed to create invite" };

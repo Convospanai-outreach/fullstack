@@ -41,6 +41,16 @@ export default function AcceptInvitePage() {
                 body: JSON.stringify({ token }),
             });
             if (res.ok) {
+                // Joining can change the account's role; refresh the session before leaving. A failure
+                // here only delays that, so it doesn't stop the redirect.
+                try {
+                    const { csrfToken } = await (await fetch("/api/auth/csrf")).json();
+                    await fetch("/api/auth/session", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ csrfToken, data: {} }),
+                    });
+                } catch {}
                 window.location.assign("/dashboard");
                 return;
             }

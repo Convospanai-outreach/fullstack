@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
     const { prisma } = await import("@/lib/db");
     const user = await prisma.user.findUnique({
         where: { id: userId },
-        select: { email: true, emailVerified: true, enterpriseRole: true },
+        select: { email: true, emailVerified: true },
     });
     const email = invitation.email.toLowerCase();
     if (!user?.emailVerified || user.email.toLowerCase() !== email) {
@@ -87,34 +87,43 @@ export async function POST(req: NextRequest) {
 
     const { teamId } = invitation;
     try {
-        const member = await prisma.teamMember.findFirst({ where: { teamId, userId, status: "active" }, select: { id: true } });
-        if (!member) {
-            await prisma.$transaction(async (tx: any) => {
-                // Same lock as password onboarding, so two requests can't both apply an invitation.
-                await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
-                const hasOtherTeam = (await tx.teamMember.count({ where: { userId, teamId: { not: teamId } } })) > 0;
-                if (!accountCanJoin(user.enterpriseRole, invitation.role, hasOtherTeam)) {
-                    throw new Refused("Your account can't join with this role. Ask for a different invitation.");
-                }
+        await prisma.$transaction(async (tx: any) => {
+            // Same lock as password onboarding. Everything below is read after it, because another
+            // join for this account may have just changed its role or taken this seat.
+            await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+            if (await tx.teamMember.findFirst({ where: { teamId, userId, status: "active" }, select: { id: true } })) return;
 
-                const now = new Date();
-                const claim = await tx.userInvitation.updateMany({
-                    where: { id: invitation.id, status: "pending", expiresAt: { gt: now } },
-                    data: { status: "accepted", acceptedAt: now },
-                });
-                // The pending member row is the seat that was checked when the invitation was sent.
-                const seat = await tx.teamMember.updateMany({
-                    where: { teamId, email: sameEmail(email), status: "invited" },
-                    data: { userId, status: "active" },
-                });
-                if (!claim.count || !seat.count) throw new Refused(CLOSED);
+            const account = await tx.user.findUnique({ where: { id: userId }, select: { enterpriseRole: true } });
+            const hasOtherTeam = (await tx.teamMember.count({ where: { userId, teamId: { not: teamId } } })) > 0;
+            if (!account || !accountCanJoin(account.enterpriseRole, invitation.role, hasOtherTeam)) {
+                throw new Refused("Your account can't join with this role. Ask for a different invitation.");
+            }
 
-                if (!hasOtherTeam) {
-                    await tx.user.update({ where: { id: userId }, data: { enterpriseRole: invitation.role } });
-                }
+            // An older link may carry a higher role than the seat now waiting.
+            const latest = await tx.userInvitation.findFirst({
+                where: { teamId, email: sameEmail(email), status: "pending" },
+                orderBy: { createdAt: "desc" },
+                select: { id: true },
             });
-            forgetUserAccess(userId);
-        }
+            if (latest?.id !== invitation.id) throw new Refused(CLOSED);
+
+            const now = new Date();
+            const claim = await tx.userInvitation.updateMany({
+                where: { id: invitation.id, status: "pending", expiresAt: { gt: now } },
+                data: { status: "accepted", acceptedAt: now },
+            });
+            // The pending member row is the seat that was checked when the invitation was sent.
+            const seat = await tx.teamMember.updateMany({
+                where: { teamId, email: sameEmail(email), status: "invited" },
+                data: { userId, status: "active" },
+            });
+            if (!claim.count || !seat.count) throw new Refused(CLOSED);
+
+            if (!hasOtherTeam) {
+                await tx.user.update({ where: { id: userId }, data: { enterpriseRole: invitation.role } });
+            }
+        });
+        forgetUserAccess(userId);
     } catch (e) {
         if (e instanceof Refused) return NextResponse.json({ error: e.message }, { status: 409 });
         console.error("[Invitations] Failed to accept:", e);

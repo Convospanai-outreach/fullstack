@@ -73,6 +73,7 @@ import { GET as preview, POST as accept } from "../accept/route";
 import { provisionUserTeam } from "@/lib/passwordOnboarding";
 import { syncGoogleUserToApp } from "@/lib/googleOnboarding";
 import { checkSeatsAvailable } from "@/lib/teamSeats";
+import { accountCanJoin } from "@/lib/teamInvites";
 
 const NEW = "new.hire@acme.test";
 
@@ -222,6 +223,47 @@ describe("an existing account accepting an invitation", () => {
         expect(db.userInvitation[0].status).toBe("pending");
     });
 
+    it("checks the role as it stands once the account is locked", async () => {
+        account("SALES_USER");
+        const token = await inviteToken();
+        const lock = vi.spyOn(mockPrisma, "$queryRaw").mockImplementationOnce(async () => {
+            db.user.find((u) => u.id === "other")!.enterpriseRole = "ORG_ADMIN";
+            return [];
+        });
+
+        expect((await join(token)).status).toBe(409);
+        lock.mockRestore();
+        expect(seat().status).toBe("invited");
+    });
+
+    it("succeeds when another request joined while this one waited", async () => {
+        account("SALES_USER");
+        const token = await inviteToken();
+        const lock = vi.spyOn(mockPrisma, "$queryRaw").mockImplementationOnce(async () => {
+            Object.assign(seat(), { userId: "other", status: "active" });
+            return [];
+        });
+
+        expect((await join(token)).status).toBe(200);
+        lock.mockRestore();
+    });
+
+    it("refuses an older link once a newer invitation exists", async () => {
+        account("SALES_USER");
+        const token = await inviteToken("ORG_ADMIN");
+        // The admin page's single invite leaves the earlier link pending.
+        db.userInvitation.push({ ...db.userInvitation[0], id: "newer", tokenHash: "other-hash", role: "VIEWER" });
+
+        expect((await join(token)).status).toBe(409);
+        expect(seat().status).toBe("invited");
+    });
+
+    it("lets a workspace role join only with that same role", () => {
+        expect(accountCanJoin("SALES_MANAGER", "SALES_MANAGER", true)).toBe(true);
+        expect(accountCanJoin("COMPLIANCE_OFFICER", "SALES_USER", true)).toBe(false);
+        expect(accountCanJoin("SYSTEM_ADMIN", "SYSTEM_ADMIN", true)).toBe(false);
+    });
+
     it("refuses someone signed in with a different address", async () => {
         account("SALES_USER");
         const token = await inviteToken();
@@ -292,6 +334,21 @@ describe("replacing and checking invitations", () => {
 
         expect(results[0].ok).toBe(false);
         expect(db.userInvitation).toHaveLength(0);
+    });
+
+    it("leaves a seat alone when it is claimed while being invited again", async () => {
+        await invite([NEW]);
+        const row = db.teamMember.find((m) => m.email === NEW)!;
+        const race = vi.spyOn(mockPrisma, "$transaction").mockImplementationOnce(async (run: any) => {
+            Object.assign(row, { userId: "hire", status: "active" });
+            return run(mockPrisma);
+        });
+
+        const { results } = await (await invite([NEW], "ORG_ADMIN")).json();
+        race.mockRestore();
+
+        expect(results[0]).toEqual({ email: NEW, ok: false, error: "Already a member of this team" });
+        expect(row).toMatchObject({ status: "active", role: "member" });
     });
 
     it("does not pass database errors on to the inviter", async () => {

@@ -193,7 +193,10 @@ export const authOptions: NextAuthOptions = {
             }
             return session;
         },
-        jwt: async ({ token, user }) => {
+        jwt: async ({ token, user, trigger }) => {
+            // A session update only asks for a re-read: claims always come from the database below.
+            if (trigger === "update") token.claimsRefreshedAt = 0;
+
             if (user) {
                 token.id = user.id;
                 token.claimsRefreshedAt = 0;
