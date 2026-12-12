@@ -7,7 +7,11 @@ const { mockPrisma, mockVerifySvixSignature, mockDecryptCredential, mockAdvanceL
         emailEvent: { create: vi.fn(), findUnique: vi.fn() },
         message: { create: vi.fn() },
         suppressionEntry: { upsert: vi.fn() },
-        lead: { update: vi.fn() },
+        lead: { update: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
+        campaignSequence: {}, sequenceStep: {},
+        sequenceEnrollment: { updateMany: vi.fn(async () => ({ count: 0 })) },
+        sequenceStepRun: { updateMany: vi.fn(async () => ({ count: 0 })) },
+        task: { updateMany: vi.fn(async () => ({ count: 0 })) },
         // Runs the callback against the same mocks, so a rejection inside it propagates.
         $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(mockPrisma)),
     },
@@ -71,6 +75,7 @@ describe("POST /webhooks/resend - email.opened idempotency", () => {
         });
         mockDecryptCredential.mockResolvedValue("webhook-secret");
         mockVerifySvixSignature.mockReturnValue(true);
+        mockPrisma.lead.findMany.mockResolvedValue([]);
         mockPrisma.emailEvent.create.mockResolvedValue({});
         mockAdvanceLeadAfterEmailOpened.mockResolvedValue(undefined);
         mockAdvanceLeadAfterEmailClicked.mockResolvedValue(undefined);
@@ -455,6 +460,39 @@ describe("POST /webhooks/resend - failed side effects are retried, not lost", ()
 
         expect(mockPrisma.suppressionEntry.upsert).not.toHaveBeenCalled();
         expect(mockPrisma.lead.update).not.toHaveBeenCalled();
+    });
+
+    it("stops the lead's sequences on a spam complaint", async () => {
+        const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
+        const stop = vi.spyOn(SequenceService, "stopEnrollmentsForLead").mockResolvedValue({ stopped: 1 });
+
+        await POST(request({ type: "email.complained", data: { email_id: "provider-1", to: ["Lead@Example.com"] } }));
+
+        expect(stop).toHaveBeenCalledWith("team-1", expect.any(String), "EXIT_SUPPRESSED");
+        stop.mockRestore();
+    });
+
+    it("stops the team's other records of the same address too", async () => {
+        const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
+        const stop = vi.spyOn(SequenceService, "stopEnrollmentsForLead").mockResolvedValue({ stopped: 1 });
+        mockPrisma.lead.findMany.mockResolvedValueOnce([{ id: "lead-2" }]);
+
+        await POST(request({ type: "email.complained", data: { email_id: "provider-1", to: ["Lead@Example.com"] } }));
+
+        expect(mockPrisma.lead.findMany.mock.calls[0]![0].where.teamId).toBe("team-1");
+        expect(mockPrisma.lead.updateMany).toHaveBeenCalledWith({ where: { teamId: "team-1", id: { in: ["lead-2"] } }, data: { status: "OPT_OUT" } });
+        expect(stop.mock.calls.map((call) => call[1])).toEqual(["lead-1", "lead-2"]);
+        stop.mockRestore();
+    });
+
+    it("answers 500 when the sequences can't be stopped, so the complaint is delivered again", async () => {
+        const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
+        const stop = vi.spyOn(SequenceService, "stopEnrollmentsForLead").mockRejectedValue(new Error("connection reset"));
+
+        const response = await POST(request({ type: "email.complained", data: { email_id: "provider-1", to: ["Lead@Example.com"] } }));
+
+        expect(response.status).toBe(500);
+        stop.mockRestore();
     });
 
     it("answers 500 when the complaint's opt-out update fails, but not when the lead is gone", async () => {
