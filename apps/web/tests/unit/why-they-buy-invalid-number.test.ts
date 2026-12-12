@@ -25,5 +25,7 @@ describe("whyTheyBuyError on unreadable numbers", () => {
     it("stops a number too large to keep, and reloads any saved number in a form it accepts", () => {
         expect(whyTheyBuyError({ ...EMPTY_WHY_THEY_BUY, dealValue: "9".repeat(400) })).toContain("number");
         expect(whyTheyBuyError(whyTheyBuyForm({ revenue: { min: 1e21 }, dealValue: 5e-7 }))).toBeNull();
+        expect(whyTheyBuyForm({ dealValue: 1e-21 }).dealValue).toBe("0.000000000000000000001");
+        expect(whyTheyBuyForm({ dealValue: 0.1 }).dealValue).toBe("0.1");
     });
 });

@@ -254,7 +254,13 @@ export function leadFactsFrom(lead: { jobTitle?: string | null; location?: strin
     if (employees !== undefined) facts.employees = employees;
     if (revenue !== undefined) facts.revenue = revenue;
     if (signals && typeof signals === "object") facts.signals = signals as StoredWebsiteSignals["values"];
-    if (Array.isArray(website?.targetRoles)) facts.signalRoles = website.targetRoles.filter((r): r is string => typeof r === "string");
+    const roles: unknown = website?.targetRoles;
+    if (Array.isArray(roles) && roles.every((r) => typeof r === "string")) facts.signalRoles = roles;
+    else if (roles !== undefined && facts.signals) {
+        // Unreadable roles: we cannot tell whose hiring this is.
+        const { hiring_open_roles: _unknownRoles, ...rest } = facts.signals;
+        facts.signals = rest;
+    }
     return facts;
 }
 

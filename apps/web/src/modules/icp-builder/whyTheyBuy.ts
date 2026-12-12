@@ -52,7 +52,7 @@ function range(min: string, max: string): Range | undefined {
 }
 
 // Never exponent notation: the form's own check would reject it.
-const text = (n: number | undefined) => (n === undefined ? "" : n.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 }));
+const text = (n: number | undefined) => (n === undefined ? "" : n.toLocaleString("en-US", { useGrouping: false, maximumSignificantDigits: 21 }));
 
 const NUMBER_FIELDS = [
     ["revenueMin", "Annual revenue"],

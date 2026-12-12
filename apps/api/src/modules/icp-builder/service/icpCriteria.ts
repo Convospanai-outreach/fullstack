@@ -3,7 +3,7 @@
 // companySizes }, and the lead matcher reads { industries, jobTitles, companySize: {min,max} }.
 // Pure, no database import, so prompt builders can use it. The key names live in packages/db/icpFit.ts.
 
-import { parseSizeBands, readIcpProfile, textList } from "../../../../../../packages/db/icpFit";
+import { readIcpProfile, textList } from "../../../../../../packages/db/icpFit";
 
 export { readIcpProfile };
 
@@ -24,8 +24,10 @@ export interface IcpFacts {
 
 // Rebuilt from the numbers, so nothing else in the saved text reaches a prompt.
 function sizeFromText(value: unknown): string | undefined {
-    const r = typeof value === "string" ? parseSizeBands([value]) : undefined;
-    return r ? `${r.min}${r.max === undefined ? "+" : `-${r.max}`} employees` : undefined;
+    if (typeof value !== "string") return undefined;
+    const { employees, employeeBands } = readIcpProfile({ companySize: value });
+    const bands = employeeBands ?? (employees ? [employees] : []);
+    return bands.map((r) => `${r.min}${r.max === undefined ? "+" : `-${r.max}`} employees`).join(", ") || undefined;
 }
 
 export function readIcpCriteria(criteria: unknown): IcpFacts {
