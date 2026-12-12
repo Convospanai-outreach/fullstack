@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockPrisma } = vi.hoisted(() => ({
     mockPrisma: {
+        $executeRaw: vi.fn(),
         iCP: {
             findFirst: vi.fn(),
             updateMany: vi.fn(),

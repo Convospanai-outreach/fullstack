@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
 import { deleteLeads, LeadDeleteBlockedError } from "@/lib/crm/deleteLeads";
 import { internalErrorMessage } from "@/lib/internalError";
+import { rescoreIcpLeads } from "@/modules/icp-builder/service/icpFit";
 
 // Same allowlist as routes/leads/[id]/route.ts - system-managed fields
 // (pipelineState, intentScore, leadScore, isEnriched, wonAt/lostAt,
@@ -78,6 +79,12 @@ export async function PATCH(
             where: { id, teamId: auth.teamId },
             data
         });
+
+        // The stored score follows an edit to what it is made from.
+        if (("jobTitle" in data || "location" in data) && lead.campaignId) {
+            const campaign = await prisma.campaign.findFirst({ where: { id: lead.campaignId, teamId: auth.teamId }, select: { icpId: true } });
+            if (campaign?.icpId) await rescoreIcpLeads(auth.teamId, campaign.icpId, [id]);
+        }
 
         return NextResponse.json(lead);
     } catch (error: any) {

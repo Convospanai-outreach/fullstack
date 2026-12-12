@@ -4,8 +4,11 @@ const { mockAuthorizeApiKey, mockPrisma } = vi.hoisted(() => ({
     mockAuthorizeApiKey: vi.fn(),
     mockPrisma: {
         lead: { update: vi.fn() },
+        campaign: { findFirst: vi.fn() },
     },
 }));
+const rescore = vi.hoisted(() => vi.fn());
+vi.mock("@/modules/icp-builder/service/icpFit", () => ({ rescoreIcpLeads: rescore }));
 
 vi.mock("@/lib/apiAuth", () => ({ authorizeApiKey: mockAuthorizeApiKey }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
@@ -62,5 +65,16 @@ describe("PATCH /v1/leads/[id] - field allowlisting", () => {
             where: { id: "lead-1", teamId: "team-a" },
             data: { fullName: "New Name", value: 500 },
         });
+    });
+});
+
+describe("PATCH /v1/leads/[id] - ICP fit", () => {
+    it("rescores the lead when a field the score reads changes", async () => {
+        vi.clearAllMocks();
+        mockAuthorizeApiKey.mockResolvedValue(apiKeyAuth());
+        mockPrisma.lead.update.mockResolvedValue({ id: "lead-1", campaignId: "c1" });
+        mockPrisma.campaign.findFirst.mockResolvedValue({ icpId: "icp-1" });
+        await PATCH(jsonRequest({ jobTitle: "CFO" }), params("lead-1"));
+        expect(rescore).toHaveBeenCalledWith("team-a", "icp-1", ["lead-1"]);
     });
 });

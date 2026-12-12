@@ -3,7 +3,7 @@
 // companySizes }, and the lead matcher reads { industries, jobTitles, companySize: {min,max} }.
 // Pure, no database import, so prompt builders can use it. The key names live in packages/db/icpFit.ts.
 
-import { readIcpProfile, textList } from "../../../../../../packages/db/icpFit";
+import { parseSizeBands, readIcpProfile, textList } from "../../../../../../packages/db/icpFit";
 
 export { readIcpProfile };
 
@@ -26,7 +26,7 @@ export function readIcpCriteria(criteria: unknown): IcpFacts {
     const c = (criteria && typeof criteria === "object" && !Array.isArray(criteria) ? criteria : {}) as Record<string, unknown>;
     const s = c["companySize"] as { min?: unknown; max?: unknown } | undefined;
     const sizeList = first(c, ["size", "companySizes"], 3);
-    const size = s && typeof s === "object" && typeof s.min === "number" && typeof s.max === "number" ? `${s.min}-${s.max} employees` : sizeList.length ? sizeList.join(", ") : undefined;
+    const size = s && typeof s === "object" && typeof s.min === "number" && typeof s.max === "number" ? `${s.min}-${s.max} employees` : sizeList.length ? sizeList.join(", ") : typeof c["companySize"] === "string" && parseSizeBands([c["companySize"]]) ? c["companySize"].trim() : undefined;
     const { industries, roles, geographies } = readIcpProfile(c);
     return { industries, roles, ...(size ? { size } : {}), geographies };
 }

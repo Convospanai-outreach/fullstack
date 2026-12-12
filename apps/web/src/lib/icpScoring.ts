@@ -62,7 +62,17 @@ export function clearIcpFit(db: RawWriter, teamId: string, leadIds: string[]) {
         UPDATE "Lead"
         SET "enrichedData" = CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb - 'icpFit' ELSE "enrichedData" END,
             "icpFitScore" = NULL
-        WHERE "teamId" = ${teamId} AND "id" = ANY(${leadIds}::text[])`;
+        WHERE "teamId" = ${teamId} AND "id" = ANY(${leadIds}::text[])
+          AND NOT EXISTS (SELECT 1 FROM "Campaign" c WHERE c."id" = "Lead"."campaignId" AND c."icpId" IS NOT NULL)`;
+}
+
+/** After a campaign or ICP is deleted: removes the fit of leads that no longer have an ICP to be scored against. */
+export function clearOrphanedFit(db: RawWriter, teamId: string) {
+    return db.$executeRaw`
+        UPDATE "Lead"
+        SET "enrichedData" = "enrichedData"::jsonb - 'icpFit', "icpFitScore" = NULL
+        WHERE "teamId" = ${teamId} AND jsonb_exists("enrichedData"::jsonb, 'icpFit')
+          AND NOT EXISTS (SELECT 1 FROM "Campaign" c WHERE c."id" = "Lead"."campaignId" AND c."icpId" IS NOT NULL)`;
 }
 
 /** After leads join or leave a campaign: score them against its ICP, or clear the fit an old ICP left. */
