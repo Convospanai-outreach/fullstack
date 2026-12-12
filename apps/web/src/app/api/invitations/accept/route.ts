@@ -2,9 +2,34 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { sameEmail } from "@/lib/crm/emailMatch";
-import { findValidInvitation } from "@/lib/invitations";
+import { findValidInvitation, hashInviteToken } from "@/lib/invitations";
 import { accountCanJoin } from "@/lib/teamInvites";
 import { forgetUserAccess } from "@/lib/userAccess";
+
+// A password sign-in applies a waiting invitation by itself, so the person who follows the link back
+// here may find it already used: by them.
+async function alreadyJoined(token: string) {
+    const userId = (await getServerSession(authOptions))?.user?.id;
+    if (!userId) return null;
+    const { prisma } = await import("@/lib/db");
+    const invitation = await prisma.userInvitation.findUnique({
+        where: { tokenHash: hashInviteToken(token) },
+        select: { status: true, email: true, teamId: true, team: { select: { name: true } } },
+    });
+    if (invitation?.status !== "accepted") return null;
+    const member = await prisma.teamMember.findFirst({
+        where: { teamId: invitation.teamId, userId, status: "active", email: sameEmail(invitation.email) },
+        select: { id: true },
+    });
+    return member ? { teamId: invitation.teamId, teamName: invitation.team.name } : null;
+}
+
+function joinedResponse(teamId: string) {
+    const response = NextResponse.json({ joined: true, teamId });
+    // Opens the joined workspace. Readable by script because the workspace switcher reads it.
+    response.headers.append("Set-Cookie", `convo-workspace-id=${teamId}; Path=/; Max-Age=31536000; SameSite=Lax`);
+    return response;
+}
 
 export async function GET(req: NextRequest) {
     const token = req.nextUrl.searchParams.get("token") || "";
@@ -14,6 +39,8 @@ export async function GET(req: NextRequest) {
 
     const { invitation, error } = await findValidInvitation(token);
     if (!invitation) {
+        const joined = await alreadyJoined(token);
+        if (joined) return NextResponse.json({ valid: false, joinedTeam: joined.teamName });
         return NextResponse.json({ valid: false, error }, { status: 400 });
     }
 
@@ -41,9 +68,11 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => null);
-    const { invitation, error } = await findValidInvitation(typeof body?.token === "string" ? body.token : "");
+    const token = typeof body?.token === "string" ? body.token : "";
+    const { invitation, error } = await findValidInvitation(token);
     if (!invitation) {
-        return NextResponse.json({ error }, { status: 400 });
+        const joined = await alreadyJoined(token);
+        return joined ? joinedResponse(joined.teamId) : NextResponse.json({ error }, { status: 400 });
     }
 
     const { prisma } = await import("@/lib/db");
@@ -92,8 +121,5 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Couldn't join the team. Try again." }, { status: 500 });
     }
 
-    const response = NextResponse.json({ joined: true, teamId });
-    // Opens the joined workspace. Readable by script because the workspace switcher reads it.
-    response.cookies.set("convo-workspace-id", teamId, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
-    return response;
+    return joinedResponse(teamId);
 }

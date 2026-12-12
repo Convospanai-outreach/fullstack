@@ -69,7 +69,9 @@ export function WorkspaceSwitcher() {
     const switchTeam = (teamId: string) => {
         // Set cookie
         document.cookie = `convo-workspace-id=${teamId}; path=/; max-age=31536000; SameSite=Lax`;
-        window.location.reload(); // Refresh to update server context
+        // Refresh to update server context. Only once the cookie reads back, so a browser that
+        // won't store it can't reload forever.
+        if (document.cookie.split("; ").includes(`convo-workspace-id=${teamId}`)) window.location.reload();
     };
 
     if (loading) {

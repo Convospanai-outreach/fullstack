@@ -16,12 +16,13 @@ export default function AcceptInvitePage() {
     const searchParams = useSearchParams();
     const token = searchParams.get("token") || "";
 
-    const [status, setStatus] = useState<"loading" | "valid" | "invalid">("loading");
+    const [status, setStatus] = useState<"loading" | "valid" | "joined" | "invalid">("loading");
     const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
     const [error, setError] = useState("");
     const [signedInAs, setSignedInAs] = useState<string | null>(null);
     const [joining, setJoining] = useState(false);
     const [joinError, setJoinError] = useState("");
+    const [joinedTeam, setJoinedTeam] = useState("");
 
     useEffect(() => {
         fetch("/api/auth/session")
@@ -64,6 +65,9 @@ export default function AcceptInvitePage() {
                 if (data.valid) {
                     setInvitation(data.invitation);
                     setStatus("valid");
+                } else if (data.joinedTeam) {
+                    setJoinedTeam(data.joinedTeam);
+                    setStatus("joined");
                 } else {
                     setError(data.error || "This invite link is no longer valid.");
                     setStatus("invalid");
@@ -97,6 +101,21 @@ export default function AcceptInvitePage() {
                             >
                                 Go to login
                             </Link>
+                        </>
+                    )}
+
+                    {status === "joined" && (
+                        <>
+                            <p className="text-sm text-muted-foreground">You&apos;re in {joinedTeam}.</p>
+                            <button
+                                type="button"
+                                onClick={join}
+                                disabled={joining}
+                                className="mt-4 inline-block rounded-none bg-card border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent disabled:opacity-50"
+                            >
+                                Open dashboard
+                            </button>
+                            {joinError && <p className="mt-3 text-sm text-destructive">{joinError}</p>}
                         </>
                     )}
 

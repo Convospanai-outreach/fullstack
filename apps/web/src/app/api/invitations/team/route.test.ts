@@ -69,7 +69,7 @@ vi.mock("@/lib/sso/oidc", () => ({ isSsoEnforcedForEmail: async () => false }));
 vi.mock("@/lib/referrals", () => ({ bindTeamReferral: vi.fn(), usableReferralClickId: async () => null }));
 
 import { POST } from "./route";
-import { POST as accept } from "../accept/route";
+import { GET as preview, POST as accept } from "../accept/route";
 import { provisionUserTeam } from "@/lib/passwordOnboarding";
 import { syncGoogleUserToApp } from "@/lib/googleOnboarding";
 import { checkSeatsAvailable } from "@/lib/teamSeats";
@@ -185,6 +185,7 @@ describe("an existing account accepting an invitation", () => {
 
         expect(res.status).toBe(200);
         expect(res.headers.get("set-cookie")).toContain("convo-workspace-id=team-a");
+        expect(res.headers.get("set-cookie")).not.toContain("HttpOnly");
         expect(seat()).toMatchObject({ userId: "other", status: "active", role: "admin" });
         expect(db.user.find((u) => u.id === "other")!.enterpriseRole).toBe("SALES_USER");
     });
@@ -238,12 +239,26 @@ describe("an existing account accepting an invitation", () => {
         expect((await join(token)).status).toBe(401);
     });
 
-    it("cannot use a link twice", async () => {
+    it("reports success when the same person follows a used link", async () => {
         account("SALES_USER");
         const token = await inviteToken();
         await join(token);
 
+        expect((await join(token)).status).toBe(200);
+        mockSession.mockResolvedValue({ user: { id: "actor" } });
         expect((await join(token)).status).toBe(400);
+    });
+
+    it("shows a password account as joined after sign-in applied the invitation", async () => {
+        account("SALES_USER", false);
+        const token = await inviteToken();
+        await provisionUserTeam(NEW);
+
+        const url = `http://localhost/api/invitations/accept?token=${token}`;
+        const shown = await preview(Object.assign(new Request(url), { nextUrl: new URL(url) }) as any);
+
+        expect(await shown.json()).toEqual({ valid: false, joinedTeam: "Acme" });
+        expect((await join(token)).status).toBe(200);
     });
 });
 
