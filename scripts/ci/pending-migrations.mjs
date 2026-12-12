@@ -35,9 +35,12 @@ export function pendingMigrationFiles({ output, exitCode, dir, exists = fs.exist
     const diverged = output
       .replaceAll("\r\n", "\n")
       .match(
-        /The migrations? have not yet been applied:\n([^\n]+(?:\n[^\n]+)*)\n\nThe migrations? from the database are not found locally in prisma\/migrations:\n([\s\S]+)$/,
+        /The migrations? have not yet been applied:\n([^\n]+(?:\n[^\n]+)*)\n\nThe migration(s?) from the database are not found locally in prisma\/migrations:\n([\s\S]+)$/,
       );
-    if (exitCode !== 1 || !diverged || !names(diverged[2]).every((name) => KNOWN_DATABASE_ONLY.has(name))) {
+    // Prisma says "migrations" only for two or more, so a heading that disagrees with the list means it was cut.
+    const dbOnly = diverged ? names(diverged[3]) : [];
+    const complete = dbOnly.length > 0 && (diverged[2] === "s") === dbOnly.length > 1;
+    if (exitCode !== 1 || !complete || !dbOnly.every((name) => KNOWN_DATABASE_ONLY.has(name))) {
       fail("the local migration history and the database history differ; a person has to look");
     }
     return files(diverged[1]);

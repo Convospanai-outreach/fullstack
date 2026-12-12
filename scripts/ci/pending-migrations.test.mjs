@@ -116,6 +116,19 @@ test("a diverged history cut short, or without a failing exit, stops the deploy"
   }
 });
 
+test("a database-only list cut short stops the deploy", () => {
+  const one = diverged(["20261210000000_a"], [KNOWN]);
+  const two = diverged(["20261210000000_a"], [KNOWN, "20261209000000_applied_by_hand"]);
+  for (const output of [
+    // Nothing after the heading.
+    one.slice(0, one.indexOf(KNOWN)) + "\n",
+    // Plural heading, but only the first of the rows arrived.
+    two.slice(0, two.indexOf("20261209000000_applied_by_hand")),
+  ]) {
+    assert.throws(() => pendingMigrationFiles({ output, exitCode: 1, dir: DIR, exists: onDisk }), /a person has to look/, output);
+  }
+});
+
 test("a pending file missing behind the known row stops the deploy", () => {
   const output = diverged(["20261210000000_a"], [KNOWN]);
   assert.throws(() => pendingMigrationFiles({ output, exitCode: 1, dir: DIR, exists: () => false }), /20261210000000_a/);
