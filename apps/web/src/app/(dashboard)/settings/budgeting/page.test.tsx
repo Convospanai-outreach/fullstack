@@ -59,7 +59,41 @@ describe("Usage page", () => {
 
         await act(async () => retry()!.click());
 
-        expect(container.textContent).toContain("1,250");
+        expect(container.textContent).toContain((1250).toLocaleString());
         expect(container.textContent).not.toContain("Couldn't load");
+    });
+
+    it("offers no top-up before the balance is known", async () => {
+        vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+        await act(async () => root.render(<UsagePage />));
+
+        expect(topUp()).toBeNull();
+    });
+
+    it("offers no top-up after a failed load", async () => {
+        await render({ status: 500 });
+
+        expect(topUp()).toBeNull();
+    });
+
+    it("keeps focus on the retry button while retrying and after a second failure", async () => {
+        await render({ status: 500 });
+        let finish!: (value: unknown) => void;
+        const fetchMock = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+        vi.stubGlobal("fetch", fetchMock);
+        const button = retry()!;
+        button.focus();
+
+        await act(async () => button.click());
+        await act(async () => button.click());
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(button.textContent).toBe("Trying again…");
+        expect(document.activeElement).toBe(button);
+
+        await act(async () => finish({ ok: false, status: 500 }));
+
+        expect(button.textContent).toBe("Try again");
+        expect(document.activeElement).toBe(button);
     });
 });
