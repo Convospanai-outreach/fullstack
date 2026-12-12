@@ -14,7 +14,9 @@ const { mockPrisma } = vi.hoisted(() => ({
     },
 }));
 
-vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
+vi.mock("@/lib/db", () => ({
+    prisma: { ...mockPrisma, $transaction: async (run: (tx: typeof mockPrisma) => unknown) => run(mockPrisma) },
+}));
 
 import { teamService } from "./teamService";
 

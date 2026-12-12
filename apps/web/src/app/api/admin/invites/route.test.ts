@@ -11,11 +11,14 @@ const { mockGetServerSession, mockPrisma, mockAudit, mockIsSuperAdminRole, mockS
         user: { findUnique: vi.fn() },
         inviteRequest: { findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn() },
         team: { create: vi.fn() },
-        userInvitation: { create: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), count: vi.fn().mockResolvedValue(0) },
+        userInvitation: { create: vi.fn(), findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn().mockResolvedValue(0) },
         teamMember: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
         $transaction: vi.fn(),
     },
 }));
+
+// The bulk path writes each invitation in a transaction.
+mockPrisma.$transaction.mockImplementation(async (run: any) => run(mockPrisma));
 
 vi.mock("next-auth", () => ({ getServerSession: mockGetServerSession }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: mockCookieGet }) }));

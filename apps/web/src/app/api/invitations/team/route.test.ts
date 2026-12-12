@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // A small in-memory database, so an invitation written by the route is the one sign-up reads back.
-const { db, mockPrisma, mockContext } = vi.hoisted(() => {
+const { db, mockPrisma, mockContext, mockSend } = vi.hoisted(() => {
     const db = { user: [] as any[], team: [] as any[], teamMember: [] as any[], userInvitation: [] as any[] };
 
     const matches = (row: any, where: any = {}): boolean =>
@@ -51,7 +51,7 @@ const { db, mockPrisma, mockContext } = vi.hoisted(() => {
         $queryRaw: async () => [],
     };
     mockPrisma.$transaction = async (run: any) => run(mockPrisma);
-    return { db, mockPrisma, mockContext: vi.fn() };
+    return { db, mockPrisma, mockContext: vi.fn(), mockSend: vi.fn() };
 });
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
@@ -61,6 +61,7 @@ vi.mock("@/lib/teamSeats", () => ({
     SEATS_FULL_MESSAGE: "All paid seats are in use.",
     checkSeatsAvailable: vi.fn().mockResolvedValue({ enforced: false, fits: true, paidSeats: 0, used: 0, needed: 1 }),
 }));
+vi.mock("@/lib/email/smtpClient", () => ({ sendViaSMTP: mockSend }));
 vi.mock("@/lib/sso/oidc", () => ({ isSsoEnforcedForEmail: async () => false }));
 vi.mock("@/lib/referrals", () => ({ bindTeamReferral: vi.fn(), usableReferralClickId: async () => null }));
 
@@ -153,7 +154,7 @@ describe("who may invite", () => {
 
 describe("an address that already has an account elsewhere", () => {
     it("is refused with a reason, holding no seat", async () => {
-        db.user.push({ id: "other", email: NEW });
+        db.user.push({ id: "other", email: NEW, emailVerified: new Date() });
         db.teamMember.push({ id: "m-other", teamId: "team-b", userId: "other", email: NEW, role: "owner", status: "active" });
 
         const { results } = await (await invite([NEW])).json();
@@ -161,5 +162,68 @@ describe("an address that already has an account elsewhere", () => {
         expect(results[0]).toEqual({ email: NEW, ok: false, error: expect.stringContaining("already has an account") });
         expect(db.userInvitation).toHaveLength(0);
         expect(checkSeatsAvailable).not.toHaveBeenCalled();
+    });
+});
+
+describe("replacing and checking invitations", () => {
+    it("stops the earlier link when someone is invited again", async () => {
+        await invite([NEW], "ORG_ADMIN");
+        await invite([NEW], "SALES_USER");
+
+        expect(db.userInvitation.map((i) => [i.role, i.status])).toEqual([["ORG_ADMIN", "revoked"], ["SALES_USER", "pending"]]);
+    });
+
+    it("leaves a pending admin invitation alone when an admin re-invites the address", async () => {
+        await invite([NEW], "ORG_ADMIN");
+        actingAs("admin");
+
+        const { results } = await (await invite([NEW])).json();
+
+        expect(results[0]).toEqual({ email: NEW, ok: false, error: expect.stringContaining("Only an owner") });
+        expect(db.teamMember.find((m) => m.email === NEW)!.role).toBe("admin");
+    });
+
+    it("needs a free seat to turn a pending caller into a paid role", async () => {
+        await invite([NEW], "CALLER");
+        vi.mocked(checkSeatsAvailable).mockResolvedValueOnce({ enforced: true, fits: false, paidSeats: 1, used: 1, needed: 2 });
+
+        expect((await invite([NEW], "SALES_USER")).status).toBe(402);
+    });
+
+    it("refuses text that is more than one address", async () => {
+        const { results } = await (await invite(["a@x.test,b@y.test"])).json();
+
+        expect(results[0].ok).toBe(false);
+        expect(db.userInvitation).toHaveLength(0);
+    });
+
+    it("refuses a verified account that has no team and no password to sign in with", async () => {
+        db.user.push({ id: "oauth", email: NEW, emailVerified: new Date(), password: null });
+
+        const { results } = await (await invite([NEW])).json();
+
+        expect(results[0].ok).toBe(false);
+    });
+
+    it("does not pass database errors on to the inviter", async () => {
+        const create = vi.spyOn(mockPrisma.userInvitation, "create").mockRejectedValueOnce(new Error("db exploded"));
+
+        const { results } = await (await invite([NEW])).json();
+        create.mockRestore();
+
+        expect(results[0]).toEqual({ email: NEW, ok: false, error: "Couldn't create this invitation. Try again." });
+    });
+
+    it("reports the email as not sent when the mail server rejects it", async () => {
+        vi.stubEnv("SMTP_HOST", "smtp.test");
+        vi.stubEnv("SMTP_USER", "user");
+        vi.stubEnv("SMTP_PASSWORD", "test-password");
+        mockSend.mockResolvedValue({ success: false, error: "rejected" });
+
+        const { results } = await (await invite([NEW])).json();
+        vi.unstubAllEnvs();
+
+        expect(results[0]).toEqual(expect.objectContaining({ ok: true, emailed: false }));
+        expect(results[0].inviteLink).toContain("token=");
     });
 });

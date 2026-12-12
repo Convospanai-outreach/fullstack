@@ -35,6 +35,9 @@ export const TEAM_DAILY_INVITE_LIMIT = 100;
 export const ADDRESS_DAILY_INVITE_LIMIT = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// One bare mailbox: the mailer reads "a@x.com,b@y.com" or "<a@x.com>" as something else than what is stored.
+const ONE_ADDRESS = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+$/;
+
 export async function invitesSentToday(where: { teamId: string } | { email: string }) {
     return prisma.userInvitation.count({ where: { ...where, createdAt: { gte: new Date(Date.now() - DAY_MS) } } });
 }
@@ -53,8 +56,10 @@ export async function inviteTeammates(input: {
     role: UserRole;
     emails: unknown[];
     refuse?: (email: string) => Promise<string | null>;
+    /** Show a general message instead of what was thrown: for callers that aren't platform admins. */
+    hideErrors?: boolean;
 }): Promise<{ status: number; body: { results?: InviteResult[]; error?: string; code?: string } }> {
-    const { teamId, actorId, role, refuse } = input;
+    const { teamId, actorId, role, refuse, hideErrors } = input;
     const emails = Array.from(new Set(
         input.emails
             .filter((value): value is string => typeof value === "string")
@@ -80,9 +85,11 @@ export async function inviteTeammates(input: {
 
     const teamRole = role === UserRole.ORG_ADMIN ? "admin" : role === UserRole.VIEWER ? "viewer" : "member";
 
-    const refused = new Map<string, string>();
+    const refused = new Map<string, string>(
+        emails.filter((email) => !ONE_ADDRESS.test(email)).map((email) => [email, "Not a single email address"])
+    );
     if (refuse) {
-        for (const email of emails) {
+        for (const email of emails.filter((email) => !refused.has(email))) {
             const reason = await refuse(email);
             if (reason) refused.set(email, reason);
         }
@@ -90,11 +97,21 @@ export async function inviteTeammates(input: {
 
     // Per-seat plans: the whole list must fit the free seats, or none is sent (callers are free).
     if (role !== UserRole.CALLER) {
-        const listed = await prisma.teamMember.findMany({
-            where: { teamId, email: { in: emails, mode: "insensitive" } },
-            select: { email: true },
-        });
-        const alreadyListed = new Set(listed.map((m: { email: string }) => m.email.toLowerCase()));
+        const [listed, callerInvites] = await Promise.all([
+            prisma.teamMember.findMany({
+                where: { teamId, email: { in: emails, mode: "insensitive" } },
+                select: { email: true, status: true },
+            }),
+            prisma.userInvitation.findMany({
+                where: { teamId, status: "pending", role: "CALLER" },
+                select: { email: true },
+            }),
+        ]);
+        // A pending caller holds no seat, so inviting them into a paid role takes a new one.
+        const callers = new Set(callerInvites.map((i: { email: string }) => i.email.toLowerCase()));
+        const alreadyListed = new Set(listed
+            .filter((m: { email: string; status: string }) => !(m.status === "invited" && callers.has(m.email.toLowerCase())))
+            .map((m: { email: string }) => m.email.toLowerCase()));
         const newSeats = emails.filter((email) => !alreadyListed.has(email) && !refused.has(email)).length;
         if (newSeats > 0) {
             const seats = await checkSeatsAvailable(teamId, newSeats);
@@ -125,27 +142,34 @@ export async function inviteTeammates(input: {
 
             const token = createInviteToken();
             const inviteLink = getInviteLink(token);
-            const invitation = await prisma.userInvitation.create({
-                data: {
-                    email,
-                    role,
-                    teamId,
-                    invitedById: actorId,
-                    tokenHash: hashInviteToken(token),
-                    expiresAt: new Date(Date.now() + INVITE_TTL_MS)
+            // Together, so an invitation never exists without its seat, and an earlier link (which may
+            // carry a higher role) stops working.
+            const invitation = await prisma.$transaction(async (tx: any) => {
+                await tx.userInvitation.updateMany({
+                    where: { teamId, email: sameEmail(email), status: "pending" },
+                    data: { status: "revoked" }
+                });
+                if (existingMember) {
+                    await tx.teamMember.update({
+                        where: { id: existingMember.id },
+                        data: { role: teamRole, status: "invited" }
+                    });
+                } else {
+                    await tx.teamMember.create({
+                        data: { teamId, email, role: teamRole, status: "invited" }
+                    });
                 }
+                return tx.userInvitation.create({
+                    data: {
+                        email,
+                        role,
+                        teamId,
+                        invitedById: actorId,
+                        tokenHash: hashInviteToken(token),
+                        expiresAt: new Date(Date.now() + INVITE_TTL_MS)
+                    }
+                });
             });
-
-            if (existingMember) {
-                await prisma.teamMember.update({
-                    where: { id: existingMember.id },
-                    data: { role: teamRole, status: "invited" }
-                });
-            } else {
-                await prisma.teamMember.create({
-                    data: { teamId, email, role: teamRole, status: "invited" }
-                });
-            }
 
             let emailed = false;
             try {
@@ -162,7 +186,9 @@ export async function inviteTeammates(input: {
 
             return { email, ok: true, inviteLink, emailed };
         } catch (error: any) {
-            return { email, ok: false, error: error?.message || "Failed to create invite" };
+            console.error("[Invitations] Failed to create invite:", error);
+            const detail = hideErrors ? "Couldn't create this invitation. Try again." : error?.message;
+            return { email, ok: false, error: detail || "Failed to create invite" };
         }
     }));
 
