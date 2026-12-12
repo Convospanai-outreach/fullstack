@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
-import { prisma } from "@/lib/db";
 import { getTeamRole } from "@/lib/permissions";
 import { sameEmail } from "@/lib/crm/emailMatch";
 import { canInviteRole, inviteTeammates, TEAM_INVITE_ROLES } from "@/lib/teamInvites";
@@ -9,6 +8,7 @@ import type { UserRole } from "@/types/prisma-safe";
 // Sign-in never applies an invitation to someone who already belongs to a team, so saying yes here
 // would hold a seat for a person who can't join.
 async function refuseExistingAccount(teamId: string, email: string) {
+    const { prisma } = await import("@/lib/db");
     const user = await prisma.user.findFirst({
         where: { email: sameEmail(email) },
         select: { memberships: { select: { teamId: true } } },
