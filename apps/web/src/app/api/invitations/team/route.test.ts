@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // A small in-memory database, so an invitation written by the route is the one sign-up reads back.
-const { db, mockPrisma, mockContext, mockSend } = vi.hoisted(() => {
+const { db, mockPrisma, mockContext, mockSend, mockSession } = vi.hoisted(() => {
     const db = { user: [] as any[], team: [] as any[], teamMember: [] as any[], userInvitation: [] as any[] };
 
     const matches = (row: any, where: any = {}): boolean =>
@@ -9,6 +9,7 @@ const { db, mockPrisma, mockContext, mockSend } = vi.hoisted(() => {
             const have = row[key];
             if (want === null || typeof want !== "object" || want instanceof Date) return have === want;
             if ("equals" in want) return String(have).toLowerCase() === String(want.equals).replace(/\\(.)/g, "$1").toLowerCase();
+            if ("not" in want) return have !== want.not;
             if ("in" in want) return want.in.map((v: string) => v.toLowerCase()).includes(String(have).toLowerCase());
             if ("gt" in want) return have > want.gt;
             if ("gte" in want) return have >= want.gte;
@@ -51,11 +52,13 @@ const { db, mockPrisma, mockContext, mockSend } = vi.hoisted(() => {
         $queryRaw: async () => [],
     };
     mockPrisma.$transaction = async (run: any) => run(mockPrisma);
-    return { db, mockPrisma, mockContext: vi.fn(), mockSend: vi.fn() };
+    return { db, mockPrisma, mockContext: vi.fn(), mockSend: vi.fn(), mockSession: vi.fn() };
 });
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
-vi.mock("@/lib/auth", () => ({ getCurrentContext: mockContext }));
+vi.mock("@/lib/auth", () => ({ getCurrentContext: mockContext, authOptions: {} }));
+vi.mock("next-auth", () => ({ getServerSession: mockSession }));
+vi.mock("@/lib/userAccess", () => ({ forgetUserAccess: vi.fn() }));
 vi.mock("@/modules/audit/auditService", () => ({ AuditService: { log: vi.fn() } }));
 vi.mock("@/lib/teamSeats", () => ({
     SEATS_FULL_MESSAGE: "All paid seats are in use.",
@@ -66,6 +69,7 @@ vi.mock("@/lib/sso/oidc", () => ({ isSsoEnforcedForEmail: async () => false }));
 vi.mock("@/lib/referrals", () => ({ bindTeamReferral: vi.fn(), usableReferralClickId: async () => null }));
 
 import { POST } from "./route";
+import { POST as accept } from "../accept/route";
 import { provisionUserTeam } from "@/lib/passwordOnboarding";
 import { syncGoogleUserToApp } from "@/lib/googleOnboarding";
 import { checkSeatsAvailable } from "@/lib/teamSeats";
@@ -152,16 +156,94 @@ describe("who may invite", () => {
     });
 });
 
-describe("an address that already has an account elsewhere", () => {
-    it("is refused with a reason, holding no seat", async () => {
-        db.user.push({ id: "other", email: NEW, emailVerified: new Date() });
-        db.teamMember.push({ id: "m-other", teamId: "team-b", userId: "other", email: NEW, role: "owner", status: "active" });
+// An existing account, signed in, with or without a team of its own.
+function account(enterpriseRole: string, ownTeam = true) {
+    db.user.push({ id: "other", email: NEW, emailVerified: new Date(), enterpriseRole });
+    if (ownTeam) db.teamMember.push({ id: "m-other", teamId: "team-b", userId: "other", email: NEW, role: "owner", status: "active" });
+    mockSession.mockResolvedValue({ user: { id: "other" } });
+}
 
-        const { results } = await (await invite([NEW])).json();
+async function inviteToken(role = "SALES_USER") {
+    const { results } = await (await invite([NEW], role)).json();
+    return new URL(results[0].inviteLink).searchParams.get("token")!;
+}
 
-        expect(results[0]).toEqual({ email: NEW, ok: false, error: expect.stringContaining("already has an account") });
+function join(token: string) {
+    return accept(new Request("http://localhost/api/invitations/accept", {
+        method: "POST",
+        body: JSON.stringify({ token }),
+    }) as any);
+}
+
+const seat = () => db.teamMember.find((m) => m.teamId === "team-a" && m.email === NEW)!;
+
+describe("an existing account accepting an invitation", () => {
+    it("joins the inviting team, keeps its account role and opens that workspace", async () => {
+        account("SALES_USER");
+
+        const res = await join(await inviteToken("ORG_ADMIN"));
+
+        expect(res.status).toBe(200);
+        expect(res.headers.get("set-cookie")).toContain("convo-workspace-id=team-a");
+        expect(seat()).toMatchObject({ userId: "other", status: "active", role: "admin" });
+        expect(db.user.find((u) => u.id === "other")!.enterpriseRole).toBe("SALES_USER");
+    });
+
+    it("takes the invited role when it has no other team", async () => {
+        account("ORG_ADMIN", false);
+
+        await join(await inviteToken("VIEWER"));
+
+        expect(db.user.find((u) => u.id === "other")!.enterpriseRole).toBe("VIEWER");
+    });
+
+    it.each([
+        ["ORG_ADMIN", "SALES_USER"],
+        ["CALLER", "SALES_USER"],
+        ["SALES_USER", "CALLER"],
+        ["SYSTEM_ADMIN", "SALES_USER"],
+    ])("is not invited when the account is %s and the role %s", async (accountRole, role) => {
+        account(accountRole);
+
+        const { results } = await (await invite([NEW], role)).json();
+
+        expect(results[0]).toEqual({ email: NEW, ok: false, error: expect.stringContaining("can't be invited") });
         expect(db.userInvitation).toHaveLength(0);
-        expect(checkSeatsAvailable).not.toHaveBeenCalled();
+    });
+
+    it("refuses an account whose role changed after the invitation", async () => {
+        account("SALES_USER");
+        const token = await inviteToken();
+        db.user.find((u) => u.id === "other")!.enterpriseRole = "ORG_ADMIN";
+
+        expect((await join(token)).status).toBe(409);
+        expect(seat().status).toBe("invited");
+        expect(db.userInvitation[0].status).toBe("pending");
+    });
+
+    it("refuses someone signed in with a different address", async () => {
+        account("SALES_USER");
+        const token = await inviteToken();
+        mockSession.mockResolvedValue({ user: { id: "actor" } });
+
+        expect((await join(token)).status).toBe(403);
+        expect(seat().status).toBe("invited");
+    });
+
+    it("asks a signed-out visitor to sign in", async () => {
+        account("SALES_USER");
+        const token = await inviteToken();
+        mockSession.mockResolvedValue(null);
+
+        expect((await join(token)).status).toBe(401);
+    });
+
+    it("cannot use a link twice", async () => {
+        account("SALES_USER");
+        const token = await inviteToken();
+        await join(token);
+
+        expect((await join(token)).status).toBe(400);
     });
 });
 
@@ -195,14 +277,6 @@ describe("replacing and checking invitations", () => {
 
         expect(results[0].ok).toBe(false);
         expect(db.userInvitation).toHaveLength(0);
-    });
-
-    it("refuses a verified account that has no team and no password to sign in with", async () => {
-        db.user.push({ id: "oauth", email: NEW, emailVerified: new Date(), password: null });
-
-        const { results } = await (await invite([NEW])).json();
-
-        expect(results[0].ok).toBe(false);
     });
 
     it("does not pass database errors on to the inviter", async () => {

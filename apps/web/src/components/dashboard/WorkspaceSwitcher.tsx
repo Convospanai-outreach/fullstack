@@ -53,8 +53,10 @@ export function WorkspaceSwitcher() {
                     .find((row) => row.startsWith("convo-workspace-id="))
                     ?.split("=")[1];
 
-                const active = data.teams.find((t: any) => t.id === cookieValue) || data.teams[0];
-                setActiveTeam(active);
+                const chosen = data.teams.find((t: any) => t.id === cookieValue);
+                setActiveTeam(chosen || data.teams[0]);
+                // The API can't pick between several workspaces by itself, so record the default once.
+                if (!chosen && data.teams.length > 1) switchTeam(data.teams[0].id);
             }
         } catch {
             if (!cancelled) {

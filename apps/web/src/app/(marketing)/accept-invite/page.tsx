@@ -19,6 +19,37 @@ export default function AcceptInvitePage() {
     const [status, setStatus] = useState<"loading" | "valid" | "invalid">("loading");
     const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
     const [error, setError] = useState("");
+    const [signedInAs, setSignedInAs] = useState<string | null>(null);
+    const [joining, setJoining] = useState(false);
+    const [joinError, setJoinError] = useState("");
+
+    useEffect(() => {
+        fetch("/api/auth/session")
+            .then((res) => res.json())
+            .then((session) => setSignedInAs(session?.user?.email ?? null))
+            .catch(() => setSignedInAs(null));
+    }, []);
+
+    const join = async () => {
+        setJoining(true);
+        setJoinError("");
+        try {
+            const res = await fetch("/api/invitations/accept", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token }),
+            });
+            if (res.ok) {
+                window.location.assign("/dashboard");
+                return;
+            }
+            const data = await res.json().catch(() => ({}));
+            setJoinError(data.error || "Couldn't join the team. Try again.");
+        } catch {
+            setJoinError("Couldn't join the team. Try again.");
+        }
+        setJoining(false);
+    };
 
     useEffect(() => {
         if (!token) {
@@ -78,12 +109,38 @@ export default function AcceptInvitePage() {
                             <p className="mt-3 text-sm text-muted-foreground">
                                 {invitation.email} &middot; {invitation.role}
                             </p>
-                            <Link
-                                href={`/signup?token=${encodeURIComponent(token)}`}
-                                className="mt-6 inline-block rounded-none bg-card border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent"
-                            >
-                                Accept invite &amp; sign up
-                            </Link>
+                            {!signedInAs ? (
+                                <>
+                                    <Link
+                                        href={`/signup?token=${encodeURIComponent(token)}`}
+                                        className="mt-6 inline-block rounded-none bg-card border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent"
+                                    >
+                                        Accept invite &amp; sign up
+                                    </Link>
+                                    <Link
+                                        href={`/login?callbackUrl=${encodeURIComponent(`/accept-invite?token=${encodeURIComponent(token)}`)}`}
+                                        className="mt-3 block text-sm text-muted-foreground underline hover:text-foreground"
+                                    >
+                                        Already have an account? Sign in to join
+                                    </Link>
+                                </>
+                            ) : signedInAs.toLowerCase() === invitation.email.toLowerCase() ? (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={join}
+                                        disabled={joining}
+                                        className="mt-6 inline-block rounded-none bg-card border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent disabled:opacity-50"
+                                    >
+                                        {joining ? "Joining..." : "Join team"}
+                                    </button>
+                                    {joinError && <p className="mt-3 text-sm text-destructive">{joinError}</p>}
+                                </>
+                            ) : (
+                                <p className="mt-6 text-sm text-muted-foreground">
+                                    You&apos;re signed in as {signedInAs}. Sign out, then open this link again.
+                                </p>
+                            )}
                         </>
                     )}
                 </div>

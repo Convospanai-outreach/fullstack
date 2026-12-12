@@ -265,7 +265,8 @@ function getCookieMap(cookieHeader: string | null): Map<string, string> {
     return cookies;
 }
 
-export async function getCurrentContextFromRequest(req: Request) {
+/** The signed-in user behind a request, without choosing a workspace. */
+export async function getUserIdFromRequest(req: Request): Promise<string | null> {
     const cookieHeader = req.headers.get("cookie");
     const token = await getToken({
         req: {
@@ -275,7 +276,12 @@ export async function getCurrentContextFromRequest(req: Request) {
         secret: process.env['NEXTAUTH_SECRET'],
     });
     const signedIdentity = verifyInternalAuthHeaders(req.headers, { method: req.method, path: internalAuthPath(req.url) });
-    const userId = token?.sub || signedIdentity?.sub || null;
+    return token?.sub || signedIdentity?.sub || null;
+}
+
+export async function getCurrentContextFromRequest(req: Request) {
+    const cookieHeader = req.headers.get("cookie");
+    const userId = await getUserIdFromRequest(req);
 
     if (!userId) {
         return { userId: null, teamId: null };
