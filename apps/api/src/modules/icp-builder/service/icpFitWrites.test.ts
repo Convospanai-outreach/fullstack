@@ -22,7 +22,7 @@ describe("fit writes", () => {
         expect(sqlOf(call)).toContain("'{icpFit}'");
         expect(call).toContain(100);
         expect(JSON.parse(call.find((v) => typeof v === "string" && v.startsWith("{")) as string)).toMatchObject({ icpId: "icp-1", fit: 100 });
-        expect(call).not.toContain(JSON.stringify({ hunter: 1 }));
+        expect(call[1]).not.toContain("hunter"); // the value jsonb_set writes; the WHERE clause does compare it
     });
 
     it("writes only while the lead is still under that ICP and the criteria are unchanged", () => {
@@ -48,5 +48,65 @@ describe("fit writes", () => {
         db.lead.findMany.mockResolvedValueOnce(Array.from({ length: 200 }, (_, i) => ({ id: `l${String(i).padStart(3, "0")}`, jobTitle: "CFO" })));
         expect(await rescoreIcpLeads("team-a", "icp-1")).toBe(200);
         expect(db.lead.findMany).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("re-scoring while the data changes", () => {
+    const icp = { id: "icp-1", criteria: { jobTitles: ["CFO"] }, updatedAt: new Date(1) };
+    const rows = Array.from({ length: 201 }, (_, i) => ({ id: `l${String(i).padStart(3, "0")}`, jobTitle: "CFO" }));
+
+    /** Pages like Prisma: a cursor row that no longer exists yields nothing. */
+    function table(live: () => typeof rows) {
+        db.lead.findMany.mockImplementation(async (args: any) => {
+            const all = live();
+            let from = 0;
+            if (args.cursor) {
+                const at = all.findIndex((r) => r.id === args.cursor.id);
+                if (at < 0) return [];
+                from = at + (args.skip ?? 0);
+            }
+            const { gt, in: ids } = args.where.id ?? {};
+            return all.slice(from).filter((r) => (!gt || r.id > gt) && (!ids || ids.includes(r.id))).slice(0, args.take);
+        });
+    }
+
+    beforeEach(() => db.iCP.findFirst.mockResolvedValue(icp));
+
+    it("carries on when the ICP is only renamed between pages", async () => {
+        table(() => rows);
+        db.iCP.findFirst.mockResolvedValueOnce(icp).mockResolvedValue({ ...icp, updatedAt: new Date(2) });
+        expect(await rescoreIcpLeads("team-a", "icp-1")).toBe(201);
+    });
+
+    it("stops when the criteria are edited between pages", async () => {
+        table(() => rows);
+        db.iCP.findFirst.mockResolvedValueOnce(icp).mockResolvedValue({ ...icp, criteria: { jobTitles: ["CTO"] } });
+        expect(await rescoreIcpLeads("team-a", "icp-1")).toBe(200);
+    });
+
+    it("carries on when the last lead of a page is deleted", async () => {
+        let live = rows;
+        table(() => live);
+        db.$transaction.mockImplementationOnce(async (ops: Promise<unknown>[]) => {
+            live = rows.filter((r) => r.id !== "l199");
+            return Promise.all(ops);
+        });
+        expect(await rescoreIcpLeads("team-a", "icp-1")).toBe(201);
+    });
+
+    it("reads a lead again, once, when its write is turned down", async () => {
+        table(() => rows.slice(0, 2));
+        db.$transaction.mockResolvedValueOnce([1, 0] as never).mockResolvedValueOnce([0] as never);
+        await rescoreIcpLeads("team-a", "icp-1");
+        expect(db.lead.findMany).toHaveBeenCalledTimes(2);
+        expect(db.lead.findMany.mock.calls[1]![0].where.id).toEqual({ in: ["l001"] });
+    });
+
+    it("writes only while the scored lead fields are still what was read", () => {
+        saveIcpFit(db as never, "icp-1", icp.criteria, { id: "l1", jobTitle: "CFO", location: "Pune", domain: "acme.test" });
+        const call = db.$executeRaw.mock.calls[0]!;
+        const where = sqlOf(call).split("WHERE \"id\"")[1]!;
+        for (const column of ["jobTitle", "location", "domain", "enrichedData"]) expect(where).toContain(`"${column}"`);
+        expect(call).toEqual(expect.arrayContaining(["Pune", "acme.test"]));
     });
 });

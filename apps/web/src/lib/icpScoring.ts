@@ -41,10 +41,14 @@ type ScorableLead = { id: string; jobTitle?: string | null; location?: string | 
 /**
  * Scores the lead and writes icpFitScore and enrichedData.icpFit in the database, leaving every other
  * enrichedData key as it is there now (an enrichment saved since the lead was read is kept).
- * Writes nothing if the lead has left that ICP or the criteria were edited since they were read.
+ * Writes nothing if the lead has left that ICP, or if the criteria or the lead fields the score is made
+ * from changed since they were read.
  */
 export function saveIcpFit(db: RawWriter, icpId: string, criteria: unknown, lead: ScorableLead) {
     const { icpFitScore, icpFit } = icpFitRecord(icpId, criteria, lead);
+    const data = lead.enrichedData;
+    // The enrichment the score was read from: everything but an earlier score.
+    const { icpFit: _earlier, ...scoredFrom } = (data && typeof data === "object" && !Array.isArray(data) ? data : {}) as Record<string, unknown>;
     return db.$executeRaw`
         UPDATE "Lead"
         SET "enrichedData" = jsonb_set(
@@ -52,6 +56,11 @@ export function saveIcpFit(db: RawWriter, icpId: string, criteria: unknown, lead
                 '{icpFit}', ${JSON.stringify(icpFit)}::jsonb, true),
             "icpFitScore" = ${icpFitScore}
         WHERE "id" = ${lead.id}
+          AND "jobTitle" IS NOT DISTINCT FROM ${lead.jobTitle ?? null}
+          AND "location" IS NOT DISTINCT FROM ${lead.location ?? null}
+          AND "domain" IS NOT DISTINCT FROM ${lead.domain ?? null}
+          AND CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb - 'icpFit' ELSE '{}'::jsonb END
+              = ${JSON.stringify(scoredFrom)}::jsonb
           AND "campaignId" IN (SELECT "id" FROM "Campaign" WHERE "icpId" = ${icpId})
           AND EXISTS (SELECT 1 FROM "ICP" WHERE "id" = ${icpId} AND "criteria"::jsonb = ${JSON.stringify(criteria)}::jsonb FOR SHARE)`;
 }

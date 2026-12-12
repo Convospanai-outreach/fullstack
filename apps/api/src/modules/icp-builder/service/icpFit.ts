@@ -9,10 +9,14 @@ type RawWriter = Pick<typeof prisma, "$executeRaw">;
 /**
  * Scores the lead and writes icpFitScore and enrichedData.icpFit in the database, leaving every other
  * enrichedData key as it is there now (an enrichment saved since the lead was read is kept).
- * Writes nothing if the lead has left that ICP or the criteria were edited since they were read.
+ * Writes nothing if the lead has left that ICP, or if the criteria or the lead fields the score is made
+ * from changed since they were read.
  */
 export function saveIcpFit(db: RawWriter, icpId: string, criteria: unknown, lead: ScorableLead) {
     const { icpFitScore, icpFit } = icpFitRecord(icpId, criteria, lead);
+    const data = lead.enrichedData;
+    // The enrichment the score was read from: everything but an earlier score.
+    const { icpFit: _earlier, ...scoredFrom } = (data && typeof data === "object" && !Array.isArray(data) ? data : {}) as Record<string, unknown>;
     return db.$executeRaw`
         UPDATE "Lead"
         SET "enrichedData" = jsonb_set(
@@ -20,6 +24,11 @@ export function saveIcpFit(db: RawWriter, icpId: string, criteria: unknown, lead
                 '{icpFit}', ${JSON.stringify(icpFit)}::jsonb, true),
             "icpFitScore" = ${icpFitScore}
         WHERE "id" = ${lead.id}
+          AND "jobTitle" IS NOT DISTINCT FROM ${lead.jobTitle ?? null}
+          AND "location" IS NOT DISTINCT FROM ${lead.location ?? null}
+          AND "domain" IS NOT DISTINCT FROM ${lead.domain ?? null}
+          AND CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb - 'icpFit' ELSE '{}'::jsonb END
+              = ${JSON.stringify(scoredFrom)}::jsonb
           AND "campaignId" IN (SELECT "id" FROM "Campaign" WHERE "icpId" = ${icpId})
           AND EXISTS (SELECT 1 FROM "ICP" WHERE "id" = ${icpId} AND "criteria"::jsonb = ${JSON.stringify(criteria)}::jsonb FOR SHARE)`;
 }
@@ -48,31 +57,35 @@ const CHUNK = 200;
 /**
  * Re-scores the given leads (all of the team's leads in campaigns that use this ICP when no ids
  * are given) after the ICP or the leads' data changed. Returns how many were scored. Stops when the
- * ICP is edited again meanwhile: the run that edit started scores against the newer criteria.
+ * criteria are edited meanwhile: the run that edit started scores against the newer ones.
+ * A lead whose write is turned down (it changed since it was read) is read and scored once more.
  */
-export async function rescoreIcpLeads(teamId: string, icpId: string, leadIds?: string[]): Promise<number> {
-    const icp = await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true, criteria: true, updatedAt: true } });
+export async function rescoreIcpLeads(teamId: string, icpId: string, leadIds?: string[], retry = true): Promise<number> {
+    const icp = await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true, criteria: true } });
     if (!icp) return 0;
     let scored = 0;
-    let cursor: string | undefined;
+    let after: string | undefined;
+    const turnedDown: string[] = [];
     for (;;) {
         if (scored > 0) {
-            const now = await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { updatedAt: true } });
-            if (!now || now.updatedAt.getTime() !== icp.updatedAt.getTime()) break;
+            const now = await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { criteria: true } });
+            if (!now || JSON.stringify(now.criteria) !== JSON.stringify(icp.criteria)) break;
         }
         const leads = await prisma.lead.findMany({
-            where: { teamId, campaign: { icpId }, ...(leadIds ? { id: { in: leadIds } } : {}) },
+            // Paged by id value: a Prisma cursor on a lead deleted meanwhile would end the run.
+            where: { teamId, campaign: { icpId }, id: { ...(leadIds ? { in: leadIds } : {}), ...(after ? { gt: after } : {}) } },
             select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
             orderBy: { id: "asc" },
             take: CHUNK,
-            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         });
         if (!leads.length) break;
-        await prisma.$transaction(leads.map((lead) => saveIcpFit(prisma, icp.id, icp.criteria, lead)));
+        const written = await prisma.$transaction(leads.map((lead) => saveIcpFit(prisma, icp.id, icp.criteria, lead)));
+        turnedDown.push(...leads.filter((_, i) => written[i] === 0).map((lead) => lead.id));
         scored += leads.length;
         if (leads.length < CHUNK) break;
-        cursor = leads[leads.length - 1]!.id;
+        after = leads[leads.length - 1]!.id;
     }
+    if (retry && turnedDown.length) await rescoreIcpLeads(teamId, icpId, turnedDown, false);
     return scored;
 }
 
