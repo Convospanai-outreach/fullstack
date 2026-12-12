@@ -14,6 +14,13 @@ import {
 } from "@/lib/invitations";
 import { checkSeatsAvailable, SEATS_FULL_MESSAGE } from "@/lib/teamSeats";
 import { sameEmail } from "@/lib/crm/emailMatch";
+import {
+    ADDRESS_DAILY_INVITE_LIMIT,
+    inviteTeammates,
+    invitesSentToday,
+    isTakenSeat,
+    TEAM_DAILY_INVITE_LIMIT
+} from "@/lib/teamInvites";
 
 type AdminActor = {
     id: string;
@@ -57,22 +64,6 @@ async function defaultTeamId(actor: AdminActor, allowedTeamIds: string[] | null)
         : actor.memberships.some((member) => member.status === "active" && member.teamId === selected));
     if (selectedUsable) return selected;
     return allowedTeamIds ? allowedTeamIds[0] : actor.memberships.find((member) => member.status === "active")?.teamId;
-}
-
-// An invitation may create or refresh a pending seat, never change one someone already holds
-// (or an owner's seat reserved for a founder).
-function isTakenSeat(member: { status: string; userId: string | null; role: string }) {
-    return member.status !== "invited" || member.userId !== null || member.role === "owner";
-}
-
-// Every invitation sends a platform email, so cap how many go out. Counted over all statuses: a
-// revoked invitation was still emailed. The address limit spans teams because anyone can found one.
-const TEAM_DAILY_INVITE_LIMIT = 100;
-const ADDRESS_DAILY_INVITE_LIMIT = 3;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-async function invitesSentToday(prisma: Awaited<ReturnType<typeof loadPrisma>>, where: { teamId: string } | { email: string }) {
-    return prisma.userInvitation.count({ where: { ...where, createdAt: { gte: new Date(Date.now() - DAY_MS) } } });
 }
 
 export async function GET() {
@@ -172,10 +163,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: SEATS_FULL_MESSAGE, code: "SEATS_FULL" }, { status: 402 });
     }
 
-    if (await invitesSentToday(prisma, { teamId }) >= TEAM_DAILY_INVITE_LIMIT) {
+    if (await invitesSentToday({ teamId }) >= TEAM_DAILY_INVITE_LIMIT) {
         return NextResponse.json({ error: `This team can send up to ${TEAM_DAILY_INVITE_LIMIT} invitations a day. Try again tomorrow.` }, { status: 429 });
     }
-    if (await invitesSentToday(prisma, { email }) >= ADDRESS_DAILY_INVITE_LIMIT) {
+    if (await invitesSentToday({ email }) >= ADDRESS_DAILY_INVITE_LIMIT) {
         return NextResponse.json({ error: "This address has received too many invitations today. Try again tomorrow." }, { status: 429 });
     }
 
@@ -244,106 +235,8 @@ async function handleBulkInvite(actor: AdminActor, body: any) {
         return NextResponse.json({ error: "Cannot invite users outside your team." }, { status: 403 });
     }
 
-    const emails = Array.from(new Set(
-        (body.emails as unknown[])
-            .filter((value): value is string => typeof value === "string")
-            .map((value) => value.trim().toLowerCase())
-            .filter((value) => value.includes("@"))
-    ));
-
-    if (emails.length === 0) {
-        return NextResponse.json({ error: "At least one valid email is required." }, { status: 400 });
-    }
-
-    // A pasted list is an unusually large blast of invite emails compared to the
-    // one-at-a-time admin flow above - cap it so a copy-paste mistake (or abuse)
-    // can't fan out into an unbounded batch of emails and DB writes.
-    if (emails.length > 50) {
-        return NextResponse.json({ error: "You can invite up to 50 teammates at a time." }, { status: 400 });
-    }
-
-    const prisma = await loadPrisma();
-    const remaining = TEAM_DAILY_INVITE_LIMIT - await invitesSentToday(prisma, { teamId });
-    if (emails.length > remaining) {
-        return NextResponse.json({ error: `This team can send ${Math.max(0, remaining)} more invitations today.` }, { status: 429 });
-    }
-
-    const teamRole = role === UserRole.ORG_ADMIN ? "admin" : role === UserRole.VIEWER ? "viewer" : "member";
-
-    // Per-seat plans: the whole list must fit the free seats, or none is sent (callers are free).
-    if (role !== UserRole.CALLER) {
-        const listed = await prisma.teamMember.findMany({
-            where: { teamId, email: { in: emails, mode: "insensitive" } },
-            select: { email: true },
-        });
-        const alreadyListed = new Set(listed.map((m: { email: string }) => m.email.toLowerCase()));
-        const newSeats = emails.filter((email) => !alreadyListed.has(email)).length;
-        if (newSeats > 0) {
-            const seats = await checkSeatsAvailable(teamId, newSeats);
-            if (!seats.fits) {
-                const free = Math.max(0, seats.paidSeats - seats.used);
-                return NextResponse.json({
-                    error: `${SEATS_FULL_MESSAGE} Free seats: ${free}, new people in this list: ${newSeats}.`,
-                    code: "SEATS_FULL",
-                }, { status: 402 });
-            }
-        }
-    }
-
-    const results = await Promise.all(emails.map(async (email) => {
-        try {
-            const existingMember = await prisma.teamMember.findFirst({ where: { teamId, email: sameEmail(email) } });
-            if (existingMember && isTakenSeat(existingMember)) {
-                return { email, ok: false as const, error: "Already a member of this team" };
-            }
-            if (await invitesSentToday(prisma, { email }) >= ADDRESS_DAILY_INVITE_LIMIT) {
-                return { email, ok: false as const, error: "Too many invitations to this address today" };
-            }
-
-            const token = createInviteToken();
-            const inviteLink = getInviteLink(token);
-            const invitation = await prisma.userInvitation.create({
-                data: {
-                    email,
-                    role,
-                    teamId,
-                    invitedById: actor.id,
-                    tokenHash: hashInviteToken(token),
-                    expiresAt: new Date(Date.now() + INVITE_TTL_MS)
-                }
-            });
-
-            if (existingMember) {
-                await prisma.teamMember.update({
-                    where: { id: existingMember.id },
-                    data: { role: teamRole, status: "invited" }
-                });
-            } else {
-                await prisma.teamMember.create({
-                    data: { teamId, email, role: teamRole, status: "invited" }
-                });
-            }
-
-            let emailed = false;
-            try {
-                emailed = await maybeSendInviteEmail(email, inviteLink);
-            } catch (error) {
-                console.error("[Invitations] Failed to email invite:", error);
-            }
-
-            await AuditService.log(teamId, actor.id, "user_invited", "UserInvitation", invitation.id, {
-                email,
-                role,
-                emailed
-            });
-
-            return { email, ok: true as const, inviteLink, emailed };
-        } catch (error: any) {
-            return { email, ok: false as const, error: error?.message || "Failed to create invite" };
-        }
-    }));
-
-    return NextResponse.json({ results }, { status: 201 });
+    const { status, body: payload } = await inviteTeammates({ teamId, actorId: actor.id, role, emails: body.emails });
+    return NextResponse.json(payload, { status });
 }
 
 export async function PATCH(req: NextRequest) {

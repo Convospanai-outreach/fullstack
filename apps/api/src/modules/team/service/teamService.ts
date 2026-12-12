@@ -70,6 +70,16 @@ class TeamService {
             where: { id: memberId, teamId }
         });
         if (deleted.count === 0) throw new Error("Member not found");
+        // A pending invitation would still let the removed person join at sign-up. The value is
+        // escaped because Prisma's insensitive match treats _ and % as wildcards.
+        await prisma.userInvitation.updateMany({
+            where: {
+                teamId,
+                email: { equals: member.email.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" },
+                status: "pending"
+            },
+            data: { status: "revoked" }
+        });
         return member;
     }
 

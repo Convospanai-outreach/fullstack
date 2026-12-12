@@ -8,6 +8,9 @@ const { mockPrisma } = vi.hoisted(() => ({
             deleteMany: vi.fn(),
             updateMany: vi.fn(),
         },
+        userInvitation: {
+            updateMany: vi.fn(),
+        },
     },
 }));
 
@@ -36,7 +39,7 @@ describe("teamService - cross-tenant scoping", () => {
 
         it("removes a same-team, non-owner member when the caller outranks them, scoping the actual delete by teamId too", async () => {
             mockPrisma.teamMember.findFirst
-                .mockResolvedValueOnce({ id: "member-1", teamId: "team-a", role: "member" })
+                .mockResolvedValueOnce({ id: "member-1", teamId: "team-a", role: "member", email: "new_hire@x.test" })
                 .mockResolvedValueOnce({ role: "admin" });
             mockPrisma.teamMember.deleteMany.mockResolvedValue({ count: 1 });
 
@@ -44,6 +47,11 @@ describe("teamService - cross-tenant scoping", () => {
 
             expect(mockPrisma.teamMember.deleteMany).toHaveBeenCalledWith({
                 where: { id: "member-1", teamId: "team-a" },
+            });
+            // Their pending invitation goes too, matched literally ("_" is not a wildcard).
+            expect(mockPrisma.userInvitation.updateMany).toHaveBeenCalledWith({
+                where: { teamId: "team-a", email: { equals: "new\\_hire@x.test", mode: "insensitive" }, status: "pending" },
+                data: { status: "revoked" },
             });
         });
 

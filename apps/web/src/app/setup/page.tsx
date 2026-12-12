@@ -1511,7 +1511,7 @@ const INVITE_GROUPS = [
 ] as const;
 
 type InviteRole = (typeof INVITE_GROUPS)[number]["role"];
-type InviteResult = { email: string; ok: boolean; error?: string; role: InviteRole };
+type InviteResult = { email: string; ok: boolean; error?: string; emailed?: boolean; inviteLink?: string; role: InviteRole };
 
 function parseEmails(text: string) {
   return Array.from(new Set(text.split(/[\n,]+/).map((value) => value.trim().toLowerCase()).filter((value) => value.length > 0)));
@@ -1540,7 +1540,7 @@ function InviteTeamStep() {
       // One request per role, in order, so a failure on one list never hides the others.
       for (const group of parsed) {
         if (group.emails.length === 0) continue;
-        const res = await fetch(`${apiBase}/admin/invites`, {
+        const res = await fetch(`${apiBase}/invitations/team`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ emails: group.emails, role: group.role }),
@@ -1550,7 +1550,7 @@ function InviteTeamStep() {
           group.emails.forEach((email) => all.push({ email, ok: false, error: data.error || "Failed to send invite", role: group.role }));
           continue;
         }
-        (data.results || []).forEach((r: { email: string; ok: boolean; error?: string }) => all.push({ ...r, role: group.role }));
+        (data.results || []).forEach((r: Omit<InviteResult, "role">) => all.push({ ...r, role: group.role }));
         sentByRole[group.role] = (data.results || []).every((r: { ok: boolean }) => r.ok);
       }
     } catch (error: any) {
@@ -1558,7 +1558,7 @@ function InviteTeamStep() {
     } finally {
       setResults(all);
       const succeeded = all.filter((r) => r.ok).length;
-      if (succeeded > 0) toast.success(`Sent ${succeeded} invite${succeeded === 1 ? "" : "s"}`);
+      if (succeeded > 0) toast.success(`Created ${succeeded} invite${succeeded === 1 ? "" : "s"}`);
       // Clear only the lists that fully went through, so failed addresses stay to retry.
       setTexts((current) => {
         const next = { ...current };
@@ -1613,13 +1613,16 @@ function InviteTeamStep() {
       {results && results.length > 0 && (
         <div className="mt-4 space-y-2">
           {results.map((result) => (
-            <div key={`${result.role}-${result.email}`} className="flex items-center justify-between gap-3 rounded-lg border border-foreground/10 bg-background/40 px-3 py-2 text-sm">
+            <div key={`${result.role}-${result.email}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-foreground/10 bg-background/40 px-3 py-2 text-sm">
               <span className="min-w-0 truncate text-foreground">{result.email}</span>
               <span className="shrink-0 text-xs text-muted-foreground">{titleFor(result.role)}</span>
               {result.ok ? (
-                <span className="shrink-0 text-success">Invited</span>
+                <span className="shrink-0 text-success">{result.emailed ? "Invited" : "Not emailed: send the link"}</span>
               ) : (
                 <span className="shrink-0 text-chart-4">{result.error || "Failed"}</span>
+              )}
+              {result.ok && !result.emailed && (
+                <code className="block w-full select-all break-all rounded bg-muted p-2 text-xs">{result.inviteLink}</code>
               )}
             </div>
           ))}
