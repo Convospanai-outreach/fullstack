@@ -554,6 +554,12 @@ function renderDueStep(step, onThisProfile, tab) {
     item.append(message);
   }
 
+  if (step.missingFields?.length) {
+    const warning = document.createElement("small");
+    warning.textContent = `No value for ${step.missingFields.join(", ")}. Edit the {{...}} text before you send.`;
+    item.append(warning);
+  }
+
   const actions = document.createElement("div");
   actions.className = "actions two";
   if (!onThisProfile) actions.append(dueButton("Open profile", () => openStepProfile(step)));
@@ -618,7 +624,9 @@ async function draftStepMessage(step, item, onThisProfile, tab, button) {
     setStatus(response?.error || "Could not write a draft.", "error");
     return;
   }
-  item.replaceWith(renderDueStep({ ...step, message: response.message }, onThisProfile, tab));
+  // The warnings were about the saved text; only placeholders left in the new draft still need one.
+  const missingFields = (response.message.match(/\{\{[^{}]*\}\}/g) || []).map((token) => token.slice(2, -2).trim());
+  item.replaceWith(renderDueStep({ ...step, message: response.message, missingFields }, onThisProfile, tab));
   setStatus("Fresh draft written. Review it before you send it.", "success");
 }
 

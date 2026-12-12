@@ -61,7 +61,7 @@ function propertyValue(lead: TokenLead, key: string): string {
 
 function closestBuiltin(name: string): string | null {
     const lower = name.toLowerCase().replace(/[\s_-]/g, "");
-    if (BUILTINS[lower]) return null; // matched by case alone, not a typo
+    if (Object.hasOwn(BUILTINS, lower)) return null; // matched by case alone, not a typo
     const names = Object.keys(BUILTINS);
     const hit = names.find((n) => n.startsWith(lower) || lower.startsWith(n) || (lower.length > 3 && n.includes(lower)));
     return hit ?? null;
@@ -105,7 +105,9 @@ export function resolveMessageTokens(text: string, lead: TokenLead, options: Res
             value = propertyValue(lead, key);
             label = `property "${key}"`;
         } else {
-            const builtin = BUILTINS[name.toLowerCase().replace(/[\s_-]/g, "")];
+            // Own keys only: {{constructor}} is not a field.
+            const key = name.toLowerCase().replace(/[\s_-]/g, "");
+            const builtin = Object.hasOwn(BUILTINS, key) ? BUILTINS[key] : undefined;
             if (!builtin) {
                 const near = closestBuiltin(name);
                 record({

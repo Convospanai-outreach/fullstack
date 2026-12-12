@@ -8,7 +8,7 @@ import { canonicalLinkedInProfileUrl, linkedInForStorage } from "@/lib/crm/linke
 import { extractDomainFromEmail, isSharedMailDomain, REGIONAL_WEBMAIL_DOMAIN, tryNormalizeDomain, WEBMAIL_DOMAINS } from "@/lib/crm/domain";
 import { sameEmail } from "@/lib/crm/emailMatch";
 import { readIcpProfile } from "@/modules/icp-builder/service/icpCriteria";
-import { rescoreIcpLeads, SIGNAL_KEYS, type SignalKey, type StoredWebsiteSignals } from "@/modules/icp-builder/service/icpFit";
+import { rescoreIcpLeads, SIGNAL_KEYS, targetRolesOf, type SignalKey, type StoredWebsiteSignals } from "@/modules/icp-builder/service/icpFit";
 
 export const NETJANA_MAX_IMPORT = 500;
 
@@ -125,6 +125,7 @@ function intelligenceOf(contact: NetjanaContact) {
             .filter((entry): entry is readonly [string, string] => !!entry[1])
             .slice(0, 40),
     );
+    const tags = Array.isArray(contact.tags) ? contact.tags.map((t) => clean(t, 60)).filter((t): t is string => !!t).slice(0, 20) : [];
     const found = {
         contactId: contact.id,
         group: clean(contact.group),
@@ -133,7 +134,7 @@ function intelligenceOf(contact: NetjanaContact) {
         seniority: clean(contact.seniority),
         location: clean(contact.location),
         emailStatus: clean(contact.email_status, 40),
-        tags: Array.isArray(contact.tags) ? contact.tags.map((t) => clean(t, 60)).filter((t): t is string => !!t).slice(0, 20) : undefined,
+        tags: tags.length ? tags : undefined,
         score: typeof contact.score === "number" ? contact.score : undefined,
         details: Object.keys(details).length ? details : undefined,
     };
@@ -204,7 +205,8 @@ export async function importNetjanaContacts(teamId: string, contacts: NetjanaCon
             const details = { ...(before["details"] as Record<string, string> | undefined), ...about.details };
             const merged = { ...before, ...about, ...(Object.keys(details).length ? { details } : {}) };
             const learned = sorted(merged) !== sorted(before);
-            if (!Object.keys(written).length && !joinCampaign.campaignId && !learned) { result.unchanged++; continue; }
+            // Still scored below: a retry of an import whose scoring failed finds nothing to change.
+            if (!Object.keys(written).length && !joinCampaign.campaignId && !learned) { result.unchanged++; touched.push(existing.id); continue; }
             await prisma.lead.update({
                 where: { id: existing.id },
                 data: { ...written, ...joinCampaign, enrichedData: { ...enriched, netjanaData: { ...merged, updatedAt: learned ? updatedAt : seenAt } } },
@@ -272,7 +274,7 @@ export const SIGNAL_DOMAINS_PER_CALL = 200;
  * NetJana's answer as what a lead stores, for every company it answered for: what it found (maybe
  * nothing), or that the site could not be read. Companies it skipped are left out and asked again.
  */
-export function toStoredSignals(answer: NetjanaSignalsAnswer, now: string = new Date().toISOString()): Map<string, StoredWebsiteSignals> {
+export function toStoredSignals(answer: NetjanaSignalsAnswer, now: string = new Date().toISOString(), targetRoles?: string[]): Map<string, StoredWebsiteSignals> {
     const skipped = new Set((answer.skipped_domains ?? []).map((d) => String(d).toLowerCase()));
     const out = new Map<string, StoredWebsiteSignals>();
     for (const company of answer.companies ?? []) {
@@ -289,7 +291,7 @@ export function toStoredSignals(answer: NetjanaSignalsAnswer, now: string = new 
             };
             if (typeof signal.observed_at === "string" && signal.observed_at > observedAt) observedAt = signal.observed_at;
         }
-        out.set(domain, { domain, checkedAt: now, ...(observedAt ? { observedAt } : {}), values });
+        out.set(domain, { domain, checkedAt: now, ...(observedAt ? { observedAt } : {}), ...(targetRoles ? { targetRoles } : {}), values });
     }
     for (const f of answer.failed ?? []) {
         const domain = typeof f.domain === "string" ? f.domain.toLowerCase() : "";
@@ -320,7 +322,7 @@ async function targetRolesFor(teamId: string, campaignId?: string): Promise<stri
     if (!campaignId) return [];
     const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, teamId }, select: { icp: { select: { criteria: true } } } });
     const icp = readIcpProfile(campaign?.icp?.criteria);
-    return [...new Set([...icp.roles, ...icp.budgetOwners])].slice(0, 10);
+    return targetRolesOf(icp);
 }
 
 /**
@@ -347,16 +349,19 @@ export async function refreshWebsiteSignals(teamId: string, scope: { leadIds?: s
         return Number(row?.n ?? 0);
     };
 
-    // Companies never checked first, then those checked longest ago.
+    // Companies never checked first, then those checked longest ago. While some were never checked,
+    // only those are picked, so a run of several requests does not count the same company twice.
+    const todo = await uncheckedCompanies();
     const picked = await prisma.$queryRaw<{ domain: string }[]>`
         SELECT "domain" FROM "Lead" WHERE ${inScope}
         GROUP BY "domain" ORDER BY MIN(${checkedAt}) ASC, "domain" ASC
-        LIMIT ${SIGNAL_DOMAINS_PER_CALL}`;
+        LIMIT ${Math.min(todo || SIGNAL_DOMAINS_PER_CALL, SIGNAL_DOMAINS_PER_CALL)}`;
     const domains = picked.map((r) => r.domain);
 
     let found: Map<string, StoredWebsiteSignals>;
     try {
-        found = domains.length ? toStoredSignals(await askNetjanaForSignals(config, domains, await targetRolesFor(teamId, scope.campaignId))) : new Map();
+        const roles = domains.length ? await targetRolesFor(teamId, scope.campaignId) : [];
+        found = domains.length ? toStoredSignals(await askNetjanaForSignals(config, domains, roles), undefined, roles) : new Map();
     } catch (error) {
         console.error("[NetJana] signals failed:", error instanceof Error ? error.message : error);
         throw new APIError("NetJana did not answer. Try again in a minute.", 502, "NETJANA_UNAVAILABLE");
@@ -377,7 +382,7 @@ export async function refreshWebsiteSignals(teamId: string, scope: { leadIds?: s
                         CASE WHEN ${Boolean(signals.unreadable)}::boolean
                                 AND "enrichedData"::jsonb #>> '{websiteSignals,domain}' = ${d}
                                 AND COALESCE("enrichedData"::jsonb #> '{websiteSignals,values}', '{}'::jsonb) <> '{}'::jsonb
-                            THEN ("enrichedData"::jsonb -> 'websiteSignals') || jsonb_build_object('checkedAt', ${signals.checkedAt}::text)
+                            THEN ("enrichedData"::jsonb -> 'websiteSignals') || jsonb_build_object('checkedAt', ${signals.checkedAt}::text, 'failedAt', ${signals.checkedAt}::text)
                             ELSE ${JSON.stringify({ ...signals, domain: d })}::jsonb END, true)
                 WHERE ${inScope} AND "domain" = ${d}
                 RETURNING "id", "campaignId"`;

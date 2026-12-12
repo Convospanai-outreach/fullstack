@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentContext } from "@/lib/auth";
 import { handleAPIError } from "@/lib/apiResponse";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
+import { clearOrphanedFit } from "@/modules/icp-builder/service/icpFit";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const { teamId, userId } = await getCurrentContext();
@@ -48,5 +49,6 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     if (deleted.count === 0) {
         return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
     }
+    await clearOrphanedFit(prisma, teamId);
     return NextResponse.json({ ok: true });
 }

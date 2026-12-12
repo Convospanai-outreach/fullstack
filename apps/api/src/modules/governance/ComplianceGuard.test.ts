@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockPrisma } = vi.hoisted(() => ({
     mockPrisma: {
-        lead: { update: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), findFirst: vi.fn() },
+        lead: { update: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
         suppressionEntry: { upsert: vi.fn() },
         consentLedger: { updateMany: vi.fn() },
         auditLog: { create: vi.fn() },
@@ -20,6 +20,7 @@ vi.mock("@/lib/ai/SovereignFirewall", () => ({
 }));
 
 import { complianceGuard } from "./ComplianceGuard";
+import { SequenceService } from "@/modules/email-campaigner/service/sequenceService";
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -37,6 +38,20 @@ it("masks an inbound message as the lead's own team's text, so it can only reach
 });
 
 describe("ComplianceGuard.enforceOptOut", () => {
+    it("stops the sequences of the lead and of the team's other records of the person", async () => {
+        const stop = vi.spyOn(SequenceService, "stopEnrollmentsForLead").mockResolvedValue({ stopped: 1 });
+        mockPrisma.lead.findUnique.mockResolvedValue({ id: "l1", teamId: "t1", email: "p@example.com" });
+        mockPrisma.lead.findMany.mockResolvedValue([{ id: "l2" }]);
+
+        await complianceGuard.enforceOptOut("l1", "stop");
+
+        expect(stop.mock.calls.map((call) => call.slice(0, 3))).toEqual([
+            ["t1", "l1", "EXIT_DO_NOT_CONTACT"],
+            ["t1", "l2", "EXIT_DO_NOT_CONTACT"],
+        ]);
+        stop.mockRestore();
+    });
+
     it("marks the lead DNC and also suppresses its address for the lead's own team", async () => {
         mockPrisma.lead.findUnique.mockResolvedValue({ id: "l1", teamId: "t1", email: "Person@Example.com" });
 

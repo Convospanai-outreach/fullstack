@@ -1,3 +1,4 @@
+import { sameEmail } from "@/lib/crm/emailMatch";
 import { NextRequest, NextResponse } from "next/server";
 import { logWebhookRejected } from "@/lib/webhookRejection";
 import { verifySvixSignature } from "@/lib/webhooks/verifySvixSignature";
@@ -363,6 +364,17 @@ export async function POST(req: NextRequest) {
         // Best-effort: the opt-out is already recorded and the follow-up worker re-checks suppression before every step,
         // so a failure to cancel the plan is reported instead of failing this request.
         try { await onLeadHumanAction(teamId, email.leadId, null, "spam_complaint"); } catch (error) { captureException(error); }
+        // The team's other records of this address are the same person. Not caught: a failure answers 500 so the
+        // complaint is delivered again, and every write here is safe to repeat.
+        const others = recipientEmail
+          ? (await prisma.lead.findMany({ where: { teamId, email: sameEmail(recipientEmail) }, select: { id: true } }))
+              .map((row) => row.id).filter((id) => id !== email.leadId)
+          : [];
+        if (others.length) await prisma.lead.updateMany({ where: { teamId, id: { in: others } }, data: { status: "OPT_OUT" } });
+        const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
+        for (const id of [email.leadId, ...others]) {
+          if (id) await SequenceService.stopEnrollmentsForLead(teamId, id, "EXIT_SUPPRESSED");
+        }
         await recordEmailEvent("COMPLAINED");
         await checkMailboxReputation();
         break;
