@@ -238,6 +238,17 @@ describe("refreshWebsiteSignals", () => {
         expect(result).toEqual({ companies: 2, companiesChecked: 2, companiesUnreadable: 0, companiesLeft: 0, leadsUpdated: 3 });
     });
 
+    it("picks only never-checked companies while there are any, and notes a failed re-check", async () => {
+        picked = ["acme.com"];
+        unchecked = 1;
+        byDomain = { "acme.com": [] };
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ failed: [{ domain: "acme.com" }] }) }));
+        await refreshWebsiteSignals("team-a", {});
+        const pick = db.$queryRaw.mock.calls.find((c) => sqlOf(c).includes("ORDER BY MIN"))!;
+        expect(pick.at(-1)).toBe(1);
+        expect(sqlOf(db.$queryRaw.mock.calls.find((c) => sqlOf(c).includes("UPDATE"))!)).toContain("'failedAt'");
+    });
+
     it("leaves skipped companies unwritten and reports how many are still unchecked", async () => {
         picked = ["down.com", "later.com"];
         unchecked = 1;

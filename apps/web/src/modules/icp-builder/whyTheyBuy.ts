@@ -34,11 +34,12 @@ export const EMPTY_WHY_THEY_BUY: WhyTheyBuyForm = {
     dealValue: "",
 };
 
+// Commas only where they group thousands (1,200,000) or lakhs (12,00,000), so "$12,00" is a typo.
+const AMOUNT = /^\$?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/;
+
 const toNumber = (text: string): number | undefined => {
-    // Only the digits count: "$" or "," alone is an unfinished field, not zero.
-    const digits = text.replace(/[,\s$]/g, "");
-    const n = Number(digits);
-    return digits !== "" && Number.isFinite(n) && n >= 0 ? n : undefined;
+    const written = text.replace(/\s/g, "");
+    return AMOUNT.test(written) ? Number(written.replace(/[,$]/g, "")) : undefined;
 };
 
 function range(min: string, max: string): Range | undefined {

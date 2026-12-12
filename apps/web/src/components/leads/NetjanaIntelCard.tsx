@@ -43,7 +43,8 @@ export function websiteSigns(lead: { domain?: string | null; enrichedData?: unkn
             label: SIGNAL_LABELS[key as SignalKey],
             url: /^https?:\/\//i.test(v?.evidenceUrl ?? "") ? v!.evidenceUrl! : null,
         }));
-    const note = !stored ? "Not checked" : stored.unreadable ? "Site could not be read" : found.length ? null : "Nothing found";
+    const note = !stored ? "Not checked" : stored.unreadable ? "Site could not be read"
+        : stored.failedAt ? "Latest check could not read the site" : found.length ? null : "Nothing found";
     return { found, note, checkedAt: stored?.checkedAt };
 }
 
@@ -62,8 +63,9 @@ function Tile({ title, lines }: { title: string; lines: (string | null | undefin
 }
 
 export function NetjanaIntelCard({ lead }: { lead: IntelLead }) {
-    const data = (lead.enrichedData as { netjanaData?: NetjanaData } | null)?.netjanaData;
-    if (!data) return null;
+    const imported = (lead.enrichedData as { netjanaData?: NetjanaData } | null)?.netjanaData;
+    if (!imported && !currentWebsiteSignals(lead)) return null;
+    const data: NetjanaData = imported ?? {};
     const signs = websiteSigns(lead);
     const reachable = [lead.email && "email", lead.phone && "phone", lead.linkedIn && "LinkedIn"].filter(Boolean).join(", ");
     const rows: [string, string][] = [

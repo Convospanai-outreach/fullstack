@@ -16,4 +16,9 @@ describe("whyTheyBuyError on unreadable numbers", () => {
         expect(whyTheyBuyError({ ...EMPTY_WHY_THEY_BUY, revenueMin: "$1,000", dealValue: "0" })).toBeNull();
         expect(whyTheyBuyCriteria(EMPTY_WHY_THEY_BUY)).toMatchObject({ revenue: null, techMaturity: null, dealValue: null });
     });
+
+    it("stops mistyped separators and accepts Indian grouping", () => {
+        expect(whyTheyBuyError({ ...EMPTY_WHY_THEY_BUY, revenueMin: "$12,00" })).toContain("number");
+        expect(whyTheyBuyError({ ...EMPTY_WHY_THEY_BUY, revenueMin: "1,200,000", revenueMax: "5,00,00,000", techMin: "2.5" })).toBeNull();
+    });
 });
