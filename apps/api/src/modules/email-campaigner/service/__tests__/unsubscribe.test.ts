@@ -9,6 +9,7 @@ const { tx, prisma } = vi.hoisted(() => {
         lead: { updateMany: vi.fn(), findMany: vi.fn().mockResolvedValue([{ id: "lead" }]) },
         sequenceEnrollment: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
         sequenceStepRun: { updateMany: vi.fn() },
+        task: { updateMany: vi.fn() },
         message: { findMany: vi.fn().mockResolvedValue([{ id: "inbound" }]) },
         job: {
             findMany: vi.fn().mockResolvedValue([{ id: "job", idempotencyKey: "scheduled_inbox_reply:team:inbound" }]),

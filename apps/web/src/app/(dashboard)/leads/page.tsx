@@ -108,7 +108,7 @@ const MAX_PRIORITY_SCAN = 5000;
  */
 function withPriority<T extends { icpFitScore: number | null; intentScore: number | null; enrichedData: unknown; campaign?: { icpId: string | null } | null }>(lead: T) {
     const fit = storedIcpFit(lead.enrichedData);
-    const stale = !!fit && !!lead.campaign?.icpId && fit.icpId !== lead.campaign.icpId;
+    const stale = !!fit && fit.icpId !== lead.campaign?.icpId;
     return {
         ...lead,
         priority: stale ? null : priorityScore(lead.icpFitScore, lead.intentScore, fit ?? { known: 0, specified: 1 }),

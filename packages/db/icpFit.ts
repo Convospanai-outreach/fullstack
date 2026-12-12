@@ -96,8 +96,10 @@ const firstList = (c: Record<string, unknown>, keys: string[], max: number): str
 
 const num = (value: unknown): number | undefined => {
     if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string" && value.trim() !== "") {
-        const n = Number(value.replace(/[,\s$]/g, ""));
+    // "$" or "," alone is not zero.
+    const digits = typeof value === "string" ? value.replace(/[,\s$]/g, "") : "";
+    if (digits !== "") {
+        const n = Number(digits);
         if (Number.isFinite(n)) return n;
     }
     return undefined;
@@ -152,8 +154,9 @@ export function readIcpProfile(criteria: unknown): IcpProfile {
     const c = (criteria && typeof criteria === "object" && !Array.isArray(criteria) ? criteria : {}) as Record<string, unknown>;
     // "companySize" is a {min,max} range from the matcher or a "50-500" band from sample workspaces.
     // One range such as "1,000 - 5,000" is read whole, so its commas are not taken for a list.
-    const single = ["size", "companySizes", "companySize"].map((k) => c[k]).find((v): v is string => typeof v === "string" && ONE_GROUPED_BAND.test(v));
-    const bands = single ? [single] : firstList(c, ["size", "companySizes", "companySize"], 5);
+    const sizeKey = ["size", "companySizes", "companySize"].find((k) => textList(c[k], 5).length);
+    const said = sizeKey ? c[sizeKey] : undefined;
+    const bands = typeof said === "string" && ONE_GROUPED_BAND.test(said) ? [said] : textList(said, 5);
     const employees = readRange(c["employees"]) ?? readRange(c["companySize"]) ?? parseSizeBands(bands);
     const employeeBands = readRange(c["employees"]) ?? readRange(c["companySize"]) ? [] : bands.map((b) => parseSizeBands([b])).filter((r): r is Range => !!r);
     const revenue = readRange(c["revenue"]);
@@ -190,6 +193,10 @@ export interface StoredWebsiteSignals {
     observedAt?: string;
     /** Set when NetJana tried the site and could not read it; every website part stays unknown. */
     unreadable?: string;
+    /** The latest re-check could not read the site; the values are from an earlier one. */
+    failedAt?: string;
+    /** Job titles the "hiring for your target roles" sign was looked up for. */
+    targetRoles?: string[];
 }
 
 export interface LeadFacts {
@@ -200,6 +207,7 @@ export interface LeadFacts {
     employees?: number;
     revenue?: number;
     signals?: StoredWebsiteSignals["values"];
+    signalRoles?: string[];
 }
 
 const str = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value.trim() : undefined);
@@ -224,7 +232,8 @@ export function leadFactsFrom(lead: { jobTitle?: string | null; location?: strin
     const e = obj(lead.enrichedData);
     const netjanaData = obj(e["netjanaData"]); // contacts pulled from NetJana's data layer
     const netjana = obj(e["netjana"]); // NetJana intel signals
-    const signals = currentWebsiteSignals(lead)?.values;
+    const website = currentWebsiteSignals(lead);
+    const signals = website?.values;
     const facts: LeadFacts = {};
     const industry = str(e["industry"]) ?? str(netjanaData["industry"]) ?? str(netjana["industry"]);
     const jobTitle = str(lead.jobTitle);
@@ -245,6 +254,7 @@ export function leadFactsFrom(lead: { jobTitle?: string | null; location?: strin
     if (employees !== undefined) facts.employees = employees;
     if (revenue !== undefined) facts.revenue = revenue;
     if (signals && typeof signals === "object") facts.signals = signals as StoredWebsiteSignals["values"];
+    if (Array.isArray(website?.targetRoles)) facts.signalRoles = website.targetRoles;
     return facts;
 }
 
@@ -313,7 +323,9 @@ const inRange = (value: number, range: Range) =>
 function titleStatus(titles: string[], facts: LeadFacts): FitStatus {
     if (!facts.jobTitle && !facts.seniority) return "unknown";
     const said = [facts.jobTitle, facts.seniority].filter((v): v is string => !!v);
-    return titles.some((t) => said.some((s) => hasPhrase(s, t))) ? "match" : "miss";
+    if (titles.some((t) => said.some((s) => hasPhrase(s, t)))) return "match";
+    // A seniority alone ("Director") cannot rule out a fuller title.
+    return facts.jobTitle ? "miss" : "unknown";
 }
 
 /** Any chosen signal present: match. Every chosen signal checked and absent: miss. Otherwise unknown. */
@@ -328,7 +340,20 @@ function signalStatus(keys: SignalKey[], signals: LeadFacts["signals"]): FitStat
     return allChecked ? "miss" : "unknown";
 }
 
+/** The titles NetJana is asked to look for in job openings (it takes 10 at most). */
+export const targetRolesOf = (profile: IcpProfile): string[] => [...new Set([...profile.roles, ...profile.budgetOwners])].slice(0, 10);
+
+const sameRoles = (a: string[], b: string[]) => a.map(norm).sort().join("|") === b.map(norm).sort().join("|");
+
+/** The lead's website signals, without a hiring sign that was looked up for another profile's roles. */
+function signalsFor(profile: IcpProfile, facts: LeadFacts): LeadFacts["signals"] {
+    if (!facts.signals || !facts.signalRoles || sameRoles(facts.signalRoles, targetRolesOf(profile))) return facts.signals;
+    const { hiring_open_roles: _otherRoles, ...rest } = facts.signals;
+    return rest;
+}
+
 export function scoreIcpFit(profile: IcpProfile, facts: LeadFacts): IcpFit {
+    const signals = signalsFor(profile, facts);
     const parts: FitPart[] = [];
     const add = (dimension: FitDimension, status: FitStatus) => parts.push({ dimension, status });
 
@@ -347,8 +372,8 @@ export function scoreIcpFit(profile: IcpProfile, facts: LeadFacts): IcpFit {
     }
     if (profile.roles.length) add("role", titleStatus(profile.roles, facts));
     if (profile.budgetOwners.length) add("budgetOwner", titleStatus(profile.budgetOwners, facts));
-    if (profile.challengeSignals.length) add("challenge", signalStatus(profile.challengeSignals, facts.signals));
-    if (profile.triggerSignals.length) add("trigger", signalStatus(profile.triggerSignals, facts.signals));
+    if (profile.challengeSignals.length) add("challenge", signalStatus(profile.challengeSignals, signals));
+    if (profile.triggerSignals.length) add("trigger", signalStatus(profile.triggerSignals, signals));
     if (profile.techMaturity) {
         const tools = facts.signals?.tech_stack?.number;
         add("techMaturity", tools === undefined ? "unknown" : inRange(tools, profile.techMaturity) ? "match" : "miss");

@@ -48,24 +48,31 @@ Future migration PRs should include:
 
 ## Drift check, and what stays on it on purpose
 
-Build a fresh database from the migrations, then diff it against the schema:
+Build a fresh, disposable Postgres database (pgvector installed), then diff it against the schema. Run from `apps/api`
+(`apps/web` works the same):
 
 ```
-prisma migrate deploy
-prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script
+cd apps/api
+export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/drift_check DIRECT_URL=$DATABASE_URL
+npx prisma migrate deploy --config prisma/prisma.config.ts --schema prisma/schema.prisma
+npx prisma migrate diff --config prisma/prisma.config.ts --from-config-datasource --to-schema prisma/schema.prisma --script
 ```
+
+Never point it at a real database: `migrate deploy` writes.
 
 The output must be empty except for these two lines. Prisma cannot declare a pgvector HNSW index, so it lists
-them as drops. **Never apply them**: vector search would fall back to a sequential scan. If `prisma migrate dev`
-generates them into a migration, delete those lines.
+them as drops. **Never apply them**: vector search would fall back to a sequential scan.
 
 ```
 DROP INDEX "AgentMemory_embedding_hnsw_idx";
 DROP INDEX "KnowledgeItem_embedding_hnsw_idx";
 ```
 
-Both come from `20260908130000_add_vector_embeddings`. Anything else in the diff is real drift: fix the schema,
-or add a guarded migration, and keep it out of `migrate dev`'s hands.
+Plain `prisma migrate dev` generates a migration and applies it in one go, so use `--create-only`, delete those two
+lines from the new `migration.sql`, then run `prisma migrate dev` again to apply it.
+
+Both indexes come from `20260908130000_add_vector_embeddings`. Anything else in the diff is real drift: fix the
+schema, or add a guarded migration.
 
 Kept out of the diff by the schema, not by an exception:
 

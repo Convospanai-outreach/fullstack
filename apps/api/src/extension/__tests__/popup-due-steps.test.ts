@@ -237,4 +237,17 @@ describe("popup: connecting to CraftMyFunnel", () => {
 
         expect(document.getElementById("saveBadge")?.textContent).toBe("Sends when connected");
     });
+
+    it("drops the saved text's missing-field warning once a fresh draft replaces it", async () => {
+        background.CMF_LIST_DUE_STEPS = { ok: true, steps: [{ ...jane, message: "Hi {{firstName}}", missingFields: ["firstName"] }] };
+        background.CMF_DRAFT_STEP = { ok: true, message: "Hi Jane, good to meet you" };
+        await openPopup("https://www.linkedin.com/in/jane-doe/");
+        expect(items()[0].textContent).toContain("No value for firstName");
+
+        button(items()[0], "Write a fresh draft")!.click();
+        await settle();
+
+        expect(items()[0].textContent).toContain("Hi Jane, good to meet you");
+        expect(items()[0].textContent).not.toContain("No value for");
+    });
 });
