@@ -1,6 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 
+// Rows in production's _prisma_migrations that have no folder here, on purpose. Only add one after checking what
+// wrote it: any other database-only row stops the deploy.
+const KNOWN_DATABASE_ONLY = new Set([
+  // Written by the out-of-band `prisma db push` of 2026-09-11 (OPEN-333). Its tables are in the repo as
+  // 20261019120000_landing_tables_baseline.
+  "manual_add_landing_page_builder_tables",
+]);
+
 // Turns the output of `prisma migrate status` into the migration.sql files `prisma migrate deploy` is about to
 // apply, so the deploy can scan those instead of only the files the deploying commit added. Anything it cannot
 // read is an error: scanning nothing would look the same as "nothing is pending".
@@ -9,8 +17,30 @@ export function pendingMigrationFiles({ output, exitCode, dir, exists = fs.exist
     throw new Error(`Cannot tell which migrations are pending (${why}). prisma migrate status said:\n${output}`);
   };
 
+  const names = (list) =>
+    list
+      .split("\n")
+      .map((name) => name.trim())
+      .filter(Boolean);
+  const files = (list) =>
+    names(list).map((name) => {
+      const file = `${dir}/${name}/migration.sql`;
+      if (!exists(file)) fail(`${name} is pending but ${file} is not in this checkout`);
+      return file;
+    });
+
+  // Prisma reports this only when something is pending and the database also has a row with no folder here.
+  // The second heading is what shows the pending list above it is complete.
   if (/\bdifferent\b/.test(output) && /migrations table from your database/.test(output)) {
-    fail("the local migration history and the database history differ; a person has to look");
+    const diverged = output
+      .replaceAll("\r\n", "\n")
+      .match(
+        /The migrations? have not yet been applied:\n([^\n]+(?:\n[^\n]+)*)\n\nThe migrations? from the database are not found locally in prisma\/migrations:\n([\s\S]+)$/,
+      );
+    if (exitCode !== 1 || !diverged || !names(diverged[2]).every((name) => KNOWN_DATABASE_ONLY.has(name))) {
+      fail("the local migration history and the database history differ; a person has to look");
+    }
+    return files(diverged[1]);
   }
 
   if (exitCode === 0) {
@@ -25,15 +55,7 @@ export function pendingMigrationFiles({ output, exitCode, dir, exists = fs.exist
   );
   if (!match) fail(`exit ${exitCode} without a complete pending list`);
 
-  return match[1]
-    .split("\n")
-    .map((name) => name.trim())
-    .filter(Boolean)
-    .map((name) => {
-      const file = `${dir}/${name}/migration.sql`;
-      if (!exists(file)) fail(`${name} is pending but ${file} is not in this checkout`);
-      return file;
-    });
+  return files(match[1]);
 }
 
 // CLI: node pending-migrations.mjs <status-output-file> <exit-code> <migrations-dir>
