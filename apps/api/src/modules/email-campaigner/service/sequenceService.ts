@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { emailService } from "@/modules/email-campaigner";
 import { assertMailboxCanSend, isSuppressed } from "./googleMailboxService";
@@ -1135,8 +1136,8 @@ export class SequenceService {
                 lead: {
                     select: {
                         id: true, fullName: true, email: true, company: true, linkedIn: true,
-                        jobTitle: true, location: true, customFields: true, status: true, pipelineState: true, bouncedAt: true,
-                    },
+                        jobTitle: true, location: true, customFields: true, status: true, pipelineState: true,
+                    } satisfies Prisma.LeadSelect,
                 },
                 enrollment: { select: { createdAt: true, campaign: { select: { ownerId: true } }, sequence: { select: { name: true } } } },
             },
@@ -1183,7 +1184,7 @@ export class SequenceService {
             select: {
                 leadId: true,
                 step: { select: { stepType: true } },
-                lead: { select: { status: true, pipelineState: true, bouncedAt: true } },
+                lead: { select: { status: true, pipelineState: true } satisfies Prisma.LeadSelect },
                 enrollment: { select: { createdAt: true, campaign: { select: { ownerId: true } } } },
             },
         });
