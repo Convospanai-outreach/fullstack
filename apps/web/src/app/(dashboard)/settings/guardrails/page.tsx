@@ -21,8 +21,7 @@ export default function GuardrailsPage() {
         allowlist: [],
         regexRules: [],
         competitorMentions: [],
-        detectPII: true,
-        strictness: 'medium'
+        detectPII: true
     });
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -99,7 +98,7 @@ export default function GuardrailsPage() {
             />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* PII & Sensitivity */}
+                {/* PII */}
                 <GlassCard className="p-6 space-y-6">
                     <div className="flex items-center gap-3 border-b border-border pb-4">
                         <Shield className="w-5 h-5 text-success" />
@@ -121,19 +120,6 @@ export default function GuardrailsPage() {
                                 />
                                 <div className="w-9 h-5 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-border after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-card after:border-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-success"></div>
                             </label>
-                        </div>
-
-                        <div className="space-y-2">
-                            <div className="text-sm font-bold text-foreground">Sensitivity Level</div>
-                            <select
-                                value={config.strictness}
-                                onChange={(e) => setConfig({ ...config, strictness: e.target.value })}
-                                className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground"
-                            >
-                                <option value="low">Low (Permissive)</option>
-                                <option value="medium">Medium (Standard)</option>
-                                <option value="high">High (Strict)</option>
-                            </select>
                         </div>
                     </div>
                 </GlassCard>
