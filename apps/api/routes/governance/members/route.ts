@@ -16,7 +16,7 @@ export async function GET() {
 
         const team = await prisma.team.findUnique({
             where: { id: teamId },
-            include: { members: { include: { user: true } } }
+            include: { members: { include: { user: { select: { name: true, image: true } } } } }
         });
         if (!team) {
             return new NextResponse("Workspace Not Found", { status: 404 });
