@@ -6,9 +6,7 @@ import GovernanceLayout from "@/components/governance/GovernanceLayout";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { Button } from "@/components/ui/button";
 import {
-    UserPlus,
     Shield,
     Mail
 } from "lucide-react";
@@ -65,17 +63,9 @@ export default function AccessControlPage() {
 
     return (
         <GovernanceLayout>
-            <div className="flex justify-between items-center mb-6">
-                <div>
-                    <h2 className="text-xl font-bold text-foreground">Identity & Access</h2>
-                    <p className="text-muted-foreground text-sm">Manage who has access to this workspace and their permission levels.</p>
-                </div>
-                <Button asChild className="gap-2">
-                    <Link href="/settings/team">
-                        <UserPlus className="w-4 h-4" />
-                        Invite Operator
-                    </Link>
-                </Button>
+            <div className="mb-6">
+                <h2 className="text-xl font-bold text-foreground">Identity & Access</h2>
+                <p className="text-muted-foreground text-sm">Manage who has access to this workspace and their permission levels.</p>
             </div>
 
             <div className="grid grid-cols-1 gap-6">
