@@ -22,7 +22,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const { id: _ignoredId, teamId: _ignoredTeamId, ownerId: _ignoredOwnerId, ...allowedData } = body;
 
     const { icpId } = allowedData;
-    let previousIcpId: string | null | undefined;
     if (icpId !== undefined) {
         // A string or null only: Prisma also takes { set: id }, which would skip the ownership check.
         if (icpId !== null && typeof icpId !== "string") {
@@ -31,7 +30,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         if (icpId !== null && !(await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true } }))) {
             return NextResponse.json({ error: "ICP not found" }, { status: 404 });
         }
-        previousIcpId = (await prisma.campaign.findFirst({ where: { id, teamId }, select: { icpId: true } }))?.icpId;
     }
 
     const updated = await prisma.campaign.updateMany({
@@ -42,8 +40,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
     }
 
-    // Stored fit scores belong to the campaign's previous ICP.
-    if (icpId !== undefined && icpId !== previousIcpId) {
+    // Refit whenever icpId is sent, changed or not: the row is already saved, so resending it retries a failed refit.
+    if (icpId !== undefined) {
         if (icpId === null) await clearOrphanedFit(prisma, teamId);
         // Not awaited, as after an ICP edit: a large campaign takes longer than the request may.
         else void rescoreIcpLeads(teamId, icpId).catch((error) => console.error("[ICP] re-scoring after a campaign ICP change failed:", error));

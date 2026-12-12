@@ -114,12 +114,25 @@ describe("/dashboard/campaigns/[id] - requires auth and is scoped to the caller'
             expect(rescoreIcpLeads).not.toHaveBeenCalled();
         });
 
-        it("does nothing when the ICP is unchanged or not sent", async () => {
-            mockPrisma.iCP.findFirst.mockResolvedValue({ id: "icp-old" });
-            await patch({ icpId: "icp-old" });
+        it("does nothing when icpId is not sent", async () => {
             await patch({ name: "x" });
             expect(rescoreIcpLeads).not.toHaveBeenCalled();
             expect(clearOrphanedFit).not.toHaveBeenCalled();
+        });
+
+        // The campaign row is saved first, so sending the same value again is how a failed refit is retried.
+        it("retries a failed clear when the same removal is sent again", async () => {
+            mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1", icpId: null });
+            clearOrphanedFit.mockRejectedValueOnce(new Error("db"));
+            await expect(patch({ icpId: null })).rejects.toThrow("db");
+            expect((await patch({ icpId: null })).status).toBe(200);
+            expect(clearOrphanedFit).toHaveBeenCalledTimes(2);
+        });
+
+        it("rescores again when the current ICP is sent again", async () => {
+            mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1", icpId: "icp-new" });
+            await patch({ icpId: "icp-new" });
+            expect(rescoreIcpLeads).toHaveBeenCalledWith("team-1", "icp-new");
         });
 
         it("still saves the campaign when the background rescore fails", async () => {
