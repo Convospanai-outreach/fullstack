@@ -85,7 +85,7 @@ export function clearOrphanedFit(db: RawWriter, teamId: string) {
 }
 
 /** After leads join or leave a campaign: score them against its ICP, or clear the fit an old ICP left. */
-export async function refitMovedLeads(db: typeof prisma, teamId: string, icpId: string | null, leadIds: string[]): Promise<void> {
+export async function refitMovedLeads(db: typeof prisma, teamId: string, icpId: string | null, leadIds: string[], retry = true): Promise<void> {
     if (!leadIds.length) return;
     const icp = icpId ? await db.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true, criteria: true } }) : null;
     if (!icp) {
@@ -96,5 +96,21 @@ export async function refitMovedLeads(db: typeof prisma, teamId: string, icpId: 
         where: { id: { in: leadIds }, teamId },
         select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
     });
-    await db.$transaction(leads.map((lead) => saveIcpFit(db, icp.id, icp.criteria, lead)));
+    const written = await db.$transaction(leads.map((lead) => saveIcpFit(db, icp.id, icp.criteria, lead)));
+    if (retry) await refitTurnedDown(db, teamId, icp.id, leads.map((lead) => lead.id), written);
+}
+
+/**
+ * Reads and scores once more the leads whose fit write affected no row (they changed since they were read).
+ * `written` holds the row counts in the order of `leadIds`. The caller's own writes are committed by now,
+ * so a failure here is logged, not thrown.
+ */
+export async function refitTurnedDown(db: typeof prisma, teamId: string, icpId: string, leadIds: string[], written: unknown[]): Promise<void> {
+    const turnedDown = leadIds.filter((_, i) => written[i] === 0);
+    if (!turnedDown.length) return;
+    try {
+        await refitMovedLeads(db, teamId, icpId, turnedDown, false);
+    } catch (error) {
+        console.error("[ICP] scoring a changed lead again failed:", error);
+    }
 }

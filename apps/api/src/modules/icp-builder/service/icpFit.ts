@@ -56,7 +56,7 @@ const CHUNK = 200;
 
 /**
  * Re-scores the given leads (all of the team's leads in campaigns that use this ICP when no ids
- * are given) after the ICP or the leads' data changed. Returns how many were scored. Stops when the
+ * are given) after the ICP or the leads' data changed. Returns how many scores were saved. Stops when the
  * criteria are edited meanwhile: the run that edit started scores against the newer ones.
  * A lead whose write is turned down (it changed since it was read) is read and scored once more.
  */
@@ -67,7 +67,7 @@ export async function rescoreIcpLeads(teamId: string, icpId: string, leadIds?: s
     let after: string | undefined;
     const turnedDown: string[] = [];
     for (;;) {
-        if (scored > 0) {
+        if (after !== undefined) {
             const now = await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { criteria: true } });
             if (!now || JSON.stringify(now.criteria) !== JSON.stringify(icp.criteria)) break;
         }
@@ -80,12 +80,13 @@ export async function rescoreIcpLeads(teamId: string, icpId: string, leadIds?: s
         });
         if (!leads.length) break;
         const written = await prisma.$transaction(leads.map((lead) => saveIcpFit(prisma, icp.id, icp.criteria, lead)));
-        turnedDown.push(...leads.filter((_, i) => written[i] === 0).map((lead) => lead.id));
-        scored += leads.length;
+        const refused = leads.filter((_, i) => written[i] === 0).map((lead) => lead.id);
+        turnedDown.push(...refused);
+        scored += leads.length - refused.length;
         if (leads.length < CHUNK) break;
         after = leads[leads.length - 1]!.id;
     }
-    if (retry && turnedDown.length) await rescoreIcpLeads(teamId, icpId, turnedDown, false);
+    if (retry && turnedDown.length) scored += await rescoreIcpLeads(teamId, icpId, turnedDown, false);
     return scored;
 }
 

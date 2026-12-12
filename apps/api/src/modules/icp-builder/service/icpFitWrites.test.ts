@@ -97,9 +97,15 @@ describe("re-scoring while the data changes", () => {
     it("reads a lead again, once, when its write is turned down", async () => {
         table(() => rows.slice(0, 2));
         db.$transaction.mockResolvedValueOnce([1, 0] as never).mockResolvedValueOnce([0] as never);
-        await rescoreIcpLeads("team-a", "icp-1");
+        expect(await rescoreIcpLeads("team-a", "icp-1")).toBe(1); // the refused write is not counted
         expect(db.lead.findMany).toHaveBeenCalledTimes(2);
         expect(db.lead.findMany.mock.calls[1]![0].where.id).toEqual({ in: ["l001"] });
+    });
+
+    it("counts a lead whose second write is saved", async () => {
+        table(() => rows.slice(0, 2));
+        db.$transaction.mockResolvedValueOnce([1, 0] as never).mockResolvedValueOnce([1] as never);
+        expect(await rescoreIcpLeads("team-a", "icp-1")).toBe(2);
     });
 
     it("writes only while the scored lead fields are still what was read", () => {
