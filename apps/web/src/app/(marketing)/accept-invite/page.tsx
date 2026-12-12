@@ -115,7 +115,7 @@ export default function AcceptInvitePage() {
                             >
                                 Open dashboard
                             </button>
-                            {joinError && <p className="mt-3 text-sm text-destructive">{joinError}</p>}
+                            {joinError && <p role="alert" className="mt-3 text-sm text-destructive">{joinError}</p>}
                         </>
                     )}
 
@@ -153,7 +153,7 @@ export default function AcceptInvitePage() {
                                     >
                                         {joining ? "Joining..." : "Join team"}
                                     </button>
-                                    {joinError && <p className="mt-3 text-sm text-destructive">{joinError}</p>}
+                                    {joinError && <p role="alert" className="mt-3 text-sm text-destructive">{joinError}</p>}
                                 </>
                             ) : (
                                 <p className="mt-6 text-sm text-muted-foreground">
