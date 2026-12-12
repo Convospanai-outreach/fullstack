@@ -7436,3 +7436,17 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-373 (Resolved 2026-12-01):** npm audit gate (glob GHSA-qxr8-q827-836c via Sentry 10, cross-spawn GHSA-ghv9-86vm-4v8m) fixed by #1107 (73682fe8): @sentry/nextjs 11.21 in web+site (dataCollection pinned to v10 default, beforeSendSpan scrubSpan), cross-spawn 7.1.2. Web+site deployed live on Render 2026-12-01. apps/api still on @sentry/node 10.
 - **OPEN-374 (Resolved 2026-12-01 - flaky API test, fixed by #1109 as e3ff3aa5):** `apps/api/src/modules/inbox/__tests__/actionInboxService.test.ts` "attaches the AI suggestion for each reply..." builds two messages with `createdAt: new Date()` and asserts emailId order `["msg-1","msg-2"]`; when the two Dates straddle a millisecond the sort flips the order. Failed main CI on 4008a722 (same tree passed on the PR). Fix: fixed distinct timestamps in the test, or assert with `expect.arrayContaining`.
 - **OPEN-375 (Deferred 2026-12-01 by owner - Dependabot #384):** medium `glob` advisory on glob 10.5.0, pulled in by `googleapis-common` (patched only in glob 13.0.7). Owner chose to leave it until Google updates googleapis-common rather than force an override. The audit gate doesn't fail on it. Re-check when googleapis-common bumps glob.
+- **OPEN-376 (Fixed in code - Prisma schema drift left over from the Landing* baseline, OPEN-333):** a fresh `migrate deploy`
+  plus `prisma migrate diff` against the schema listed 10 statements, so `prisma migrate dev` would have generated drops
+  of both pgvector HNSW indexes, of `ConnectedMailbox_email_key` and of the `EdgeNodeOrphanAudit` table.
+  - **Fix is schema-only, no migration, no database change** (all three schema copies, synced):
+    - 6 index renames: `map:` keeps the names the migrations gave `DomainAuthenticationCheck`, `MailboxHealthSnapshot` (2),
+      `MailboxSyncCursor`, `SequenceEnrollment` and `SequenceStep`.
+    - `ConnectedMailbox.email` is `@unique`: the connect flow refuses a mailbox owned by another team
+      (`GmailMailboxOwnershipConflictError`), and the migration's global unique index is the backstop.
+    - `EdgeNodeOrphanAudit` is an `@@ignore` model (no key; the client skips it).
+  - **Left on the diff on purpose:** `DROP INDEX` of the two HNSW indexes. Prisma 7.9.1 rejects `type: Hnsw`
+    (`Unknown index type`). Documented in `packages/db/prisma/migrations/README.md` with the drift-check recipe.
+  - **Verified on a fresh local Postgres 16:** diff goes from 10 statements to the 2 HNSW drops.
+  - **Owner-owed:** production was not read (the Supabase MCP refused the query). If prod lacks
+    `ConnectedMailbox_email_key`, or has Prisma's default index names, prod differs from fresh databases; see the PR.
