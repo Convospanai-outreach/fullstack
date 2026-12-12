@@ -87,6 +87,7 @@ function seed() {
     tables["message"] = [];
     tables["whatsAppMessage"] = [];
     tables["campaignSequence"] = [];
+    tables["task"] = [];
 
     for (const name of Object.keys(tables)) mockDb[name] = table(name);
     mockDb.sequenceStepRun.findUnique = vi.fn(async ({ where }: any) => {

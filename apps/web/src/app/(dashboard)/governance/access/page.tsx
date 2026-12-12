@@ -6,12 +6,9 @@ import GovernanceLayout from "@/components/governance/GovernanceLayout";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { Button } from "@/components/ui/button";
 import {
-    UserPlus,
     Shield,
-    Mail,
-    MoreHorizontal
+    Mail
 } from "lucide-react";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 
@@ -66,15 +63,9 @@ export default function AccessControlPage() {
 
     return (
         <GovernanceLayout>
-            <div className="flex justify-between items-center mb-6">
-                <div>
-                    <h2 className="text-xl font-bold text-foreground">Identity & Access</h2>
-                    <p className="text-muted-foreground text-sm">Manage who has access to this workspace and their permission levels.</p>
-                </div>
-                <Button className="gap-2">
-                    <UserPlus className="w-4 h-4" />
-                    Invite Operator
-                </Button>
+            <div className="mb-6">
+                <h2 className="text-xl font-bold text-foreground">Identity & Access</h2>
+                <p className="text-muted-foreground text-sm">Manage who has access to this workspace and their permission levels.</p>
             </div>
 
             <div className="grid grid-cols-1 gap-6">
@@ -86,14 +77,13 @@ export default function AccessControlPage() {
                                     <th className="px-6 py-4">Identity</th>
                                     <th className="px-6 py-4">Role</th>
                                     <th className="px-6 py-4">Status</th>
-                                    <th className="px-6 py-4 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border">
                                 {loading ? (
                                     Array.from({ length: 4 }).map((_, i) => (
                                         <tr key={i}>
-                                            <td colSpan={4} className="px-6 py-4">
+                                            <td colSpan={3} className="px-6 py-4">
                                                 <Skeleton className="h-12 w-full" />
                                             </td>
                                         </tr>
@@ -129,11 +119,6 @@ export default function AccessControlPage() {
                                                 <Badge variant={member.status === "active" ? "success" : "warning"}>
                                                     {member.status}
                                                 </Badge>
-                                            </td>
-                                            <td className="px-6 py-5 text-right">
-                                                <button className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition">
-                                                    <MoreHorizontal className="w-4 h-4" />
-                                                </button>
                                             </td>
                                         </tr>
                                     ))
