@@ -81,8 +81,11 @@ export async function POST(req: NextRequest) {
         select: { email: true, emailVerified: true },
     });
     const email = invitation.email.toLowerCase();
-    if (!user?.emailVerified || user.email.toLowerCase() !== email) {
+    if (user?.email.toLowerCase() !== email) {
         return NextResponse.json({ error: "Sign in with the email address that was invited." }, { status: 403 });
+    }
+    if (!user.emailVerified) {
+        return NextResponse.json({ error: "Verify your email address, then open this link again." }, { status: 403 });
     }
 
     const { teamId } = invitation;

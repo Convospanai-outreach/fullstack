@@ -213,6 +213,15 @@ describe("an existing account accepting an invitation", () => {
         expect(db.userInvitation).toHaveLength(0);
     });
 
+    it("counts a deactivated membership, which could be reactivated, as another team", async () => {
+        account("SALES_USER");
+        db.teamMember.find((m) => m.id === "m-other")!.status = "deactivated";
+
+        const { results } = await (await invite([NEW], "CALLER")).json();
+
+        expect(results[0].ok).toBe(false);
+    });
+
     it("refuses an account whose role changed after the invitation", async () => {
         account("SALES_USER");
         const token = await inviteToken();
@@ -252,7 +261,7 @@ describe("an existing account accepting an invitation", () => {
         account("SALES_USER");
         const token = await inviteToken("ORG_ADMIN");
         // The admin page's single invite leaves the earlier link pending.
-        db.userInvitation.push({ ...db.userInvitation[0], id: "newer", tokenHash: "other-hash", role: "VIEWER" });
+        db.userInvitation.push({ ...db.userInvitation[0], id: "newer", tokenHash: "other-hash", role: "VIEWER", createdAt: new Date(Date.now() + 1000) });
 
         expect((await join(token)).status).toBe(409);
         expect(seat().status).toBe("invited");

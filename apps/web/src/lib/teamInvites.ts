@@ -26,7 +26,8 @@ export function canInviteRole(inviterRole: string | null, role: UserRole): boole
 /**
  * Whether an existing account may join a team by invitation. An account's role applies in every team it
  * belongs to, so joining never changes it for someone who already has one; with no team, they take the
- * invited role. Platform-level roles can't join this way.
+ * invited role. Platform-level roles can't join this way. A deactivated membership counts as a team: it
+ * can be reactivated, and the person would return with whatever role the account has by then.
  */
 export function accountCanJoin(accountRole: string, inviteRole: string, hasOtherTeam: boolean): boolean {
     const ordinary = accountRole === UserRole.SALES_USER || accountRole === UserRole.VIEWER;
