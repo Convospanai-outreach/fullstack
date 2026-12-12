@@ -130,7 +130,7 @@ export class ComplianceGuard {
                     : [];
                 const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
                 for (const id of [leadId, ...duplicates.map((row) => row.id)]) {
-                    await SequenceService.stopEnrollmentsForLead(lead.teamId, id, "EXIT_DO_NOT_CONTACT");
+                    try { await SequenceService.stopEnrollmentsForLead(lead.teamId, id, "EXIT_DO_NOT_CONTACT"); } catch (error) { captureException(error); }
                 }
             }
         } catch (error) { captureException(error); }

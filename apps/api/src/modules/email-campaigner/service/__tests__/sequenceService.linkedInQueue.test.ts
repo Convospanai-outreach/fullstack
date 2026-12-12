@@ -8,6 +8,7 @@ vi.mock("@/modules/email-campaigner", () => ({ emailService: { sendEmail: vi.fn(
 vi.mock("../googleMailboxService", () => ({ assertMailboxCanSend: vi.fn(), isSuppressed: vi.fn() }));
 
 import { SequenceService } from "../sequenceService";
+import { countHeldEmails } from "../heldEmails";
 
 function matches(where: any = {}, row: any): boolean {
     return Object.entries(where).every(([key, condition]: [string, any]) => {
@@ -23,7 +24,8 @@ function matches(where: any = {}, row: any): boolean {
 function table(name: string) {
     const rows = () => tables[name] ?? [];
     return {
-        findMany: vi.fn(async ({ where }: any = {}) => rows().filter((row) => matches(where, row))),
+        findMany: vi.fn(async ({ where, skip = 0, take }: any = {}) => rows().filter((row) => matches(where, row)).slice(skip, take ? skip + take : undefined)),
+        count: vi.fn(async ({ where }: any = {}) => rows().filter((row) => matches(where, row)).length),
         findFirst: vi.fn(async ({ where }: any = {}) => rows().find((row) => matches(where, row)) ?? null),
         updateMany: vi.fn(async ({ where, data }: any) => {
             const found = rows().filter((row) => matches(where, row));
@@ -48,6 +50,8 @@ function seed(lead: Record<string, unknown> = {}, body = "Hi Jane") {
     // db() refuses a client without these, even when the call under test never reads them.
     tables["campaignSequence"] = [];
     tables["sequenceStep"] = [];
+    tables["message"] = [];
+    tables["whatsAppMessage"] = [];
     for (const name of Object.keys(tables)) mockDb[name] = table(name);
 }
 
@@ -102,5 +106,68 @@ describe("LinkedIn queue merge fields", () => {
         seed({ company: "" }, "Hi {{firstName}} at {{company}}");
 
         expect((await list())[0]).toMatchObject({ message: "Hi Jane at {{company}}", missingFields: ["company"] });
+    });
+});
+
+describe("LinkedIn queue eligibility", () => {
+    it("finds an eligible step waiting behind more than 200 that are not", async () => {
+        seed();
+        const [eligible] = tables["sequenceStepRun"]!;
+        const stopped = Array.from({ length: 201 }, (_, n) => ({ ...eligible, id: `old-${n}`, lead: { ...eligible.lead, status: "DNC" } }));
+        tables["sequenceStepRun"]!.unshift(...stopped);
+
+        expect((await list()).map((step) => step.runId)).toEqual(["run-li"]);
+    });
+
+    it("leaves out a bounced lead who has replied since enrolling", async () => {
+        seed({ status: "BOUNCED" });
+        tables["message"] = [{ id: "m-1", leadId: "lead-1", direction: "INBOUND" }];
+        mockDb.message = table("message");
+
+        expect(await list()).toEqual([]);
+        expect(await find()).toBeNull();
+    });
+
+    it("treats a field named like an object property as unknown", async () => {
+        seed({}, "Hi {{constructor}}");
+
+        expect((await list())[0]).toMatchObject({ message: "Hi {{constructor}}", missingFields: ["constructor"] });
+    });
+});
+
+describe("stopping a lead's sequences", () => {
+    it("closes a held email too, and stops counting held rows of ended enrollments", async () => {
+        seed();
+        tables["sequenceStepRun"]!.push({ id: "run-held", teamId: "team-1", leadId: "lead-1", status: "AWAITING_TOKEN_APPROVAL", enrollment: { status: "MANUAL_REVIEW" } });
+        tables["sequenceStepRun"]!.push({ id: "run-old", teamId: "team-1", leadId: "lead-2", status: "AWAITING_TOKEN_APPROVAL", enrollment: { status: "EXITED" } });
+
+        expect(await countHeldEmails("team-1")).toBe(1);
+        await SequenceService.stopEnrollmentsForLead("team-1", "lead-1", "EXIT_DO_NOT_CONTACT");
+
+        expect(tables["sequenceStepRun"]![1]).toMatchObject({ status: "SKIPPED_EXITED" });
+    });
+
+    it("is not undone by a step being marked done at the same moment", async () => {
+        seed();
+        const [run] = tables["sequenceStepRun"]!;
+        Object.assign(run, { enrollmentId: "enrollment-1", step: { stepType: "LI_INVITE", stepOrder: 1 } });
+        run.enrollment = { id: "enrollment-1", sequenceId: "sequence-1", teamId: "team-1", leadId: "lead-1", lead: run.lead };
+        mockDb.sequenceEdge = { count: vi.fn(async () => 0) };
+        // The stop arrives after completion has claimed the step, while it is looking up what comes next.
+        mockDb.sequenceStep.findFirst = vi.fn(async () => {
+            await SequenceService.stopEnrollmentsForLead("team-1", "lead-1", "EXIT_DO_NOT_CONTACT");
+            return { id: "step-2", stepType: "LI_CHAT", stepOrder: 2 };
+        });
+        mockDb.sequenceStepRun.create = vi.fn(async ({ data }: any) => {
+            const row = { id: "run-next", ...data };
+            tables["sequenceStepRun"]!.push(row);
+            return row;
+        });
+        mockDb.sequenceEnrollment.update = vi.fn(async ({ data }: any) => Object.assign(tables["sequenceEnrollment"]![0], data));
+
+        await SequenceService.completeManualRun("team-1", "run-li");
+
+        expect(tables["sequenceEnrollment"]![0]).toMatchObject({ status: "EXITED" });
+        expect(tables["sequenceStepRun"]!.filter((row) => row.status === "SCHEDULED")).toEqual([]);
     });
 });

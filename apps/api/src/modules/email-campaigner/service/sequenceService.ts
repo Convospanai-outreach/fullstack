@@ -1009,10 +1009,10 @@ export class SequenceService {
             where: { teamId, leadId, status: { in: ["ACTIVE", "SCHEDULING", "MANUAL_REVIEW"] } },
             data: { status: "EXITED", completedAt: now, cancelledAt: now, nextRunAt: null, exitReason: errorCode.replace(/^EXIT_/, "").toLowerCase() },
         });
-        // Includes steps waiting on a person (LinkedIn, hand-sent WhatsApp); their tasks close too, so nobody is
-        // asked to contact this lead.
+        // Includes held emails and steps waiting on a person (LinkedIn, hand-sent WhatsApp); their tasks close too, so
+        // nobody is asked to contact this lead.
         await client.sequenceStepRun.updateMany({
-            where: { teamId, leadId, status: { in: [...RUN_DUE_STATUSES, "AWAITING_MANUAL_REVIEW"] } },
+            where: { teamId, leadId, status: { in: [...RUN_DUE_STATUSES, "AWAITING_MANUAL_REVIEW", TOKENS_HELD_STATUS] } },
             data: { status: "SKIPPED_EXITED", completedAt: now, errorCode },
         });
         await client.task.updateMany({
@@ -1045,11 +1045,12 @@ export class SequenceService {
         const resuming = taken.count === 1 && !exiting;
 
         try {
-            await client.sequenceStepRun.updateMany({
+            const closed = await client.sequenceStepRun.updateMany({
                 where: { id: run.id, teamId, status: "AWAITING_MANUAL_REVIEW" },
                 data: { status: "COMPLETED" },
             });
-            if (resuming) await this.scheduleNextStep(run, now);
+            // Nothing closed means a stop got there first: there is no next step to schedule.
+            if (resuming && closed.count) await this.scheduleNextStep(run, now, undefined, true);
         } catch (error) {
             // Put both back so marking the step done again retries, instead of leaving the enrollment mid-way.
             if (resuming) {
@@ -1127,24 +1128,35 @@ export class SequenceService {
     // LinkedIn steps waiting on this person, for the list in the browser extension.
     static async listDueLinkedInSteps(teamId: string, userId: string) {
         const client = db();
-        const waiting = await client.sequenceStepRun.findMany({
+        const query = {
             where: { teamId, status: "AWAITING_MANUAL_REVIEW", enrollment: { status: "MANUAL_REVIEW" } },
             include: {
                 step: true,
                 lead: {
                     select: {
                         id: true, fullName: true, email: true, company: true, linkedIn: true,
-                        jobTitle: true, location: true, customFields: true, status: true, pipelineState: true,
+                        jobTitle: true, location: true, customFields: true, status: true, pipelineState: true, bouncedAt: true,
                     },
                 },
-                enrollment: { select: { campaign: { select: { ownerId: true } }, sequence: { select: { name: true } } } },
+                enrollment: { select: { createdAt: true, campaign: { select: { ownerId: true } }, sequence: { select: { name: true } } } },
             },
-            orderBy: { completedAt: "asc" },
+            orderBy: [{ completedAt: "asc" }, { id: "asc" }],
             take: 200,
-        });
-        return waiting
-            .filter((run: any) => LINKEDIN_STEP_TYPES.has(stepType(run.step)) && run.lead?.linkedIn)
-            .filter((run: any) => isLinkedInStepFor(run, userId) && !linkedInStopReason(run.lead))
+        };
+        // Most waiting rows may belong to other channels or people, so read on until the list is full.
+        const open: any[] = [];
+        for (let skip = 0; open.length < 200; skip += query.take) {
+            const page = await client.sequenceStepRun.findMany({ ...query, skip });
+            for (const run of page) {
+                if (!LINKEDIN_STEP_TYPES.has(stepType(run.step)) || !run.lead?.linkedIn) continue;
+                if (!isLinkedInStepFor(run, userId) || linkedInStopReason(run.lead)) continue;
+                if (emailBounced(run.lead) && await repliedSince(client, run.lead.id, run.enrollment?.createdAt)) continue;
+                open.push(run);
+            }
+            if (page.length < query.take) break;
+        }
+        return open
+            .slice(0, 200)
             .map((run: any) => {
                 const filled = resolveMessageTokens(typeof run.step.body === "string" ? run.step.body : "", run.lead);
                 return {
@@ -1171,12 +1183,13 @@ export class SequenceService {
             select: {
                 leadId: true,
                 step: { select: { stepType: true } },
-                lead: { select: { status: true, pipelineState: true } },
-                enrollment: { select: { campaign: { select: { ownerId: true } } } },
+                lead: { select: { status: true, pipelineState: true, bouncedAt: true } },
+                enrollment: { select: { createdAt: true, campaign: { select: { ownerId: true } } } },
             },
         });
         if (!run || !LINKEDIN_STEP_TYPES.has(stepType(run.step)) || !isLinkedInStepFor(run, userId)) return null;
         if (run.lead && linkedInStopReason(run.lead)) return null;
+        if (emailBounced(run.lead) && await repliedSince(db(), run.leadId, run.enrollment?.createdAt)) return null;
         return {
             leadId: run.leadId as string | null,
             action: findLinkedInActionLabel(run.step.stepType),
@@ -1236,7 +1249,9 @@ export class SequenceService {
         return null;
     }
 
-    private static async scheduleNextStep(run: any, now: Date, handle?: "yes" | "no") {
+    // `claimed` is set when the caller holds the enrollment as SCHEDULING: it is then only moved on if it still is,
+    // so a stop that arrives in the meantime stays in force.
+    private static async scheduleNextStep(run: any, now: Date, handle?: "yes" | "no", claimed = false) {
         const client = db();
         const enrollment = run.enrollment || await client.sequenceEnrollment.findUnique({
             where: { id: run.enrollmentId },
@@ -1245,16 +1260,18 @@ export class SequenceService {
         const currentStep = run.step || await client.sequenceStep.findUnique({ where: { id: run.sequenceStepId } });
         const nextStep = await this.resolveNextStep(enrollment.sequenceId, currentStep, handle);
 
+        const moveOn = async (data: Record<string, unknown>) => {
+            if (!claimed) return Boolean(await client.sequenceEnrollment.update({ where: { id: enrollment.id }, data }));
+            return (await client.sequenceEnrollment.updateMany({ where: { id: enrollment.id, status: "SCHEDULING" }, data })).count > 0;
+        };
+
         if (!nextStep) {
-            await client.sequenceEnrollment.update({
-                where: { id: enrollment.id },
-                data: {
-                    status: "COMPLETED",
-                    currentStepOrder: currentStep.stepOrder,
-                    lastRunAt: now,
-                    nextRunAt: null,
-                    completedAt: now,
-                },
+            await moveOn({
+                status: "COMPLETED",
+                currentStepOrder: currentStep.stepOrder,
+                lastRunAt: now,
+                nextRunAt: null,
+                completedAt: now,
             });
             return;
         }
@@ -1283,14 +1300,17 @@ export class SequenceService {
             });
         }
 
-        await client.sequenceEnrollment.update({
-            where: { id: enrollment.id },
-            data: {
-                status: "ACTIVE",
-                currentStepOrder: currentStep.stepOrder,
-                lastRunAt: now,
-                nextRunAt: scheduledAt,
-            },
+        const moved = await moveOn({
+            status: "ACTIVE",
+            currentStepOrder: currentStep.stepOrder,
+            lastRunAt: now,
+            nextRunAt: scheduledAt,
         });
+        if (!moved) {
+            await client.sequenceStepRun.updateMany({
+                where: { enrollmentId: enrollment.id, sequenceStepId: nextStep.id, status: "SCHEDULED" },
+                data: { status: "SKIPPED_EXITED", completedAt: now },
+            });
+        }
     }
 }
