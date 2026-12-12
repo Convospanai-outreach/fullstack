@@ -237,6 +237,14 @@ function findLinkedInActionLabel(rawStepType: string) {
 
 // The LinkedIn steps that reach the person. A profile visit or a withdrawn invitation doesn't.
 const LINKEDIN_OUTREACH_STEP_TYPES = new Set(["chat_message", "li_invite", "li_chat", "li_voice"]);
+// Every way a step type is saved (either case, some with hyphens), listed so the query needs no case-insensitive match.
+const savedAs = (types: Set<string>) => ({
+    in: [...types].flatMap((type) => [type, type.replace(/_/g, "-")]).flatMap((type) => [type, type.toUpperCase()]),
+});
+const linkedInKind = (rawStepType: unknown) => {
+    const type = stepType({ stepType: rawStepType });
+    return type === "li_invite" ? "invite" : LINKEDIN_OUTREACH_STEP_TYPES.has(type) ? "message" : "other";
+};
 
 // The LinkedIn steps the extension can write a fresh draft for: an invitation note or a message.
 export type LinkedInDraftKind = "connect" | "followUp";
@@ -258,6 +266,10 @@ function isLinkedInStepFor(run: any, userId: string) {
 function linkedInStopReason(lead: { status?: string | null; pipelineState?: string | null }): string | null {
     return exitReason(lead);
 }
+
+// The weekly limit as the due list applies it: invitations beyond inviteSlots are reported, not listed.
+export type DueQueue = { inviteSlots: number; heldRunIds: string[]; truncated: boolean };
+const MAX_DUE_PAGES = 25;
 
 export class SequenceService {
     static async processDue(options: ProcessDueOptions = {}) {
@@ -1127,10 +1139,16 @@ export class SequenceService {
     }
 
     // LinkedIn steps waiting on this person, for the list in the browser extension.
-    static async listDueLinkedInSteps(teamId: string, userId: string) {
+    static async listDueLinkedInSteps(teamId: string, userId: string, queue?: DueQueue) {
         const client = db();
         const query = {
-            where: { teamId, status: "AWAITING_MANUAL_REVIEW", enrollment: { status: "MANUAL_REVIEW" } },
+            // Other people's steps and other channels are left out here; the checks below decide the rest.
+            where: {
+                teamId,
+                status: "AWAITING_MANUAL_REVIEW",
+                step: { stepType: savedAs(LINKEDIN_STEP_TYPES) },
+                enrollment: { status: "MANUAL_REVIEW", OR: [{ campaignId: null }, { campaign: { ownerId: null } }, { campaign: { ownerId: userId } }] },
+            } satisfies Prisma.SequenceStepRunWhereInput,
             include: {
                 step: true,
                 lead: {
@@ -1144,20 +1162,29 @@ export class SequenceService {
             orderBy: [{ completedAt: "asc" }, { id: "asc" }],
             take: 200,
         };
-        // Most waiting rows may belong to other channels or people, so read on until the list is full.
+        // Most waiting rows may belong to other channels or people, or be held by the weekly limit, so read on
+        // until the list is full.
         const open: any[] = [];
-        for (let skip = 0; open.length < 200; skip += query.take) {
-            const page = await client.sequenceStepRun.findMany({ ...query, skip });
-            for (const run of page) {
+        let invites = 0;
+        let finished = false;
+        for (let page = 0; page < MAX_DUE_PAGES && open.length <= 200 && !finished; page++) {
+            const rows = await client.sequenceStepRun.findMany({ ...query, skip: page * query.take });
+            for (const run of rows) {
                 if (!LINKEDIN_STEP_TYPES.has(stepType(run.step)) || !run.lead?.linkedIn) continue;
                 if (!isLinkedInStepFor(run, userId) || linkedInStopReason(run.lead)) continue;
                 if (emailBounced(run.lead) && await repliedSince(client, run.lead.id, run.enrollment?.createdAt)) continue;
+                if (queue && linkedInKind(run.step.stepType) === "invite") {
+                    if (invites >= queue.inviteSlots) { queue.heldRunIds.push(run.id); continue; }
+                    invites++;
+                }
                 open.push(run);
             }
-            if (page.length < query.take) break;
+            finished = rows.length < query.take;
         }
-        return open
-            .slice(0, 200)
+        if (queue) queue.truncated = !finished || open.length > 200;
+        const shown = open.slice(0, 200);
+        const unaccepted = await this.invitesNotAccepted(teamId, userId, shown.filter((run: any) => linkedInKind(run.step.stepType) === "message"));
+        return shown
             .map((run: any) => {
                 const filled = resolveMessageTokens(typeof run.step.body === "string" ? run.step.body : "", run.lead);
                 return {
@@ -1169,11 +1196,35 @@ export class SequenceService {
                 action: findLinkedInActionLabel(run.step.stepType),
                 message: filled.text,
                 missingFields: filled.missing.map((entry) => entry.token),
+                kind: linkedInKind(run.step.stepType),
+                // Set on a message step whose invitation isn't recorded as accepted: when it was sent.
+                invitedAt: unaccepted.get(run.enrollmentId) ?? null,
                 canDraft: linkedInDraftKind(run.step.stepType) !== null,
                 sequence: (run.enrollment?.sequence?.name || "") as string,
                 waitingSince: run.completedAt as Date | null,
                 };
             });
+    }
+
+    // For message steps whose sequence sent an invitation first: when it was sent, for the enrollments
+    // where nobody has recorded that it was accepted. A message can't be sent before that.
+    private static async invitesNotAccepted(teamId: string, userId: string, runs: any[]) {
+        const result = new Map<string, Date>();
+        if (!runs.length) return result;
+        const invites = await db().sequenceStepRun.findMany({
+            where: { teamId, enrollmentId: { in: runs.map((run) => run.enrollmentId) }, status: "COMPLETED", step: { stepType: savedAs(new Set(["li_invite"])) } },
+            // Oldest first, so the latest invitation of an enrollment is the one kept.
+            orderBy: { updatedAt: "asc" },
+            select: { enrollmentId: true, leadId: true, updatedAt: true },
+        });
+        if (!invites.length) return result;
+        const accepted = await prisma.leadActivity.findMany({
+            where: { createdBy: userId, type: "LINKEDIN_INVITE_ACCEPTED", leadId: { in: invites.map((run: any) => run.leadId) } },
+            select: { leadId: true },
+        });
+        const connected = new Set(accepted.map((row) => row.leadId));
+        for (const run of invites) if (!connected.has(run.leadId)) result.set(run.enrollmentId, run.updatedAt);
+        return result;
     }
 
     // One LinkedIn step still waiting on this person, or null: the same steps the list shows them.
@@ -1195,6 +1246,7 @@ export class SequenceService {
             leadId: run.leadId as string | null,
             action: findLinkedInActionLabel(run.step.stepType),
             reachesPerson: LINKEDIN_OUTREACH_STEP_TYPES.has(stepType(run.step)),
+            kind: linkedInKind(run.step.stepType),
             draftKind: linkedInDraftKind(run.step.stepType),
         };
     }

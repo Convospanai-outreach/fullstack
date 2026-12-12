@@ -6,6 +6,11 @@ const mockComplete = vi.fn();
 const mockDraft = vi.fn();
 const mockCheckTeamPermission = vi.fn();
 
+const week = { invites: 3, accepted: 1, replies: 0 };
+vi.mock("@/services/linkedInQueue", () => ({
+    inviteSlots: async () => ({ cap: 50, left: 10 }),
+    linkedInCounts: async () => ({ week, month: week }),
+}));
 vi.mock("../_lib/auth", () => ({ validateExtensionAuth: mockValidateExtensionAuth }));
 vi.mock("@/lib/permissions", () => ({ checkTeamPermission: mockCheckTeamPermission, TeamRole: { MEMBER: "MEMBER" } }));
 vi.mock("@/services/extensionLeadCaptureService", () => ({
@@ -37,8 +42,12 @@ describe("extension due steps routes", () => {
         const response = await GET(get());
 
         expect(response.status).toBe(200);
-        expect(await response.json()).toEqual({ success: true, steps: [{ runId: "run-1", name: "Jane Doe" }] });
-        expect(mockListDue).toHaveBeenCalledWith("team-a", "user-1");
+        expect(await response.json()).toEqual({
+            success: true,
+            steps: [{ runId: "run-1", name: "Jane Doe" }],
+            queue: { weeklyInviteCap: 50, heldBack: 0, heldRunIds: [], truncated: false, week, month: week },
+        });
+        expect(mockListDue).toHaveBeenCalledWith("team-a", "user-1", expect.objectContaining({ inviteSlots: 10 }));
     });
 
     it("lists nothing without a valid token", async () => {

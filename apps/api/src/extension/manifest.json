@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CraftMyFunnel Assistant",
   "description": "Capture visible LinkedIn profile details and prepare manual outreach drafts.",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "permissions": [
     "activeTab",
     "storage"

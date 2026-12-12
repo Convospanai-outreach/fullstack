@@ -1,3 +1,4 @@
+import { QUEUE_SETTINGS_KEY } from "@/services/linkedInQueue";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { validateExtensionAuth } from "../../_lib/auth";
@@ -20,6 +21,8 @@ export async function GET(req: NextRequest) {
         where: {
             userId: auth.user.id,
             deleted: false,
+            // The web app's own queue settings are not the copilot extension's to sync.
+            NOT: { key: QUEUE_SETTINGS_KEY },
             OR: [{ key: { gt: afterKey } }, { key: afterKey, item: { gt: afterItem } }]
         },
         orderBy: [{ key: "asc" }, { item: "asc" }],

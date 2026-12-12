@@ -12,6 +12,7 @@ import { countHeldEmails } from "../heldEmails";
 
 function matches(where: any = {}, row: any): boolean {
     return Object.entries(where).every(([key, condition]: [string, any]) => {
+        if (key === "OR") return condition.some((part: any) => matches(part, row));
         if (condition && typeof condition === "object") {
             if ("in" in condition) return condition.in.includes(row[key]);
             if ("not" in condition) return row[key] !== condition.not;
@@ -169,5 +170,62 @@ describe("stopping a lead's sequences", () => {
 
         expect(tables["sequenceEnrollment"]![0]).toMatchObject({ status: "EXITED" });
         expect(tables["sequenceStepRun"]!.filter((row) => row.status === "SCHEDULED")).toEqual([]);
+    });
+});
+
+describe("LinkedIn follow-ups and acceptance", () => {
+    const sentAt = new Date("2026-12-01T10:00:00Z");
+    const followUp = (acceptances: { leadId: string }[]) => {
+        seed();
+        const [run] = tables["sequenceStepRun"]!;
+        Object.assign(run, { enrollmentId: "enrollment-1", step: { stepType: "LI_CHAT", body: "Thanks for connecting" } });
+        // Saved in upper case, as the sequence builder writes it.
+        tables["sequenceStepRun"]!.push({
+            id: "run-invite", teamId: "team-1", leadId: "lead-1", enrollmentId: "enrollment-1", status: "COMPLETED",
+            step: { stepType: "LI_INVITE" }, updatedAt: sentAt,
+        });
+        mockDb.leadActivity = { findMany: vi.fn(async () => acceptances) };
+    };
+
+    it("says when the invitation was sent until it is recorded as accepted", async () => {
+        followUp([]);
+
+        expect((await list())[0]).toMatchObject({ kind: "message", invitedAt: sentAt });
+    });
+
+    it("says nothing once it is accepted", async () => {
+        followUp([{ leadId: "lead-1" }]);
+
+        expect((await list())[0]).toMatchObject({ kind: "message", invitedAt: null });
+    });
+});
+
+describe("LinkedIn invitations held by the weekly limit", () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it("don't take up the list, so a newer message is still shown", async () => {
+        seed();
+        const [invite] = tables["sequenceStepRun"]!;
+        tables["sequenceStepRun"] = [
+            ...Array.from({ length: 250 }, (_, n) => ({ ...invite, id: `invite-${n}` })),
+            { ...invite, id: "message", step: { stepType: "LI_CHAT", body: "Hi" } },
+        ];
+        const queue = { inviteSlots: 1, heldRunIds: [] as string[], truncated: false };
+
+        const steps = await SequenceService.listDueLinkedInSteps("team-1", "user-1", queue);
+
+        expect(steps.map((step) => step.runId)).toEqual(["invite-0", "message"]);
+        expect(queue.heldRunIds).toHaveLength(249);
+        expect(queue.truncated).toBe(false);
+    });
+
+    it("says when there are more steps than the list holds", async () => {
+        seed();
+        const [invite] = tables["sequenceStepRun"]!;
+        tables["sequenceStepRun"] = Array.from({ length: 201 }, (_, n) => ({ ...invite, id: `invite-${n}` }));
+        const queue = { inviteSlots: 500, heldRunIds: [] as string[], truncated: false };
+
+        expect(await SequenceService.listDueLinkedInSteps("team-1", "user-1", queue)).toHaveLength(200);
+        expect(queue.truncated).toBe(true);
     });
 });

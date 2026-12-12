@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/Input";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 import { toRunnerProfileUrl } from "./profileUrl";
+import { LinkedInCounts } from "./LinkedInCounts";
 
 export default function RunnerPage() {
     const [response, setResponse] = useState<any>(null);
@@ -50,6 +51,8 @@ export default function RunnerPage() {
                         Use Chrome extension for operator-assisted outreach. Keep direct automation runner for controlled testing only.
                     </p>
                 </div>
+
+                <LinkedInCounts />
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <GlassCard className="p-6 border border-primary/30 bg-primary/20">

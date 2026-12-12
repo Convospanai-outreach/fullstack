@@ -137,7 +137,7 @@ The active manifest stays narrow:
 
 V1 uses content-script DOM inspection and `chrome.runtime` messages only. It does not inject page-context scripts, remote code, `eval`, `new Function`, inline script tags, cookies, tokens, auth headers, or session data.
 
-The content script is passive on page load. It reads visible profile details only after the popup sends a user-triggered `CMF_CAPTURE_VISIBLE_PROFILE` message.
+The content script reads visible profile details only after the popup sends a user-triggered `CMF_CAPTURE_VISIBLE_PROFILE` message. On page load it only checks extension storage for a draft left by "Open + copy" for that profile's address, and shows it once.
 
 ## Profile Intelligence Engine
 

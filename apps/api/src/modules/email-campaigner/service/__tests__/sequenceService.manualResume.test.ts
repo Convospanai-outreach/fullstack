@@ -7,12 +7,16 @@ const tables: Record<string, any[]> = vi.hoisted(() => ({}));
 function matches(where: any = {}, row: any): boolean {
     return Object.entries(where).every(([key, condition]: [string, any]) => {
         if (key === "enrollment") return matches(condition, tables["sequenceEnrollment"].find((item) => item.id === row.enrollmentId));
+        if (key === "step") return matches(condition, tables["sequenceStep"].find((item) => item.id === row.sequenceStepId));
+        if (key === "campaign") return matches(condition, row.campaign ?? {});
+        if (key === "OR") return condition.some((part: any) => matches(part, row));
         if (condition && typeof condition === "object" && !(condition instanceof Date)) {
             if ("in" in condition) return condition.in.includes(row[key]);
             if ("gt" in condition) return row[key] > condition.gt;
             throw new Error(`unsupported condition on ${key}`);
         }
-        return row[key] === condition;
+        // A column the test row leaves out is null in the database.
+        return (row[key] ?? null) === condition;
     });
 }
 
@@ -286,12 +290,12 @@ describe("SequenceService.findDueLinkedInStep", () => {
 
     it("finds a waiting LinkedIn step and says whether it reaches the person", async () => {
         expect(await SequenceService.findDueLinkedInStep("team-1", "run-li", "user-1")).toEqual({
-            leadId: "lead-1", action: "Send invitation", reachesPerson: true, draftKind: "connect",
+            leadId: "lead-1", action: "Send invitation", reachesPerson: true, draftKind: "connect", kind: "invite",
         });
 
         row("sequenceStep", "step-li").stepType = "LI_VISIT";
         expect(await SequenceService.findDueLinkedInStep("team-1", "run-li", "user-1")).toEqual({
-            leadId: "lead-1", action: "Visit profile", reachesPerson: false, draftKind: null,
+            leadId: "lead-1", action: "Visit profile", reachesPerson: false, draftKind: null, kind: "other",
         });
     });
 
