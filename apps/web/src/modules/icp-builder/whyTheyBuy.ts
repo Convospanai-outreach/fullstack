@@ -39,7 +39,9 @@ const AMOUNT = /^\$?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/;
 
 const toNumber = (text: string): number | undefined => {
     const written = text.replace(/\s/g, "");
-    return AMOUNT.test(written) ? Number(written.replace(/[,$]/g, "")) : undefined;
+    const n = AMOUNT.test(written) ? Number(written.replace(/[,$]/g, "")) : undefined;
+    // Past JavaScript's range it would be Infinity, which saves as null and clears the value.
+    return Number.isFinite(n) ? n : undefined;
 };
 
 function range(min: string, max: string): Range | undefined {
@@ -49,7 +51,8 @@ function range(min: string, max: string): Range | undefined {
     return { ...(lo !== undefined ? { min: lo } : {}), ...(hi !== undefined ? { max: hi } : {}) };
 }
 
-const text = (n: number | undefined) => (n === undefined ? "" : String(n));
+// Never exponent notation: the form's own check would reject it.
+const text = (n: number | undefined) => (n === undefined ? "" : n.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 }));
 
 const NUMBER_FIELDS = [
     ["revenueMin", "Annual revenue"],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_WHY_THEY_BUY, whyTheyBuyCriteria, whyTheyBuyError } from "@/modules/icp-builder/whyTheyBuy";
+import { EMPTY_WHY_THEY_BUY, whyTheyBuyCriteria, whyTheyBuyError, whyTheyBuyForm } from "@/modules/icp-builder/whyTheyBuy";
 
 // Text that is not a number was read as blank, so saving cleared the stored value without a word.
 const fields = ["revenueMin", "revenueMax", "techMin", "techMax", "dealValue"] as const;
@@ -20,5 +20,10 @@ describe("whyTheyBuyError on unreadable numbers", () => {
     it("stops mistyped separators and accepts Indian grouping", () => {
         expect(whyTheyBuyError({ ...EMPTY_WHY_THEY_BUY, revenueMin: "$12,00" })).toContain("number");
         expect(whyTheyBuyError({ ...EMPTY_WHY_THEY_BUY, revenueMin: "1,200,000", revenueMax: "5,00,00,000", techMin: "2.5" })).toBeNull();
+    });
+
+    it("stops a number too large to keep, and reloads any saved number in a form it accepts", () => {
+        expect(whyTheyBuyError({ ...EMPTY_WHY_THEY_BUY, dealValue: "9".repeat(400) })).toContain("number");
+        expect(whyTheyBuyError(whyTheyBuyForm({ revenue: { min: 1e21 }, dealValue: 5e-7 }))).toBeNull();
     });
 });
