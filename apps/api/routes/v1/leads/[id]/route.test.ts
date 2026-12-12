@@ -77,4 +77,13 @@ describe("PATCH /v1/leads/[id] - ICP fit", () => {
         await PATCH(jsonRequest({ jobTitle: "CFO" }), params("lead-1"));
         expect(rescore).toHaveBeenCalledWith("team-a", "icp-1", ["lead-1"]);
     });
+
+    it("still reports the saved edit when rescoring fails", async () => {
+        vi.clearAllMocks();
+        mockAuthorizeApiKey.mockResolvedValue(apiKeyAuth());
+        mockPrisma.lead.update.mockResolvedValue({ id: "lead-1", campaignId: "c1" });
+        mockPrisma.campaign.findFirst.mockResolvedValue({ icpId: "icp-1" });
+        rescore.mockRejectedValue(new Error("db down"));
+        expect((await PATCH(jsonRequest({ jobTitle: "CFO" }), params("lead-1"))).status).toBe(200);
+    });
 });

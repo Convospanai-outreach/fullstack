@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/db";
-import { scoreLeadAgainstCriteria, type IcpFit } from "@/lib/icpScoring";
-import { clearOrphanedFit } from "@/lib/icpScoring";
+import { clearOrphanedFit, scoreLeadAgainstCriteria, type IcpFit } from "@/lib/icpScoring";
 
 type ICPInput = {
     name: string;
