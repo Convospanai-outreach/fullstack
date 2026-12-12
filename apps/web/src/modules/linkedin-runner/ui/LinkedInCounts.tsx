@@ -10,13 +10,13 @@ type Queue = { week: Counts; month: Counts; weeklyInviteCap: number };
 // What the signed-in person logged from the extension.
 export function LinkedInCounts() {
     const [queue, setQueue] = useState<Queue | null>(null);
-    const [failed, setFailed] = useState(false);
+    const [problem, setProblem] = useState("");
 
     useEffect(() => {
         fetch(getBrowserApiBase() + "/linkedin-queue")
-            .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+            .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
             .then(setQueue)
-            .catch(() => setFailed(true));
+            .catch((status) => setProblem(status === 409 ? "Choose a workspace to see your counts." : "Couldn't load your counts."));
     }, []);
 
     return (
@@ -39,7 +39,7 @@ export function LinkedInCounts() {
                     </p>
                 </>
             ) : (
-                <p className="mt-3 text-sm text-muted-foreground">{failed ? "Couldn't load your counts." : "Loading..."}</p>
+                <p className="mt-3 text-sm text-muted-foreground">{problem || "Loading..."}</p>
             )}
         </GlassCard>
     );

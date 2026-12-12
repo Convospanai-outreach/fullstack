@@ -405,7 +405,7 @@ export async function enrollWaitingSequences(limit = 50): Promise<number> {
 }
 
 // Records on the lead that someone reached the person on LinkedIn.
-async function recordLinkedInOutreach(params: { teamId: string; userId: string; leadId: string; notes?: string; kind?: string }, now: Date) {
+async function recordLinkedInOutreach(params: { teamId: string; userId: string; leadId: string; notes?: string; kind?: string; runId?: string }, now: Date) {
     const db = prisma as any;
     const lead = await db.lead.findFirst({
         where: { id: params.leadId, teamId: params.teamId },
@@ -427,13 +427,18 @@ async function recordLinkedInOutreach(params: { teamId: string; userId: string; 
 
     await upsertChannelStatus(db, lead.id, CHANNEL_LINKEDIN, "CONTACTED", now);
     if (emailTouched) await upsertChannelStatus(db, lead.id, "EMAIL", "CONTACTED", now);
-    await addActivity(db, {
+    // A step ticked off again after a failure is one invitation, not two.
+    const logged = params.runId && await db.leadActivity.findFirst({
+        where: { leadId: lead.id, type: "LINKEDIN_OUTREACH_DONE", metadata: { path: ["runId"], equals: params.runId } },
+        select: { id: true },
+    });
+    if (!logged) await addActivity(db, {
         leadId: lead.id,
         channel: CHANNEL_LINKEDIN,
         type: "LINKEDIN_OUTREACH_DONE",
         title: "LinkedIn outreach marked as done",
         notes: sanitizeText(params.notes, 4000),
-        metadata: { markedAt: now.toISOString(), kind },
+        metadata: { markedAt: now.toISOString(), kind, ...(params.runId ? { runId: params.runId } : {}) },
         createdBy: params.userId
     });
 
@@ -497,22 +502,35 @@ export async function recordLinkedInEvent(params: { teamId: string; userId: stri
     if (params.event === "stop") {
         const { complianceGuard } = await import("@/modules/governance/ComplianceGuard");
         await complianceGuard.enforceOptOut(lead.id, "Asked on LinkedIn not to be contacted");
+        // The guard only tries to stop sequences. Done again here so a failure is reported and can be retried.
+        const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
+        await SequenceService.stopEnrollmentsForLead(params.teamId, lead.id, "EXIT_DO_NOT_CONTACT", now);
         await log("LINKEDIN_OPT_OUT", "Asked on LinkedIn not to be contacted");
         return { success: true as const, message: "Marked do not contact." };
     }
 
     await upsertChannelStatus(db, lead.id, CHANNEL_LINKEDIN, "REPLIED", now);
-    await log("LINKEDIN_REPLIED", "LINKEDIN reply recorded");
+    // A retry or a second click logs nothing new, but still runs the rest so a half-saved reply completes.
+    const recent = await db.leadActivity.findFirst({
+        where: { leadId: lead.id, type: "LINKEDIN_REPLIED", createdBy: params.userId, createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+        select: { id: true },
+    });
+    if (!recent) await log("LINKEDIN_REPLIED", "LINKEDIN reply recorded");
     // The same rules as a reply recorded on the web journey.
     const next = resolveOverallState({
         currentStatus: lead.status, currentPipeline: lead.pipelineState,
         channel: CHANNEL_LINKEDIN, status: "REPLIED", channelStatuses: [],
     });
-    const patch = journeyLeadPatch(lead, next, now);
+    // Someone who opted out doesn't become a hot prospect.
+    const patch = isOptedOutStatus(lead.status) ? {} : journeyLeadPatch(lead, next, now);
     if (Object.keys(patch).length) {
-        // A status is only written over the value it was read as, so an opt-out saved in between is kept.
+        // Written only over the values it was read as, so an opt-out or a later stage saved in between is kept.
         await prisma.lead.updateMany({
-            where: { id: lead.id, teamId: params.teamId, ...(patch.status ? { status: lead.status } : {}) },
+            where: {
+                id: lead.id, teamId: params.teamId,
+                ...(patch.status ? { status: lead.status } : {}),
+                ...(patch.pipelineState ? { pipelineState: lead.pipelineState } : {}),
+            },
             data: patch,
         });
     }
@@ -524,9 +542,9 @@ export async function recordLinkedInEvent(params: { teamId: string; userId: stri
 }
 
 // The steps the extension lists as due for this person.
-export async function listDueLinkedInSteps(teamId: string, userId: string) {
+export async function listDueLinkedInSteps(teamId: string, userId: string, queue?: import("@/modules/email-campaigner/service/sequenceService").DueQueue) {
     const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
-    return SequenceService.listDueLinkedInSteps(teamId, userId);
+    return SequenceService.listDueLinkedInSteps(teamId, userId, queue);
 }
 
 // One step ticked off in that list: the sequence moves on to its next step. A step that reached
@@ -539,7 +557,7 @@ export async function completeLinkedInStep(params: { teamId: string; userId: str
     if (!step) throw new Error("Step not found");
 
     if (step.leadId && step.reachesPerson) {
-        await recordLinkedInOutreach({ teamId: params.teamId, userId: params.userId, leadId: step.leadId, notes: `Sequence step: ${step.action}`, kind: step.kind }, now);
+        await recordLinkedInOutreach({ teamId: params.teamId, userId: params.userId, leadId: step.leadId, notes: `Sequence step: ${step.action}`, kind: step.kind, runId: params.runId }, now);
     }
     const { resumed } = await SequenceService.completeManualRun(params.teamId, params.runId, now);
     return { success: true as const, action: step.action, sequenceResumed: resumed };

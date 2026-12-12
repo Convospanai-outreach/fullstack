@@ -267,6 +267,10 @@ function linkedInStopReason(lead: { status?: string | null; pipelineState?: stri
     return exitReason(lead);
 }
 
+// The weekly limit as the due list applies it: invitations beyond inviteSlots are reported, not listed.
+export type DueQueue = { inviteSlots: number; heldRunIds: string[]; truncated: boolean };
+const MAX_DUE_PAGES = 25;
+
 export class SequenceService {
     static async processDue(options: ProcessDueOptions = {}) {
         const client = db();
@@ -1135,7 +1139,7 @@ export class SequenceService {
     }
 
     // LinkedIn steps waiting on this person, for the list in the browser extension.
-    static async listDueLinkedInSteps(teamId: string, userId: string) {
+    static async listDueLinkedInSteps(teamId: string, userId: string, queue?: DueQueue) {
         const client = db();
         const query = {
             // Other people's steps and other channels are left out here; the checks below decide the rest.
@@ -1158,18 +1162,26 @@ export class SequenceService {
             orderBy: [{ completedAt: "asc" }, { id: "asc" }],
             take: 200,
         };
-        // Most waiting rows may belong to other channels or people, so read on until the list is full.
+        // Most waiting rows may belong to other channels or people, or be held by the weekly limit, so read on
+        // until the list is full.
         const open: any[] = [];
-        for (let skip = 0; open.length < 200; skip += query.take) {
-            const page = await client.sequenceStepRun.findMany({ ...query, skip });
-            for (const run of page) {
+        let invites = 0;
+        let finished = false;
+        for (let page = 0; page < MAX_DUE_PAGES && open.length <= 200 && !finished; page++) {
+            const rows = await client.sequenceStepRun.findMany({ ...query, skip: page * query.take });
+            for (const run of rows) {
                 if (!LINKEDIN_STEP_TYPES.has(stepType(run.step)) || !run.lead?.linkedIn) continue;
                 if (!isLinkedInStepFor(run, userId) || linkedInStopReason(run.lead)) continue;
                 if (emailBounced(run.lead) && await repliedSince(client, run.lead.id, run.enrollment?.createdAt)) continue;
+                if (queue && linkedInKind(run.step.stepType) === "invite") {
+                    if (invites >= queue.inviteSlots) { queue.heldRunIds.push(run.id); continue; }
+                    invites++;
+                }
                 open.push(run);
             }
-            if (page.length < query.take) break;
+            finished = rows.length < query.take;
         }
+        if (queue) queue.truncated = !finished || open.length > 200;
         const shown = open.slice(0, 200);
         const unaccepted = await this.invitesNotAccepted(teamId, userId, shown.filter((run: any) => linkedInKind(run.step.stepType) === "message"));
         return shown
@@ -1201,6 +1213,8 @@ export class SequenceService {
         if (!runs.length) return result;
         const invites = await db().sequenceStepRun.findMany({
             where: { teamId, enrollmentId: { in: runs.map((run) => run.enrollmentId) }, status: "COMPLETED", step: { stepType: savedAs(new Set(["li_invite"])) } },
+            // Oldest first, so the latest invitation of an enrollment is the one kept.
+            orderBy: { updatedAt: "asc" },
             select: { enrollmentId: true, leadId: true, updatedAt: true },
         });
         if (!invites.length) return result;

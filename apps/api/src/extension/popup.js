@@ -533,9 +533,10 @@ async function loadDueSteps() {
   let steps = response?.ok ? response.steps || [] : [];
   // A fresh draft written earlier stands in for the saved text until the step is done.
   const drafts = await storedDrafts();
-  // Drop drafts of steps no longer due, so no message text stays behind. Not when the list couldn't be loaded.
-  if (response?.ok) {
-    const due = new Set(steps.map((step) => step.runId));
+  // Drop drafts of steps no longer due, so no message text stays behind. Steps held by the weekly limit are still
+  // due, and nothing is dropped when the list couldn't be loaded or is cut short.
+  if (response?.ok && !response.queue?.truncated) {
+    const due = new Set([...steps.map((step) => step.runId), ...(response.queue?.heldRunIds || [])]);
     const stale = Object.keys(drafts).filter((runId) => !due.has(runId));
     stale.forEach((runId) => delete drafts[runId]);
     if (stale.length) await chrome.storage?.local.set({ cmfStepDrafts: drafts });

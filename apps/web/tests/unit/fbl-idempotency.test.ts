@@ -87,8 +87,9 @@ describe("FBL Complaint Ingestion Handler & Idempotency", () => {
         where: { teamId_email: { teamId: "team_789", email: "complaint@example.com" } },
       })
     );
+    // Matched whatever the case the address was saved in.
     expect(mockLead.updateMany).toHaveBeenCalledWith({
-      where: { teamId: "team_789", email: "complaint@example.com" },
+      where: { teamId: "team_789", email: { equals: "complaint@example.com", mode: "insensitive" } },
       data: { status: "OPT_OUT" },
     });
   });
@@ -100,7 +101,7 @@ describe("FBL Complaint Ingestion Handler & Idempotency", () => {
 
     expect(res.status).toBe(200);
     const scope = { teamId: "team_789", leadId: { in: ["lead_456", "lead_999"] } };
-    expect(mockLead.findMany.mock.calls[0]![0].where).toEqual({ teamId: "team_789", email: "complaint@example.com" });
+    expect(mockLead.findMany.mock.calls[0]![0].where).toEqual({ teamId: "team_789", email: { equals: "complaint@example.com", mode: "insensitive" } });
     expect(mockEnrollment.updateMany.mock.calls[0]![0].where).toMatchObject(scope);
     expect(mockRun.updateMany.mock.calls[0]![0].where.status.in).toContain("AWAITING_MANUAL_REVIEW");
     expect(mockTask.updateMany).toHaveBeenCalledWith({ where: { ...scope, sequenceStepRunId: { not: null }, status: "TODO" }, data: { status: "DONE" } });

@@ -35,17 +35,15 @@ const invitesSince = (userId: string, since: Date) =>
         where: { createdBy: userId, type: "LINKEDIN_OUTREACH_DONE", createdAt: { gte: since }, metadata: { path: ["kind"], equals: "invite" } },
     });
 
-// Holds back invitation steps beyond today's share of the weekly cap. Steps arrive oldest first, so the
-// longest-waiting invitations are the ones shown. Follow-up messages are never held.
-export async function applyInviteCap<T extends { kind: string }>(steps: T[], userId: string, now = new Date()) {
+// How many invitations the person may still be shown: today's share of the weekly cap. The due list shows the
+// longest-waiting ones and holds the rest; follow-up messages are never held.
+export async function inviteSlots(userId: string, now = new Date()) {
     const [cap, week, day] = await Promise.all([
         getWeeklyInviteCap(userId),
         invitesSince(userId, new Date(now.getTime() - 7 * DAY)),
         invitesSince(userId, new Date(now.getTime() - DAY)),
     ]);
-    let left = Math.max(0, Math.min(Math.ceil(cap / 5) - day, cap - week));
-    const shown = steps.filter((step) => step.kind !== "invite" || left-- > 0);
-    return { steps: shown, cap, heldBack: steps.length - shown.length };
+    return { cap, left: Math.max(0, Math.min(Math.ceil(cap / 5) - day, cap - week)) };
 }
 
 // What the person logged in this team over the last 7 and 30 days.

@@ -154,10 +154,32 @@ describe("content script: a draft left by Open + copy", () => {
         expect(remove).toHaveBeenCalledWith("cmfPendingDraft");
     });
 
-    it.each([{ ...pending, handle: "omar-ali" }, { ...pending, expiresAt: 0 }, undefined])("is not shown otherwise: %o", (other) => {
+    it.each([{ ...pending, handle: "omar-ali" }, undefined])("is not shown otherwise: %o", (other) => {
         const remove = run(other);
 
         expect(panel()).toBeNull();
         expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("never types into a message box that is already open", async () => {
+        document.body.replaceChildren();
+        const box = openMessageBox();
+        const chrome = {
+            runtime: { sendMessage: () => undefined, onMessage: { addListener: () => undefined }, lastError: undefined },
+            storage: { local: { get: (_key: string, done: (value: unknown) => void) => done({ cmfPendingDraft: pending }), remove: vi.fn() } },
+        };
+        window.history.pushState({}, "", "/in/Jane-Doe/");
+        new Function("chrome", source)(chrome);
+        document.body.appendChild(document.createElement("span"));
+        await pageSettles();
+
+        expect(box.textContent).toBe("");
+        expect(panel()?.textContent).toContain("Hi Jane");
+    });
+
+    it("removes an expired draft from storage", () => {
+        const remove = run({ ...pending, expiresAt: 0 });
+
+        expect(remove).toHaveBeenCalledWith("cmfPendingDraft");
     });
 });

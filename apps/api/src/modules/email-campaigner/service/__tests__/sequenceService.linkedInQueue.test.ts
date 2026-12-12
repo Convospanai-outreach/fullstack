@@ -199,3 +199,33 @@ describe("LinkedIn follow-ups and acceptance", () => {
         expect((await list())[0]).toMatchObject({ kind: "message", invitedAt: null });
     });
 });
+
+describe("LinkedIn invitations held by the weekly limit", () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it("don't take up the list, so a newer message is still shown", async () => {
+        seed();
+        const [invite] = tables["sequenceStepRun"]!;
+        tables["sequenceStepRun"] = [
+            ...Array.from({ length: 250 }, (_, n) => ({ ...invite, id: `invite-${n}` })),
+            { ...invite, id: "message", step: { stepType: "LI_CHAT", body: "Hi" } },
+        ];
+        const queue = { inviteSlots: 1, heldRunIds: [] as string[], truncated: false };
+
+        const steps = await SequenceService.listDueLinkedInSteps("team-1", "user-1", queue);
+
+        expect(steps.map((step) => step.runId)).toEqual(["invite-0", "message"]);
+        expect(queue.heldRunIds).toHaveLength(249);
+        expect(queue.truncated).toBe(false);
+    });
+
+    it("says when there are more steps than the list holds", async () => {
+        seed();
+        const [invite] = tables["sequenceStepRun"]!;
+        tables["sequenceStepRun"] = Array.from({ length: 201 }, (_, n) => ({ ...invite, id: `invite-${n}` }));
+        const queue = { inviteSlots: 500, heldRunIds: [] as string[], truncated: false };
+
+        expect(await SequenceService.listDueLinkedInSteps("team-1", "user-1", queue)).toHaveLength(200);
+        expect(queue.truncated).toBe(true);
+    });
+});

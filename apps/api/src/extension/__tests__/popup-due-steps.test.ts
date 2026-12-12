@@ -327,6 +327,18 @@ describe("popup: the assisted queue", () => {
         expect(stored.cmfStepDrafts).toEqual({ "run-jane": "A newer draft" });
     });
 
+    it.each([
+        { heldBack: 1, heldRunIds: ["run-gone"], truncated: false },
+        { heldBack: 0, heldRunIds: [], truncated: true },
+    ])("keeps the draft of a step that is waiting but not listed: %o", async (queue) => {
+        stored.cmfStepDrafts = { "run-gone": "Still waiting" };
+        background.CMF_LIST_DUE_STEPS = { ok: true, steps: [followUp], queue: { weeklyInviteCap: 50, week: counts, month: counts, ...queue } };
+
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        expect(stored.cmfStepDrafts).toEqual({ "run-gone": "Still waiting" });
+    });
+
     it("records that an invitation was accepted", async () => {
         await openPopup("https://www.linkedin.com/in/jane-doe/");
         expect(items()[0].textContent).toContain("Send this only once they have accepted.");

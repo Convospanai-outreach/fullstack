@@ -6,8 +6,8 @@ import { LinkedInCounts } from "@/modules/linkedin-runner/ui/LinkedInCounts";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-async function render(body: unknown, ok = true) {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok, status: ok ? 200 : 500, json: async () => body })));
+async function render(body: unknown, ok = true, status = ok ? 200 : 500) {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok, status, json: async () => body })));
     const host = document.createElement("div");
     await act(async () => createRoot(host).render(<LinkedInCounts />));
     return host;
@@ -24,6 +24,12 @@ describe("LinkedIn activity card", () => {
             ["Last 30 days", "25", "11", "4"],
         ]);
         expect(host.textContent).toContain("Weekly invitation limit: 40");
+    });
+
+    it("asks for a workspace when none is chosen", async () => {
+        const host = await render({}, false, 409);
+
+        expect(host.textContent).toContain("Choose a workspace to see your counts.");
     });
 
     it("says so when the counts can't be loaded", async () => {
