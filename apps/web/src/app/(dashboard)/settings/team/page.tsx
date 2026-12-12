@@ -17,7 +17,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 
 // The invite form's choices, as the roles the invites API takes.
-const INVITE_ROLES: Record<string, string> = { member: "SALES_USER", admin: "ORG_ADMIN", viewer: "VIEWER" };
+const INVITE_ROLES: Record<string, string> = { member: "SALES_USER", admin: "ORG_ADMIN", viewer: "VIEWER", caller: "CALLER" };
 
 interface TeamMember {
     id: string;
@@ -292,7 +292,7 @@ export default function TeamSettingsPage() {
                             <div>
                                 <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Permissions Role</label>
                                 <div className="grid grid-cols-2 gap-3">
-                                    {["member", ...(isOwner ? ["admin"] : []), "viewer"].map((r) => (
+                                    {["member", ...(isOwner ? ["admin"] : []), "viewer", "caller"].map((r) => (
                                         <button
                                             key={r}
                                             type="button"
