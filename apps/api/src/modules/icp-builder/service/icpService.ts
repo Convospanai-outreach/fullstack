@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { Prisma } from "@prisma/client";
 import { rescoreIcpLeads, scoreLeadAgainstCriteria, type IcpFit } from "./icpFit";
+import { clearOrphanedFit } from "@/modules/icp-builder/service/icpFit";
 
 type ICPInput = {
     name: string;
@@ -79,6 +80,7 @@ class ICPService {
         const result = await prisma.iCP.deleteMany({
             where: { id, teamId },
         });
+        if (result.count) await clearOrphanedFit(prisma, teamId);
         return result.count > 0;
     }
 

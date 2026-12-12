@@ -8,6 +8,7 @@ import { APIError, handleAPIError } from "@/lib/apiResponse";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
 import { parseBody } from "@/lib/validation/parseBody";
 import { z } from "zod";
+import { clearOrphanedFit } from "@/modules/icp-builder/service/icpFit";
 
 // Campaign.status is a free-form String column; these are the values the app
 // actually writes (campaignService, campaign-worker, orchestrator/run).
@@ -113,6 +114,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
         const { id } = await params;
         const { teamId } = await requireCampaignContext(id, TeamRole.ADMIN);
         await prisma.campaign.deleteMany({ where: { id, teamId } });
+        await clearOrphanedFit(prisma, teamId);
         return NextResponse.json({ success: true });
     } catch (error) {
         return handleAPIError(error);

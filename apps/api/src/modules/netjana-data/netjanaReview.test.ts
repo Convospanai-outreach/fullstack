@@ -54,4 +54,17 @@ describe("NetJana import review findings", () => {
         expect(db.lead.findMany.mock.calls[0]![0].where).toMatchObject({ teamId: "team-a", id: { in: ["lead-1"] } });
         expect(rescore).toHaveBeenCalledWith("team-a", "icp-9", ["lead-1"]);
     });
+
+    it("keeps saved tags when a later file brings none usable", async () => {
+        db.lead.findFirst.mockResolvedValue({ id: "lead-1", ...toLeadFields(contact), enrichedData: { netjanaData: { tags: ["dealer"] } } });
+        await importNetjanaContacts("team-a", [{ ...contact, tags: ["  "] }]);
+        for (const call of db.lead.update.mock.calls) expect(call[0].data.enrichedData.netjanaData.tags).toEqual(["dealer"]);
+    });
+
+    it("rescores an unchanged lead, so a retry after a failed rescore catches up", async () => {
+        db.lead.findFirst.mockResolvedValue({ id: "lead-1", ...toLeadFields(contact), enrichedData: { netjanaData: { contactId: "7" } } });
+        db.lead.findMany.mockResolvedValue([{ id: "lead-1", campaign: { icpId: "icp-9" } }]);
+        await expect(importNetjanaContacts("team-a", [contact])).resolves.toMatchObject({ unchanged: 1 });
+        expect(rescore).toHaveBeenCalledWith("team-a", "icp-9", ["lead-1"]);
+    });
 });
