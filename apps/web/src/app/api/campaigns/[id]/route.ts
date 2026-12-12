@@ -4,6 +4,7 @@ import { authorizeRole, TeamRole } from "@/lib/permissions";
 import { hasSendingChannel, NO_SENDING_CHANNEL_BODY } from "@/lib/campaigns/sendingChannel";
 import { checkCampaignStartApproval } from "@/lib/governance/campaignStartApproval";
 import { applyStrategyInput, parseStrategyInput } from "@/lib/campaigns/strategies";
+import { clearOrphanedFit } from "@/lib/icpScoring";
 
 export const dynamic = "force-dynamic";
 
@@ -151,6 +152,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
         const { id } = await params;
         const { teamId, prisma } = await getCampaignContext(id, TeamRole.ADMIN);
         await prisma.campaign.deleteMany({ where: { id, teamId } });
+        await clearOrphanedFit(prisma, teamId);
         return NextResponse.json({ success: true });
     } catch (error: any) {
         const status = error.message === "Unauthorized" ? 401 : error.message === "Campaign not found" ? 404 : 500;

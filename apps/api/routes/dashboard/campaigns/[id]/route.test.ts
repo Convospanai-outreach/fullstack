@@ -4,6 +4,7 @@ const { mockGetCurrentContext, mockPrisma, mockAuthorizeRole } = vi.hoisted(() =
     mockGetCurrentContext: vi.fn(),
     mockPrisma: {
         campaign: { updateMany: vi.fn(), findFirst: vi.fn(), deleteMany: vi.fn() },
+        $executeRaw: vi.fn(),
     },
     mockAuthorizeRole: vi.fn(),
 }));

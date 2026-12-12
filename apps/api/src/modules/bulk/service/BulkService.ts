@@ -1,6 +1,7 @@
 
 import { prisma } from "@/lib/db";
 import { deleteLeads } from "@/lib/crm/deleteLeads";
+import { clearOrphanedFit } from "@/modules/icp-builder/service/icpFit";
 
 type ResourceType = "lead" | "campaign";
 
@@ -19,6 +20,7 @@ class BulkService {
             const result = await prisma.campaign.deleteMany({
                 where: { id: { in: ids }, teamId }
             });
+            await clearOrphanedFit(prisma, teamId);
             return result;
         }
 

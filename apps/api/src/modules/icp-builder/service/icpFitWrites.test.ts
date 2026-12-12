@@ -25,6 +25,14 @@ describe("fit writes", () => {
         expect(call).not.toContain(JSON.stringify({ hunter: 1 }));
     });
 
+    it("writes only while the lead is still under that ICP and the criteria are unchanged", () => {
+        saveIcpFit(db as never, "icp-1", { jobTitles: ["CFO"] }, { id: "l1", jobTitle: "CFO" });
+        const call = db.$executeRaw.mock.calls[0]!;
+        expect(sqlOf(call)).toMatch(/"campaignId" IN \(SELECT "id" FROM "Campaign" WHERE "icpId" = \?\)/);
+        expect(sqlOf(call)).toMatch(/EXISTS \(SELECT 1 FROM "ICP" WHERE "id" = \? AND "criteria"::jsonb = \?::jsonb FOR SHARE\)/);
+        expect(call.slice(-3)).toEqual(["icp-1", "icp-1", JSON.stringify({ jobTitles: ["CFO"] })]);
+    });
+
     it("clears the fit of leads moved to a campaign without an ICP", async () => {
         await refitMovedLeads("team-a", null, ["l1", "l2"]);
         const call = db.$executeRaw.mock.calls[0]!;
