@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { mockAuthorizeApiKey, mockPrisma } = vi.hoisted(() => ({
     mockAuthorizeApiKey: vi.fn(),
     mockPrisma: {
-        lead: { update: vi.fn() },
+        lead: { update: vi.fn(), findFirst: vi.fn() },
         campaign: { findFirst: vi.fn() },
     },
 }));
@@ -85,5 +85,17 @@ describe("PATCH /v1/leads/[id] - ICP fit", () => {
         mockPrisma.campaign.findFirst.mockResolvedValue({ icpId: "icp-1" });
         rescore.mockRejectedValue(new Error("db down"));
         expect((await PATCH(jsonRequest({ jobTitle: "CFO" }), params("lead-1"))).status).toBe(200);
+    });
+
+    it("returns the lead with its new fit", async () => {
+        vi.clearAllMocks();
+        mockAuthorizeApiKey.mockResolvedValue(apiKeyAuth());
+        mockPrisma.lead.update.mockResolvedValue({ id: "lead-1", campaignId: "c1", icpFitScore: 10 });
+        mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1", campaignId: "c1", icpFitScore: 90 });
+        mockPrisma.campaign.findFirst.mockResolvedValue({ icpId: "icp-1" });
+        rescore.mockResolvedValue(1);
+        const res = await PATCH(jsonRequest({ jobTitle: "CFO" }), params("lead-1"));
+        expect(await res.json()).toMatchObject({ icpFitScore: 90 });
+        expect(mockPrisma.lead.findFirst).toHaveBeenCalledWith({ where: { id: "lead-1", teamId: "team-a" } });
     });
 });

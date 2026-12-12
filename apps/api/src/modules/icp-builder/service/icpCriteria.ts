@@ -22,11 +22,17 @@ export interface IcpFacts {
     geographies: string[];
 }
 
+// Rebuilt from the numbers, so nothing else in the saved text reaches a prompt.
+function sizeFromText(value: unknown): string | undefined {
+    const r = typeof value === "string" ? parseSizeBands([value]) : undefined;
+    return r ? `${r.min}${r.max === undefined ? "+" : `-${r.max}`} employees` : undefined;
+}
+
 export function readIcpCriteria(criteria: unknown): IcpFacts {
     const c = (criteria && typeof criteria === "object" && !Array.isArray(criteria) ? criteria : {}) as Record<string, unknown>;
     const s = c["companySize"] as { min?: unknown; max?: unknown } | undefined;
     const sizeList = first(c, ["size", "companySizes"], 3);
-    const size = s && typeof s === "object" && typeof s.min === "number" && typeof s.max === "number" ? `${s.min}-${s.max} employees` : sizeList.length ? sizeList.join(", ") : typeof c["companySize"] === "string" && parseSizeBands([c["companySize"]]) ? c["companySize"].trim() : undefined;
+    const size = s && typeof s === "object" && typeof s.min === "number" && typeof s.max === "number" ? `${s.min}-${s.max} employees` : sizeList.length ? sizeList.join(", ") : sizeFromText(c["companySize"]);
     const { industries, roles, geographies } = readIcpProfile(c);
     return { industries, roles, ...(size ? { size } : {}), geographies };
 }
