@@ -35,6 +35,9 @@ const els = {
   dueSteps: document.getElementById("dueSteps"),
   dueStepsHint: document.getElementById("dueStepsHint"),
   queueSummary: document.getElementById("queueSummary"),
+  recentWrap: document.getElementById("recentWrap"),
+  recentSummary: document.getElementById("recentSummary"),
+  recentContacts: document.getElementById("recentContacts"),
   weeklyCapWrap: document.getElementById("weeklyCapWrap"),
   weeklyCap: document.getElementById("weeklyCap"),
   refreshDueSteps: document.getElementById("refreshDueSteps"),
@@ -552,7 +555,41 @@ async function loadDueSteps() {
   els.dueStepsHint.textContent = response?.ok ? "No LinkedIn steps are waiting on you." : response?.error || "Couldn't load your due steps.";
   els.dueStepsHint.classList.toggle("hidden", steps.length > 0);
   els.dueSteps.replaceChildren(...steps.map((step) => renderDueStep(step, isHere(step), tab)));
-  if (steps.some(isHere)) showTab("due");
+  // People with a step card above already have these buttons there.
+  const carded = new Set(steps.map((step) => step.leadId));
+  const recent = (response?.ok ? response.recent || [] : []).filter((contact) => !carded.has(contact.leadId));
+  recent.sort((a, b) => Number(isHere(b)) - Number(isHere(a)));
+  els.recentWrap.classList.toggle("hidden", !recent.length);
+  els.recentSummary.textContent = `Recently contacted (${recent.length})`;
+  els.recentContacts.replaceChildren(...recent.map((contact) => renderRecent(contact, isHere(contact))));
+  if (recent.some(isHere)) els.recentWrap.open = true;
+  if (steps.some(isHere) || recent.some(isHere)) showTab("due");
+}
+
+function renderRecent(contact, onThisProfile) {
+  const item = document.createElement("li");
+  const name = document.createElement("strong");
+  name.textContent = contact.name || contact.profileUrl;
+  const detail = document.createElement("small");
+  const sent = `${contact.kind === "invite" ? "Invited" : "Messaged"} ${new Date(contact.contactedAt).toLocaleDateString()}`;
+  detail.textContent = [sent, contact.company].filter(Boolean).join(" - ");
+  const actions = document.createElement("div");
+  actions.className = "actions two";
+  if (!onThisProfile) actions.append(dueButton("Open profile", () => chrome.tabs.create({ url: contact.profileUrl })));
+  if (contact.canAccept) actions.append(dueButton("Accepted", (button) => recordEvent(contact, "accepted", button, "Marked as connected.")));
+  actions.append(dueButton("They replied", (button) => recordEvent(contact, "replied", button, "Reply recorded. Their sequences are stopped.")));
+  actions.append(stopButton(contact));
+  item.append(name, detail, actions);
+  return item;
+}
+
+// Two clicks: this marks the person do not contact everywhere.
+function stopButton(person) {
+  return dueButton("Asked me to stop", (button) => {
+    if (button.dataset.confirm) return recordEvent(person, "stop", button, "Marked do not contact.");
+    button.dataset.confirm = "yes";
+    button.textContent = "Confirm: do not contact";
+  });
 }
 
 async function storedDrafts() {
@@ -643,12 +680,7 @@ function renderDueStep(step, onThisProfile, tab) {
   actions.append(dueButton("Mark done", (button) => markStepDone(step, button)));
   if (step.invitedAt) actions.append(dueButton("Accepted", (button) => recordEvent(step, "accepted", button, "Marked as connected.")));
   actions.append(dueButton("They replied", (button) => recordEvent(step, "replied", button, "Reply recorded. Their sequences are stopped.")));
-  // Two clicks: this marks the person do not contact everywhere.
-  actions.append(dueButton("Asked me to stop", (button) => {
-    if (button.dataset.confirm) return recordEvent(step, "stop", button, "Marked do not contact.");
-    button.dataset.confirm = "yes";
-    button.textContent = "Confirm: do not contact";
-  }));
+  actions.append(stopButton(step));
   item.append(actions);
   return item;
 }

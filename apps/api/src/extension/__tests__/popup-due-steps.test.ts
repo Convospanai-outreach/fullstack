@@ -361,3 +361,68 @@ describe("popup: the assisted queue", () => {
         expect(sent("CMF_LINKEDIN_EVENT")).toEqual([{ type: "CMF_LINKEDIN_EVENT", leadId: "lead-jane", event: "stop" }]);
     });
 });
+
+describe("popup: people recently contacted", () => {
+    const invited = { leadId: "lead-omar", name: "Omar Ali", company: "Beta", profileUrl: "https://www.linkedin.com/in/omar-ali", kind: "invite", contactedAt: "2026-12-10T09:00:00.000Z", canAccept: true };
+    const messaged = { ...invited, leadId: "lead-ann", name: "Ann Lee", profileUrl: "https://www.linkedin.com/in/ann-lee", kind: "message", canAccept: false };
+    const waiting = { ...invited, leadId: "lead-jane", name: "Jane Doe" };
+    const contacts = () => Array.from(document.querySelectorAll("#recentContacts li"));
+    const wrap = () => document.getElementById("recentWrap") as HTMLDetailsElement;
+
+    beforeEach(() => {
+        Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => {}) }, configurable: true });
+        background = {
+            CMF_GET_V1_STATE: { ok: true, settings: { workspaceUrl: "https://craftmyfunnel.live", syncToken: "token" } },
+            CMF_UPDATE_ASSISTANT_STATE: { ok: true },
+            CMF_CHECK_CONNECTION: { ok: true, user: { email: "me@example.com" }, team: { name: "Team A" } },
+            CMF_LIST_DUE_STEPS: { ok: true, steps: [{ ...jane, leadId: "lead-jane" }], recent: [messaged, invited, waiting] },
+            CMF_LINKEDIN_EVENT: { ok: true },
+        };
+    });
+
+    it("lists them closed, without anyone who already has a step card", async () => {
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        expect(wrap().classList.contains("hidden")).toBe(false);
+        expect(wrap().open).toBe(false);
+        expect(document.getElementById("recentSummary")?.textContent).toBe("Recently contacted (2)");
+        expect(contacts().map((item) => item.querySelector("strong")?.textContent)).toEqual(["Ann Lee", "Omar Ali"]);
+        expect(button(contacts()[0], "Accepted")).toBeUndefined();
+        expect(activeTab()).not.toBe("due");
+    });
+
+    it("opens on the person whose profile is in the tab and logs that they accepted", async () => {
+        await openPopup("https://www.linkedin.com/in/omar-ali/");
+
+        expect(activeTab()).toBe("due");
+        expect(wrap().open).toBe(true);
+        expect(contacts()[0].textContent).toContain("Omar Ali");
+        expect(button(contacts()[0], "Open profile")).toBeUndefined();
+
+        button(contacts()[0], "Accepted")!.click();
+        await settle();
+
+        expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: "CMF_LINKEDIN_EVENT", leadId: "lead-omar", event: "accepted" });
+    });
+
+    it("asks twice before marking someone do not contact", async () => {
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+        const events = () => chrome.runtime.sendMessage.mock.calls.filter((call: any[]) => call[0].type === "CMF_LINKEDIN_EVENT");
+
+        button(contacts()[1], "Asked me to stop")!.click();
+        expect(events()).toHaveLength(0);
+
+        button(contacts()[1], "Confirm: do not contact")!.click();
+        await settle();
+
+        expect(events()).toEqual([[{ type: "CMF_LINKEDIN_EVENT", leadId: "lead-omar", event: "stop" }]]);
+    });
+
+    it("stays hidden when there is nobody to show", async () => {
+        background.CMF_LIST_DUE_STEPS = { ok: true, steps: [] };
+
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        expect(wrap().classList.contains("hidden")).toBe(true);
+    });
+});

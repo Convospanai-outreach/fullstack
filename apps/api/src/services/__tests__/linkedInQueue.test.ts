@@ -6,7 +6,7 @@ const { db, enforceOptOut, stopEnrollmentsForLead, onLeadHumanAction, findDueLin
     db: {
         lead: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
         leadChannelStatus: { upsert: vi.fn() },
-        leadActivity: { create: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
+        leadActivity: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
         extensionStateItem: { findUnique: vi.fn(), upsert: vi.fn() },
     },
     enforceOptOut: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock("@/modules/governance/ComplianceGuard", () => ({ complianceGuard: { enfo
 vi.mock("@/modules/email-campaigner/service/sequenceService", () => ({ SequenceService: { stopEnrollmentsForLead, findDueLinkedInStep, completeManualRun } }));
 vi.mock("@/modules/inbox/replySubsequenceService", () => ({ onLeadHumanAction }));
 
-import { inviteSlots } from "@/services/linkedInQueue";
+import { inviteSlots, recentLinkedInContacts } from "@/services/linkedInQueue";
 import { completeLinkedInStep, recordLinkedInEvent } from "@/services/extensionLeadCaptureService";
 
 describe("LinkedIn weekly invitation limit", () => {
@@ -139,5 +139,57 @@ describe("marking a LinkedIn step done again", () => {
         db.leadActivity.findFirst.mockResolvedValue({ id: "activity-1" });
         await done();
         expect(db.leadActivity.create).toHaveBeenCalledOnce();
+    });
+});
+
+describe("people recently contacted on LinkedIn", () => {
+    beforeEach(() => vi.resetAllMocks());
+
+    const row = (leadId: string, kind: string | undefined, over: Record<string, unknown> = {}) => ({
+        leadId,
+        createdAt: new Date("2026-12-10T09:00:00.000Z"),
+        metadata: kind ? { kind } : null,
+        lead: { fullName: "Jane Doe", company: "Acme", linkedIn: "https://www.linkedin.com/in/jane-doe", status: "CONTACTED", leadActivities: [], ...over },
+    });
+
+    it("asks only for what this person did in this team, newest per lead, without those who replied", async () => {
+        db.leadActivity.findMany.mockResolvedValue([]);
+
+        await recentLinkedInContacts("user-1", "team-a", new Date("2026-12-12T00:00:00.000Z"));
+
+        expect(db.leadActivity.findMany.mock.calls[0]![0]).toMatchObject({
+            where: {
+                createdBy: "user-1",
+                type: "LINKEDIN_OUTREACH_DONE",
+                createdAt: { gte: new Date("2026-11-12T00:00:00.000Z") },
+                lead: { teamId: "team-a", linkedIn: { not: null }, channelStatuses: { none: { channel: "LINKEDIN", status: "REPLIED" } } },
+            },
+            orderBy: { createdAt: "desc" },
+            distinct: ["leadId"],
+            take: 200,
+        });
+    });
+
+    it("offers Accepted only for an invitation that isn't logged as accepted", async () => {
+        db.leadActivity.findMany.mockResolvedValue([
+            row("invited", "invite"),
+            row("accepted", "invite", { leadActivities: [{ id: "a-1" }] }),
+            row("messaged", "message"),
+            row("older", undefined),
+        ]);
+
+        const contacts = await recentLinkedInContacts("user-1", "team-a");
+
+        expect(contacts.map((contact) => [contact.leadId, contact.canAccept])).toEqual([["invited", true], ["accepted", false], ["messaged", false], ["older", true]]);
+        expect(contacts[0]).toEqual({
+            leadId: "invited", name: "Jane Doe", company: "Acme", profileUrl: "https://www.linkedin.com/in/jane-doe",
+            kind: "invite", contactedAt: "2026-12-10T09:00:00.000Z", canAccept: true,
+        });
+    });
+
+    it("leaves out people who opted out", async () => {
+        db.leadActivity.findMany.mockResolvedValue([row("gone", "invite", { status: "OPT_OUT" })]);
+
+        expect(await recentLinkedInContacts("user-1", "team-a")).toEqual([]);
     });
 });

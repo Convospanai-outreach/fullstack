@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { isOptedOutStatus } from "@/lib/leadOptOut";
 
 // The assisted LinkedIn queue: how many invitations a person may be shown, and what they have done.
 // Nothing here contacts anyone; the person sends everything on LinkedIn themselves.
@@ -62,4 +63,44 @@ export async function linkedInCounts(userId: string, teamId: string, now = new D
     };
     const [week, month] = await Promise.all([period(7), period(30)]);
     return { week, month };
+}
+
+// People this person invited or messaged in the last 30 days who haven't replied, newest first, so an
+// acceptance or reply can still be logged once no step card is left for them.
+export async function recentLinkedInContacts(userId: string, teamId: string, now = new Date()) {
+    const rows = await prisma.leadActivity.findMany({
+        where: {
+            createdBy: userId,
+            type: "LINKEDIN_OUTREACH_DONE",
+            createdAt: { gte: new Date(now.getTime() - 30 * DAY) },
+            lead: { teamId, linkedIn: { not: null }, channelStatuses: { none: { channel: "LINKEDIN", status: "REPLIED" } } },
+        },
+        orderBy: { createdAt: "desc" },
+        distinct: ["leadId"],
+        take: 200,
+        select: {
+            leadId: true,
+            createdAt: true,
+            metadata: true,
+            lead: {
+                select: {
+                    fullName: true, company: true, linkedIn: true, status: true,
+                    leadActivities: { where: { type: "LINKEDIN_INVITE_ACCEPTED" }, select: { id: true }, take: 1 },
+                },
+            },
+        },
+    });
+    return rows.filter((row) => !isOptedOutStatus(row.lead.status)).map((row) => {
+        // Outreach logged before the kind was saved could be either, so it still offers "Accepted".
+        const kind = (row.metadata as { kind?: string } | null)?.kind === "message" ? "message" : "invite";
+        return {
+            leadId: row.leadId,
+            name: row.lead.fullName || "",
+            company: row.lead.company || "",
+            profileUrl: row.lead.linkedIn || "",
+            kind,
+            contactedAt: row.createdAt.toISOString(),
+            canAccept: kind === "invite" && !row.lead.leadActivities.length,
+        };
+    });
 }
