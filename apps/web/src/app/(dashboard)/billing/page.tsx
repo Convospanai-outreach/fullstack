@@ -318,7 +318,7 @@ export default function BillingPage() {
                                     <div className="space-y-1">
                                         <div className="flex justify-between text-[10px] font-bold text-muted-foreground uppercase">
                                             <span>Current Balance</span>
-                                            <span className="text-success">{usage?.balance ?? 0} remaining</span>
+                                            <span className="text-success">{usage?.balance ?? "—"} remaining</span>
                                         </div>
                                         <p className="text-xs text-muted-foreground leading-relaxed">
                                             Credits refresh automatically on your billing anniversary. Unused base credits do not roll over.
@@ -334,14 +334,14 @@ export default function BillingPage() {
                                         <Badge className="bg-warning/10 text-warning border-none">Reserve Pool</Badge>
                                     </div>
                                     <div className="mt-6">
-                                        <h5 className="text-3xl font-black text-foreground">{usage?.balance ?? 0}</h5>
+                                        <h5 className="text-3xl font-black text-foreground">{usage?.balance ?? "—"}</h5>
                                         <p className="text-xs text-muted-foreground font-bold uppercase tracking-widest mt-1">Non-Expiring Top-Up Credits</p>
                                     </div>
                                     <Button
                                         variant="default"
                                         className="mt-6 bg-warning hover:bg-warning/90 text-background shadow-glow-gold"
                                         onClick={() => openTopUpModal("starter")}
-                                        disabled={topUpLoading}
+                                        disabled={topUpLoading || typeof usage?.balance !== "number"}
                                     >
                                         <PlusCircle className="w-4 h-4 mr-2" />
                                         {topUpLoading ? "Processing..." : "Purchase More"}
