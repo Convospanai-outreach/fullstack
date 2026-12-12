@@ -1,6 +1,7 @@
 // CraftMyFunnel V1 content script.
-// Passive on LinkedIn pages: it only reads browser-visible profile details
-// after the popup sends an explicit user-triggered capture message.
+// Passive on LinkedIn pages: it only reads browser-visible profile details after the popup sends an explicit
+// user-triggered capture message. On load it also checks extension storage for a draft the person left for this
+// profile with "Open + copy", and shows it; nothing on the page is read for that but its address.
 
 const CMF_NOT_DETECTED = "We couldn't confidently identify this field from the visible profile. You may enter it manually.";
 
@@ -30,6 +31,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   return false;
 });
+
+// The popup's "Open + copy" leaves the draft in extension storage for the profile it opens. It is shown
+// only on that person's profile, once, and only shortly after the click.
+function showPendingDraft() {
+  chrome.storage?.local.get("cmfPendingDraft", (stored) => {
+    const pending = stored?.cmfPendingDraft;
+    if (!pending || pending.expiresAt < Date.now()) return;
+    const handle = decodeURIComponent(location.pathname.split("/in/")[1]?.split("/")[0] || "").toLowerCase();
+    if (!handle || handle !== pending.handle) return;
+    chrome.storage.local.remove("cmfPendingDraft");
+    showDraft(String(pending.name || ""), String(pending.message || ""));
+  });
+}
 
 const CMF_DRAFT_PANEL_ID = "cmf-draft-panel";
 const CMF_DRAFT_WAIT_MS = 2 * 60 * 1000;
@@ -785,3 +799,5 @@ function scoreProfile(profile) {
 function delay(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
+
+showPendingDraft();

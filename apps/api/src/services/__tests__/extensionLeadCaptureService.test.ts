@@ -6,7 +6,7 @@ const { db, enqueue, enroll, completeLinkedInRunsForLead, findDueLinkedInStep, c
         campaignSequence: { findMany: vi.fn() },
         $queryRaw: vi.fn(),
         leadChannelStatus: { upsert: vi.fn() },
-        leadActivity: { create: vi.fn() },
+        leadActivity: { create: vi.fn(), findFirst: vi.fn() },
         systemEvent: { create: vi.fn() },
         team: { findUnique: vi.fn() },
     },

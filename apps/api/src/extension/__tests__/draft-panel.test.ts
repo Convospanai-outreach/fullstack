@@ -132,3 +132,32 @@ describe("content script: a draft from the due steps list", () => {
         expect(panel()).toBeNull();
     });
 });
+
+describe("content script: a draft left by Open + copy", () => {
+    const run = (pending: Record<string, unknown> | undefined) => {
+        document.body.replaceChildren();
+        window.history.pushState({}, "", "/in/Jane-Doe/");
+        const remove = vi.fn();
+        const chrome = {
+            runtime: { sendMessage: () => undefined, onMessage: { addListener: () => undefined }, lastError: undefined },
+            storage: { local: { get: (_key: string, done: (value: unknown) => void) => done({ cmfPendingDraft: pending }), remove } },
+        };
+        new Function("chrome", source)(chrome);
+        return remove;
+    };
+    const pending = { handle: "jane-doe", name: "Jane Doe", message: "Hi Jane", expiresAt: Date.now() + 60_000 };
+
+    it("is shown on that person's profile and then forgotten", () => {
+        const remove = run(pending);
+
+        expect(panel()?.textContent).toContain("Hi Jane");
+        expect(remove).toHaveBeenCalledWith("cmfPendingDraft");
+    });
+
+    it.each([{ ...pending, handle: "omar-ali" }, { ...pending, expiresAt: 0 }, undefined])("is not shown otherwise: %o", (other) => {
+        const remove = run(other);
+
+        expect(panel()).toBeNull();
+        expect(remove).not.toHaveBeenCalled();
+    });
+});

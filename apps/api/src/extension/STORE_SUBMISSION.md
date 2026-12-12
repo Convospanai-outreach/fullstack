@@ -1,9 +1,21 @@
-# Chrome Web Store submission notes (1.3.1)
+# Chrome Web Store submission notes (1.4.0)
 
 Text for the store form when uploading `dist/CraftMyFunnel-extension.zip` (archive it as
-`CraftMyFunnel-extension-1.3.1.zip`). The store only accepts a real zip file (a tar archive renamed
+`CraftMyFunnel-extension-1.4.0.zip`). The store only accepts a real zip file (a tar archive renamed
 .zip is rejected), and its version must be higher than the last one uploaded. Check each answer against the build before submitting.
 Do not put the reviewer's test account in this file; it goes in the dashboard's "Test instructions".
+
+## What is new in 1.4.0
+- Due tab: "Open + copy" copies the step's message, opens the profile and shows the message on that
+  page, once, within two minutes of the click. The message is kept in the extension's local storage for
+  that. Nothing is typed into a message box unless the person opens it, and nothing is sent.
+- A fresh draft is now kept in local storage until its step is no longer due, so it is still there when
+  the popup is opened again.
+- Due tab: buttons to record that an invitation was accepted, that the person replied, or that they asked
+  not to be contacted (`POST /api/extension/leads/<id>/linkedin-event`). The person clicks these; nothing
+  is read from the page for them.
+- Due tab: counts of invitations, acceptances and replies, and a weekly invitation limit
+  (`POST /api/extension/queue`). No new permissions.
 
 ## What is new in 1.3.1
 - New maroon and gold CraftMyFunnel icon in the toolbar, the popup and the store, and popup colours to match
@@ -90,11 +102,11 @@ It is not needed to use the extension.
 - **activeTab**: to read the visible profile details of the LinkedIn profile in the current tab
   when the user clicks Capture, and to hand a draft to that page when the user clicks "Put in
   message box".
-- **storage**: to keep the user's captured profile, notes, draft, settings, connection details and
-  the last five activity entries on their device.
+- **storage**: to keep the user's captured profile, notes, draft, drafts of due steps, settings,
+  connection details and the last five activity entries on their device.
 - **Host permission `https://www.linkedin.com/in/*`**: the content script runs only on LinkedIn
   profile pages. It reads the visible profile details on the user's click, and shows or places a
-  draft on the user's click.
+  draft on the user's click, including on the profile page their "Open + copy" click opens.
 - **externally_connectable** (not a permission): lets only the CraftMyFunnel connect page hand over
   the sync token, as described under Authentication.
 - **Remote code**: none. All scripts are in the package.

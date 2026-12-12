@@ -1,3 +1,4 @@
+import { journeyLeadPatch, resolveOverallState } from "@/lib/crm/journeyState";
 import { prisma } from "@/lib/db";
 import { JobQueue } from "@/lib/queue";
 import { logger } from "@/lib/logger";
@@ -404,7 +405,7 @@ export async function enrollWaitingSequences(limit = 50): Promise<number> {
 }
 
 // Records on the lead that someone reached the person on LinkedIn.
-async function recordLinkedInOutreach(params: { teamId: string; userId: string; leadId: string; notes?: string }, now: Date) {
+async function recordLinkedInOutreach(params: { teamId: string; userId: string; leadId: string; notes?: string; kind?: string }, now: Date) {
     const db = prisma as any;
     const lead = await db.lead.findFirst({
         where: { id: params.leadId, teamId: params.teamId },
@@ -420,6 +421,10 @@ async function recordLinkedInOutreach(params: { teamId: string; userId: string; 
         Boolean(lead.channelStatuses?.some((item: any) => item.channel === "EMAIL" && item.status !== "NOT_STARTED"));
     const status = resolveLeadStatus(lead, "CONTACTED", emailTouched);
 
+    // Invitations count against the weekly cap. Logged without a step, a first contact is taken to be one.
+    const kind = params.kind
+        ?? (await db.leadActivity.findFirst({ where: { leadId: lead.id, type: "LINKEDIN_OUTREACH_DONE" }, select: { id: true } }) ? "message" : "invite");
+
     await upsertChannelStatus(db, lead.id, CHANNEL_LINKEDIN, "CONTACTED", now);
     if (emailTouched) await upsertChannelStatus(db, lead.id, "EMAIL", "CONTACTED", now);
     await addActivity(db, {
@@ -428,7 +433,7 @@ async function recordLinkedInOutreach(params: { teamId: string; userId: string; 
         type: "LINKEDIN_OUTREACH_DONE",
         title: "LinkedIn outreach marked as done",
         notes: sanitizeText(params.notes, 4000),
-        metadata: { markedAt: now.toISOString() },
+        metadata: { markedAt: now.toISOString(), kind },
         createdBy: params.userId
     });
 
@@ -465,6 +470,59 @@ export async function markLinkedInOutreachDone(params: {
     };
 }
 
+async function findTeamLead(teamId: string, leadId: string) {
+    const lead = await prisma.lead.findFirst({
+        where: { id: leadId, teamId },
+        select: { id: true, status: true, pipelineState: true, hotAt: true, wonAt: true, lostAt: true },
+    });
+    if (!lead) throw new Error("Lead not found");
+    return lead;
+}
+
+// What the person saw happen on LinkedIn, logged from the extension: the invitation was accepted,
+// they replied, or they asked not to be contacted.
+export async function recordLinkedInEvent(params: { teamId: string; userId: string; leadId: string; event: "accepted" | "replied" | "stop" }) {
+    const db = prisma as any;
+    const lead = await findTeamLead(params.teamId, params.leadId);
+    const now = new Date();
+    const log = (type: string, title: string) =>
+        addActivity(db, { leadId: lead.id, channel: CHANNEL_LINKEDIN, type, title, createdBy: params.userId });
+
+    if (params.event === "accepted") {
+        const seen = await db.leadActivity.findFirst({ where: { leadId: lead.id, type: "LINKEDIN_INVITE_ACCEPTED", createdBy: params.userId }, select: { id: true } });
+        if (!seen) await log("LINKEDIN_INVITE_ACCEPTED", "LinkedIn invitation accepted");
+        return { success: true as const, message: "Marked as connected." };
+    }
+
+    if (params.event === "stop") {
+        const { complianceGuard } = await import("@/modules/governance/ComplianceGuard");
+        await complianceGuard.enforceOptOut(lead.id, "Asked on LinkedIn not to be contacted");
+        await log("LINKEDIN_OPT_OUT", "Asked on LinkedIn not to be contacted");
+        return { success: true as const, message: "Marked do not contact." };
+    }
+
+    await upsertChannelStatus(db, lead.id, CHANNEL_LINKEDIN, "REPLIED", now);
+    await log("LINKEDIN_REPLIED", "LINKEDIN reply recorded");
+    // The same rules as a reply recorded on the web journey.
+    const next = resolveOverallState({
+        currentStatus: lead.status, currentPipeline: lead.pipelineState,
+        channel: CHANNEL_LINKEDIN, status: "REPLIED", channelStatuses: [],
+    });
+    const patch = journeyLeadPatch(lead, next, now);
+    if (Object.keys(patch).length) {
+        // A status is only written over the value it was read as, so an opt-out saved in between is kept.
+        await prisma.lead.updateMany({
+            where: { id: lead.id, teamId: params.teamId, ...(patch.status ? { status: lead.status } : {}) },
+            data: patch,
+        });
+    }
+    const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
+    await SequenceService.stopEnrollmentsForLead(params.teamId, lead.id, "EXIT_REPLIED", now);
+    const { onLeadHumanAction } = await import("@/modules/inbox/replySubsequenceService");
+    await onLeadHumanAction(params.teamId, lead.id, params.userId, "buyer_signal");
+    return { success: true as const, message: "Reply recorded. Their sequences are stopped." };
+}
+
 // The steps the extension lists as due for this person.
 export async function listDueLinkedInSteps(teamId: string, userId: string) {
     const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
@@ -481,7 +539,7 @@ export async function completeLinkedInStep(params: { teamId: string; userId: str
     if (!step) throw new Error("Step not found");
 
     if (step.leadId && step.reachesPerson) {
-        await recordLinkedInOutreach({ teamId: params.teamId, userId: params.userId, leadId: step.leadId, notes: `Sequence step: ${step.action}` }, now);
+        await recordLinkedInOutreach({ teamId: params.teamId, userId: params.userId, leadId: step.leadId, notes: `Sequence step: ${step.action}`, kind: step.kind }, now);
     }
     const { resumed } = await SequenceService.completeManualRun(params.teamId, params.runId, now);
     return { success: true as const, action: step.action, sequenceResumed: resumed };

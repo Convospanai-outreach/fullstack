@@ -3,13 +3,16 @@ import crypto from "crypto";
 
 const FBL_SECRET = "test-fbl-secret";
 
-const { mockLead, mockSuppressionEntry } = vi.hoisted(() => ({
-  mockLead: { findUnique: vi.fn(), updateMany: vi.fn() },
+const { mockLead, mockSuppressionEntry, mockEnrollment, mockRun, mockTask } = vi.hoisted(() => ({
+  mockLead: { findUnique: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
+  mockEnrollment: { updateMany: vi.fn() },
+  mockRun: { updateMany: vi.fn() },
+  mockTask: { updateMany: vi.fn() },
   mockSuppressionEntry: { upsert: vi.fn() },
 }));
 
 vi.mock("@/lib/db", () => ({
-  prisma: { lead: mockLead, suppressionEntry: mockSuppressionEntry },
+  prisma: { lead: mockLead, suppressionEntry: mockSuppressionEntry, sequenceEnrollment: mockEnrollment, sequenceStepRun: mockRun, task: mockTask },
 }));
 
 import { POST } from "@/app/api/integrations/fbl/complaint/route";
@@ -34,6 +37,7 @@ describe("FBL Complaint Ingestion Handler & Idempotency", () => {
     mockLead.findUnique.mockResolvedValue(null);
     mockLead.updateMany.mockResolvedValue({ count: 0 });
     mockSuppressionEntry.upsert.mockResolvedValue({});
+    mockLead.findMany.mockResolvedValue([]);
   });
 
   it("rejects a request with no signature headers before touching the database", async () => {
@@ -87,5 +91,18 @@ describe("FBL Complaint Ingestion Handler & Idempotency", () => {
       where: { teamId: "team_789", email: "complaint@example.com" },
       data: { status: "OPT_OUT" },
     });
+  });
+
+  it("ends the sequences of every record of that address and closes their waiting tasks", async () => {
+    mockLead.findMany.mockResolvedValue([{ id: "lead_456" }, { id: "lead_999" }]);
+
+    const res = await POST(signedRequest({ feedbackId: "camp_123:lead_456:team_789:craftmyfunnel", recipientEmail: "complaint@example.com" }));
+
+    expect(res.status).toBe(200);
+    const scope = { teamId: "team_789", leadId: { in: ["lead_456", "lead_999"] } };
+    expect(mockLead.findMany.mock.calls[0]![0].where).toEqual({ teamId: "team_789", email: "complaint@example.com" });
+    expect(mockEnrollment.updateMany.mock.calls[0]![0].where).toMatchObject(scope);
+    expect(mockRun.updateMany.mock.calls[0]![0].where.status.in).toContain("AWAITING_MANUAL_REVIEW");
+    expect(mockTask.updateMany).toHaveBeenCalledWith({ where: { ...scope, sequenceStepRunId: { not: null }, status: "TODO" }, data: { status: "DONE" } });
   });
 });
