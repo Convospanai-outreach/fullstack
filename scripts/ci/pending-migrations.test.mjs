@@ -77,6 +77,63 @@ test("a pending migration whose file is missing stops the deploy", () => {
   );
 });
 
+// Prisma's wording when the database also has a row with no folder here (copied from deploy run 48799703682).
+const diverged = (pendingNames, dbOnly) =>
+  "135 migrations found in prisma/migrations\n" +
+  "Your local migration history and the migrations table from your database are different:\n\n" +
+  "The last common migration is: 20261208000001_instantly_warmup\n\n" +
+  `The migration${pendingNames.length > 1 ? "s" : ""} have not yet been applied:\n${pendingNames.join("\n")}\n\n` +
+  `The migration${dbOnly.length > 1 ? "s" : ""} from the database are not found locally in prisma/migrations:\n${dbOnly.join("\n")}\n`;
+
+const KNOWN = "manual_add_landing_page_builder_tables";
+
+test("the one known database-only row does not stop the deploy, and everything pending is still listed", () => {
+  for (const names of [["20261210000000_a"], ["20261210000000_a", "20261211000000_b"]]) {
+    for (const output of [diverged(names, [KNOWN]), diverged(names, [KNOWN]).replaceAll("\n", "\r\n")]) {
+      assert.deepEqual(
+        pendingMigrationFiles({ output, exitCode: 1, dir: DIR, exists: onDisk }),
+        names.map((name) => `${DIR}/${name}/migration.sql`),
+      );
+    }
+  }
+});
+
+test("any other database-only row still needs a person", () => {
+  for (const dbOnly of [["20261209000000_applied_by_hand"], [KNOWN, "20261209000000_applied_by_hand"], [`${KNOWN}_2`]]) {
+    const output = diverged(["20261210000000_a"], dbOnly);
+    assert.throws(() => pendingMigrationFiles({ output, exitCode: 1, dir: DIR, exists: onDisk }), /a person has to look/, output);
+  }
+});
+
+test("a diverged history cut short, or without a failing exit, stops the deploy", () => {
+  const whole = diverged(["20261210000000_a", "20261211000000_b"], [KNOWN]);
+  for (const [output, exitCode] of [
+    [whole.slice(0, whole.indexOf("\n\nThe migration from the database")), 1],
+    [whole.slice(0, -10), 1],
+    [whole, 0],
+  ]) {
+    assert.throws(() => pendingMigrationFiles({ output, exitCode, dir: DIR, exists: onDisk }), /a person has to look/, output);
+  }
+});
+
+test("a database-only list cut short stops the deploy", () => {
+  const one = diverged(["20261210000000_a"], [KNOWN]);
+  const two = diverged(["20261210000000_a"], [KNOWN, "20261209000000_applied_by_hand"]);
+  for (const output of [
+    // Nothing after the heading.
+    one.slice(0, one.indexOf(KNOWN)) + "\n",
+    // Plural heading, but only the first of the rows arrived.
+    two.slice(0, two.indexOf("20261209000000_applied_by_hand")),
+  ]) {
+    assert.throws(() => pendingMigrationFiles({ output, exitCode: 1, dir: DIR, exists: onDisk }), /a person has to look/, output);
+  }
+});
+
+test("a pending file missing behind the known row stops the deploy", () => {
+  const output = diverged(["20261210000000_a"], [KNOWN]);
+  assert.throws(() => pendingMigrationFiles({ output, exitCode: 1, dir: DIR, exists: () => false }), /20261210000000_a/);
+});
+
 // The workflow itself.
 const workflow = yaml.load(
   fs.readFileSync(path.resolve(import.meta.dirname, "../../.github/workflows/deploy-oracle.yml"), "utf8"),

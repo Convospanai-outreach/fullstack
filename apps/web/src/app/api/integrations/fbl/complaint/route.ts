@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as cryptoNode from "crypto";
 import { internalErrorMessage } from "@/lib/internalError";
+import { sameEmail } from "@/lib/crm/emailMatch";
 
 export async function POST(req: NextRequest) {
   try {
@@ -90,10 +91,29 @@ export async function POST(req: NextRequest) {
     });
 
     // 3. Halt outreach by setting lead status to OPT_OUT
+    // Addresses are saved as typed, so matched whatever their case.
+    const complainant = { teamId: resolvedTeamId, email: sameEmail(resolvedEmail) };
     await prisma.lead.updateMany({
-      where: { teamId: resolvedTeamId, email: resolvedEmail },
+      where: complainant,
       data: { status: "OPT_OUT" },
     });
+
+    // 4. End their sequences, including steps waiting on a person, so nobody is asked to contact them.
+    // The same writes as apps/api SequenceService.stopEnrollmentsForLead; safe to repeat if this is retried.
+    const leads = await prisma.lead.findMany({ where: complainant, select: { id: true } });
+    if (leads.length) {
+      const scope = { teamId: resolvedTeamId, leadId: { in: leads.map((row) => row.id) } };
+      const now = new Date();
+      await prisma.sequenceEnrollment.updateMany({
+        where: { ...scope, status: { in: ["ACTIVE", "SCHEDULING", "MANUAL_REVIEW"] } },
+        data: { status: "EXITED", completedAt: now, cancelledAt: now, nextRunAt: null, exitReason: "suppressed" },
+      });
+      await prisma.sequenceStepRun.updateMany({
+        where: { ...scope, status: { in: ["SCHEDULED", "RETRY_SCHEDULED", "AWAITING_MANUAL_REVIEW", "AWAITING_TOKEN_APPROVAL"] } },
+        data: { status: "SKIPPED_EXITED", completedAt: now, errorCode: "EXIT_SUPPRESSED" },
+      });
+      await prisma.task.updateMany({ where: { ...scope, sequenceStepRunId: { not: null }, status: "TODO" }, data: { status: "DONE" } });
+    }
 
     // Response deliberately omits email/teamId - this is a webhook ack, not
     // a lookup endpoint, and echoing resolved PII back to the caller isn't

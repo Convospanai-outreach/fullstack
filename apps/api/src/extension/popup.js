@@ -34,6 +34,12 @@ const els = {
   dueTab: document.getElementById("dueTab"),
   dueSteps: document.getElementById("dueSteps"),
   dueStepsHint: document.getElementById("dueStepsHint"),
+  queueSummary: document.getElementById("queueSummary"),
+  recentWrap: document.getElementById("recentWrap"),
+  recentSummary: document.getElementById("recentSummary"),
+  recentContacts: document.getElementById("recentContacts"),
+  weeklyCapWrap: document.getElementById("weeklyCapWrap"),
+  weeklyCap: document.getElementById("weeklyCap"),
   refreshDueSteps: document.getElementById("refreshDueSteps"),
   connectionStatus: document.getElementById("connectionStatus"),
   connectionDetail: document.getElementById("connectionDetail"),
@@ -109,6 +115,7 @@ function bindEvents() {
   els.connectWorkspace.addEventListener("click", openConnectPage);
   els.checkConnection.addEventListener("click", checkConnection);
   els.refreshDueSteps.addEventListener("click", loadDueSteps);
+  els.weeklyCap.addEventListener("change", saveWeeklyCap);
   els.clearLocalData.addEventListener("click", clearLocalData);
 
   Object.values(fields).forEach((field) => {
@@ -526,7 +533,23 @@ async function addToSequence() {
 // listed first, and the popup opens on this list when there is one.
 async function loadDueSteps() {
   const response = await chrome.runtime.sendMessage({ type: "CMF_LIST_DUE_STEPS" });
-  const steps = response?.ok ? response.steps || [] : [];
+  let steps = response?.ok ? response.steps || [] : [];
+  // A fresh draft written earlier stands in for the saved text until the step is done.
+  const drafts = await storedDrafts();
+  // Drop drafts of steps no longer due, so no message text stays behind. Steps held by the weekly limit are still
+  // due, and nothing is dropped when the list couldn't be loaded or is cut short.
+  if (response?.ok && !response.queue?.truncated) {
+    const due = new Set([...steps.map((step) => step.runId), ...(response.queue?.heldRunIds || [])]);
+    const stale = Object.keys(drafts).filter((runId) => !due.has(runId));
+    stale.forEach((runId) => delete drafts[runId]);
+    if (stale.length) await chrome.storage?.local.set({ cmfStepDrafts: drafts });
+  }
+  steps = steps.map((step) => (drafts[step.runId] ? { ...step, message: drafts[step.runId], missingFields: placeholdersIn(drafts[step.runId]) } : step));
+  renderQueue(response?.ok ? response.queue : null);
+  const contacted = response?.ok ? response.recent || [] : [];
+  // A step card for someone with an unaccepted invitation offers Accepted too.
+  const acceptable = new Set(contacted.filter((contact) => contact.canAccept).map((contact) => contact.leadId));
+  steps = steps.map((step) => (acceptable.has(step.leadId) ? { ...step, canAccept: true } : step));
   const tab = await getActiveTab();
   const here = cmfLinkedInHandle(tab?.url);
   const isHere = (step) => Boolean(here) && cmfLinkedInHandle(step.profileUrl) === here;
@@ -536,7 +559,94 @@ async function loadDueSteps() {
   els.dueStepsHint.textContent = response?.ok ? "No LinkedIn steps are waiting on you." : response?.error || "Couldn't load your due steps.";
   els.dueStepsHint.classList.toggle("hidden", steps.length > 0);
   els.dueSteps.replaceChildren(...steps.map((step) => renderDueStep(step, isHere(step), tab)));
-  if (steps.some(isHere)) showTab("due");
+  // People with a step card above already have these buttons there.
+  const carded = new Set(steps.map((step) => step.leadId));
+  const recent = contacted.filter((contact) => !carded.has(contact.leadId));
+  recent.sort((a, b) => Number(isHere(b)) - Number(isHere(a)));
+  els.recentWrap.classList.toggle("hidden", !recent.length);
+  els.recentSummary.textContent = `Recently contacted (${recent.length})`;
+  els.recentContacts.replaceChildren(...recent.map((contact) => renderRecent(contact, isHere(contact))));
+  if (recent.some(isHere)) els.recentWrap.open = true;
+  if (steps.some(isHere) || recent.some(isHere)) showTab("due");
+}
+
+function renderRecent(contact, onThisProfile) {
+  const item = document.createElement("li");
+  const name = document.createElement("strong");
+  name.textContent = contact.name || contact.profileUrl;
+  const detail = document.createElement("small");
+  const sent = `${{ invite: "Invited", message: "Messaged" }[contact.kind] || "Contacted"} ${new Date(contact.contactedAt).toLocaleDateString()}`;
+  detail.textContent = [sent, contact.company].filter(Boolean).join(" - ");
+  const actions = document.createElement("div");
+  actions.className = "actions two";
+  // The stored address is free text, so only a LinkedIn profile is ever opened.
+  if (!onThisProfile && cmfIsLinkedInProfileUrl(contact.profileUrl)) actions.append(dueButton("Open profile", () => chrome.tabs.create({ url: contact.profileUrl })));
+  if (contact.canAccept) actions.append(dueButton("Accepted", (button) => recordEvent(contact, "accepted", button, "Marked as connected.")));
+  actions.append(dueButton("They replied", (button) => recordEvent(contact, "replied", button, "Reply recorded. Their sequences are stopped.")));
+  actions.append(stopButton(contact));
+  item.append(name, detail, actions);
+  return item;
+}
+
+// Two clicks: this marks the person do not contact everywhere.
+function stopButton(person) {
+  return dueButton("Asked me to stop", (button) => {
+    if (button.dataset.confirm) return recordEvent(person, "stop", button, "Marked do not contact.");
+    button.dataset.confirm = "yes";
+    button.textContent = "Confirm: do not contact";
+  });
+}
+
+async function storedDrafts() {
+  const stored = await chrome.storage?.local.get("cmfStepDrafts");
+  return stored?.cmfStepDrafts || {};
+}
+
+// Keeps a fresh draft, or forgets it when there is none; opening a profile closes this popup.
+async function keepDraft(runId, message) {
+  const drafts = await storedDrafts();
+  if (message) drafts[runId] = message;
+  else delete drafts[runId];
+  await chrome.storage?.local.set({ cmfStepDrafts: drafts });
+}
+
+function placeholdersIn(text) {
+  return (text.match(/\{\{[^{}]*\}\}/g) || []).map((token) => token.slice(2, -2).trim());
+}
+
+function renderQueue(queue) {
+  els.weeklyCapWrap.classList.toggle("hidden", !queue);
+  if (!queue) {
+    els.queueSummary.textContent = "";
+    return;
+  }
+  const line = (label, counts) => `${label}: ${counts?.invites || 0} invitations, ${counts?.accepted || 0} accepted, ${counts?.replies || 0} replies`;
+  const held = queue.heldBack ? ` ${queue.heldBack} more invitations are held for later.` : "";
+  els.queueSummary.textContent = `${line("Last 7 days", queue.week)}. ${line("Last 30 days", queue.month)}.${held}`;
+  els.weeklyCap.value = String(queue.weeklyInviteCap);
+}
+
+async function saveWeeklyCap() {
+  const response = await chrome.runtime.sendMessage({ type: "CMF_SET_WEEKLY_CAP", weeklyInviteCap: Number(els.weeklyCap.value) });
+  if (!response?.ok) {
+    setStatus(response?.error || "Could not save the limit.", "error");
+    return;
+  }
+  await loadDueSteps();
+  setStatus("Weekly invitation limit saved.", "success");
+}
+
+// Logs what happened on LinkedIn for this person, then reloads the list.
+async function recordEvent(step, event, button, done) {
+  setBusy(button, true, "Saving...");
+  const response = await chrome.runtime.sendMessage({ type: "CMF_LINKEDIN_EVENT", leadId: step.leadId, event });
+  if (!response?.ok) {
+    setBusy(button, false);
+    setStatus(response?.error || "Could not save that.", "error");
+    return;
+  }
+  await loadDueSteps();
+  setStatus(done, "success");
 }
 
 function renderDueStep(step, onThisProfile, tab) {
@@ -560,13 +670,22 @@ function renderDueStep(step, onThisProfile, tab) {
     item.append(warning);
   }
 
+  if (step.invitedAt) {
+    const waiting = document.createElement("small");
+    waiting.textContent = `Invitation sent ${new Date(step.invitedAt).toLocaleDateString()}. Send this only once they have accepted.`;
+    item.append(waiting);
+  }
+
   const actions = document.createElement("div");
   actions.className = "actions two";
-  if (!onThisProfile) actions.append(dueButton("Open profile", () => openStepProfile(step)));
+  if (!onThisProfile) actions.append(dueButton(step.message ? "Open + copy" : "Open profile", () => openStepProfile(step)));
   if (onThisProfile && step.message) actions.append(dueButton("Put in message box", () => putInMessageBox(step, tab)));
   if (step.message) actions.append(dueButton("Copy message", () => copyStepMessage(step)));
   if (step.canDraft) actions.append(dueButton("Write a fresh draft", (button) => draftStepMessage(step, item, onThisProfile, tab, button)));
   actions.append(dueButton("Mark done", (button) => markStepDone(step, button)));
+  if (step.invitedAt || step.canAccept) actions.append(dueButton("Accepted", (button) => recordEvent(step, "accepted", button, "Marked as connected.")));
+  actions.append(dueButton("They replied", (button) => recordEvent(step, "replied", button, "Reply recorded. Their sequences are stopped.")));
+  actions.append(stopButton(step));
   item.append(actions);
   return item;
 }
@@ -580,10 +699,18 @@ function dueButton(label, onClick) {
   return button;
 }
 
-function openStepProfile(step) {
+// Copies the message, leaves it for the profile page to show, and opens the profile. Copying comes
+// first: opening the tab closes this popup.
+async function openStepProfile(step) {
   if (!cmfIsLinkedInProfileUrl(step.profileUrl)) {
     setStatus("This step has no LinkedIn profile address.", "error");
     return;
+  }
+  if (step.message) {
+    await navigator.clipboard.writeText(step.message).catch(() => {});
+    await chrome.storage?.local.set({
+      cmfPendingDraft: { handle: cmfLinkedInHandle(step.profileUrl), name: step.name, message: step.message, expiresAt: Date.now() + 2 * 60 * 1000 }
+    });
   }
   chrome.tabs.create({ url: step.profileUrl });
 }
@@ -624,8 +751,9 @@ async function draftStepMessage(step, item, onThisProfile, tab, button) {
     setStatus(response?.error || "Could not write a draft.", "error");
     return;
   }
+  await keepDraft(step.runId, response.message);
   // The warnings were about the saved text; only placeholders left in the new draft still need one.
-  const missingFields = (response.message.match(/\{\{[^{}]*\}\}/g) || []).map((token) => token.slice(2, -2).trim());
+  const missingFields = placeholdersIn(response.message);
   item.replaceWith(renderDueStep({ ...step, message: response.message, missingFields }, onThisProfile, tab));
   setStatus("Fresh draft written. Review it before you send it.", "success");
 }
@@ -640,6 +768,7 @@ async function markStepDone(step, button) {
     return;
   }
   renderActivity(response.activityLog);
+  await keepDraft(step.runId, "");
   await loadDueSteps();
   setStatus(response.sequenceResumed ? "Marked done. The sequence moves on to its next step." : "Marked done.", "success");
 }

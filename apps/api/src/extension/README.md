@@ -86,6 +86,10 @@ For each step the popup shows who it is for, what to do and the suggested messag
 - **Mark done** tells CraftMyFunnel the user did the step (`POST /api/extension/steps/<id>/done`),
   and the sequence moves on to its next step.
 
+**Recently contacted**, below the steps, lists people you invited or messaged in the last 30 days who
+have not replied or asked not to be contacted, so **Accepted**, **They replied** and **Asked me to stop** can still be
+clicked once no step is waiting. On that person's profile the list opens with them first.
+
 Settings stay where 1.0.0 saved them (`settings.workspaceUrl` and `settings.syncToken` in
 `chrome.storage.local`), so an update keeps the connection; a saved `settings.extensionKey` is no
 longer sent. A saved
@@ -137,7 +141,7 @@ The active manifest stays narrow:
 
 V1 uses content-script DOM inspection and `chrome.runtime` messages only. It does not inject page-context scripts, remote code, `eval`, `new Function`, inline script tags, cookies, tokens, auth headers, or session data.
 
-The content script is passive on page load. It reads visible profile details only after the popup sends a user-triggered `CMF_CAPTURE_VISIBLE_PROFILE` message.
+The content script reads visible profile details only after the popup sends a user-triggered `CMF_CAPTURE_VISIBLE_PROFILE` message. On page load it only checks extension storage for a draft left by "Open + copy" for that profile's address, and shows it once.
 
 ## Profile Intelligence Engine
 
