@@ -8,7 +8,7 @@ const db = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
 
-import { refitMovedLeads, rescoreIcpLeads, saveIcpFit } from "./icpFit";
+import { clearOrphanedFit, refitMovedLeads, rescoreIcpLeads, saveIcpFit } from "./icpFit";
 
 const sqlOf = (call: unknown[]) => (call[0] as string[]).join("?");
 
@@ -48,5 +48,10 @@ describe("fit writes", () => {
         db.lead.findMany.mockResolvedValueOnce(Array.from({ length: 200 }, (_, i) => ({ id: `l${String(i).padStart(3, "0")}`, jobTitle: "CFO" })));
         expect(await rescoreIcpLeads("team-a", "icp-1")).toBe(200);
         expect(db.lead.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not fail a finished delete when clearing the leftover scores fails", async () => {
+        db.$executeRaw.mockImplementationOnce(() => Promise.reject(new Error("db down")));
+        await expect(clearOrphanedFit(db as never, "team-a")).resolves.toBeUndefined();
     });
 });

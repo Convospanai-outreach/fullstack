@@ -238,14 +238,15 @@ describe("refreshWebsiteSignals", () => {
         expect(result).toEqual({ companies: 2, companiesChecked: 2, companiesUnreadable: 0, companiesLeft: 0, leadsUpdated: 3 });
     });
 
-    it("picks only never-checked companies while there are any, and notes a failed re-check", async () => {
+    it("keeps a full batch while a company stays unchecked, and notes a failed re-check", async () => {
+        // A company NetJana keeps skipping must not take the place of the ones due a re-check.
         picked = ["acme.com"];
         unchecked = 1;
         byDomain = { "acme.com": [] };
         vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ failed: [{ domain: "acme.com" }] }) }));
         await refreshWebsiteSignals("team-a", {});
         const pick = db.$queryRaw.mock.calls.find((c) => sqlOf(c).includes("ORDER BY MIN"))!;
-        expect(pick.at(-1)).toBe(1);
+        expect(pick.at(-1)).toBe(200);
         expect(sqlOf(db.$queryRaw.mock.calls.find((c) => sqlOf(c).includes("UPDATE"))!)).toContain("'failedAt'");
     });
 
