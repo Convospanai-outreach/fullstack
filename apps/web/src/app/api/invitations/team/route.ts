@@ -2,20 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { getTeamRole } from "@/lib/permissions";
 import { sameEmail } from "@/lib/crm/emailMatch";
-import { canInviteRole, inviteTeammates, TEAM_INVITE_ROLES } from "@/lib/teamInvites";
+import { accountCanJoin, canInviteRole, inviteTeammates, TEAM_INVITE_ROLES } from "@/lib/teamInvites";
 import type { UserRole } from "@/types/prisma-safe";
 
-// Sign-in never applies an invitation to someone who already belongs to a team, or who has a verified
-// account without a password (Google, LinkedIn). Saying yes would hold a seat for a person who can't join.
-async function refuseExistingAccount(teamId: string, email: string) {
+// Accepting would refuse these accounts, so don't hold a seat for them.
+async function refuseExistingAccount(teamId: string, email: string, role: UserRole) {
     const { prisma } = await import("@/lib/db");
     const user = await prisma.user.findFirst({
         where: { email: sameEmail(email) },
-        select: { password: true, emailVerified: true, memberships: { select: { teamId: true } } },
+        select: { enterpriseRole: true, memberships: { select: { teamId: true } } },
     });
     if (!user || user.memberships.some((m: { teamId: string }) => m.teamId === teamId)) return null;
-    if (!user.memberships.length && (user.password || !user.emailVerified)) return null;
-    return "This person already has an account, so they can't join by invitation yet.";
+    if (accountCanJoin(user.enterpriseRole, role, user.memberships.length > 0)) return null;
+    return "This person can't be invited with this role.";
 }
 
 // Someone who may not invite admins may not overwrite a pending admin invitation either.
@@ -51,7 +50,7 @@ export async function POST(req: NextRequest) {
         hideErrors: true,
         refuse: async (email) =>
             (canInviteRole(inviterRole, "ORG_ADMIN" as UserRole) ? null : await refusePendingAdmin(teamId, email))
-            ?? await refuseExistingAccount(teamId, email),
+            ?? await refuseExistingAccount(teamId, email, role),
     });
     return NextResponse.json(payload, { status });
 }

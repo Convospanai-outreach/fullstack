@@ -53,8 +53,10 @@ export function WorkspaceSwitcher() {
                     .find((row) => row.startsWith("convo-workspace-id="))
                     ?.split("=")[1];
 
-                const active = data.teams.find((t: any) => t.id === cookieValue) || data.teams[0];
-                setActiveTeam(active);
+                const chosen = data.teams.find((t: any) => t.id === cookieValue);
+                setActiveTeam(chosen || data.teams[0]);
+                // The API can't pick between several workspaces by itself, so record the default once.
+                if (!chosen && data.teams.length > 1) switchTeam(data.teams[0].id);
             }
         } catch {
             if (!cancelled) {
@@ -67,7 +69,9 @@ export function WorkspaceSwitcher() {
     const switchTeam = (teamId: string) => {
         // Set cookie
         document.cookie = `convo-workspace-id=${teamId}; path=/; max-age=31536000; SameSite=Lax`;
-        window.location.reload(); // Refresh to update server context
+        // Refresh to update server context. Only once the cookie reads back, so a browser that
+        // won't store it can't reload forever.
+        if (document.cookie.split("; ").includes(`convo-workspace-id=${teamId}`)) window.location.reload();
     };
 
     if (loading) {

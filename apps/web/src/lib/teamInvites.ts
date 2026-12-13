@@ -23,6 +23,24 @@ export function canInviteRole(inviterRole: string | null, role: UserRole): boole
     return inviterRole === "owner" || (inviterRole === "admin" && role !== UserRole.ORG_ADMIN);
 }
 
+/**
+ * Whether an existing account may join a team by invitation. An account's role applies in every team it
+ * belongs to, so joining never changes it for someone who already has one; with no team, they take the
+ * invited role. Platform-level roles can't join this way. A deactivated membership counts as a team: it
+ * can be reactivated, and the person would return with whatever role the account has by then.
+ */
+export function accountCanJoin(accountRole: string, inviteRole: string, hasOtherTeam: boolean): boolean {
+    const ordinary = accountRole === UserRole.SALES_USER || accountRole === UserRole.VIEWER;
+    const workspaceRole = ordinary || ([
+        UserRole.ORG_ADMIN, UserRole.CALLER, UserRole.SALES_MANAGER, UserRole.COMPLIANCE_OFFICER,
+    ] as string[]).includes(accountRole);
+    if (!hasOtherTeam) return workspaceRole;
+    if (ordinary) return inviteRole !== UserRole.CALLER;
+    return workspaceRole && accountRole === inviteRole;
+}
+
+class SeatTaken extends Error {}
+
 // An invitation may create or refresh a pending seat, never change one someone already holds
 // (or an owner's seat reserved for a founder).
 export function isTakenSeat(member: { status: string; userId: string | null; role: string }) {
@@ -150,10 +168,12 @@ export async function inviteTeammates(input: {
                     data: { status: "revoked" }
                 });
                 if (existingMember) {
-                    await tx.teamMember.update({
-                        where: { id: existingMember.id },
+                    // Conditional, because the seat may have been claimed since it was read.
+                    const refreshed = await tx.teamMember.updateMany({
+                        where: { id: existingMember.id, status: "invited", userId: null },
                         data: { role: teamRole, status: "invited" }
                     });
+                    if (!refreshed.count) throw new SeatTaken("Already a member of this team");
                 } else {
                     await tx.teamMember.create({
                         data: { teamId, email, role: teamRole, status: "invited" }
@@ -186,6 +206,7 @@ export async function inviteTeammates(input: {
 
             return { email, ok: true, inviteLink, emailed };
         } catch (error: any) {
+            if (error instanceof SeatTaken) return { email, ok: false, error: error.message };
             console.error("[Invitations] Failed to create invite:", error);
             const detail = hideErrors ? "Couldn't create this invitation. Try again." : error?.message;
             return { email, ok: false, error: detail || "Failed to create invite" };

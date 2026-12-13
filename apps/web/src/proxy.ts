@@ -434,7 +434,7 @@ async function appProxy(req: NextRequest) {
             return NextResponse.redirect(new URL("/dashboard", req.url));
         }
 
-        if (role === "CALLER" && !path.startsWith("/caller") && !path.startsWith("/api/auth") && !path.startsWith("/api/proxy/caller") && !path.startsWith("/complete-profile") && !path.startsWith("/api/profile/complete")) {
+        if (role === "CALLER" && !path.startsWith("/caller") && !path.startsWith("/api/auth") && !path.startsWith("/api/proxy/caller") && path !== "/api/proxy/user/teams" && !path.startsWith("/complete-profile") && !path.startsWith("/api/profile/complete")) {
             if (path.startsWith("/api")) {
                 return NextResponse.json({ error: "Forbidden" }, { status: 403 });
             }

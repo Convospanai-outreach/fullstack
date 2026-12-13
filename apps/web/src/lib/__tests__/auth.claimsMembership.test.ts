@@ -53,6 +53,16 @@ describe("team membership reads in the NextAuth callbacks", () => {
         );
     });
 
+    // Joining a team asks for this, so a changed role applies at once.
+    it("re-reads the role on a session update, ignoring anything the browser sends", async () => {
+        mockPrisma.user.findUnique.mockResolvedValue({ suspendedAt: null, sessionVersion: 0, subscription: null, enterpriseRole: "CALLER" });
+        const fresh = { id: "u-update", plan: "FREE", productMode: "GROWTH", productSurface: "outreach", enterpriseRole: "SALES_USER", claimsRefreshedAt: Date.now() };
+
+        const token = await jwt({ token: { ...fresh }, trigger: "update", session: { enterpriseRole: "SYSTEM_ADMIN" } });
+
+        expect(token["enterpriseRole"]).toBe("CALLER");
+    });
+
     it("records a sign-in against an active team", async () => {
         await events.signIn({ user: { id: "u-in", email: "u-in@example.com" } });
 

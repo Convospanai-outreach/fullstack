@@ -16,9 +16,51 @@ export default function AcceptInvitePage() {
     const searchParams = useSearchParams();
     const token = searchParams.get("token") || "";
 
-    const [status, setStatus] = useState<"loading" | "valid" | "invalid">("loading");
+    const [status, setStatus] = useState<"loading" | "valid" | "joined" | "invalid">("loading");
     const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
     const [error, setError] = useState("");
+    const [signedInAs, setSignedInAs] = useState<string | null>(null);
+    const [joining, setJoining] = useState(false);
+    const [joinError, setJoinError] = useState("");
+    const [joinedTeam, setJoinedTeam] = useState("");
+
+    useEffect(() => {
+        fetch("/api/auth/session")
+            .then((res) => res.json())
+            .then((session) => setSignedInAs(session?.user?.email ?? null))
+            .catch(() => setSignedInAs(null));
+    }, []);
+
+    const join = async () => {
+        setJoining(true);
+        setJoinError("");
+        try {
+            const res = await fetch("/api/invitations/accept", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token }),
+            });
+            if (res.ok) {
+                // Joining can change the account's role; refresh the session before leaving. A failure
+                // here only delays that, so it doesn't stop the redirect.
+                try {
+                    const { csrfToken } = await (await fetch("/api/auth/csrf")).json();
+                    await fetch("/api/auth/session", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ csrfToken, data: {} }),
+                    });
+                } catch {}
+                window.location.assign("/dashboard");
+                return;
+            }
+            const data = await res.json().catch(() => ({}));
+            setJoinError(data.error || "Couldn't join the team. Try again.");
+        } catch {
+            setJoinError("Couldn't join the team. Try again.");
+        }
+        setJoining(false);
+    };
 
     useEffect(() => {
         if (!token) {
@@ -33,6 +75,9 @@ export default function AcceptInvitePage() {
                 if (data.valid) {
                     setInvitation(data.invitation);
                     setStatus("valid");
+                } else if (data.joinedTeam) {
+                    setJoinedTeam(data.joinedTeam);
+                    setStatus("joined");
                 } else {
                     setError(data.error || "This invite link is no longer valid.");
                     setStatus("invalid");
@@ -69,6 +114,21 @@ export default function AcceptInvitePage() {
                         </>
                     )}
 
+                    {status === "joined" && (
+                        <>
+                            <p className="text-sm text-muted-foreground">You&apos;re in {joinedTeam}.</p>
+                            <button
+                                type="button"
+                                onClick={join}
+                                disabled={joining}
+                                className="mt-4 inline-block rounded-none bg-card border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent disabled:opacity-50"
+                            >
+                                Open dashboard
+                            </button>
+                            {joinError && <p role="alert" className="mt-3 text-sm text-destructive">{joinError}</p>}
+                        </>
+                    )}
+
                     {status === "valid" && invitation && (
                         <>
                             <p className="text-sm text-muted-foreground">
@@ -78,12 +138,38 @@ export default function AcceptInvitePage() {
                             <p className="mt-3 text-sm text-muted-foreground">
                                 {invitation.email} &middot; {invitation.role}
                             </p>
-                            <Link
-                                href={`/signup?token=${encodeURIComponent(token)}`}
-                                className="mt-6 inline-block rounded-none bg-card border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent"
-                            >
-                                Accept invite &amp; sign up
-                            </Link>
+                            {!signedInAs ? (
+                                <>
+                                    <Link
+                                        href={`/signup?token=${encodeURIComponent(token)}`}
+                                        className="mt-6 inline-block rounded-none bg-card border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent"
+                                    >
+                                        Accept invite &amp; sign up
+                                    </Link>
+                                    <Link
+                                        href={`/login?callbackUrl=${encodeURIComponent(`/accept-invite?token=${encodeURIComponent(token)}`)}`}
+                                        className="mt-3 block text-sm text-muted-foreground underline hover:text-foreground"
+                                    >
+                                        Already have an account? Sign in to join
+                                    </Link>
+                                </>
+                            ) : signedInAs.toLowerCase() === invitation.email.toLowerCase() ? (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={join}
+                                        disabled={joining}
+                                        className="mt-6 inline-block rounded-none bg-card border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent disabled:opacity-50"
+                                    >
+                                        {joining ? "Joining..." : "Join team"}
+                                    </button>
+                                    {joinError && <p role="alert" className="mt-3 text-sm text-destructive">{joinError}</p>}
+                                </>
+                            ) : (
+                                <p className="mt-6 text-sm text-muted-foreground">
+                                    You&apos;re signed in as {signedInAs}. Sign out, then open this link again.
+                                </p>
+                            )}
                         </>
                     )}
                 </div>
