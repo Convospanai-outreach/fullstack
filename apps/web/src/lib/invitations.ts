@@ -51,13 +51,15 @@ export async function maybeSendInviteEmail(email: string, inviteLink: string) {
     const secure = (process.env["SMTP_SECURE"] || "").toLowerCase() === "true" || port === 465;
     const fromName = process.env["SMTP_FROM_NAME"] || "CraftMyFunnel";
 
-    await sendViaSMTP({ host, port, secure, user, password, fromName, fromEmail }, {
+    const result = await sendViaSMTP({ host, port, secure, user, password, fromName, fromEmail }, {
         to: email,
         subject: "You have been invited to CraftMyFunnel",
         html: `${emailLogoHtml()}<p>You have been invited to join CraftMyFunnel.</p><p><a href="${inviteLink}">Accept your invite</a></p>`
     });
 
-    return true;
+    // The SMTP helper reports failures in its result rather than throwing.
+    if (!result.success) console.error("[Invitations] Failed to email invite:", result.error);
+    return result.success;
 }
 
 export async function findValidInvitation(token: string) {

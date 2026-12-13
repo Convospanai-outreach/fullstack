@@ -61,15 +61,30 @@ class TeamService {
             }
         }
 
+        // A pending invitation would still let the removed person join at sign-up, so it is revoked
+        // with the delete. Revoking first makes a sign-up claiming it either finish before the delete
+        // or find it revoked. The value is escaped because Prisma's insensitive match treats _ and %
+        // as wildcards.
+        //
         // Scoped by teamId here too, not just in the pre-check above - the mutation's
         // own safety must not depend solely on a separate pre-check holding true (see
         // OPEN-99/OPEN-109/OPEN-110/OPEN-118 for the same anti-pattern). TeamMember has
         // no compound unique on (id, teamId), so delete() can't take teamId directly -
         // deleteMany() is used instead.
-        const deleted = await prisma.teamMember.deleteMany({
-            where: { id: memberId, teamId }
+        await prisma.$transaction(async (tx: any) => {
+            await tx.userInvitation.updateMany({
+                where: {
+                    teamId,
+                    email: { equals: member.email.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" },
+                    status: "pending"
+                },
+                data: { status: "revoked" }
+            });
+            const deleted = await tx.teamMember.deleteMany({
+                where: { id: memberId, teamId }
+            });
+            if (deleted.count === 0) throw new Error("Member not found");
         });
-        if (deleted.count === 0) throw new Error("Member not found");
         return member;
     }
 

@@ -16,6 +16,9 @@ import { useTeamRole, TeamRole } from "@/hooks/useTeamRole";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 
+// The invite form's choices, as the roles the invites API takes.
+const INVITE_ROLES: Record<string, string> = { member: "SALES_USER", admin: "ORG_ADMIN", viewer: "VIEWER", caller: "CALLER" };
+
 interface TeamMember {
     id: string;
     email: string;
@@ -38,6 +41,8 @@ export default function TeamSettingsPage() {
     const [inviteEmail, setInviteEmail] = useState("");
     const [inviteRole, setInviteRole] = useState("member");
     const [inviting, setInviting] = useState(false);
+    // Set when an invitation was created but its email did not go out.
+    const [unsentInvite, setUnsentInvite] = useState<{ email: string; link: string } | null>(null);
 
     useEffect(() => {
         loadMembers();
@@ -60,22 +65,26 @@ export default function TeamSettingsPage() {
     const handleInvite = async (e: React.FormEvent) => {
         e.preventDefault();
         setInviting(true);
+        setUnsentInvite(null);
         try {
-            const res = await fetch(getBrowserApiUrl("/team/members"), {
+            const res = await fetch(getBrowserApiUrl("/invitations/team"), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email: inviteEmail, role: inviteRole })
+                body: JSON.stringify({ emails: [inviteEmail], role: INVITE_ROLES[inviteRole] })
             });
             const data = await res.json();
+            const result = data.results?.[0];
+            if (!result?.ok) throw new Error(result?.error || data.error);
 
-            if (data.success) {
+            if (result.emailed) {
                 toast.success("Invitation sent successfully");
-                setIsInviteModalOpen(false);
-                setInviteEmail("");
-                loadMembers();
             } else {
-                throw new Error(data.error);
+                toast.warning("Invitation created, but the email could not be sent");
+                setUnsentInvite({ email: result.email, link: result.inviteLink });
             }
+            setIsInviteModalOpen(false);
+            setInviteEmail("");
+            loadMembers();
         } catch (error: any) {
             toast.error(error.message || "Failed to send invitation");
         } finally {
@@ -144,6 +153,13 @@ export default function TeamSettingsPage() {
                     </button>
                 )}
             </div>
+
+            {unsentInvite && (
+                <div role="status" className="rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm text-foreground">
+                    <p className="font-semibold">We couldn&apos;t email {unsentInvite.email}. Send them this link yourself:</p>
+                    <code className="mt-2 block select-all break-all rounded-lg bg-muted p-2">{unsentInvite.link}</code>
+                </div>
+            )}
 
             {/* Members List */}
             <div className="glass-panel overflow-hidden border border-border rounded-2xl">
@@ -259,7 +275,7 @@ export default function TeamSettingsPage() {
                             <UserPlus className="w-6 h-6 text-primary" />
                         </div>
                         <h2 className="text-2xl font-bold text-foreground mb-2">Invite Collaborator</h2>
-                        <p className="text-sm text-muted-foreground mb-8">They will receive an email invitation to join your team workspace.</p>
+                        <p className="text-sm text-muted-foreground mb-8">We&apos;ll email them a link to join your team workspace.</p>
 
                         <form onSubmit={handleInvite} className="space-y-6">
                             <div>
@@ -276,7 +292,7 @@ export default function TeamSettingsPage() {
                             <div>
                                 <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Permissions Role</label>
                                 <div className="grid grid-cols-2 gap-3">
-                                    {["member", "admin", "viewer"].map((r) => (
+                                    {["member", ...(isOwner ? ["admin"] : []), "viewer", "caller"].map((r) => (
                                         <button
                                             key={r}
                                             type="button"
