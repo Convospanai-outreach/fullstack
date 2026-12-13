@@ -34,12 +34,13 @@ function parseHeld(raw: string | null): { missing: MissingToken[]; safety: { cod
 
 // How many emails are held in all, since the list below shows at most 200.
 export async function countHeldEmails(teamId: string): Promise<number> {
-    return prisma.sequenceStepRun.count({ where: { teamId, status: TOKENS_HELD_STATUS } });
+    return prisma.sequenceStepRun.count({ where: { teamId, status: TOKENS_HELD_STATUS, enrollment: { status: "MANUAL_REVIEW" } } });
 }
 
 export async function listHeldEmails(teamId: string, limit = 200): Promise<HeldEmail[]> {
     const runs = await prisma.sequenceStepRun.findMany({
-        where: { teamId, status: TOKENS_HELD_STATUS },
+        // An email whose sequence has ended can't be sent, so it isn't offered.
+        where: { teamId, status: TOKENS_HELD_STATUS, enrollment: { status: "MANUAL_REVIEW" } },
         include: {
             step: { select: { subject: true } },
             lead: { select: { id: true, fullName: true, email: true, company: true } },

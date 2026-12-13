@@ -26,7 +26,7 @@ describe("countHeldEmails", () => {
         mockPrisma.sequenceStepRun.count.mockResolvedValue(240);
 
         expect(await countHeldEmails("team-1")).toBe(240);
-        expect(mockPrisma.sequenceStepRun.count).toHaveBeenCalledWith({ where: { teamId: "team-1", status: "AWAITING_TOKEN_APPROVAL" } });
+        expect(mockPrisma.sequenceStepRun.count).toHaveBeenCalledWith({ where: { teamId: "team-1", status: "AWAITING_TOKEN_APPROVAL", enrollment: { status: "MANUAL_REVIEW" } } });
     });
 });
 
@@ -36,7 +36,7 @@ describe("listHeldEmails", () => {
 
         const items = await listHeldEmails("team-1");
 
-        expect(mockPrisma.sequenceStepRun.findMany.mock.calls[0]![0].where).toEqual({ teamId: "team-1", status: "AWAITING_TOKEN_APPROVAL" });
+        expect(mockPrisma.sequenceStepRun.findMany.mock.calls[0]![0].where).toEqual({ teamId: "team-1", status: "AWAITING_TOKEN_APPROVAL", enrollment: { status: "MANUAL_REVIEW" } });
         expect(items).toEqual([
             expect.objectContaining({
                 runId: "r1",
