@@ -82,16 +82,20 @@ export async function PATCH(
 
         // The stored score follows an edit to what it is made from.
         // The edit is already saved, so a rescore failure is logged, not returned.
+        let saved = lead;
         if (("jobTitle" in data || "location" in data) && lead.campaignId) {
             try {
                 const campaign = await prisma.campaign.findFirst({ where: { id: lead.campaignId, teamId: auth.teamId }, select: { icpId: true } });
-                if (campaign?.icpId) await rescoreIcpLeads(auth.teamId, campaign.icpId, [id]);
+                if (campaign?.icpId) {
+                    await rescoreIcpLeads(auth.teamId, campaign.icpId, [id]);
+                    saved = (await prisma.lead.findFirst({ where: { id, teamId: auth.teamId } })) ?? lead;
+                }
             } catch (error) {
                 console.error("[ICP] re-scoring after an API edit failed:", error);
             }
         }
 
-        return NextResponse.json(lead);
+        return NextResponse.json(saved);
     } catch (error: any) {
         return NextResponse.json({ error: error.message }, { status: 400 });
     }

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { SequenceService } from "@/lib/sequenceService";
-import { clearIcpFit, saveIcpFit } from "@/lib/icpScoring";
+import { clearIcpFit, refitTurnedDown, saveIcpFit } from "@/lib/icpScoring";
 
 type CampaignVariantWeight = {
     weight?: number | string | null;
@@ -61,12 +61,13 @@ export class CampaignService {
         });
 
         // Fit belongs to the campaign's ICP: scored against it, or cleared when the campaign has none.
-        await prisma.$transaction([
+        const [, ...written] = await prisma.$transaction([
             prisma.lead.updateMany({ where: { id: { in: leadIds }, teamId }, data: { campaignId } }),
             ...(icp
                 ? leads.map((lead) => saveIcpFit(prisma, icp.id, icp.criteria, lead))
                 : [clearIcpFit(prisma, teamId, leadIds)]),
         ]);
+        if (icp) await refitTurnedDown(prisma, teamId, icp.id, leads.map((lead) => lead.id), written);
 
         // Update target count
         const count = await prisma.lead.count({ where: { campaignId } });

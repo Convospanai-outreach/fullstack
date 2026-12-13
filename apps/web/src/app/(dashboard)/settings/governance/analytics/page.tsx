@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { GlassCard } from '@/components/ui/GlassCard';
 import {
-    ShieldCheck,
     AlertTriangle,
     Activity,
     ChevronLeft
@@ -43,14 +42,7 @@ export default function GovernanceAnalyticsPage() {
                 />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <MetricCard
-                    title="Policy Risk Level"
-                    value={stats.policyRiskLevel}
-                    icon={<ShieldCheck className="w-5 h-5 text-success" />}
-                    subtitle="Based on the last 24h block rate"
-                    color={stats.policyRiskLevel === 'HIGH' ? 'text-destructive' : stats.policyRiskLevel === 'MEDIUM' ? 'text-warning' : 'text-success'}
-                />
+            <div className="grid grid-cols-1 gap-6">
                 <MetricCard
                     title="Blocked Risks"
                     value={stats.blockedActions}
@@ -89,14 +81,14 @@ export default function GovernanceAnalyticsPage() {
     );
 }
 
-function MetricCard({ title, value, icon, subtitle, color = "text-foreground" }: any) {
+function MetricCard({ title, value, icon, subtitle }: any) {
     return (
         <GlassCard className="p-6 space-y-2">
             <div className="flex justify-between items-center text-muted-foreground">
                 <span className="text-xs font-bold uppercase tracking-wider">{title}</span>
                 {icon}
             </div>
-            <div className={`text-3xl font-black ${color}`}>{value}</div>
+            <div className="text-3xl font-black text-foreground">{value}</div>
             <div className="text-[10px] text-muted-foreground">{subtitle}</div>
         </GlassCard>
     );

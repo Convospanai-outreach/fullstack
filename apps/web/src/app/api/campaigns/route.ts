@@ -3,7 +3,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { createCampaignSchema } from "@/lib/validation/schemas";
 import { mailboxSendingHold } from "@/lib/email/mailboxReputationHold";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
-import { saveIcpFit } from "@/lib/icpScoring";
+import { refitTurnedDown, saveIcpFit } from "@/lib/icpScoring";
 import { internalErrorMessage } from "@/lib/internalError";
 import { applyStrategyInput, parseStrategyInput } from "@/lib/campaigns/strategies";
 
@@ -124,7 +124,7 @@ export async function POST(req: Request) {
                 select: { id: true, jobTitle: true, location: true, domain: true, enrichedData: true },
             })
             : [];
-        const [campaign] = await prisma.$transaction([
+        const [campaign, , ...written] = await prisma.$transaction([
             createCampaign,
             ...(attachedLeads.length
                 ? [
@@ -133,6 +133,7 @@ export async function POST(req: Request) {
                 ]
                 : []),
         ]);
+        await refitTurnedDown(prisma, teamId, icp.id, attachedLeads.map((lead) => lead.id), written);
 
         return NextResponse.json(campaign, { status: 201 });
     } catch (error: any) {
