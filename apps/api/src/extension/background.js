@@ -126,6 +126,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
+  if (msg?.type === "CMF_LINKEDIN_EVENT") {
+    recordLinkedInEvent(msg.leadId, msg.event).then(sendResponse);
+    return true;
+  }
+
+  if (msg?.type === "CMF_SET_WEEKLY_CAP") {
+    setWeeklyCap(msg.weeklyInviteCap).then(sendResponse);
+    return true;
+  }
+
   if (msg?.type === "CMF_CLEAR_LOCAL_DATA") {
     clearLocalData().then(sendResponse);
     return true;
@@ -514,7 +524,7 @@ async function listDueSteps() {
     const response = await fetch(`${request.workspaceUrl}/api/extension/steps`, { headers: request.headers });
     const data = await readWorkspaceReply(response);
     if (!response.ok || data.success === false) return { ok: false, error: data.error || `Workspace returned ${response.status}.` };
-    return { ok: true, steps: Array.isArray(data.steps) ? data.steps : [] };
+    return { ok: true, steps: Array.isArray(data.steps) ? data.steps : [], ...(data.queue && { queue: data.queue }) };
   } catch (error) {
     return { ok: false, error: error?.message || "Workspace unavailable." };
   }
@@ -558,7 +568,31 @@ async function draftStep(runId) {
   }
 }
 
+// What the person saw happen on LinkedIn: "accepted", "replied" or "stop" (they asked not to be contacted).
+async function recordLinkedInEvent(leadId, event) {
+  return postToWorkspace(`/api/extension/leads/${encodeURIComponent(leadId || "")}/linkedin-event`, { event });
+}
+
+async function setWeeklyCap(weeklyInviteCap) {
+  return postToWorkspace("/api/extension/queue", { weeklyInviteCap });
+}
+
+async function postToWorkspace(path, body) {
+  const state = await getState();
+  const request = workspaceRequest(state.settings);
+  if (!request) return { ok: false, error: "Connect CraftMyFunnel in Settings first." };
+  try {
+    const response = await fetch(`${request.workspaceUrl}${path}`, { method: "POST", headers: request.headers, body: JSON.stringify(body) });
+    const data = await readWorkspaceReply(response);
+    if (!response.ok || data.success === false) return { ok: false, error: data.error || `Workspace returned ${response.status}.` };
+    return { ok: true, ...data };
+  } catch (error) {
+    return { ok: false, error: error?.message || "Workspace unavailable." };
+  }
+}
+
 async function clearLocalData() {
+  await chrome.storage.local.remove(["cmfStepDrafts", "cmfPendingDraft"]);
   await chrome.storage.local.set(DEFAULT_STATE);
   updateBadge(0);
   return { ok: true, ...DEFAULT_STATE };

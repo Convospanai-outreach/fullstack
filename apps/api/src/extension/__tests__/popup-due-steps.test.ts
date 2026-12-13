@@ -13,6 +13,7 @@ const omar = { runId: "run-omar", name: "Omar Ali", company: "", profileUrl: "ht
 
 let background: Record<string, any>;
 let chrome: any;
+let stored: Record<string, any> = {};
 
 async function openPopup(tabUrl: string) {
     // The popup's markup without its script tags; the scripts are run below with the stand-in.
@@ -24,6 +25,12 @@ async function openPopup(tabUrl: string) {
             id: "ext-id-1",
             lastError: undefined,
             sendMessage: vi.fn(async (msg: any) => (typeof background[msg.type] === "function" ? background[msg.type](msg) : background[msg.type])),
+        },
+        storage: {
+            local: {
+                get: vi.fn(async (key: string) => ({ [key]: stored[key] })),
+                set: vi.fn(async (values: Record<string, unknown>) => Object.assign(stored, values)),
+            },
         },
         tabs: {
             query: vi.fn(async () => [{ id: 7, url: tabUrl }]),
@@ -41,6 +48,11 @@ const settle = async () => {
 const items = () => Array.from(document.querySelectorAll("#dueSteps li"));
 const button = (item: Element, label: string) => Array.from(item.querySelectorAll("button")).find((el) => el.textContent === label) as HTMLButtonElement | undefined;
 const activeTab = () => document.querySelector(".tab.active")?.getAttribute("data-tab");
+
+// Extension storage starts empty in every test.
+beforeEach(() => {
+    stored = {};
+});
 
 describe("popup: Due tab", () => {
     beforeEach(() => {
@@ -249,5 +261,103 @@ describe("popup: connecting to CraftMyFunnel", () => {
 
         expect(items()[0].textContent).toContain("Hi Jane, good to meet you");
         expect(items()[0].textContent).not.toContain("No value for");
+    });
+});
+
+describe("popup: the assisted queue", () => {
+    const counts = { invites: 4, accepted: 2, replies: 1 };
+    const followUp = { ...jane, leadId: "lead-jane", invitedAt: "2026-12-01T10:00:00.000Z" };
+    let writeText: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+        stored = {};
+        writeText = vi.fn(async () => {});
+        Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+        background = {
+            CMF_GET_V1_STATE: { ok: true, settings: { workspaceUrl: "https://craftmyfunnel.live", syncToken: "token" } },
+            CMF_UPDATE_ASSISTANT_STATE: { ok: true },
+            CMF_CHECK_CONNECTION: { ok: true, user: { email: "me@example.com" }, team: { name: "Team A" } },
+            CMF_LIST_DUE_STEPS: { ok: true, steps: [followUp], queue: { weeklyInviteCap: 50, heldBack: 3, week: counts, month: counts } },
+            CMF_LINKEDIN_EVENT: { ok: true },
+            CMF_SET_WEEKLY_CAP: { ok: true },
+        };
+    });
+
+    const sent = (type: string) => chrome.runtime.sendMessage.mock.calls.map((call: any[]) => call[0]).filter((msg: any) => msg.type === type);
+
+    it("shows the counts, what is held back and the weekly limit", async () => {
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        expect(document.getElementById("queueSummary")?.textContent).toContain("Last 7 days: 4 invitations, 2 accepted, 1 replies");
+        expect(document.getElementById("queueSummary")?.textContent).toContain("3 more invitations are held for later.");
+        const cap = document.getElementById("weeklyCap") as HTMLInputElement;
+        expect(cap.value).toBe("50");
+
+        cap.value = "30";
+        cap.dispatchEvent(new Event("change"));
+        await settle();
+
+        expect(sent("CMF_SET_WEEKLY_CAP")).toEqual([{ type: "CMF_SET_WEEKLY_CAP", weeklyInviteCap: 30 }]);
+    });
+
+    it("copies the message and leaves it for the page before opening the profile", async () => {
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        button(items()[0], "Open + copy")!.click();
+        await settle();
+
+        expect(writeText).toHaveBeenCalledWith("Hi Jane");
+        expect(stored.cmfPendingDraft).toMatchObject({ handle: "jane-doe", name: "Jane Doe", message: "Hi Jane" });
+        expect(chrome.tabs.create).toHaveBeenCalledWith({ url: jane.profileUrl });
+    });
+
+    it("keeps a fresh draft for the next time the popup opens", async () => {
+        stored.cmfStepDrafts = { "run-jane": "A newer draft" };
+
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        expect(items()[0].textContent).toContain("A newer draft");
+    });
+
+    it("forgets drafts of steps that are no longer due", async () => {
+        stored.cmfStepDrafts = { "run-jane": "A newer draft", "run-gone": "Text for someone else" };
+
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        expect(stored.cmfStepDrafts).toEqual({ "run-jane": "A newer draft" });
+    });
+
+    it.each([
+        { heldBack: 1, heldRunIds: ["run-gone"], truncated: false },
+        { heldBack: 0, heldRunIds: [], truncated: true },
+    ])("keeps the draft of a step that is waiting but not listed: %o", async (queue) => {
+        stored.cmfStepDrafts = { "run-gone": "Still waiting" };
+        background.CMF_LIST_DUE_STEPS = { ok: true, steps: [followUp], queue: { weeklyInviteCap: 50, week: counts, month: counts, ...queue } };
+
+        await openPopup("https://www.linkedin.com/in/someone-else/");
+
+        expect(stored.cmfStepDrafts).toEqual({ "run-gone": "Still waiting" });
+    });
+
+    it("records that an invitation was accepted", async () => {
+        await openPopup("https://www.linkedin.com/in/jane-doe/");
+        expect(items()[0].textContent).toContain("Send this only once they have accepted.");
+
+        button(items()[0], "Accepted")!.click();
+        await settle();
+
+        expect(sent("CMF_LINKEDIN_EVENT")).toEqual([{ type: "CMF_LINKEDIN_EVENT", leadId: "lead-jane", event: "accepted" }]);
+    });
+
+    it("asks twice before marking someone do not contact", async () => {
+        await openPopup("https://www.linkedin.com/in/jane-doe/");
+
+        button(items()[0], "Asked me to stop")!.click();
+        await settle();
+        expect(sent("CMF_LINKEDIN_EVENT")).toEqual([]);
+
+        button(items()[0], "Confirm: do not contact")!.click();
+        await settle();
+        expect(sent("CMF_LINKEDIN_EVENT")).toEqual([{ type: "CMF_LINKEDIN_EVENT", leadId: "lead-jane", event: "stop" }]);
     });
 });

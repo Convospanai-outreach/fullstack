@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { validateExtensionAuth } from "../_lib/auth";
 import { resolveExtensionTeamScope } from "../_lib/teamScope";
 import { listDueLinkedInSteps } from "@/services/extensionLeadCaptureService";
+import { inviteSlots, linkedInCounts } from "@/services/linkedInQueue";
 import { internalErrorMessage } from "@/lib/internalError";
 
 // LinkedIn sequence steps waiting on the person signed in to the extension.
@@ -15,8 +16,14 @@ export async function GET(req: NextRequest) {
         if (!teamScope.ok) {
             return NextResponse.json({ success: false, error: teamScope.error, code: teamScope.code }, { status: teamScope.status });
         }
-        const steps = await listDueLinkedInSteps(teamScope.teamId, auth.user.id);
-        return NextResponse.json({ success: true, steps });
+        const [{ cap, left }, counts] = await Promise.all([
+            inviteSlots(auth.user.id),
+            linkedInCounts(auth.user.id, teamScope.teamId),
+        ]);
+        const due = { inviteSlots: left, heldRunIds: [] as string[], truncated: false };
+        const steps = await listDueLinkedInSteps(teamScope.teamId, auth.user.id, due);
+        const { heldRunIds, truncated } = due;
+        return NextResponse.json({ success: true, steps, queue: { weeklyInviteCap: cap, heldBack: heldRunIds.length, heldRunIds, truncated, ...counts } });
     } catch (error) {
         return NextResponse.json({ success: false, error: internalErrorMessage(error, "Internal error") }, { status: 500 });
     }

@@ -1,6 +1,7 @@
 // CraftMyFunnel V1 content script.
-// Passive on LinkedIn pages: it only reads browser-visible profile details
-// after the popup sends an explicit user-triggered capture message.
+// Passive on LinkedIn pages: it only reads browser-visible profile details after the popup sends an explicit
+// user-triggered capture message. On load it also checks extension storage for a draft the person left for this
+// profile with "Open + copy", and shows it; nothing on the page is read for that but its address.
 
 const CMF_NOT_DETECTED = "We couldn't confidently identify this field from the visible profile. You may enter it manually.";
 
@@ -30,6 +31,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   return false;
 });
+
+// The popup's "Open + copy" leaves the draft in extension storage for the profile it opens. It is shown
+// only on that person's profile, once, and only shortly after the click. Shown, never typed: putting it
+// in a message box takes the person's own "Put in message box" click.
+function showPendingDraft() {
+  chrome.storage?.local.get("cmfPendingDraft", (stored) => {
+    const pending = stored?.cmfPendingDraft;
+    if (!pending) return;
+    if (pending.expiresAt < Date.now()) return chrome.storage.local.remove("cmfPendingDraft");
+    const handle = decodeURIComponent(location.pathname.split("/in/")[1]?.split("/")[0] || "").toLowerCase();
+    if (!handle || handle !== pending.handle) return;
+    chrome.storage.local.remove("cmfPendingDraft");
+    closeDraftPanel();
+    renderDraftPanel(String(pending.name || ""), String(pending.message || ""), "It's copied. Paste it into your invitation note or message. Nothing is typed or sent for you.");
+  });
+}
 
 const CMF_DRAFT_PANEL_ID = "cmf-draft-panel";
 const CMF_DRAFT_WAIT_MS = 2 * 60 * 1000;
@@ -84,7 +101,7 @@ function closeDraftPanel() {
   document.getElementById(CMF_DRAFT_PANEL_ID)?.remove();
 }
 
-function renderDraftPanel(name, text) {
+function renderDraftPanel(name, text, help = "Click Message on this profile and the draft goes into the box, or copy it. Nothing is sent for you.") {
   const panel = document.createElement("div");
   panel.id = CMF_DRAFT_PANEL_ID;
   panel.style.cssText = "position:fixed;top:72px;right:16px;z-index:2147483647;width:300px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(15,23,42,.18)";
@@ -96,7 +113,7 @@ function renderDraftPanel(name, text) {
   body.textContent = text;
   const hint = document.createElement("p");
   hint.style.cssText = "margin:0 0 8px;color:#475569;font-size:12px";
-  hint.textContent = "Click Message on this profile and the draft goes into the box, or copy it. Nothing is sent for you.";
+  hint.textContent = help;
 
   const copy = document.createElement("button");
   copy.type = "button";
@@ -785,3 +802,5 @@ function scoreProfile(profile) {
 function delay(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
+
+showPendingDraft();
