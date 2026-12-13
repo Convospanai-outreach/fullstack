@@ -1,9 +1,13 @@
-# Chrome Web Store submission notes (1.4.0)
+# Chrome Web Store submission notes (1.4.1)
 
 Text for the store form when uploading `dist/CraftMyFunnel-extension.zip` (archive it as
-`CraftMyFunnel-extension-1.4.0.zip`). The store only accepts a real zip file (a tar archive renamed
+`CraftMyFunnel-extension-1.4.1.zip`). The store only accepts a real zip file (a tar archive renamed
 .zip is rejected), and its version must be higher than the last one uploaded. Check each answer against the build before submitting.
 Do not put the reviewer's test account in this file; it goes in the dashboard's "Test instructions".
+
+## What is new in 1.4.1
+- The note at the bottom of the popup now says that nothing is sent for you. It replaces an out-of-date
+  line about capture and preparation only. No code or permission changes.
 
 ## What is new in 1.4.0
 - Due tab: "Open + copy" copies the step's message, opens the profile and shows the message on that
