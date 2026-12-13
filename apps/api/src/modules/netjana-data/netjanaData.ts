@@ -349,13 +349,11 @@ export async function refreshWebsiteSignals(teamId: string, scope: { leadIds?: s
         return Number(row?.n ?? 0);
     };
 
-    // Companies never checked first, then those checked longest ago. While some were never checked,
-    // only those are picked, so a run of several requests does not count the same company twice.
-    const todo = await uncheckedCompanies();
+    // Companies never checked first, then those checked longest ago.
     const picked = await prisma.$queryRaw<{ domain: string }[]>`
         SELECT "domain" FROM "Lead" WHERE ${inScope}
         GROUP BY "domain" ORDER BY MIN(${checkedAt}) ASC, "domain" ASC
-        LIMIT ${Math.min(todo || SIGNAL_DOMAINS_PER_CALL, SIGNAL_DOMAINS_PER_CALL)}`;
+        LIMIT ${SIGNAL_DOMAINS_PER_CALL}`;
     const domains = picked.map((r) => r.domain);
 
     let found: Map<string, StoredWebsiteSignals>;
