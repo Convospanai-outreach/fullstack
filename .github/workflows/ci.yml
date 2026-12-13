@@ -489,7 +489,10 @@ jobs:
             # Give the sweep's remaining tables a moment to log.
             sleep 3
             logs=$(docker logs worker-boot 2>&1)
-            if grep -E "Loop error|sweep failed" <<< "$logs"; then
+            # The INR price sweep asks a public exchange-rate service. That service being
+            # slow or down is not a fault in this image; every other failure still is.
+            rate_outage='InrPrices sweep failed \((TimeoutError\): The operation was aborted due to timeout|TypeError\): fetch failed|Error\): USD/INR rate request failed with status (429|5[0-9][0-9]))'
+            if grep -E "Loop error|sweep failed" <<< "$logs" | grep -vE "$rate_outage"; then
               echo "::error::The worker's first pass logged an error."
               exit 1
             fi
