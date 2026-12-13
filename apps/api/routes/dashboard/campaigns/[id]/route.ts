@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentContext } from "@/lib/auth";
 import { handleAPIError } from "@/lib/apiResponse";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
-import { clearOrphanedFit } from "@/modules/icp-builder/service/icpFit";
+import { clearOrphanedFit, rescoreIcpLeads } from "@/modules/icp-builder/service/icpFit";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const { teamId, userId } = await getCurrentContext();
@@ -21,12 +21,30 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     // Never let the caller reassign a campaign's tenant or identity via mass assignment.
     const { id: _ignoredId, teamId: _ignoredTeamId, ownerId: _ignoredOwnerId, ...allowedData } = body;
 
+    const { icpId } = allowedData;
+    if (icpId !== undefined) {
+        // A string or null only: Prisma also takes { set: id }, which would skip the ownership check.
+        if (icpId !== null && typeof icpId !== "string") {
+            return NextResponse.json({ error: "icpId must be a string or null" }, { status: 400 });
+        }
+        if (icpId !== null && !(await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true } }))) {
+            return NextResponse.json({ error: "ICP not found" }, { status: 404 });
+        }
+    }
+
     const updated = await prisma.campaign.updateMany({
         where: { id, teamId },
         data: allowedData,
     });
     if (updated.count === 0) {
         return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
+    }
+
+    // Refit whenever icpId is sent, changed or not: the row is already saved, so resending it retries a failed refit.
+    if (icpId !== undefined) {
+        if (icpId === null) await clearOrphanedFit(prisma, teamId);
+        // Not awaited, as after an ICP edit: a large campaign takes longer than the request may.
+        else void rescoreIcpLeads(teamId, icpId).catch((error) => console.error("[ICP] re-scoring after a campaign ICP change failed:", error));
     }
 
     const campaign = await prisma.campaign.findFirst({ where: { id, teamId } });

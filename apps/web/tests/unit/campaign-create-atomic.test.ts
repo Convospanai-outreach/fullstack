@@ -50,6 +50,12 @@ describe("POST /api/campaigns", () => {
         expect((await post(["lead-1"])).status).toBe(500);
     });
 
+    it("scores a lead once more when its write was turned down", async () => {
+        db.$transaction.mockImplementationOnce(async (ops: unknown[]) => [ops[0], { count: 1 }, 0]);
+        expect((await post(["lead-1"])).status).toBe(201);
+        expect(db.$transaction).toHaveBeenCalledTimes(2);
+    });
+
     it("still creates a campaign with no leads", async () => {
         expect((await post()).status).toBe(201);
         expect((db.$transaction.mock.calls[0]![0] as unknown[]).length).toBe(1);

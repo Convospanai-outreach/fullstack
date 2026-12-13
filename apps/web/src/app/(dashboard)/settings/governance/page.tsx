@@ -115,15 +115,6 @@ export default function GovernancePage() {
                                 className="w-full bg-card border border-input rounded-lg px-4 py-2 text-foreground focus:outline-none focus:border-primary/30"
                             />
                         </div>
-                        <div className="space-y-2">
-                            <label className="text-sm text-muted-foreground">Concurrent Campaigns</label>
-                            <input
-                                type="number"
-                                value={policy.maxCampaigns}
-                                onChange={(e) => handleUpdate("maxCampaigns", parseInt(e.target.value))}
-                                className="w-full bg-card border border-input rounded-lg px-4 py-2 text-foreground focus:outline-none focus:border-primary/30"
-                            />
-                        </div>
                     </div>
                 </GlassCard>
 
@@ -148,16 +139,6 @@ export default function GovernancePage() {
                             <Toggle
                                 checked={policy.allowScraping}
                                 onChange={(val) => handleUpdate("allowScraping", val)}
-                            />
-                        </div>
-                        <div className="flex items-center justify-between p-3 bg-muted rounded-lg border border-border">
-                            <div className="flex items-center gap-3">
-                                <ShieldCheck className="w-5 h-5 text-muted-foreground" />
-                                <span className="text-foreground">Allow LinkedIn InMails</span>
-                            </div>
-                            <Toggle
-                                checked={policy.allowInMail}
-                                onChange={(val) => handleUpdate("allowInMail", val)}
                             />
                         </div>
                         <div className="flex items-center justify-between p-3 bg-muted rounded-lg border border-border">

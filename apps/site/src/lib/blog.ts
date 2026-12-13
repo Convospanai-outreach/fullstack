@@ -48,6 +48,10 @@ export function getBlogPosts(): BlogPost[] {
 }
 
 export function getBlogPostBySlug(slug: string): BlogPost | undefined {
+  // The slug comes from the URL. Only a plain file name can be a post.
+  if (path.basename(slug) !== slug) {
+    return undefined;
+  }
   const fullPath = path.join(blogDirectory, `${slug}.md`);
   if (!fs.existsSync(fullPath)) {
     return undefined;
