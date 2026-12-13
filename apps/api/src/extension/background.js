@@ -524,7 +524,7 @@ async function listDueSteps() {
     const response = await fetch(`${request.workspaceUrl}/api/extension/steps`, { headers: request.headers });
     const data = await readWorkspaceReply(response);
     if (!response.ok || data.success === false) return { ok: false, error: data.error || `Workspace returned ${response.status}.` };
-    return { ok: true, steps: Array.isArray(data.steps) ? data.steps : [], ...(data.queue && { queue: data.queue }) };
+    return { ok: true, steps: Array.isArray(data.steps) ? data.steps : [], ...(data.queue && { queue: data.queue }), ...(data.recent && { recent: data.recent }) };
   } catch (error) {
     return { ok: false, error: error?.message || "Workspace unavailable." };
   }

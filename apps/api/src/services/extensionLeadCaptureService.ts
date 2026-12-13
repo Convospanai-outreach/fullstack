@@ -509,13 +509,6 @@ export async function recordLinkedInEvent(params: { teamId: string; userId: stri
         return { success: true as const, message: "Marked do not contact." };
     }
 
-    await upsertChannelStatus(db, lead.id, CHANNEL_LINKEDIN, "REPLIED", now);
-    // A retry or a second click logs nothing new, but still runs the rest so a half-saved reply completes.
-    const recent = await db.leadActivity.findFirst({
-        where: { leadId: lead.id, type: "LINKEDIN_REPLIED", createdBy: params.userId, createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
-        select: { id: true },
-    });
-    if (!recent) await log("LINKEDIN_REPLIED", "LINKEDIN reply recorded");
     // The same rules as a reply recorded on the web journey.
     const next = resolveOverallState({
         currentStatus: lead.status, currentPipeline: lead.pipelineState,
@@ -538,6 +531,14 @@ export async function recordLinkedInEvent(params: { teamId: string; userId: stri
     await SequenceService.stopEnrollmentsForLead(params.teamId, lead.id, "EXIT_REPLIED", now);
     const { onLeadHumanAction } = await import("@/modules/inbox/replySubsequenceService");
     await onLeadHumanAction(params.teamId, lead.id, params.userId, "buyer_signal");
+    // The reply is marked last: until then the person stays in the recent list, so a failure can be retried.
+    await upsertChannelStatus(db, lead.id, CHANNEL_LINKEDIN, "REPLIED", now);
+    // A retry or a second click logs nothing new, but still runs the rest so a half-saved reply completes.
+    const recent = await db.leadActivity.findFirst({
+        where: { leadId: lead.id, type: "LINKEDIN_REPLIED", createdBy: params.userId, createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+        select: { id: true },
+    });
+    if (!recent) await log("LINKEDIN_REPLIED", "LINKEDIN reply recorded");
     return { success: true as const, message: "Reply recorded. Their sequences are stopped." };
 }
 

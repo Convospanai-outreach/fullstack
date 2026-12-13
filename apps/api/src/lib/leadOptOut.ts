@@ -23,6 +23,9 @@ export function isOptedOutStatus(status: string | null | undefined): boolean {
 // don't stop a message on another channel the person agreed to.
 const DO_NOT_CONTACT_STATUSES = new Set(["dnc", "do_not_contact", "opt_out", "unsubscribed"]);
 
+// The same list for a Prisma filter (use it with mode: "insensitive").
+export const doNotContactStatuses = () => [...DO_NOT_CONTACT_STATUSES];
+
 export const DO_NOT_CONTACT_MESSAGE = "This lead is marked do not contact.";
 
 export function isDoNotContactStatus(status: string | null | undefined): boolean {

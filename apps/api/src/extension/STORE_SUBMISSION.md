@@ -14,6 +14,8 @@ Do not put the reviewer's test account in this file; it goes in the dashboard's 
 - Due tab: buttons to record that an invitation was accepted, that the person replied, or that they asked
   not to be contacted (`POST /api/extension/leads/<id>/linkedin-event`). The person clicks these; nothing
   is read from the page for them.
+- Due tab: a "Recently contacted" list with the same buttons for people invited or messaged in the last
+  30 days, after their step card is gone. No new permissions.
 - Due tab: counts of invitations, acceptances and replies, and a weekly invitation limit
   (`POST /api/extension/queue`). No new permissions.
 

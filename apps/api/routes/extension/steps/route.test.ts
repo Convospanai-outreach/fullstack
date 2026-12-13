@@ -10,6 +10,7 @@ const week = { invites: 3, accepted: 1, replies: 0 };
 vi.mock("@/services/linkedInQueue", () => ({
     inviteSlots: async () => ({ cap: 50, left: 10 }),
     linkedInCounts: async () => ({ week, month: week }),
+    recentLinkedInContacts: async (userId: string, teamId: string) => [{ leadId: `${userId}:${teamId}` }],
 }));
 vi.mock("../_lib/auth", () => ({ validateExtensionAuth: mockValidateExtensionAuth }));
 vi.mock("@/lib/permissions", () => ({ checkTeamPermission: mockCheckTeamPermission, TeamRole: { MEMBER: "MEMBER" } }));
@@ -45,6 +46,7 @@ describe("extension due steps routes", () => {
         expect(await response.json()).toEqual({
             success: true,
             steps: [{ runId: "run-1", name: "Jane Doe" }],
+            recent: [{ leadId: "user-1:team-a" }],
             queue: { weeklyInviteCap: 50, heldBack: 0, heldRunIds: [], truncated: false, week, month: week },
         });
         expect(mockListDue).toHaveBeenCalledWith("team-a", "user-1", expect.objectContaining({ inviteSlots: 10 }));

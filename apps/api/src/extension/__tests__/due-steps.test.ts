@@ -55,6 +55,14 @@ describe("extension background: due LinkedIn steps", () => {
         expect(init.headers).toEqual({ "Content-Type": "application/json", Authorization: "Bearer token-1" });
     });
 
+    it("passes on the queue counts and the recently contacted people", async () => {
+        const { send, fetchMock } = loadBackground();
+        const body = { success: true, steps: [], queue: { weeklyInviteCap: 50 }, recent: [{ leadId: "lead-1" }] };
+        fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => body });
+
+        expect(await send({ type: "CMF_LIST_DUE_STEPS" })).toMatchObject({ ok: true, queue: body.queue, recent: body.recent });
+    });
+
     it("marks one step done and notes it in the activity log", async () => {
         const { send, fetchMock, storage } = loadBackground();
         fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: true, action: "Send invitation", sequenceResumed: true }) });
