@@ -661,3 +661,11 @@ input[type="range"] {
     color: #15803d;
   }
 }
+
+.queue-summary {
+  margin: 8px 0;
+}
+
+.queue-summary:empty {
+  display: none;
+}

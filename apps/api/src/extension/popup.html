@@ -207,8 +207,15 @@
           </div>
           <button id="refreshDueSteps" class="secondary" type="button">Refresh</button>
         </div>
+        <p id="queueSummary" class="queue-summary"></p>
+        <label id="weeklyCapWrap" class="hidden">Weekly invitation limit <input id="weeklyCap" type="number" min="1" max="200" step="1" /></label>
         <p id="dueStepsHint" class="hint">Loading...</p>
         <ol id="dueSteps" class="due-steps"></ol>
+        <details id="recentWrap" class="hidden">
+          <summary id="recentSummary"></summary>
+          <p class="queue-summary">Log what happened after you reached out. Nothing is sent for you.</p>
+          <ol id="recentContacts" class="due-steps"></ol>
+        </details>
       </section>
     </section>
 
