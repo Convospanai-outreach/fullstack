@@ -28,16 +28,17 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ trac
         where: { id: link.emailId },
         select: { clickedAt: true, leadId: true, campaignId: true },
       });
+      // Every click, not only the first: the move is forward-only, so a later click retries one that failed.
+      if (email?.leadId) {
+        await advanceLeadAfterEmailClicked(prisma, {
+          leadId: email.leadId,
+          teamId: link.teamId,
+          campaignId: email.campaignId,
+          emailId: link.emailId,
+        }).catch(() => undefined);
+      }
       if (email && !email.clickedAt) {
         await prisma.email.update({ where: { id: link.emailId }, data: { clickedAt: now } }).catch(() => undefined);
-        if (email.leadId) {
-          await advanceLeadAfterEmailClicked(prisma, {
-            leadId: email.leadId,
-            teamId: link.teamId,
-            campaignId: email.campaignId,
-            emailId: link.emailId,
-          }).catch(() => undefined);
-        }
         // Rescore intent now that a real engagement signal exists - LeadScoringService
         // derives emailClicks from Email.clickedAt rows itself (OPEN-68), so this only
         // needs to trigger the recompute, not touch a counter.
