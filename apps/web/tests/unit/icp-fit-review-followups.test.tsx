@@ -14,7 +14,8 @@ const orphaned = /NOT EXISTS \(SELECT 1 FROM "Campaign" c WHERE c\."id" = "Lead"
 
 describe("clearing stored fit", () => {
     it("spares a lead that is in a campaign with an ICP by the time of the write", () => {
-        expect(sqlOf((db) => clearIcpFit(db, "team-a", ["l1"]))).toMatch(orphaned);
+        // An ICP of another team does not count: its leads are cleared too.
+        expect(sqlOf((db) => clearIcpFit(db, "team-a", ["l1"]))).toMatch(/NOT EXISTS[\s\S]*JOIN "ICP" i ON i\."id" = c\."icpId"[\s\S]*i\."teamId" = "Lead"\."teamId"/);
         expect(sqlOf((db) => clearOrphanedFit(db, "team-a"))).toMatch(orphaned);
     });
 });
