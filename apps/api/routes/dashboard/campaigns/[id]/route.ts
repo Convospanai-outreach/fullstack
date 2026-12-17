@@ -1,9 +1,19 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentContext } from "@/lib/auth";
 import { handleAPIError } from "@/lib/apiResponse";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
+import { parseBody } from "@/lib/validation/parseBody";
 import { clearOrphanedFit, rescoreIcpLeads } from "@/modules/icp-builder/service/icpFit";
+
+// Editable fields only; unknown keys are dropped. Status and draft mode change through PATCH /campaigns/:id.
+const patchSchema = z.object({
+    name: z.string().min(1).max(200).optional(),
+    description: z.string().max(1000).nullable().optional(),
+    icpId: z.string().min(1).nullable().optional(),
+});
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const { teamId, userId } = await getCurrentContext();
@@ -17,24 +27,24 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 
     const { id } = await params;
-    const body = await req.json();
-    // Never let the caller reassign a campaign's tenant or identity via mass assignment.
-    const { id: _ignoredId, teamId: _ignoredTeamId, ownerId: _ignoredOwnerId, ...allowedData } = body;
+    const parsed = await parseBody(req, patchSchema);
+    if (!parsed.ok) return parsed.response;
+    const { name, description, icpId } = parsed.data;
+    const data: Prisma.CampaignUncheckedUpdateManyInput = {};
+    if (name !== undefined) data.name = name;
+    if (description !== undefined) data.description = description;
+    if (icpId !== undefined) data.icpId = icpId;
+    if (Object.keys(data).length === 0) {
+        return NextResponse.json({ error: "No valid update fields provided" }, { status: 400 });
+    }
 
-    const { icpId } = allowedData;
-    if (icpId !== undefined) {
-        // A string or null only: Prisma also takes { set: id }, which would skip the ownership check.
-        if (icpId !== null && typeof icpId !== "string") {
-            return NextResponse.json({ error: "icpId must be a string or null" }, { status: 400 });
-        }
-        if (icpId !== null && !(await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true } }))) {
-            return NextResponse.json({ error: "ICP not found" }, { status: 404 });
-        }
+    if (icpId && !(await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { id: true } }))) {
+        return NextResponse.json({ error: "ICP not found" }, { status: 404 });
     }
 
     const updated = await prisma.campaign.updateMany({
         where: { id, teamId },
-        data: allowedData,
+        data,
     });
     if (updated.count === 0) {
         return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
