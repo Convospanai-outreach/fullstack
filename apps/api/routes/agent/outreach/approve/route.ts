@@ -3,13 +3,16 @@ import { DbFactory } from "@/lib/dbFactory";
 import { logger } from "@/lib/logger";
 import { getCurrentContext } from "@/lib/auth";
 import { internalErrorMessage } from "@/lib/internalError";
+import { forbiddenUnlessRole, TeamRole } from "@/lib/permissions";
 
 export async function POST(req: Request) {
     try {
-        const { teamId } = await getCurrentContext();
-        if (!teamId) {
+        const { userId, teamId } = await getCurrentContext();
+        if (!userId || !teamId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
+        const forbidden = await forbiddenUnlessRole(userId, teamId, TeamRole.MEMBER);
+        if (forbidden) return forbidden;
 
         const { id, region, action } = await req.json();
 

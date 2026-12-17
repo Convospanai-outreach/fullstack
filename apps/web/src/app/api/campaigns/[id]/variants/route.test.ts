@@ -5,6 +5,7 @@ const { mockGetCurrentContext, mockPrisma, mockCheckTeamPermission } = vi.hoiste
     mockPrisma: {
         campaign: { findFirst: vi.fn() },
         campaignVariant: { deleteMany: vi.fn(), create: vi.fn(), findMany: vi.fn() },
+        $transaction: vi.fn(),
     },
     mockCheckTeamPermission: vi.fn(),
 }));
@@ -35,6 +36,7 @@ describe("POST /api/campaigns/[id]/variants - requires at least MEMBER (OPEN-216
         mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-1" });
         mockCheckTeamPermission.mockResolvedValue(true);
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1", teamId: "team-1" });
+        mockPrisma.$transaction.mockImplementation((operations) => Promise.all(operations));
         mockPrisma.campaignVariant.deleteMany.mockResolvedValue({ count: 0 });
         mockPrisma.campaignVariant.create.mockImplementation(async ({ data }: any) => ({ id: "variant-1", ...data }));
     });
@@ -55,5 +57,14 @@ describe("POST /api/campaigns/[id]/variants - requires at least MEMBER (OPEN-216
         expect(res.status).toBe(201);
         expect(mockPrisma.campaignVariant.deleteMany).toHaveBeenCalledWith({ where: { campaignId: "campaign-1" } });
         expect(mockPrisma.campaignVariant.create).toHaveBeenCalled();
+    });
+
+    it("sends the delete and every create in one transaction", async () => {
+        const res = await POST(postRequest([{ subject: "a", body: "b" }, { subject: "c", body: "d" }]), paramsFor("campaign-1"));
+
+        expect(res.status).toBe(201);
+        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+        expect(mockPrisma.$transaction.mock.calls[0]?.[0]).toHaveLength(3);
+        expect((await res.json()).variants).toHaveLength(2);
     });
 });

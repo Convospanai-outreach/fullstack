@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGlobalClient, mockGetClient, mockGetCurrentContext } = vi.hoisted(() => ({
+const { mockGlobalClient, mockGetClient, mockGetCurrentContext, mockFindMember } = vi.hoisted(() => ({
+    mockFindMember: vi.fn(),
     mockGlobalClient: {
         scrapingJob: { updateMany: vi.fn(), findFirst: vi.fn() },
     },
@@ -8,11 +9,12 @@ const { mockGlobalClient, mockGetClient, mockGetCurrentContext } = vi.hoisted(()
     mockGetCurrentContext: vi.fn(),
 }));
 
+vi.mock("@/lib/db", () => ({ prisma: { teamMember: { findFirst: mockFindMember } } }));
 vi.mock("@/lib/dbFactory", () => ({
     DbFactory: { getClient: mockGetClient },
 }));
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
-vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn() } }));
+vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn() } }));
 
 import { POST } from "./route";
 
@@ -27,6 +29,7 @@ describe("POST /agent/outreach/approve", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockGetClient.mockReturnValue(mockGlobalClient);
+        mockFindMember.mockResolvedValue({ role: "member" });
     });
 
     it("rejects an unauthenticated caller before touching the job", async () => {
@@ -35,6 +38,16 @@ describe("POST /agent/outreach/approve", () => {
         const res = await POST(postRequest({ id: "job-1", action: "APPROVE" }));
 
         expect(res.status).toBe(401);
+        expect(mockGlobalClient.scrapingJob.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("refuses a viewer", async () => {
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-a" });
+        mockFindMember.mockResolvedValue({ role: "viewer" });
+
+        const res = await POST(postRequest({ id: "job-1", action: "APPROVE" }));
+
+        expect(res.status).toBe(403);
         expect(mockGlobalClient.scrapingJob.updateMany).not.toHaveBeenCalled();
     });
 
