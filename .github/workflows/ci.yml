@@ -456,6 +456,20 @@ jobs:
           --memory=640m --memory-swap=640m \
           craftmyfunnel-api-boot node ../../node_modules/tsx/dist/cli.mjs src/workers/start-workers.ts
 
+    # The image uses Alpine's Chromium, not the one puppeteer downloads, so only a
+    # real launch shows that the two versions still work together.
+    - name: Require the image's Chromium to launch under puppeteer
+      run: |
+        docker run --rm -i craftmyfunnel-api-boot node --input-type=module <<'EOF'
+        import puppeteer from 'puppeteer';
+        const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+        const page = await browser.newPage();
+        await page.setContent('<title>launched</title>');
+        if (await page.title() !== 'launched') process.exit(1);
+        console.log(await browser.version());
+        await browser.close();
+        EOF
+
     - name: Require GET /health to return 200
       run: |
         for attempt in $(seq 1 60); do
