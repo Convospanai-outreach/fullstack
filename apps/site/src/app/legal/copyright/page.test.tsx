@@ -20,7 +20,7 @@ describe("/legal/copyright", () => {
 
     it("marks the text for lawyer review and claims no registered agent or compliance", () => {
         expect(html).toContain("[LAWYER REVIEW]");
-        expect(html).not.toMatch(/registered (DMCA )?agent|compliant|certified|guarantee/i);
+        expect(html).not.toMatch(/registered (DMCA )?agent|complian(t|ce)|certified|guarantee/i);
     });
 
     it("is linked from the footer and listed in the sitemap", async () => {
