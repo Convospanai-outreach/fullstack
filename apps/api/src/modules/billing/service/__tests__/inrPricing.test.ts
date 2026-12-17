@@ -76,6 +76,24 @@ describe("refreshInrPlanPrices", () => {
         expect(mockPrisma.plan.updateMany).not.toHaveBeenCalled();
     });
 
+    it("names the cause of a failed request, so a certificate problem can be told from an outage", async () => {
+        const failed = (message: string, code: string) => new TypeError(message, { cause: { code } });
+        vi.spyOn(globalThis, "fetch").mockRejectedValue(failed("fetch failed", "CERT_HAS_EXPIRED"));
+        await expect(refreshInrPlanPrices()).rejects.toThrow("USD/INR rate request failed: CERT_HAS_EXPIRED");
+
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            { ok: true, status: 200, json: async () => { throw failed("terminated", "UND_ERR_SOCKET"); } } as unknown as Response
+        );
+        await expect(refreshInrPlanPrices()).rejects.toThrow("USD/INR rate request failed: UND_ERR_SOCKET");
+        expect(mockPrisma.plan.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("passes a timeout through unchanged", async () => {
+        vi.spyOn(globalThis, "fetch").mockRejectedValue(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+
+        await expect(refreshInrPlanPrices()).rejects.toMatchObject({ name: "TimeoutError" });
+    });
+
     it("keeps the current prices when the rate is missing or implausible", async () => {
         for (const body of [{}, { rates: { INR: 0 } }, { rates: { INR: 9447 } }, { rates: { INR: "94.47" } }]) {
             vi.spyOn(globalThis, "fetch").mockResolvedValue(rateResponse(body));
