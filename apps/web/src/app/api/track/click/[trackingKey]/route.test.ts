@@ -67,6 +67,19 @@ describe("GET /api/track/click/[trackingKey]", () => {
         expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
+    it("tries the lead stage again on a later click, in case the first try failed", async () => {
+        mockPrisma.trackedLink.findFirst.mockResolvedValue({
+            id: "link-1", teamId: "team-1", emailId: "email-1", leadId: "lead-1", campaignId: "campaign-1",
+            mailboxId: null, destinationUrl: "https://example.com", firstClickedAt: new Date(),
+        });
+        mockPrisma.email.findUnique.mockResolvedValue({ clickedAt: new Date(), leadId: "lead-1", campaignId: "campaign-1" });
+
+        await GET(reqFor("key-1"), { params: Promise.resolve({ trackingKey: "key-1" }) });
+
+        expect(mockAdvanceLead).toHaveBeenCalledWith(mockPrisma, { leadId: "lead-1", teamId: "team-1", campaignId: "campaign-1", emailId: "email-1" });
+        expect(mockPrisma.email.update).not.toHaveBeenCalled();
+    });
+
     it("never blocks the redirect when enqueue fails", async () => {
         mockPrisma.trackedLink.findFirst.mockResolvedValue({
             id: "link-1",
