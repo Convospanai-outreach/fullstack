@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentContextFromRequest } from "@/lib/auth";
 import { JobQueue } from "@/lib/queue";
+import { forbiddenUnlessRole, TeamRole } from "@/lib/permissions";
 
 export async function POST(req: NextRequest) {
     const { userId, teamId } = await getCurrentContextFromRequest(req);
     if (!userId || !teamId) return new NextResponse("Unauthorized", { status: 401 });
+    const forbidden = await forbiddenUnlessRole(userId, teamId, TeamRole.MEMBER);
+    if (forbidden) return forbidden;
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
 
     try {

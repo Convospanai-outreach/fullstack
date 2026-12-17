@@ -44,12 +44,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
         }
 
-        await prisma.campaignVariant.deleteMany({
-            where: { campaignId }
-        });
-
-        const variants = await Promise.all(
-            validation.data.map(v =>
+        // Replace in one transaction, so a failed insert keeps the old variants
+        const [, ...variants] = await prisma.$transaction([
+            prisma.campaignVariant.deleteMany({
+                where: { campaignId }
+            }),
+            ...validation.data.map(v =>
                 prisma.campaignVariant.create({
                     data: {
                         campaignId,
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                     }
                 })
             )
-        );
+        ]);
 
         return NextResponse.json({ success: true, variants }, { status: 201 });
     } catch (error: any) {
