@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import TurnstileWidget from "@/components/auth/TurnstileWidget";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
@@ -28,7 +28,7 @@ const inputClass =
 
 type Form = { firstName: string; lastName: string; company: string; phone: string; email: string; password: string; consent: boolean };
 
-function SignupForm({ initialEmail }: { initialEmail: string }) {
+function SignupForm({ initialEmail, inviteToken }: { initialEmail: string; inviteToken?: string | undefined }) {
     const [form, setForm] = useState<Form>({ firstName: "", lastName: "", company: "", phone: "", email: initialEmail, password: "", consent: false });
     const [error, setError] = useState("");
     const [submitting, setSubmitting] = useState(false);
@@ -36,6 +36,17 @@ function SignupForm({ initialEmail }: { initialEmail: string }) {
     const [website, setWebsite] = useState(""); // honeypot: real users never see or fill it
     const [turnstileToken, setTurnstileToken] = useState("");
     const startedAt = useRef(Date.now());
+
+    // Joining the inviting team needs the invited address, so fill it in. Not passed in the URL, to keep it out of logs.
+    useEffect(() => {
+        if (!inviteToken) return;
+        fetch(`/api/invitations/accept?token=${encodeURIComponent(inviteToken)}`)
+            .then((res) => res.json())
+            .then((data) => {
+                if (data.valid) setForm((current) => (current.email ? current : { ...current, email: data.invitation.email }));
+            })
+            .catch(() => {});
+    }, [inviteToken]);
 
     const set = (key: Exclude<keyof Form, "consent">) => (e: React.ChangeEvent<HTMLInputElement>) =>
         setForm({ ...form, [key]: e.target.value });
@@ -121,7 +132,7 @@ export default function SignupPage() {
                     CraftMyFunnel AI
                 </Link>
                 <PartnerReferralConsent fromPartner={searchParams.get("partner") === "1"} />
-                <SignupForm initialEmail={initialEmail} />
+                <SignupForm initialEmail={initialEmail} inviteToken={inviteToken} />
                 <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
                     <span className="h-px flex-1 bg-accent" />
                     or
