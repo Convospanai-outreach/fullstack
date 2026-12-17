@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import TurnstileWidget from "@/components/auth/TurnstileWidget";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
@@ -28,14 +28,27 @@ const inputClass =
 
 type Form = { firstName: string; lastName: string; company: string; phone: string; email: string; password: string; consent: boolean };
 
-function SignupForm({ initialEmail }: { initialEmail: string }) {
+function SignupForm({ initialEmail, inviteToken }: { initialEmail: string; inviteToken?: string | undefined }) {
     const [form, setForm] = useState<Form>({ firstName: "", lastName: "", company: "", phone: "", email: initialEmail, password: "", consent: false });
     const [error, setError] = useState("");
+    const [inviteError, setInviteError] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [done, setDone] = useState<{ emailSent: boolean } | null>(null);
     const [website, setWebsite] = useState(""); // honeypot: real users never see or fill it
     const [turnstileToken, setTurnstileToken] = useState("");
     const startedAt = useRef(Date.now());
+
+    // Joining the inviting team needs the invited address, so fill it in. Not passed in the URL, to keep it out of logs.
+    useEffect(() => {
+        if (!inviteToken) return;
+        fetch(`/api/invitations/accept?token=${encodeURIComponent(inviteToken)}`)
+            .then((res) => res.json())
+            .then((data) => {
+                if (data.valid) setForm((current) => (current.email ? current : { ...current, email: data.invitation.email }));
+                else setInviteError(`${data.error || "This invite link can't be used."} You can still create an account, or ask your team for a new invite.`);
+            })
+            .catch(() => setInviteError("We couldn't check your invite link. You can still sign up with the email address the invite was sent to."));
+    }, [inviteToken]);
 
     const set = (key: Exclude<keyof Form, "consent">) => (e: React.ChangeEvent<HTMLInputElement>) =>
         setForm({ ...form, [key]: e.target.value });
@@ -75,6 +88,7 @@ function SignupForm({ initialEmail }: { initialEmail: string }) {
 
     return (
         <form onSubmit={submit} className="space-y-3">
+            {inviteError && <p role="alert" className="text-sm text-destructive">{inviteError}</p>}
             <div className="grid grid-cols-2 gap-3">
                 <input required aria-label="First name" placeholder="First name" autoComplete="given-name" className={inputClass} value={form.firstName} onChange={set("firstName")} />
                 <input required aria-label="Last name" placeholder="Last name" autoComplete="family-name" className={inputClass} value={form.lastName} onChange={set("lastName")} />
@@ -121,7 +135,8 @@ export default function SignupPage() {
                     CraftMyFunnel AI
                 </Link>
                 <PartnerReferralConsent fromPartner={searchParams.get("partner") === "1"} />
-                <SignupForm initialEmail={initialEmail} />
+                {/* A different invite starts a fresh form, so nothing from the last one carries over. */}
+                <SignupForm key={inviteToken ?? ""} initialEmail={initialEmail} inviteToken={inviteToken} />
                 <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
                     <span className="h-px flex-1 bg-accent" />
                     or

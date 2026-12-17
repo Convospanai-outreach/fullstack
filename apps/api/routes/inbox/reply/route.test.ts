@@ -14,6 +14,10 @@ vi.mock("@/lib/prisma", () => ({
     },
 }));
 
+vi.mock("@/lib/db", () => ({
+    prisma: { teamMember: { findFirst: vi.fn() } },
+}));
+
 vi.mock("@/lib/queue", () => ({
     JobQueue: { enqueue: vi.fn() },
 }));
@@ -27,6 +31,7 @@ vi.mock("@/modules/governance/service/guardrailService", () => ({
 import { getCurrentContextFromRequest } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { JobQueue } from "@/lib/queue";
+import { prisma as db } from "@/lib/db";
 
 function postRequest(body: unknown) {
     return new NextRequest("http://localhost:3001/api/inbox/reply", {
@@ -40,6 +45,17 @@ describe("POST /api/inbox/reply", () => {
         vi.clearAllMocks();
         (getCurrentContextFromRequest as any).mockResolvedValue({ userId: "user-1", teamId: "team-a" });
         (prisma.user.findUnique as any).mockResolvedValue({ name: "Me" });
+        (db.teamMember.findFirst as any).mockResolvedValue({ role: "member" });
+    });
+
+    it("refuses a viewer", async () => {
+        (db.teamMember.findFirst as any).mockResolvedValue({ role: "viewer" });
+
+        const response = await POST(postRequest({ leadId: "lead-1", content: "hi" }));
+
+        expect(response.status).toBe(403);
+        expect(prisma.message.create).not.toHaveBeenCalled();
+        expect(JobQueue.enqueue).not.toHaveBeenCalled();
     });
 
     it("refuses to reply to a lead from another team", async () => {

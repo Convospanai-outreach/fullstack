@@ -3,6 +3,7 @@ import { getCurrentContextFromRequest } from "@/lib/auth";
 import { ConsentService } from "@/modules/whatsapp/ConsentService";
 import { TemplateGuard } from "@/modules/whatsapp/TemplateGuard";
 import { prisma } from "@/lib/db";
+import { forbiddenUnlessRole, TeamRole } from "@/lib/permissions";
 import { withFeatureGuard } from "@/lib/flags/guard";
 import { WhatsAppService } from "@/services/WhatsAppService";
 import { getTeamWabaConfig } from "@/modules/whatsapp/wabaCredentials";
@@ -15,6 +16,8 @@ export async function POST(req: NextRequest) {
     if (!userId || !teamId) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const forbidden = await forbiddenUnlessRole(userId, teamId, TeamRole.MEMBER);
+    if (forbidden) return forbidden;
 
     try {
         const body = await req.json();
