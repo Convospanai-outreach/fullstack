@@ -22,6 +22,7 @@ const show = async (query: string) => {
     search.query = query;
     await act(async () => root.render(<SignupPage />));
 };
+const alertText = () => container.querySelector('[role="alert"]')?.textContent ?? "";
 const preview = (body: unknown) => fetchMock.mockResolvedValue({ json: async () => body });
 
 beforeEach(() => {
@@ -46,10 +47,25 @@ describe("sign-up from an invite link", () => {
         expect(emailValue()).toBe("new.person@example.com");
     });
 
-    it("leaves the field empty when the invite is no longer valid", async () => {
+    it("says why and leaves the field empty when the invite is no longer valid", async () => {
         preview({ valid: false, error: "Invalid invitation link." });
         await show("token=old");
         expect(emailValue()).toBe("");
+        expect(alertText()).toContain("Invalid invitation link.");
+    });
+
+    it("says so when the invite cannot be checked", async () => {
+        fetchMock.mockRejectedValue(new Error("offline"));
+        await show("token=a");
+        expect(alertText()).toContain("couldn't check your invite link");
+    });
+
+    it("drops the earlier address when the link changes to another invite", async () => {
+        preview({ valid: true, invitation: { email: "first@example.com" } });
+        await show("token=a");
+        preview({ valid: true, invitation: { email: "second@example.com" } });
+        await show("token=b");
+        expect(emailValue()).toBe("second@example.com");
     });
 
     it("does not look anything up without a token", async () => {
