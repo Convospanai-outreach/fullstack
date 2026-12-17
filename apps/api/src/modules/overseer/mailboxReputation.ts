@@ -88,7 +88,7 @@ function add(target: ReputationCounts, source: ReputationCounts) {
     for (const key of Object.keys(target) as (keyof ReputationCounts)[]) target[key] += source[key];
 }
 
-async function measurements(teamId: string, mailbox: ConnectedMailbox, now: Date, onlyMailbox: boolean) {
+export async function measurements(teamId: string, mailbox: ConnectedMailbox, now: Date, onlyMailbox: boolean) {
     const start = new Date(now.getTime() - HISTORY_DAYS * DAY_MS);
     const lastDay = new Date(now.getTime() - DAY_MS);
     const rows = await prisma.email.findMany({
@@ -101,11 +101,30 @@ async function measurements(teamId: string, mailbox: ConnectedMailbox, now: Date
             ],
         },
         select: {
-            id: true, status: true, createdAt: true, mailboxId: true, openedAt: true, clickedAt: true, bouncedAt: true, repliedAt: true,
+            id: true, trackingId: true, status: true, createdAt: true, mailboxId: true, openedAt: true, clickedAt: true, bouncedAt: true, repliedAt: true,
             mailbox: { select: { email: true } }, lead: { select: { email: true } },
             events: { where: { type: { in: FEEDBACK }, createdAt: { gte: start } }, select: { type: true, provider: true, createdAt: true, payload: true } },
         },
     });
+    // A deleted lead leaves no address on the email; the one it was sent to is kept under the unsubscribe token.
+    const detached = rows.filter((email) => !email.lead);
+    const tokens = detached.length ? await prisma.emailEvent.findMany({
+        where: { teamId, provider: "UNSUBSCRIBE_LINK", type: "UNSUBSCRIBE_TOKEN", providerMessageId: { in: detached.map((email) => email.trackingId ?? email.id) } },
+        select: { providerMessageId: true, payload: true },
+    }) : [];
+    const keptAddresses = new Map(tokens.map((token) => [token.providerMessageId, jsonObject(token.payload)["recipient"]]));
+    const addressOf = (email: (typeof rows)[number]) => {
+        const address = email.lead?.email ?? keptAddresses.get(email.trackingId ?? email.id);
+        return typeof address === "string" ? address : undefined;
+    };
+    const storedProvider = (email: (typeof rows)[number]) => email.events
+        .map((event) => jsonObject(event.payload)["recipientProvider"])
+        .find((value) => typeof value === "string" && value !== "unknown") as RecipientProvider | undefined;
+    // The lookup cache holds the promise, so starting these first runs the DNS queries together, 20 at a time.
+    const unresolved = [...new Set(rows.filter((email) => email.mailboxId === mailbox.id && !storedProvider(email)).map(addressOf))];
+    for (let i = 0; i < unresolved.length; i += 20) {
+        await Promise.all(unresolved.slice(i, i + 20).map((address) => classifyRecipientProvider(address, onlyMailbox)));
+    }
     const mailboxCounts = empty();
     const domainCounts = empty();
     const teamCounts = empty();
@@ -138,10 +157,7 @@ async function measurements(teamId: string, mailbox: ConnectedMailbox, now: Date
         if (email.repliedAt && email.repliedAt >= start) replies++;
         if (email.openedAt && email.openedAt >= start) opens++;
         if (email.clickedAt && email.clickedAt >= start) clicks++;
-        const payloadProvider = email.events.map((event) => jsonObject(event.payload)["recipientProvider"]).find((value) => typeof value === "string" && value !== "unknown");
-        const provider = typeof payloadProvider === "string"
-            ? payloadProvider as RecipientProvider
-            : await classifyRecipientProvider(email.lead?.email ?? undefined, onlyMailbox);
+        const provider = storedProvider(email) ?? await classifyRecipientProvider(addressOf(email), onlyMailbox);
         const total = providerCounts[provider] ?? (providerCounts[provider] = empty());
         add(total, count);
     }
