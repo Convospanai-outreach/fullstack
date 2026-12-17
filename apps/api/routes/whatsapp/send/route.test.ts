@@ -10,6 +10,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/db", () => ({
     prisma: {
         lead: { findFirst: vi.fn() },
+        teamMember: { findFirst: vi.fn() },
     },
 }));
 
@@ -42,7 +43,7 @@ vi.mock("@/modules/whatsapp/wabaCredentials", () => ({
 }));
 
 vi.mock("@/lib/logger", () => ({
-    logger: { info: vi.fn(), error: vi.fn() },
+    logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
 import { getCurrentContextFromRequest } from "@/lib/auth";
@@ -65,7 +66,17 @@ describe("POST /api/whatsapp/send", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         (getCurrentContextFromRequest as any).mockResolvedValue({ userId: "user-1", teamId: "team-a" });
+        (prisma.teamMember.findFirst as any).mockResolvedValue({ role: "member" });
         (getTeamWabaConfig as any).mockResolvedValue({ phoneNumberId: "pn-a", accessToken: "tok-a" });
+    });
+
+    it("refuses a viewer", async () => {
+        (prisma.teamMember.findFirst as any).mockResolvedValue({ role: "viewer" });
+
+        const response = await POST(postRequest({ leadId: "lead-1", message: "hi" }));
+
+        expect(response.status).toBe(403);
+        expect(WhatsAppService.sendMessage).not.toHaveBeenCalled();
     });
 
     it("refuses to send to a lead that doesn't belong to the caller's team", async () => {
