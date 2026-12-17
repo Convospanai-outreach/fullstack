@@ -58,11 +58,8 @@ describe("POST /api/campaigns/[id]/variants - requires at least MEMBER (OPEN-216
         expect(mockPrisma.campaignVariant.deleteMany).toHaveBeenCalledWith({ where: { campaignId: "campaign-1" } });
         expect(mockPrisma.campaignVariant.create).toHaveBeenCalled();
     });
-});
 
-describe("POST campaign variants - replace is atomic", () => {
     it("sends the delete and every create in one transaction", async () => {
-        vi.clearAllMocks();
         const res = await POST(postRequest([{ subject: "a", body: "b" }, { subject: "c", body: "d" }]), paramsFor("campaign-1"));
 
         expect(res.status).toBe(201);
