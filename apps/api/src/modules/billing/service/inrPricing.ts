@@ -42,10 +42,22 @@ export function inrYearlyPaise(usdCents: number, usdInrRate: number): number {
     return roundUpToNinetyNine((usdCents / 100) * usdInrRate * INDIA_UPLIFT) * 100;
 }
 
+async function requestUsdInrRate(): Promise<unknown> {
+    try {
+        const res = await fetch(USD_INR_RATE_URL, { signal: AbortSignal.timeout(10_000) });
+        if (!res.ok) throw new Error(`USD/INR rate request failed with status ${res.status}`);
+        return (await res.json())?.rates?.INR;
+    } catch (error) {
+        // fetch only says "fetch failed" or "terminated"; the code on the cause tells an outage from
+        // a certificate problem in the logs, and the CI boot check depends on that difference.
+        const code = (error as { cause?: { code?: string } })?.cause?.code;
+        if (code) throw new Error(`USD/INR rate request failed: ${code}`, { cause: error });
+        throw error;
+    }
+}
+
 async function fetchUsdInrRate(): Promise<number> {
-    const res = await fetch(USD_INR_RATE_URL, { signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) throw new Error(`USD/INR rate request failed with status ${res.status}`);
-    const rate = (await res.json())?.rates?.INR;
+    const rate = await requestUsdInrRate();
     if (typeof rate !== "number" || rate < MIN_PLAUSIBLE_RATE || rate > MAX_PLAUSIBLE_RATE) {
         throw new Error(`Implausible USD/INR rate: ${String(rate)}`);
     }
