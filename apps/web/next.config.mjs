@@ -119,7 +119,7 @@ const nextConfig = {
         const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, '');
         const marketingPaths = [
             '/', '/about', '/blog/:path*', '/careers/:path*', '/contact', '/docs/:path*',
-            '/faq', '/help', '/industries/:path*', '/locations/:path*', '/pricing', '/privacy',
+            '/faq', '/help', '/industries/:path*', '/legal/:path*', '/locations/:path*', '/pricing', '/privacy',
             '/products/:path*', '/regions/:path*', '/security', '/support', '/terms',
             '/trust/:path*', '/vs/:path*', '/data-deletion', '/google-api-disclosure', '/affiliates',
         ];
