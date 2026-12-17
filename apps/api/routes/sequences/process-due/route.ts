@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { JobQueue } from "@/lib/queue";
+import { forbiddenUnlessRole, TeamRole } from "@/lib/permissions";
 import { SequenceService } from "@/modules/email-campaigner/service/sequenceService";
 import { internalErrorMessage } from "@/lib/internalError";
 
@@ -16,6 +17,8 @@ export async function POST(req: NextRequest) {
         if (!ctx.userId || !ctx.teamId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
+        const forbidden = await forbiddenUnlessRole(ctx.userId, ctx.teamId, TeamRole.MEMBER);
+        if (forbidden) return forbidden;
 
         const body = await req.json().catch(() => ({}));
         const limit = readLimit(body?.limit);
