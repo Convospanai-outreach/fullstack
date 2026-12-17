@@ -50,7 +50,7 @@
     "nodemailer": "~10.1.5",
     "next": "16.4.6",
     "esbuild": "0.28.1",
-    "postcss": "8.5.25",
+    "postcss": "8.5.35",
     "source-map-js": "1.2.2",
     "uuid": "14.0.1",
     "geoip-lite": "1.4.10",
