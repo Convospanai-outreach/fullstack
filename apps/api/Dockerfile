@@ -47,7 +47,7 @@ ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 # Pull latest patched OS packages (openssl CVEs etc.) before installing anything else
 RUN apk upgrade --no-cache
 
-RUN apk add --no-cache wget chromium nss freetype harfbuzz ca-certificates ttf-freefont
+RUN apk add --no-cache wget chromium nss freetype harfbuzz ca-certificates ttf-freefont tini
 
 COPY --from=builder /repo/node_modules ./node_modules
 COPY --from=builder /repo/apps/api ./apps/api
@@ -65,4 +65,8 @@ RUN mkdir -p tmp && chown node:node tmp
 USER node
 
 EXPOSE 3001
-CMD ["node", "../../node_modules/tsx/dist/cli.mjs", "server.ts"]
+# tsx loads inside the server process: its command-line wrapper is a second Node
+# process that sat idle and counted against the memory budget. tini is PID 1 so
+# `docker stop` still ends the process at once.
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "--import", "tsx", "server.ts"]
