@@ -12,8 +12,8 @@ describe("/legal/copyright", () => {
         expect(html).toContain('href="mailto:admin@craftmyfunnel.live?subject=Grievance"');
     });
 
-    it("states the officer and the response times", () => {
-        expect(html).toContain("Grievance Officer");
+    it("states the response times and names no officer, leaving no gap on the page", () => {
+        expect(html).not.toMatch(/Grievance Officer|OWNER TO FILL/);
         expect(html).toContain("24 hours");
         expect(html).toContain("15 days");
     });

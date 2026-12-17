@@ -7,7 +7,7 @@ export const metadata = {
   alternates: { canonical: "/legal/copyright" },
 };
 
-const { grievanceEmail, grievanceOfficer } = facts;
+const { grievanceEmail } = facts;
 
 function Mail({ subject }: { subject: "Complaint" | "Grievance" }) {
   return (
@@ -64,8 +64,7 @@ export default function CopyrightPage() {
             <p>We may suspend or close the account of a customer who repeatedly infringes copyright. <LawyerReview /></p>
           </section>
           <section>
-            <h2 className="text-lg font-semibold text-white">Grievance Officer</h2>
-            <p>Name: {grievanceOfficer}</p>
+            <h2 className="text-lg font-semibold text-white">Grievances</h2>
             <p>
               For any other grievance about content or the service, email <Mail subject="Grievance" /> with the subject
               line &lsquo;Grievance&rsquo;. We acknowledge a grievance within 24 hours and aim to resolve it within 15
