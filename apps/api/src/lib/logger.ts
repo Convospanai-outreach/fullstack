@@ -19,8 +19,11 @@ if (isNodeServer) {
   const winston = require('winston');
   // Lines logged while a request is being handled carry its id, so they can be found together.
   const addCorrelationId = winston.format((info: Record<string, unknown>) => {
-    const correlationId = RequestContext.getCorrelationId();
-    if (correlationId) info['correlationId'] = correlationId;
+    const context = RequestContext.get();
+    if (context) {
+      info['requestId'] = context.requestId;
+      info['correlationId'] = context.correlationId;
+    }
     return info;
   });
   loggerInstance = winston.createLogger({

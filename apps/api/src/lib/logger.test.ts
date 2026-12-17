@@ -21,4 +21,12 @@ describe("logger", () => {
     it("leaves lines logged outside a request unchanged", () => {
         expect(written(() => logger.info("hello"))).not.toContain("correlationId");
     });
+
+    it("gives each request its own id, even when callers send the same correlation id", () => {
+        const id = () => written(() => RequestContext.run({ correlationId: "same" }, () => logger.info("hello")))
+            .match(/"requestId":"([^"]+)"/)?.[1];
+        const first = id();
+        expect(first).toBeTruthy();
+        expect(id()).not.toBe(first);
+    });
 });
