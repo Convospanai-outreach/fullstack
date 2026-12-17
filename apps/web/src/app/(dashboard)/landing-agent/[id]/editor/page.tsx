@@ -10,6 +10,7 @@ import { pageLink, readShownDomain, shownDomain } from "@/components/landing-age
 import UnpublishedChangesBanner from "./UnpublishedChangesBanner";
 import { landingAgentApi } from "@/modules/landing-agent/service/landingAgentApi";
 import type { LandingCampaign } from "@/modules/landing-agent/types";
+import { SITE_URL } from "../../../../../../config/siteUrl.mjs";
 
 export default function LandingAgentEditorPage() {
     const params = useParams<{ id: string }>();
@@ -63,7 +64,8 @@ export default function LandingAgentEditorPage() {
                 <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Step 3</p>
                 <h1 className="text-2xl font-bold text-foreground">Constrained GrapesJS Editor</h1>
                 <p className="text-sm text-muted-foreground">
-                    Edit sections, save draft state, and publish to a public slug under `/p/[slug]`.
+                    Edit sections, save draft state, and publish to a public slug under `/p/[slug]`.{" "}
+                    <a className="underline" href={`${SITE_URL}/legal/copyright`} target="_blank" rel="noreferrer">Copyright and grievance policy</a>.
                 </p>
                 {status ? <p className="text-sm text-success">{status}</p> : null}
             </GlassCard>
