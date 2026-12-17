@@ -88,6 +88,37 @@ describe("/dashboard/campaigns/[id] - requires auth and is scoped to the caller'
                 data: { name: "x" },
             });
         });
+
+        it("writes only the editable fields", async () => {
+            mockPrisma.campaign.updateMany.mockResolvedValue({ count: 1 });
+            const { PATCH } = await import("./route");
+
+            await PATCH(
+                patchRequest({
+                    name: "x",
+                    description: null,
+                    status: "active",
+                    draftGenerationMode: "BATCH",
+                    aiConfig: {},
+                    completedCount: 99,
+                }),
+                paramsFor("campaign-1")
+            );
+
+            expect(mockPrisma.campaign.updateMany).toHaveBeenCalledWith({
+                where: { id: "campaign-1", teamId: "team-1" },
+                data: { name: "x", description: null },
+            });
+        });
+
+        it("rejects a body with no editable field", async () => {
+            const { PATCH } = await import("./route");
+
+            const response = await PATCH(patchRequest({ status: "active" }), paramsFor("campaign-1"));
+
+            expect(response.status).toBe(400);
+            expect(mockPrisma.campaign.updateMany).not.toHaveBeenCalled();
+        });
     });
 
     describe("PATCH icpId: stored lead fit follows the campaign's ICP", () => {
