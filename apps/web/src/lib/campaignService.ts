@@ -52,7 +52,7 @@ export class CampaignService {
             select: { icpId: true }
         });
         const icp = campaign?.icpId
-            ? await prisma.iCP.findUnique({ where: { id: campaign.icpId }, select: { id: true, criteria: true } })
+            ? await prisma.iCP.findFirst({ where: { id: campaign.icpId, teamId }, select: { id: true, criteria: true } })
             : null;
 
         const leads = await prisma.lead.findMany({
