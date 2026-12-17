@@ -4,7 +4,7 @@ const { mockPrisma } = vi.hoisted(() => ({
     mockPrisma: {
         lead: { updateMany: vi.fn(), count: vi.fn(), findMany: vi.fn().mockResolvedValue([]), update: vi.fn() },
         campaign: { update: vi.fn(), findUnique: vi.fn().mockResolvedValue({ icpId: null }) },
-        iCP: { findUnique: vi.fn() },
+        iCP: { findFirst: vi.fn() },
         activity: { create: vi.fn() },
         $executeRaw: vi.fn((strings: string[], ...values: unknown[]) => Promise.resolve({ sql: strings.join("?"), values })),
         $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
@@ -38,7 +38,7 @@ describe("CampaignService.addLeadsToCampaign - ICP fit scoring", () => {
 
     it("scores each attached lead against the campaign's ICP and persists icpFitScore", async () => {
         mockPrisma.campaign.findUnique.mockResolvedValue({ icpId: "icp-1" });
-        mockPrisma.iCP.findUnique.mockResolvedValue({ criteria: { jobTitles: ["VP Sales"] } });
+        mockPrisma.iCP.findFirst.mockResolvedValue({ id: "icp-1", criteria: { jobTitles: ["VP Sales"] } });
         mockPrisma.lead.findMany.mockResolvedValue([
             { id: "lead-a", jobTitle: "VP Sales", enrichedData: null },
         ]);
@@ -56,6 +56,7 @@ describe("CampaignService.addLeadsToCampaign - ICP fit scoring", () => {
         expect(write).toContain("lead-a");
         expect(JSON.parse(write.find((v) => typeof v === "string" && v.startsWith("{")) as string)).toMatchObject({ fit: 100, known: 1, specified: 1 });
         expect(mockPrisma.lead.update).not.toHaveBeenCalled();
+        expect(mockPrisma.iCP.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "icp-1", teamId: "team-1" } }));
     });
 
     it("clears the fit an earlier ICP left when the campaign has no ICP", async () => {

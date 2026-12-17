@@ -55,6 +55,7 @@ export default function Footer({ siteUrl, privacyContact, cta }: { siteUrl: stri
                                 <li><Link href={siteUrl + "/terms"} className="hover:text-white transition-colors">Terms & Conditions</Link></li>
                                 <li><Link href={siteUrl + "/privacy"} className="hover:text-white transition-colors">Privacy</Link></li>
                                 <li><Link href={siteUrl + "/data-deletion"} className="hover:text-white transition-colors">Data Deletion</Link></li>
+                                <li><Link href={siteUrl + "/legal/copyright"} className="hover:text-white transition-colors">Copyright & Grievances</Link></li>
                             </ul>
                         </div>
 

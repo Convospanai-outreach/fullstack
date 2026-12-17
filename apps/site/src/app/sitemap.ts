@@ -219,6 +219,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
             priority: 0.5,
         },
         {
+            url: `${baseUrl}/legal/copyright`,
+            changeFrequency: "monthly",
+            priority: 0.5,
+        },
+        {
             url: `${baseUrl}/trust/dpa`,
             changeFrequency: "monthly",
             priority: 0.5,
