@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
 
     // Admin check (using previous logic convention)
     const membership = await prisma.teamMember.findFirst({
-        where: { userId },
+        where: { userId, status: "active" },
         include: { team: true }
     });
 

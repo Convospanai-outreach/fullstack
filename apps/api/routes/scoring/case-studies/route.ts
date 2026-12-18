@@ -15,7 +15,7 @@ import { internalErrorMessage } from "@/lib/internalError";
 
 async function getTeamId(userId: string): Promise<string | null> {
     const member = await prisma.teamMember.findFirst({
-        where: { userId },
+        where: { userId, status: "active" },
         select: { teamId: true }
     });
     return member?.teamId ?? null;

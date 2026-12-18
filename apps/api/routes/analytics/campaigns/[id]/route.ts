@@ -26,10 +26,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     // Verify user is in the team or is the owner
     const membership = await prisma.teamMember.findFirst({
-        where: { userId, teamId: campaign.teamId || "" }
+        where: { userId, teamId: campaign.teamId || "", status: "active" }
     });
 
-    if (!membership && campaign.ownerId !== userId) {
+    if (campaign.teamId ? !membership : campaign.ownerId !== userId) {
         return new NextResponse("Forbidden", { status: 403 });
     }
 

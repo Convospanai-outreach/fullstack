@@ -15,9 +15,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     });
     if (!campaign) return new NextResponse("Campaign not found", { status: 404 });
     const membership = await prisma.teamMember.findFirst({
-        where: { userId: ctx.userId, teamId: campaign.teamId || "" }
+        where: { userId: ctx.userId, teamId: campaign.teamId || "", status: "active" }
     });
-    if (!membership && campaign.ownerId !== ctx.userId) {
+    if (campaign.teamId ? !membership : campaign.ownerId !== ctx.userId) {
         return new NextResponse("Forbidden", { status: 403 });
     }
 

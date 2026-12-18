@@ -37,6 +37,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const body = await req.json();
     const data = pickPatchableFields(body);
 
+    // Same rule as creating a schedule: it may only point at this team's own campaign and agent.
+    for (const [key, label] of [["campaignId", "Campaign"], ["agentId", "Agent"]] as const) {
+        const target = data[key];
+        if (target === undefined || target === null) continue;
+        if (typeof target !== "string") return NextResponse.json({ error: `Invalid ${key}` }, { status: 400 });
+        const where = { id: target, teamId };
+        const owned = key === "campaignId"
+            ? await prisma.campaign.findFirst({ where, select: { id: true } })
+            : await prisma.agent.findFirst({ where, select: { id: true } });
+        if (!owned) return NextResponse.json({ error: `${label} not found` }, { status: 404 });
+    }
+
     const { count } = await prisma.schedule.updateMany({
         where: { id, teamId },
         data

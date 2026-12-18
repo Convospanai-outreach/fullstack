@@ -14,9 +14,9 @@ export async function GET(
     req: NextRequest,
     { params }: { params: Promise<{ version: string }> }
 ) {
-    const { userId } = await getCurrentContextFromRequest(req);
+    const { userId, teamId } = await getCurrentContextFromRequest(req);
 
-    if (!userId) {
+    if (!userId || !teamId) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -26,10 +26,10 @@ export async function GET(
         // Find model version
         const modelVersion = await prisma.modelVersion.findUnique({
             where: { version },
-            include: { metrics: true }
+            include: { metrics: true, dataset: { select: { teamId: true } } }
         });
 
-        if (!modelVersion) {
+        if (!modelVersion || modelVersion.dataset.teamId !== teamId) {
             return NextResponse.json({ error: "Model version not found" }, { status: 404 });
         }
 
