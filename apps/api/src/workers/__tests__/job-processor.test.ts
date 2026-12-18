@@ -168,6 +168,19 @@ describe("job-processor", () => {
         expect(JobQueue.defer).not.toHaveBeenCalled();
     });
 
+    it("defers a send that has to wait, saving the written email on the job", async () => {
+        const deferUntil = new Date(Date.now() + 180_000);
+        const deferPayload = { campaignId: "c-1", savedDraft: { subject: "Hi", body: "Body" } };
+        (prisma.job.findFirst as Mock).mockResolvedValueOnce({ id: "job-wait", status: "running", version: 1, type: "campaign_execution", payload: { campaignId: "c-1" } });
+        (executeCampaign as Mock).mockResolvedValueOnce({ deferredSendingReason: "SEND_WAIT", deferUntil, deferPayload });
+
+        const result = await worker.performJob({ jobId: "job-wait", version: 1 });
+
+        expect(result).toEqual({ deferred: true, reason: "SEND_WAIT" });
+        expect(JobQueue.defer).toHaveBeenCalledWith("job-wait", 1, { processAt: deferUntil, reason: "SEND_WAIT", payload: deferPayload });
+        expect(JobQueue.complete).not.toHaveBeenCalled();
+    });
+
     it("fails a NonRetryableJobError without a retry", async () => {
         (prisma.job.findFirst as Mock).mockResolvedValueOnce({
             id: "job-1",

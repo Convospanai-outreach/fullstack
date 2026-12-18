@@ -51,6 +51,7 @@ import { aiService } from "@/lib/aiService";
 import { flagNeedsAttention, gateAiMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaigner/service/emailComposer";
 import { logger } from "@/lib/logger";
+import { advanceLeadAfterEmailSent } from "@/lib/crm/leadStageTransitions";
 import { handleEmailSend } from "../email-worker";
 
 describe("email-worker", () => {
@@ -355,9 +356,11 @@ describe("email-worker", () => {
         it("defers a non-approved send while the team has no postal address", async () => {
             (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "POSTAL_ADDRESS_NOT_SET" });
 
+            // Another test leaves the critic switched on; clearAllMocks keeps return values.
+            (legacyCriticEnabled as any).mockReturnValue(false);
             const result = await handleEmailSend({ ...job, precomputedDraft: undefined } as any, "job-2");
 
-            expect(result).toEqual({ deferredSendingReason: "POSTAL_ADDRESS_NOT_SET" });
+            expect(result).toEqual({ deferredSendingReason: "POSTAL_ADDRESS_NOT_SET", deferPayload: { ...job, savedDraft: expect.objectContaining({ subject: "Hi", body: "Body" }) } });
         });
 
         it("flags the approval needs-attention when the provider refuses the approved email", async () => {
@@ -367,6 +370,91 @@ describe("email-worker", () => {
             await handleEmailSend({ ...job, approvedMessageId: "appr-1" }, "job-2");
 
             expect(settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
+        });
+    });
+    describe("a send the email service refuses", () => {
+        beforeEach(() => {
+            (prisma.lead.findUnique as any).mockResolvedValue({ id: "lead-1", teamId: "team-a", email: "a@b.com" });
+            (prisma.campaign.findUnique as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a" });
+            // clearAllMocks keeps return values, and an earlier test switches the critic on.
+            (legacyCriticEnabled as any).mockReturnValue(false);
+        });
+        const run = () => handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a" } as any, "job-1");
+        const nothingRecordedAsSent = () => {
+            expect(advanceLeadAfterEmailSent).not.toHaveBeenCalled();
+            expect(prisma.campaign.update).not.toHaveBeenCalled();
+            expect(prisma.activity.create).not.toHaveBeenCalled();
+        };
+
+        it("waits out a mailbox throttle, keeping the written email for the retry", async () => {
+            const until = new Date(Date.now() + 180_000);
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: `Mailbox throttle active until ${until.toISOString()}.` });
+
+            const result: any = await run();
+
+            expect(result.deferredSendingReason).toBe("SEND_WAIT");
+            expect(result.deferUntil.getTime()).toBeGreaterThanOrEqual(until.getTime());
+            expect(result.deferPayload.savedDraft).toMatchObject({ subject: "Hi", body: "Body" });
+            nothingRecordedAsSent();
+        });
+
+        it("sends a saved draft without writing it again", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: true, providerId: "msg-1" });
+
+            await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", savedDraft: { subject: "Saved", body: "Kept" } } as any, "job-1");
+
+            expect(aiService.generateEmailDraft).not.toHaveBeenCalled();
+            expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "Saved", "Kept", expect.anything());
+        });
+
+        it("asks a person, without retrying, when the provider may or may not have the message", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "GMAIL_SEND_TIMEOUT" });
+
+            await expect(run()).resolves.toMatchObject({ sent: false, held: "needs_attention" });
+            expect(flagNeedsAttention).toHaveBeenCalledWith(expect.objectContaining({ leadId: "lead-1", teamId: "team-a", channel: "EMAIL" }));
+            nothingRecordedAsSent();
+        });
+
+        it("waits for the next day on the growth cap, keeping the written email", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "GROWTH_CAP" });
+            const midnight = new Date();
+            midnight.setHours(24, 0, 0, 0);
+
+            const result: any = await run();
+
+            expect(result.deferredSendingReason).toBe("GROWTH_CAP");
+            expect(result.deferUntil.getTime()).toBeGreaterThanOrEqual(midnight.getTime());
+            expect(result.deferPayload.savedDraft).toMatchObject({ subject: "Hi", body: "Body" });
+            nothingRecordedAsSent();
+        });
+
+        it.each(["GROWTH_CAP", "MAILBOX_REPUTATION_HOLD", "TEAM_SENDING_HOLD"])("hands an approved email back to a person on %s, since a retry would skip it", async (error) => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error });
+
+            const result = await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(result).toMatchObject({ sent: false, held: "send_failed" });
+            expect(result).not.toHaveProperty("deferredSendingReason");
+            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
+            nothingRecordedAsSent();
+        });
+
+        it("skips a suppressed recipient without retrying", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "RECIPIENT_SUPPRESSED" });
+
+            await expect(run()).resolves.toMatchObject({ sent: false, skipped: "RECIPIENT_SUPPRESSED" });
+            nothingRecordedAsSent();
+        });
+
+        it("does not record a refused approved email as sent", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "SMTP_SEND_FAILED" });
+
+            await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
+            nothingRecordedAsSent();
         });
     });
 });
