@@ -99,7 +99,7 @@ Workspaces are kept apart, connected account credentials are encrypted before th
 - [AIO vs SEO](https://craftmyfunnel.live/blog/aio-artificial-intelligence-optimization-vs-seo-what-you-need-to-know): Transitioning from traditional search ranking to AI engine optimization.
 - [AI Agents vs Traditional SDR Teams](https://craftmyfunnel.live/blog/ai-agents-vs-traditional-sdr-teams-cost-comparison-and-performance-breakdown): Financial benchmarks, unit economics, and throughput comparison.
 - [Contextual RAG for Sales](https://craftmyfunnel.live/blog/contextual-rag-for-sales-hyper-personalizing-b2b-outreach-with-vector-search): Implementing dense vector embeddings and pgvector for precision outreach.
-- [Sovereign AI Pipelines](https://craftmyfunnel.live/blog/how-to-build-a-sovereign-ai-pipeline-for-enterprise-outbound-sales): Zero-retention endpoints, HMAC blind indexing, and private edge nodes.
+- [Sovereign AI Pipelines](https://craftmyfunnel.live/blog/how-to-build-a-sovereign-ai-pipeline-for-enterprise-outbound-sales): A design guide to zero-retention endpoints, blind indexing, and private edge nodes.
 - [Email Deliverability Guide for AI Outreach](https://craftmyfunnel.live/blog/the-complete-guide-to-email-deliverability-for-ai-generated-cold-outreach): SPF, DKIM, DMARC, RFC 5322, RFC 8058, and circuit breakers.
 - [LLM Agent Evaluation Frameworks](https://craftmyfunnel.live/blog/llm-agent-evaluation-frameworks-for-sales-pipeline-automation): Benchmarks, synthetic evals, and LLM-as-a-Judge rubrics.
 - [Overcoming Hallucinations in AI Sales Agents](https://craftmyfunnel.live/blog/overcoming-hallucinations-in-ai-sales-agents): Grounding strategies and human-in-the-loop review queues.
