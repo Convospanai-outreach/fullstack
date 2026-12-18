@@ -113,6 +113,15 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ error: "Only super admins can grant admin access." }, { status: 403 });
     }
 
+    // Roles belong to the account, not to one team. An org admin may change them only for someone
+    // who is in no team but theirs and is not a platform admin. Resending current values is fine.
+    const changesRole = (role !== undefined && role !== currentRole) ||
+        (enterpriseRole !== undefined && enterpriseRole !== target.enterpriseRole);
+    const platformAdmin = isSuperAdminRole(target.enterpriseRole) || currentRole === "admin" || currentRole === "superadmin";
+    if (teamIds && changesRole && (platformAdmin || sharedTeamIds.length < targetTeamIds.length)) {
+        return NextResponse.json({ error: "Only super admins can change this account's role." }, { status: 403 });
+    }
+
     const data: { role?: string; enterpriseRole?: UserRole } = {};
     if (role && ["user", "admin", "superadmin"].includes(role)) data.role = role;
     if (enterpriseRole) data.enterpriseRole = enterpriseRole as UserRole;

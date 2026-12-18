@@ -35,13 +35,13 @@ function patchRequest(body: unknown) {
     }) as any;
 }
 
-function actAs(enterpriseRole: string, targetRole = "user") {
+function actAs(enterpriseRole: string, targetRole = "user", target: object = {}) {
     mockGetServerSession.mockResolvedValue({ user: { id: "actor" } });
     mockPrisma.user.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
         if (where.id === "actor") {
             return { id: "actor", enterpriseRole, memberships: [{ teamId: "t1", status: "active" }] };
         }
-        return { id: "target", email: "t@example.com", role: targetRole, enterpriseRole: "SALES_USER", memberships: [{ teamId: "t1", status: "active" }] };
+        return { id: "target", email: "t@example.com", role: targetRole, enterpriseRole: "SALES_USER", memberships: [{ teamId: "t1", status: "active" }], ...target };
     });
     mockPrisma.user.update.mockImplementation(async ({ data }: { data: object }) => ({ id: "target", ...data }));
 }
@@ -129,6 +129,45 @@ describe("PATCH /api/admin/users - audit trail", () => {
     });
 });
 
+
+describe("PATCH /api/admin/users - accounts beyond the admin's own teams", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockPrisma.$transaction.mockImplementation(async (fn: (client: unknown) => unknown) => fn(mockPrisma.tx));
+    });
+
+    const member = (...teamIds: string[]) => teamIds.map((teamId) => ({ teamId, status: "active" }));
+
+    it.each([
+        ["a super admin's role", { enterpriseRole: "SUPER_ADMIN" }, { enterpriseRole: "VIEWER" }],
+        ["a legacy admin's legacy role", { role: "admin" }, { role: "user" }],
+        ["a legacy admin's role", { role: "admin" }, { enterpriseRole: "VIEWER" }],
+        ["the role of someone who is also in another team", { memberships: member("t1", "t2") }, { enterpriseRole: "VIEWER" }],
+    ])("rejects an ORG_ADMIN changing %s", async (_name, target, change) => {
+        actAs("ORG_ADMIN", "user", target);
+        const res = await PATCH(patchRequest({ id: "target", ...change }));
+        expect(res.status).toBe(403);
+        expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("lets an ORG_ADMIN change the role of someone only in their team", async () => {
+        actAs("ORG_ADMIN");
+        const res = await PATCH(patchRequest({ id: "target", enterpriseRole: "VIEWER" }));
+        expect(res.status).toBe(200);
+    });
+
+    it("lets an ORG_ADMIN resave unchanged roles of someone also in another team", async () => {
+        actAs("ORG_ADMIN", "user", { memberships: member("t1", "t2") });
+        const res = await PATCH(patchRequest({ id: "target", role: "user", enterpriseRole: "SALES_USER" }));
+        expect(res.status).toBe(200);
+    });
+
+    it("lets a SUPER_ADMIN change the role of someone in several teams", async () => {
+        actAs("SUPER_ADMIN", "admin", { memberships: member("t1", "t2") });
+        const res = await PATCH(patchRequest({ id: "target", enterpriseRole: "VIEWER" }));
+        expect(res.status).toBe(200);
+    });
+});
 
 describe("/api/admin/users responses", () => {
     const row = { id: "target", email: "t@example.com", password: "stored-hash", role: "user", memberships: [{ teamId: "t1", status: "active" }] };
