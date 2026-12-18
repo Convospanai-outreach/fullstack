@@ -29,7 +29,7 @@ A sovereign sales automation pipeline must satisfy four non-negotiable architect
 
 In traditional sales databases, searching for a lead by email address requires either plaintext storage or deterministic two-way encryption (which is vulnerable to frequency analysis attacks).
 
-In [CraftMyFunnel's Security Architecture](https://craftmyfunnel.live/docs/security-architecture), we utilize **HMAC-SHA256 Blind Indexing** alongside AES-256-GCM authenticated encryption:
+One design that avoids both is **HMAC-SHA256 Blind Indexing** alongside AES-256-GCM authenticated encryption. It is described here as a pattern to build towards, not as how CraftMyFunnel stores leads today; see [what CraftMyFunnel encrypts](https://craftmyfunnel.live/docs/security-architecture).
 
 ```
 [Raw Prospect Email: "cto@enterprise.com"]
@@ -110,4 +110,4 @@ Using lightweight local models (such as Phi-3, Mistral 7B, or Llama 3 8B quantiz
 
 Building sovereign AI pipelines allows enterprises to capture the immense speed and pipeline advantages of AI-driven outreach without compromising on compliance, data sovereignty, or customer trust.
 
-To learn more about how CraftMyFunnel implements enterprise security, blind indexing, and governed outreach, read our [Full Security Architecture Documentation](https://craftmyfunnel.live/docs/security-architecture) or check our [Enterprise Pricing Plans](https://craftmyfunnel.live/pricing).
+To see what CraftMyFunnel does today about workspace separation, encryption and follow-up events, read our [Security Architecture Documentation](https://craftmyfunnel.live/docs/security-architecture) or check our [Enterprise Pricing Plans](https://craftmyfunnel.live/pricing).
