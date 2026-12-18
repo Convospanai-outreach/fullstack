@@ -10,8 +10,6 @@ export async function POST(req: Request) {
         if (!userId || !teamId) {
             return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
         }
-        const refused = await refusedLookup(userId, teamId);
-        if (refused) return refused;
 
         const body = await req.json();
         const { firstName, lastName, domain, leadId } = body;
@@ -22,6 +20,9 @@ export async function POST(req: Request) {
                 { status: 400 }
             );
         }
+
+        const refused = await refusedLookup(userId, teamId);
+        if (refused) return refused;
 
         const result = await hunterService.findAndStoreEmail({
             firstName,

@@ -12,8 +12,6 @@ export async function GET(req: Request) {
         if (!userId || !teamId) {
             return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
         }
-        const refused = await refusedLookup(userId, teamId);
-        if (refused) return refused;
 
         const { searchParams } = new URL(req.url);
         const domain = searchParams.get("domain");
@@ -26,6 +24,9 @@ export async function GET(req: Request) {
                 { status: 400 }
             );
         }
+
+        const refused = await refusedLookup(userId, teamId);
+        if (refused) return refused;
 
         const result = await hunterClient.domainSearch(domain, limit);
         return NextResponse.json({ ok: true, result });

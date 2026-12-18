@@ -9,8 +9,10 @@ const { mockGetCurrentContext, mockDomainSearch, mockFindAndStore, mockVerify } 
 
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
 
-const { mockForbidden, mockLimit } = vi.hoisted(() => ({ mockForbidden: vi.fn(), mockLimit: vi.fn() }));
-vi.mock("@/lib/permissions", () => ({ forbiddenUnlessRole: mockForbidden, TeamRole: { MEMBER: "MEMBER" } }));
+// The real role check runs; only the membership row it reads is faked.
+const { mockMembership, mockLimit } = vi.hoisted(() => ({ mockMembership: vi.fn(), mockLimit: vi.fn() }));
+vi.mock("@/lib/db", () => ({ prisma: { teamMember: { findFirst: mockMembership } } }));
+vi.mock("@/lib/authzDenied", () => ({ logAuthzDenied: vi.fn() }));
 vi.mock("@/lib/rateLimit", () => ({ checkRateLimit: mockLimit }));
 vi.mock("../../service/hunterClient", () => ({ hunterClient: { domainSearch: mockDomainSearch } }));
 vi.mock("../../service/hunterService", () => ({
@@ -28,7 +30,7 @@ describe("Hunter endpoints", () => {
         vi.clearAllMocks();
         mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-a" });
         mockDomainSearch.mockResolvedValue({});
-        mockForbidden.mockResolvedValue(null);
+        mockMembership.mockResolvedValue({ role: "member" });
         mockLimit.mockResolvedValue({ allowed: true });
     });
 
@@ -40,11 +42,23 @@ describe("Hunter endpoints", () => {
     const hunterCalls = () => [mockDomainSearch, mockFindAndStore, mockVerify].reduce((n, m) => n + m.mock.calls.length, 0);
 
     it.each(calls)("%s refuses a viewer without calling Hunter", async (_name, call) => {
-        mockForbidden.mockResolvedValue(new Response(null, { status: 403 }));
+        mockMembership.mockResolvedValue({ role: "viewer" });
 
         expect((await call()).status).toBe(403);
-        expect(mockForbidden).toHaveBeenCalledWith("user-1", "team-a", "MEMBER");
         expect(hunterCalls()).toBe(0);
+    });
+
+    it.each(["member", "admin", "owner"])("lets the %s role look up", async (role) => {
+        mockMembership.mockResolvedValue({ role });
+
+        expect((await calls[1][1]()).status).toBe(200);
+    });
+
+    it("does not spend the allowance on a request it rejects", async () => {
+        const bad = [domainSearch(new Request("http://localhost/x")), findEmail(post({})), verifyEmail(post({}))];
+
+        expect((await Promise.all(bad)).map((r) => r.status)).toEqual([400, 400, 400]);
+        expect(mockLimit).not.toHaveBeenCalled();
     });
 
     it.each(calls)("%s stops at the team's daily allowance", async (_name, call) => {
