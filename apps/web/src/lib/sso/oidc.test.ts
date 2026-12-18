@@ -9,7 +9,10 @@ const { mockPrisma } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
+// The sign-in rules are tested with domain trust on; the switched-off state has its own block below.
+vi.mock("./domainTrust", () => ({ domainTrustEnabled: vi.fn(() => true) }));
 
+import { domainTrustEnabled } from "./domainTrust";
 import { resolveOidcSsoForTeam, resolveOidcSsoForEmail, isOidcSignInAllowed, isSsoEnforcedForEmail } from "./oidc";
 
 describe("resolveOidcSsoForTeam", () => {
@@ -190,5 +193,28 @@ describe("isSsoEnforcedForEmail", () => {
     it("is false for an email with no domain", async () => {
         expect(await isSsoEnforcedForEmail("not-an-email")).toBe(false);
         expect(mockPrisma.ssoConfiguration.findFirst).not.toHaveBeenCalled();
+    });
+});
+
+describe("with domain trust switched off", () => {
+    const config = {
+        teamId: "team-1", providerType: "OIDC", clientId: "abc", clientSecret: "secret", enforced: true,
+        wellKnownUrl: "https://idp.example.com/.well-known/openid-configuration", allowedDomains: ["enterprise.com"],
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(domainTrustEnabled).mockReturnValue(false);
+        mockPrisma.ssoConfiguration.findUnique.mockResolvedValue(config);
+        mockPrisma.ssoConfiguration.findFirst.mockResolvedValue(config);
+    });
+
+    it("starts no single sign-on, by team or by email", async () => {
+        expect(await resolveOidcSsoForTeam("team-1")).toBeNull();
+        expect(await resolveOidcSsoForEmail("a@enterprise.com")).toBeNull();
+    });
+
+    it("never blocks the other sign-in methods", async () => {
+        expect(await isSsoEnforcedForEmail("a@enterprise.com")).toBe(false);
     });
 });

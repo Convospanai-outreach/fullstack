@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { UserRole } from "@/types/prisma-safe";
 import { findValidInvitation, isAssignableInviteRole } from "@/lib/invitations";
 import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
+import { domainTrustEnabled } from "@/lib/sso/domainTrust";
 import { bindTeamReferral, usableReferralClickId } from "@/lib/referrals";
 import { checkSeatsAvailable } from "@/lib/teamSeats";
 
@@ -132,7 +133,7 @@ export async function syncGoogleUserToApp(input: { email: string; name?: string 
     // flow in setup). An explicit invite (checked above) always takes priority
     // over this - it names a specific team/role, so auto-join must never
     // override it.
-    if (input.hostedDomain) {
+    if (domainTrustEnabled() && input.hostedDomain) {
         const hostedDomain = input.hostedDomain.toLowerCase();
         // TEMP DIAGNOSTIC (remove after the 2026-09-15 production spot-check):
         // confirms Google's hd claim is actually reaching this code path before

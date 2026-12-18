@@ -11,6 +11,7 @@ import {
     Mail
 } from "lucide-react";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { domainTrustEnabled } from "@/lib/sso/domainTrust";
 
 interface Member {
     id: string;
@@ -48,7 +49,7 @@ export default function AccessControlPage() {
     // The conditions isSsoEnforcedForEmail (lib/sso/oidc.ts) needs from the saved settings. The browser cannot
     // check that the secret decrypts or that no other workspace claims a domain, so the copy only reports settings.
     const ssoDomains = sso?.allowedDomains ?? [];
-    const ssoEnforced = Boolean(
+    const ssoEnforced = domainTrustEnabled() && Boolean(
         sso?.enforced && sso.providerType === "OIDC" && sso.clientId && sso.wellKnownUrl && sso.clientSecret && ssoDomains.length
     );
 
@@ -134,14 +135,18 @@ export default function AccessControlPage() {
                             <Shield className="w-6 h-6" />
                         </div>
                         {sso && (
-                            <Badge variant={ssoEnforced ? "success" : "warning"}>{ssoEnforced ? "Enforcement on" : "Not enforced"}</Badge>
+                            <Badge variant={ssoEnforced ? "success" : "warning"}>
+                                {!domainTrustEnabled() ? "Switched off" : ssoEnforced ? "Enforcement on" : "Not enforced"}
+                            </Badge>
                         )}
                     </div>
                     <h4 className="text-lg font-bold text-foreground">Single sign-on</h4>
                     <p className="text-sm text-muted-foreground mt-1">
                         {ssoEnforced
                             ? `Saved settings require OIDC sign-in for ${ssoDomains.join(", ")}.`
-                            : "Manage how people sign in to this workspace."}
+                            : domainTrustEnabled()
+                                ? "Manage how people sign in to this workspace."
+                                : "Single sign-on is switched off for now."}
                     </p>
                     <Link href="/settings/sso" className="mt-6 block text-center rounded-xl border border-border px-4 py-2 text-xs font-bold text-foreground hover:bg-accent transition">
                         Manage Authentication

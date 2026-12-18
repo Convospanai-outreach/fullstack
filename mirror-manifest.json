@@ -46,6 +46,7 @@
     "lib/security/BrowserSandbox.ts",
     "lib/sendWindow.ts",
     "lib/sequenceService.ts",
+    "lib/sso/domainTrust.ts",
     "lib/subscription.ts",
     "lib/systemSender.ts",
     "lib/tokenManager.ts",
