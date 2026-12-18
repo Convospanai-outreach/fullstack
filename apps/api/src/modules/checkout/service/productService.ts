@@ -27,6 +27,7 @@ class ProductService {
     }
 
     async getById(teamId: string, id: string) {
+        if (!id) return null;
         return prisma.product.findFirst({ where: { id, teamId } });
     }
 
@@ -34,10 +35,12 @@ class ProductService {
     // active product, and never leaks which team it belongs to beyond what's
     // needed to resolve the seller's connected payment account.
     async getActiveById(id: string) {
+        if (!id) return null;
         return prisma.product.findFirst({ where: { id, isActive: true } });
     }
 
     async update(teamId: string, id: string, input: Partial<ProductInput>) {
+        if (!id) return null;
         // Scoped by teamId here too, not just in getById()'s pre-check - the mutation's
         // own safety must not depend solely on a separate pre-check holding true (same
         // anti-pattern already fixed under OPEN-99/109/110/118/120). Product has no
@@ -57,6 +60,7 @@ class ProductService {
     }
 
     async delete(teamId: string, id: string) {
+        if (!id) return false;
         // Same reasoning as update() above - deleteMany() scoped by teamId instead of
         // relying solely on the pre-check.
         const deleted = await prisma.product.deleteMany({ where: { id, teamId } });
