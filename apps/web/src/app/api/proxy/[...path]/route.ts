@@ -71,6 +71,11 @@ function getTargetUrl(req: NextRequest, pathParts: string[] | undefined): URL {
     const normalizedPath = pathParts.join("/");
     const target = new URL(`/${normalizedPath}${req.nextUrl.search}`, INTERNAL_API_ORIGIN);
 
+    // A path starting with a second slash would be read as another host.
+    if (target.origin !== new URL(INTERNAL_API_ORIGIN).origin) {
+        throw new Error("Invalid proxy target");
+    }
+
     // Guard against accidental recursive proxy loops.
     if (target.origin === req.nextUrl.origin && target.pathname.startsWith("/api/proxy")) {
         throw new Error("Invalid proxy target: recursive proxy detected");
@@ -187,7 +192,13 @@ export function isWebOwnedPath(pathParts: string[]): boolean {
 const INTERNAL_ONLY_PROXY_PATHS = ["email/send-verification", "email/verification-token", "email/verify-token"];
 
 export function isInternalOnlyProxyPath(pathParts: string[]): boolean {
-    const joined = pathParts.join("/");
+    // Compare what the API's router will see: the URL as it is sent, then percent-decoded.
+    let sent = new URL(`http://proxy/${pathParts.join("/")}`).pathname;
+    for (let previous = ""; previous !== sent; ) {
+        previous = sent;
+        sent = sent.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+    }
+    const joined = sent.replace(/\\/g, "/").split("/").filter(Boolean).join("/").toLowerCase();
     return INTERNAL_ONLY_PROXY_PATHS.some((p) => joined === p || joined.startsWith(`${p}/`));
 }
 
