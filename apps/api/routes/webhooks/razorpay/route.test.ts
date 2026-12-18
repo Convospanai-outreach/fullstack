@@ -40,6 +40,12 @@ function signedRequest(body: any) {
     });
 }
 
+// By default the order on Razorpay's side matches what the payment says, as it does for our own checkout.
+// At file level so every block below gets it, whether or not the others run first.
+beforeEach(() => {
+    mockFetchOrder.mockReset().mockImplementation(async () => ({ amount: delivered.payment.amount, notes: delivered.payment.notes }));
+});
+
 describe("/webhooks/razorpay", () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -56,8 +62,6 @@ describe("/webhooks/razorpay", () => {
         mockTx.invoice.create.mockResolvedValue({});
         mockTx.$queryRaw.mockResolvedValue([{ id: "sub-1" }]);
         mockPrisma.order.findFirst.mockResolvedValue(null);
-        // By default the order on Razorpay's side matches what the payment says, as it does for our own checkout.
-        mockFetchOrder.mockImplementation(async () => ({ amount: delivered.payment.amount, notes: delivered.payment.notes }));
     });
 
     describe("trusts the order, not the payment's notes", () => {
