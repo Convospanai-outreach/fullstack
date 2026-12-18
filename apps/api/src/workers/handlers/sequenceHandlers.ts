@@ -275,7 +275,13 @@ export async function handleSequenceAction(payload: JobPayload) {
                     emailBody = approved.body;
                     copyProvenance = approved.copyProvenance;
                 } else if (savedDraft?.subject && savedDraft.body) {
-                    // Written by an earlier attempt that had to wait to send.
+                    // Written by an earlier attempt that had to wait to send. Gated again: approval may be on by now.
+                    const gate = await gateAiMessage({
+                        teamId: emailApprovalTeamId, leadId, channel: "EMAIL", jobType: "SEQUENCE_ACTION", jobPayload: payload,
+                        subject: savedDraft.subject, body: savedDraft.body, requesterHint: campaign.ownerId,
+                        ...(savedDraft.copyProvenance ? { copyProvenance: savedDraft.copyProvenance } : {}),
+                    });
+                    if (!gate.send) return { ok: false, held: gate.held };
                     emailSubject = savedDraft.subject;
                     emailBody = savedDraft.body;
                     copyProvenance = savedDraft.copyProvenance;
@@ -351,15 +357,17 @@ export async function handleSequenceAction(payload: JobPayload) {
                 // stays with its approval (NEEDS_ATTENTION below) because a retry would skip the claimed approval.
                 if ((result as any)?.error === "POSTAL_ADDRESS_NOT_SET" && !approvedClaim) return { deferredSendingReason: "POSTAL_ADDRESS_NOT_SET" };
 
-                // Refused: wait and send later, or fail the job so it retries. An approved message stays with its
-                // approval (NEEDS_ATTENTION below).
+                // Refused: wait and send later, or ask a person. An approved message stays with its approval
+                // (NEEDS_ATTENTION below).
                 if ((result as { success?: boolean; error?: string } | undefined)?.success === false && !approvedClaim) {
                     const refused = result as { error?: string; retryAt?: Date };
                     const plan = planRefusedSend(refused.error, refused.retryAt);
                     if (plan.kind === "wait") {
                         return { deferredSendingReason: "SEND_WAIT", deferUntil: plan.until, deferPayload: { ...payload, savedDraft: sentVariantId ? undefined : { subject: emailSubject, body: emailBody, copyProvenance } } };
                     }
-                    if (plan.kind === "retry") throw new Error(`Email not sent: ${refused.error}`);
+                    if (plan.kind === "review") {
+                        await flagNeedsAttention({ teamId: emailApprovalTeamId, leadId, channel: "EMAIL", reason: `The email was not confirmed as sent (${refused.error}). Check before sending it again.`, requesterHint: campaign.ownerId, job: { jobType: "SEQUENCE_ACTION", jobPayload: payload } });
+                    }
                 }
 
                 const emailSendSucceeded = result && ((result as any).ok || (result as any).success);

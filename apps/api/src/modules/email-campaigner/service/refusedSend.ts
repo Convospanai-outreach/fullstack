@@ -1,11 +1,15 @@
 /**
  * What a job should do when emailService refuses a send (`success: false`). Nothing was sent in any of
  * these cases, so the caller must not record the lead as contacted.
+ *
+ * There is no automatic retry on purpose. A timeout or SMTP failure can follow a message the provider
+ * already accepted, and Gmail and SMTP have no idempotency key, so anything not known to be safe to
+ * send later goes to a person.
  */
-export type RefusedSendPlan = { kind: "wait"; until: Date } | { kind: "skip" } | { kind: "retry" };
+export type RefusedSendPlan = { kind: "wait"; until: Date } | { kind: "skip" } | { kind: "review" };
 
 const HALF_HOUR = 30 * 60_000;
-// Cleared by time or by a person (reconnect, add settings): wait without using up the job's attempts.
+// Refused before dispatch and cleared by time or by settings: wait without using up the job's attempts.
 const WAIT_REASONS = new Set([
     "Mailbox is not connected.", "SMTP_MAILBOX_DISCONNECTED", "SMTP_CONFIG_UNAVAILABLE", "FIRST_TOUCH_NOTICE_NOT_SET",
     "GROWTH_CAP", "MAILBOX_REPUTATION_HOLD", "TEAM_SENDING_HOLD", "POSTAL_ADDRESS_NOT_SET",
@@ -28,5 +32,5 @@ export function planRefusedSend(error = "", retryAt?: Date, now = new Date()): R
     }
     if (WAIT_REASONS.has(error)) return after(new Date(now.getTime() + HALF_HOUR));
     if (SKIP_REASONS.has(error)) return { kind: "skip" };
-    return { kind: "retry" };
+    return { kind: "review" };
 }

@@ -405,10 +405,11 @@ describe("email-worker", () => {
             expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "Saved", "Kept", expect.anything());
         });
 
-        it("fails the job when the provider rejects the send, so it is retried", async () => {
-            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "SMTP_SEND_FAILED" });
+        it("asks a person, without retrying, when the provider may or may not have the message", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "GMAIL_SEND_TIMEOUT" });
 
-            await expect(run()).rejects.toThrow("SMTP_SEND_FAILED");
+            await expect(run()).resolves.toMatchObject({ sent: false, held: "needs_attention" });
+            expect(flagNeedsAttention).toHaveBeenCalledWith(expect.objectContaining({ leadId: "lead-1", teamId: "team-a", channel: "EMAIL" }));
             nothingRecordedAsSent();
         });
 

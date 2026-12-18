@@ -199,7 +199,8 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
             return { deferredSendingReason: "SEND_WAIT", deferUntil: plan.until, deferPayload: { ...payload, savedDraft: { ...emailContent, copyProvenance } } };
         }
         if (plan.kind === "skip") return { leadId, campaignId, sent: false, skipped: result.error };
-        throw new Error(`Email not sent: ${result.error}`);
+        await flagNeedsAttention({ teamId: resolvedTeamId, leadId, channel: "EMAIL", reason: `The email was not confirmed as sent (${result.error}). Check before sending it again.`, requesterHint: campaign.ownerId, job: { jobType: "email_sending", jobPayload: payload } });
+        return { leadId, campaignId, sent: false, held: "needs_attention" };
     }
     if (approvedMessageId && resolvedTeamId) {
         await settleMessageApproval(approvedMessageId, resolvedTeamId, "SENT", undefined);

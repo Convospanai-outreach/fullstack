@@ -618,10 +618,11 @@ describe("handleSequenceAction EMAIL refused by the email service", () => {
         expect(SequenceService.scheduleNextStep).not.toHaveBeenCalled();
     });
 
-    it("fails the job when the send is rejected, so it is retried", async () => {
+    it("asks a person when the send fails, and does not move on", async () => {
         vi.mocked(emailService.sendEmail).mockResolvedValue({ success: false, error: "SMTP_SEND_FAILED" });
 
-        await expect(run()).rejects.toThrow("SMTP_SEND_FAILED");
+        await expect(run()).resolves.toMatchObject({ success: false });
+        expect(flagNeedsAttention).toHaveBeenCalledWith(expect.objectContaining({ leadId: "lead-own", channel: "EMAIL" }));
         expect(SequenceService.scheduleNextStep).not.toHaveBeenCalled();
     });
 });
