@@ -1,6 +1,7 @@
 import type { OAuthConfig } from "next-auth/providers/oauth";
 import { prisma } from "@/lib/db";
 import { decryptClientSecret } from "./ssoSecrets";
+import { domainTrustEnabled } from "./domainTrust";
 
 export type ResolvedOidcSso = {
     teamId: string;
@@ -12,6 +13,7 @@ export type ResolvedOidcSso = {
 // so the real clientId/clientSecret/wellKnownUrl are resolved here at request time
 // (from the [...nextauth] route handler) instead of at NextAuth() init.
 export async function resolveOidcSsoForTeam(teamId: string): Promise<ResolvedOidcSso | null> {
+    if (!domainTrustEnabled()) return null;
     const config = await prisma.ssoConfiguration.findUnique({ where: { teamId } });
     if (!config || config.providerType !== "OIDC") return null;
     if (!config.clientId || !config.wellKnownUrl) return null;
@@ -90,6 +92,7 @@ export async function isOidcSignInAllowed(params: {
 // clientId/wellKnownUrl/clientSecret are all set must not lock everyone
 // (including themselves) out of the app with no working sign-in path left.
 export async function isSsoEnforcedForEmail(email: string): Promise<boolean> {
+    if (!domainTrustEnabled()) return false;
     const domain = email.toLowerCase().split("@")[1];
     if (!domain) return false;
 

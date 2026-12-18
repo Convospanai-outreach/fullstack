@@ -14,6 +14,7 @@ import {
     CheckCircle2
 } from 'lucide-react';
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { domainTrustEnabled } from "@/lib/sso/domainTrust";
 
 export default function SsoSettingsPage() {
     const [config, setConfig] = useState<any>({
@@ -92,6 +93,11 @@ export default function SsoSettingsPage() {
                 title="Single Sign-On (SSO)"
                 subtitle="Secure your organization with SAML or OIDC authentication."
             />
+            {!domainTrustEnabled() && (
+                <p role="status" className="rounded-xl border border-border bg-muted p-4 text-sm text-foreground">
+                    Single sign-on is switched off for now. Settings saved here are kept but not used.
+                </p>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-6">
