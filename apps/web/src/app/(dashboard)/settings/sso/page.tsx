@@ -165,7 +165,9 @@ export default function SsoSettingsPage() {
                     <GlassCard className="p-6 space-y-4">
                         <div className="flex items-center justify-between border-b border-border pb-4">
                             <h3 className="font-bold text-foreground">Status</h3>
-                            {isConfigured ? (
+                            {!domainTrustEnabled() ? (
+                                <div className="text-muted-foreground text-xs font-bold">SWITCHED OFF</div>
+                            ) : isConfigured ? (
                                 <div className="flex items-center gap-1 text-success text-xs font-bold">
                                     <CheckCircle2 className="w-3 h-3" /> ACTIVE
                                 </div>
@@ -179,7 +181,7 @@ export default function SsoSettingsPage() {
                                 <Lock className="w-4 h-4 text-destructive" />
                                 <div>
                                     <div className="text-foreground text-xs font-bold">Enforce SSO</div>
-                                    <div className="text-[10px] text-muted-foreground">Disable password login.</div>
+                                    <div className="text-[10px] text-muted-foreground">{domainTrustEnabled() ? "Disable password login." : "Not applied while single sign-on is off."}</div>
                                 </div>
                             </div>
                             <Toggle checked={config.enforced} onChange={(v: boolean) => handleUpdate("enforced", v)} />

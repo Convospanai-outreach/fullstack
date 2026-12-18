@@ -135,7 +135,9 @@ export default function AccessControlPage() {
                             <Shield className="w-6 h-6" />
                         </div>
                         {sso && (
-                            <Badge variant={ssoEnforced ? "success" : "warning"}>{ssoEnforced ? "Enforcement on" : "Not enforced"}</Badge>
+                            <Badge variant={ssoEnforced ? "success" : "warning"}>
+                                {!domainTrustEnabled() ? "Switched off" : ssoEnforced ? "Enforcement on" : "Not enforced"}
+                            </Badge>
                         )}
                     </div>
                     <h4 className="text-lg font-bold text-foreground">Single sign-on</h4>
