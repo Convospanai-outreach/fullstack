@@ -14,6 +14,7 @@ import {
     CheckCircle2
 } from 'lucide-react';
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { domainTrustEnabled } from "@/lib/sso/domainTrust";
 
 export default function SsoSettingsPage() {
     const [config, setConfig] = useState<any>({
@@ -92,6 +93,11 @@ export default function SsoSettingsPage() {
                 title="Single Sign-On (SSO)"
                 subtitle="Secure your organization with SAML or OIDC authentication."
             />
+            {!domainTrustEnabled() && (
+                <p role="status" className="rounded-xl border border-border bg-muted p-4 text-sm text-foreground">
+                    Single sign-on is switched off for now. Settings saved here are kept but not used.
+                </p>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-6">
@@ -159,7 +165,9 @@ export default function SsoSettingsPage() {
                     <GlassCard className="p-6 space-y-4">
                         <div className="flex items-center justify-between border-b border-border pb-4">
                             <h3 className="font-bold text-foreground">Status</h3>
-                            {isConfigured ? (
+                            {!domainTrustEnabled() ? (
+                                <div className="text-muted-foreground text-xs font-bold">SWITCHED OFF</div>
+                            ) : isConfigured ? (
                                 <div className="flex items-center gap-1 text-success text-xs font-bold">
                                     <CheckCircle2 className="w-3 h-3" /> ACTIVE
                                 </div>
@@ -173,7 +181,7 @@ export default function SsoSettingsPage() {
                                 <Lock className="w-4 h-4 text-destructive" />
                                 <div>
                                     <div className="text-foreground text-xs font-bold">Enforce SSO</div>
-                                    <div className="text-[10px] text-muted-foreground">Disable password login.</div>
+                                    <div className="text-[10px] text-muted-foreground">{domainTrustEnabled() ? "Disable password login." : "Not applied while single sign-on is off."}</div>
                                 </div>
                             </div>
                             <Toggle checked={config.enforced} onChange={(v: boolean) => handleUpdate("enforced", v)} />

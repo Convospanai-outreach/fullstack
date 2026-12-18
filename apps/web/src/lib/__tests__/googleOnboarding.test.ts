@@ -1,3 +1,4 @@
+import { domainTrustEnabled } from "@/lib/sso/domainTrust";
 import { vi, Mock } from "vitest";
 import { syncGoogleUserToApp, FREE_TEAM_INITIAL_CREDITS } from "../googleOnboarding";
 import { prisma } from "@/lib/db";
@@ -212,6 +213,8 @@ describe("syncGoogleUserToApp - fresh team creation for an approved InviteReques
     });
 });
 
+vi.mock("@/lib/sso/domainTrust", () => ({ domainTrustEnabled: vi.fn(() => true) }));
+
 describe("syncGoogleUserToApp - Google Workspace hd auto-join", () => {
     const mockTx = {
         user: { create: vi.fn(), findUnique: vi.fn() },
@@ -247,6 +250,19 @@ describe("syncGoogleUserToApp - Google Workspace hd auto-join", () => {
             expect.objectContaining({ data: expect.objectContaining({ teamId: "team-verified", role: "member", status: "active" }) })
         );
         expect(result).toEqual({ id: "user-1", memberships: [{ teamId: "team-verified", status: "active" }] });
+    });
+
+    it("joins no team by domain while domain trust is switched off", async () => {
+        vi.mocked(domainTrustEnabled).mockReturnValueOnce(false);
+        (prisma.domainAuthenticationCheck.findFirst as Mock).mockResolvedValue({ teamId: "team-verified" });
+        (prisma.inviteRequest.findFirst as Mock).mockResolvedValue(null);
+        const fallbackTx = { user: { create: vi.fn().mockResolvedValue({ id: "user-4" }), findUnique: vi.fn().mockResolvedValue({ id: "user-4", memberships: [] }) }, team: { create: vi.fn() }, inviteRequest: { update: vi.fn() } };
+        (prisma.$transaction as Mock).mockImplementation((cb: any) => cb(fallbackTx));
+
+        await syncGoogleUserToApp({ email: "newhire@smcindia.com", hostedDomain: "smcindia.com" });
+
+        expect(prisma.domainAuthenticationCheck.findFirst).not.toHaveBeenCalled();
+        expect(fallbackTx.team.create).toHaveBeenCalled();
     });
 
     it("does not auto-join a team whose paid seats are all in use; the person gets their own team", async () => {

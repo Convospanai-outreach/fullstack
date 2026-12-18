@@ -7,11 +7,20 @@ const { mockPrisma } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
+vi.mock("@/lib/sso/domainTrust", () => ({ domainTrustEnabled: vi.fn(() => true) }));
 
+import { domainTrustEnabled } from "@/lib/sso/domainTrust";
 import { GET } from "./route";
 
 describe("GET /auth/sso/check", () => {
     beforeEach(() => vi.clearAllMocks());
+
+    it("offers no single sign-on while domain trust is switched off", async () => {
+        vi.mocked(domainTrustEnabled).mockReturnValueOnce(false);
+        mockPrisma.ssoConfiguration.findFirst.mockResolvedValue({ teamId: "team-1", providerType: "OIDC" });
+        const res = await GET(new Request("http://localhost/auth/sso/check?email=user@enterprise.com"));
+        expect(await res.json()).toEqual({ sso: false });
+    });
 
     it("returns sso:false when no SsoConfiguration allows this domain", async () => {
         mockPrisma.ssoConfiguration.findFirst.mockResolvedValue(null);

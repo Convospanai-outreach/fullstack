@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { domainTrustEnabled } from "@/lib/sso/domainTrust";
 
 export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
@@ -12,6 +13,7 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: "Invalid email format" }, { status: 400 });
     }
     const domain = parts[1] as string;
+    if (!domainTrustEnabled()) return NextResponse.json({ sso: false });
 
     try {
         // Find SSO config where domain is allowed
