@@ -9,6 +9,7 @@ import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaign
 import { legacyProvenance, type CopyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
 import { flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
+import { planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 
 /**
  * Email sending worker
@@ -83,6 +84,8 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
     // Batches API (apps/api/src/lib/ai/batchDraftService.ts) and attach the
     // result here instead of paying for a second live generation call.
     const precomputedDraft = (payload as any).precomputedDraft as { subject?: string; body?: string } | undefined;
+    // Kept from an earlier attempt that had to wait, so the email is not written (and paid for) twice.
+    const savedDraft = payload["savedDraft"] as { subject?: string; body?: string; copyProvenance?: CopyProvenance } | undefined;
     const resolvedTeamId = campaign.teamId || teamId;
     const approvedMessageId = typeof payload["approvedMessageId"] === "string" ? payload["approvedMessageId"] : undefined;
     let emailContent: { subject: string; body: string };
@@ -98,7 +101,9 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         copyProvenance = approved.copyProvenance;
     } else {
         let draft: { subject: string; body: string } | null;
-        if (precomputedDraft?.subject && precomputedDraft?.body) {
+        if (savedDraft?.subject && savedDraft.body) {
+            draft = { subject: savedDraft.subject, body: savedDraft.body };
+        } else if (precomputedDraft?.subject && precomputedDraft?.body) {
             logWorker(leadId, "USING_PRECOMPUTED_AI_EMAIL", { campaignId, teamId });
             draft = { subject: precomputedDraft.subject, body: precomputedDraft.body };
         } else {
@@ -116,7 +121,9 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         emailContent = draft;
         const batchDraft = Boolean(precomputedDraft?.subject && precomputedDraft?.body);
         // Live drafts only: a batch draft was written ahead of time and is sent as it was written.
-        if (legacyCriticEnabled() && !batchDraft) {
+        if (savedDraft?.subject && savedDraft.body) {
+            copyProvenance = savedDraft.copyProvenance;
+        } else if (legacyCriticEnabled() && !batchDraft) {
             const review = await reviewLegacyDraft(lead, campaign.icp?.criteria ?? null, draft, resolvedTeamId || "");
             emailContent = review.draft;
             copyProvenance = legacyProvenance(false, review);
@@ -181,9 +188,21 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         }
         return { leadId, campaignId, sent: false, held: "account_reply_cooldown", retryAt: result.retryAt };
     }
+    // Any other refusal: nothing was sent, so none of the bookkeeping below may run.
+    if (result?.success === false) {
+        if (approvedMessageId && resolvedTeamId) {
+            await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "The provider did not accept the email.");
+            return { leadId, campaignId, sent: false, held: "send_failed" };
+        }
+        const plan = planRefusedSend(result.error);
+        if (plan.kind === "wait") {
+            return { deferredSendingReason: "SEND_WAIT", deferUntil: plan.until, deferPayload: { ...payload, savedDraft: { ...emailContent, copyProvenance } } };
+        }
+        if (plan.kind === "skip") return { leadId, campaignId, sent: false, skipped: result.error };
+        throw new Error(`Email not sent: ${result.error}`);
+    }
     if (approvedMessageId && resolvedTeamId) {
-        const delivered = (result as { success?: boolean } | undefined)?.success !== false;
-        await settleMessageApproval(approvedMessageId, resolvedTeamId, delivered ? "SENT" : "NEEDS_ATTENTION", delivered ? undefined : "The provider did not accept the email.");
+        await settleMessageApproval(approvedMessageId, resolvedTeamId, "SENT", undefined);
     }
 
         // The send itself has already happened at this point - a failure in

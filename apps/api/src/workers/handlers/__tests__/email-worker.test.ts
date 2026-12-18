@@ -51,6 +51,7 @@ import { aiService } from "@/lib/aiService";
 import { flagNeedsAttention, gateAiMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaigner/service/emailComposer";
 import { logger } from "@/lib/logger";
+import { advanceLeadAfterEmailSent } from "@/lib/crm/leadStageTransitions";
 import { handleEmailSend } from "../email-worker";
 
 describe("email-worker", () => {
@@ -367,6 +368,65 @@ describe("email-worker", () => {
             await handleEmailSend({ ...job, approvedMessageId: "appr-1" }, "job-2");
 
             expect(settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
+        });
+    });
+    describe("a send the email service refuses", () => {
+        beforeEach(() => {
+            (prisma.lead.findUnique as any).mockResolvedValue({ id: "lead-1", teamId: "team-a", email: "a@b.com" });
+            (prisma.campaign.findUnique as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a" });
+            // clearAllMocks keeps return values, and an earlier test switches the critic on.
+            (legacyCriticEnabled as any).mockReturnValue(false);
+        });
+        const run = () => handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a" } as any, "job-1");
+        const nothingRecordedAsSent = () => {
+            expect(advanceLeadAfterEmailSent).not.toHaveBeenCalled();
+            expect(prisma.campaign.update).not.toHaveBeenCalled();
+            expect(prisma.activity.create).not.toHaveBeenCalled();
+        };
+
+        it("waits out a mailbox throttle, keeping the written email for the retry", async () => {
+            const until = new Date(Date.now() + 180_000);
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: `Mailbox throttle active until ${until.toISOString()}.` });
+
+            const result: any = await run();
+
+            expect(result.deferredSendingReason).toBe("SEND_WAIT");
+            expect(result.deferUntil.getTime()).toBeGreaterThanOrEqual(until.getTime());
+            expect(result.deferPayload.savedDraft).toMatchObject({ subject: "Hi", body: "Body" });
+            nothingRecordedAsSent();
+        });
+
+        it("sends a saved draft without writing it again", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: true, providerId: "msg-1" });
+
+            await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", savedDraft: { subject: "Saved", body: "Kept" } } as any, "job-1");
+
+            expect(aiService.generateEmailDraft).not.toHaveBeenCalled();
+            expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "Saved", "Kept", expect.anything());
+        });
+
+        it("fails the job when the provider rejects the send, so it is retried", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "SMTP_SEND_FAILED" });
+
+            await expect(run()).rejects.toThrow("SMTP_SEND_FAILED");
+            nothingRecordedAsSent();
+        });
+
+        it("skips a suppressed recipient without retrying", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "RECIPIENT_SUPPRESSED" });
+
+            await expect(run()).resolves.toMatchObject({ sent: false, skipped: "RECIPIENT_SUPPRESSED" });
+            nothingRecordedAsSent();
+        });
+
+        it("does not record a refused approved email as sent", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "SMTP_SEND_FAILED" });
+
+            await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
+            nothingRecordedAsSent();
         });
     });
 });

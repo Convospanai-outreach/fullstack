@@ -12,6 +12,7 @@ import { loadLeadConversation } from "@/lib/ai/leadConversation";
 import { fitLinkedinText } from "@/lib/ai/linkedinLength";
 import { linkedinCriticEnabled, reviewLinkedinDraft } from "@/modules/email-campaigner/service/linkedinCritic";
 import { emailService } from "@/modules/email-campaigner";
+import { planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 import { isBlockedOnChannel, optedOutStatuses } from "@/lib/leadOptOut";
 import { LEAD_STATUS_PRIORITY } from "@/lib/crm/leadStageTransitions";
 import { flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
@@ -75,6 +76,7 @@ export async function handleSequenceAction(payload: JobPayload) {
     // outcome can be written back to it.
     const approvedMessageId = typeof payload["approvedMessageId"] === "string" ? payload["approvedMessageId"] : undefined;
     let approvedClaim: { id: string; teamId: string } | undefined;
+    const savedDraft = payload["savedDraft"] as { subject?: string; body?: string; copyProvenance?: CopyProvenance } | undefined;
     // The LinkedIn text this run sent, kept so it can be recorded once the send succeeds.
     let linkedinSent: { content: string; provenance?: CopyProvenance } | undefined;
 
@@ -272,6 +274,11 @@ export async function handleSequenceAction(payload: JobPayload) {
                     emailSubject = approved.subject;
                     emailBody = approved.body;
                     copyProvenance = approved.copyProvenance;
+                } else if (savedDraft?.subject && savedDraft.body) {
+                    // Written by an earlier attempt that had to wait to send.
+                    emailSubject = savedDraft.subject;
+                    emailBody = savedDraft.body;
+                    copyProvenance = savedDraft.copyProvenance;
                 } else {
                     const style = resolveEmailStyle(campaign);
                     // 1. Prepare Node A Input
@@ -343,6 +350,17 @@ export async function handleSequenceAction(payload: JobPayload) {
                 // No postal address yet (team flag on): wait and retry instead of failing. An approved message
                 // stays with its approval (NEEDS_ATTENTION below) because a retry would skip the claimed approval.
                 if ((result as any)?.error === "POSTAL_ADDRESS_NOT_SET" && !approvedClaim) return { deferredSendingReason: "POSTAL_ADDRESS_NOT_SET" };
+
+                // Refused: wait and send later, or fail the job so it retries. An approved message stays with its
+                // approval (NEEDS_ATTENTION below).
+                if ((result as { success?: boolean; error?: string } | undefined)?.success === false && !approvedClaim) {
+                    const refused = result as { error?: string; retryAt?: Date };
+                    const plan = planRefusedSend(refused.error, refused.retryAt);
+                    if (plan.kind === "wait") {
+                        return { deferredSendingReason: "SEND_WAIT", deferUntil: plan.until, deferPayload: { ...payload, savedDraft: sentVariantId ? undefined : { subject: emailSubject, body: emailBody, copyProvenance } } };
+                    }
+                    if (plan.kind === "retry") throw new Error(`Email not sent: ${refused.error}`);
+                }
 
                 const emailSendSucceeded = result && ((result as any).ok || (result as any).success);
                 if (emailSendSucceeded && sentVariantId) {

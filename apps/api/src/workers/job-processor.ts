@@ -394,6 +394,11 @@ export const worker = {
             await JobQueue.assertClaim(claim.jobId, claim.version);
             result = await runHandler(job.type, payload, claim);
             const hold = (result as { deferredSendingReason?: unknown } | null)?.deferredSendingReason;
+            if (hold === "SEND_WAIT") {
+                const wait = result as { deferUntil: Date; deferPayload: JobPayload };
+                await JobQueue.defer(claim.jobId, claim.version, { processAt: wait.deferUntil, reason: hold, payload: wait.deferPayload });
+                return { deferred: true, reason: hold };
+            }
             if (hold === "MAILBOX_REPUTATION_HOLD" || hold === "TEAM_SENDING_HOLD" || hold === "GROWTH_CAP" || hold === "POSTAL_ADDRESS_NOT_SET") {
                 await JobQueue.defer(claim.jobId, claim.version, {
                     processAt: new Date(Date.now() + 30 * 60_000 + Math.floor(Math.random() * 5 * 60_000)),

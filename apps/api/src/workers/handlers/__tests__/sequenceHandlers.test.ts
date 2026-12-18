@@ -603,3 +603,25 @@ describe("handleSequenceAction EMAIL with no LinkedIn step before it", () => {
         expect(`${input.signal_type} | ${input.extracted_signal} | ${input.outreach_timing}`).not.toMatch(/linkedin|profile visit/i);
     });
 });
+
+describe("handleSequenceAction EMAIL refused by the email service", () => {
+    beforeEach(() => {
+        vi.mocked(prisma.lead.findUnique).mockResolvedValue({ id: "lead-own", teamId: "team-1", email: "a@b.com", campaignId: "c-1", campaign: { id: "c-1", teamId: "team-1", aiConfig: {} } } as any);
+    });
+    const run = () => handleSequenceAction({ leadId: "lead-own", action: "EMAIL", teamId: "team-1", savedDraft: { subject: "Saved", body: "Kept" } });
+
+    it("waits out a throttle and does not move to the next step", async () => {
+        vi.mocked(emailService.sendEmail).mockResolvedValue({ success: false, error: `Mailbox throttle active until ${new Date(Date.now() + 180_000).toISOString()}.` });
+
+        await expect(run()).resolves.toMatchObject({ deferredSendingReason: "SEND_WAIT", deferPayload: { savedDraft: { subject: "Saved", body: "Kept" } } });
+        expect(composeNodeA).not.toHaveBeenCalled();
+        expect(SequenceService.scheduleNextStep).not.toHaveBeenCalled();
+    });
+
+    it("fails the job when the send is rejected, so it is retried", async () => {
+        vi.mocked(emailService.sendEmail).mockResolvedValue({ success: false, error: "SMTP_SEND_FAILED" });
+
+        await expect(run()).rejects.toThrow("SMTP_SEND_FAILED");
+        expect(SequenceService.scheduleNextStep).not.toHaveBeenCalled();
+    });
+});
