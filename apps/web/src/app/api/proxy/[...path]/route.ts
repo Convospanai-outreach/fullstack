@@ -194,7 +194,9 @@ const INTERNAL_ONLY_PROXY_PATHS = ["email/send-verification", "email/verificatio
 export function isInternalOnlyProxyPath(pathParts: string[]): boolean {
     // Compare what the API's router will see: the URL as it is sent, then percent-decoded.
     let sent = new URL(`http://proxy/${pathParts.join("/")}`).pathname;
-    for (let previous = ""; previous !== sent; ) {
+    for (let pass = 0, previous = ""; previous !== sent; pass++) {
+        // Real paths are encoded once or twice. Deeper than that is refused: each pass reads the whole path.
+        if (pass > 3) return true;
         previous = sent;
         sent = sent.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
     }

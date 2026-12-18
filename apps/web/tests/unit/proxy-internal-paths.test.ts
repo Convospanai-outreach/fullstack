@@ -37,6 +37,11 @@ describe("proxy: paths only the web server may call", () => {
         expect(await call(parts)).toEqual({ status: 404, forwarded: 0 });
     });
 
+    // Each decoding pass reads the whole path, so the number of passes has to be bounded.
+    it("is not forwarded when encoded many times over", async () => {
+        expect(await call(["leads", `%${"25".repeat(5000)}41`])).toEqual({ status: 404, forwarded: 0 });
+    });
+
     it("sends nothing to another host", async () => {
         expect((await call(["", "other.example", "x"])).forwarded).toBe(0);
     });
