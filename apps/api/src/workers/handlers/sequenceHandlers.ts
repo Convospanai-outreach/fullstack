@@ -355,7 +355,7 @@ export async function handleSequenceAction(payload: JobPayload) {
 
                 // No postal address yet (team flag on): wait and retry instead of failing. An approved message
                 // stays with its approval (NEEDS_ATTENTION below) because a retry would skip the claimed approval.
-                if ((result as any)?.error === "POSTAL_ADDRESS_NOT_SET" && !approvedClaim) return { deferredSendingReason: "POSTAL_ADDRESS_NOT_SET" };
+                if ((result as any)?.error === "POSTAL_ADDRESS_NOT_SET" && !approvedClaim) return { deferredSendingReason: "POSTAL_ADDRESS_NOT_SET", deferPayload: { ...payload, savedDraft: sentVariantId ? undefined : { subject: emailSubject, body: emailBody, copyProvenance } } };
 
                 // Refused: wait and send later, or ask a person. An approved message stays with its approval
                 // (NEEDS_ATTENTION below).

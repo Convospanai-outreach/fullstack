@@ -176,14 +176,20 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         return { leadId, campaignId, sent: false, held: "domain_warming_up" };
     }
     if (result?.error === "MAILBOX_REPUTATION_HOLD" || result?.error === "TEAM_SENDING_HOLD" || result?.error === "GROWTH_CAP" || result?.error === "POSTAL_ADDRESS_NOT_SET") {
-        return { deferredSendingReason: result.error };
+        const plan = planRefusedSend(result.error);
+        return {
+            deferredSendingReason: result.error,
+            // The day's quota is used up, so checking again in half an hour cannot help.
+            ...(result.error === "GROWTH_CAP" && plan.kind === "wait" ? { deferUntil: plan.until } : {}),
+            ...(approvedMessageId ? {} : { deferPayload: { ...payload, savedDraft: { ...emailContent, copyProvenance } } }),
+        };
     }
     if (result?.error === "ACCOUNT_REPLY_COOLDOWN" && result.retryAt) {
         if (approvedMessageId && resolvedTeamId) {
             await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Another contact at this account replied recently. Review after the account cooldown.");
         } else if (resolvedTeamId) {
             const { JobQueue } = await import("@/lib/queue");
-            await JobQueue.enqueue("email_sending", payload, { teamId: resolvedTeamId, processAt: result.retryAt,
+            await JobQueue.enqueue("email_sending", { ...payload, savedDraft: { ...emailContent, copyProvenance } }, { teamId: resolvedTeamId, processAt: result.retryAt,
                 idempotencyKey: `email_sending_account_hold_${leadId}_${campaignId}_${result.retryAt.getTime()}` });
         }
         return { leadId, campaignId, sent: false, held: "account_reply_cooldown", retryAt: result.retryAt };

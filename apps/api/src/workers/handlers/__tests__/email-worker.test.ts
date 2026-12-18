@@ -356,9 +356,11 @@ describe("email-worker", () => {
         it("defers a non-approved send while the team has no postal address", async () => {
             (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "POSTAL_ADDRESS_NOT_SET" });
 
+            // Another test leaves the critic switched on; clearAllMocks keeps return values.
+            (legacyCriticEnabled as any).mockReturnValue(false);
             const result = await handleEmailSend({ ...job, precomputedDraft: undefined } as any, "job-2");
 
-            expect(result).toEqual({ deferredSendingReason: "POSTAL_ADDRESS_NOT_SET" });
+            expect(result).toEqual({ deferredSendingReason: "POSTAL_ADDRESS_NOT_SET", deferPayload: { ...job, savedDraft: expect.objectContaining({ subject: "Hi", body: "Body" }) } });
         });
 
         it("flags the approval needs-attention when the provider refuses the approved email", async () => {
@@ -410,6 +412,19 @@ describe("email-worker", () => {
 
             await expect(run()).resolves.toMatchObject({ sent: false, held: "needs_attention" });
             expect(flagNeedsAttention).toHaveBeenCalledWith(expect.objectContaining({ leadId: "lead-1", teamId: "team-a", channel: "EMAIL" }));
+            nothingRecordedAsSent();
+        });
+
+        it("waits for the next day on the growth cap, keeping the written email", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "GROWTH_CAP" });
+            const midnight = new Date();
+            midnight.setHours(24, 0, 0, 0);
+
+            const result: any = await run();
+
+            expect(result.deferredSendingReason).toBe("GROWTH_CAP");
+            expect(result.deferUntil.getTime()).toBeGreaterThanOrEqual(midnight.getTime());
+            expect(result.deferPayload.savedDraft).toMatchObject({ subject: "Hi", body: "Body" });
             nothingRecordedAsSent();
         });
 

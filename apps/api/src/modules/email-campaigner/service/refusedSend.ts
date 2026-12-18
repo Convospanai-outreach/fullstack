@@ -12,7 +12,7 @@ const HALF_HOUR = 30 * 60_000;
 // Refused before dispatch and cleared by time or by settings: wait without using up the job's attempts.
 const WAIT_REASONS = new Set([
     "Mailbox is not connected.", "SMTP_MAILBOX_DISCONNECTED", "SMTP_CONFIG_UNAVAILABLE", "FIRST_TOUCH_NOTICE_NOT_SET",
-    "GROWTH_CAP", "MAILBOX_REPUTATION_HOLD", "TEAM_SENDING_HOLD", "POSTAL_ADDRESS_NOT_SET",
+    "MAILBOX_REPUTATION_HOLD", "TEAM_SENDING_HOLD", "POSTAL_ADDRESS_NOT_SET",
 ]);
 // This recipient must not be emailed, so trying again would not help.
 const SKIP_REASONS = new Set(["RECIPIENT_SUPPRESSED", "LEAD_SEQUENCE_PAUSED"]);
@@ -24,8 +24,8 @@ export function planRefusedSend(error = "", retryAt?: Date, now = new Date()): R
     if (retryAt) return after(retryAt);
     const throttledUntil = /^Mailbox throttle active until (.+)\.$/.exec(error)?.[1];
     if (throttledUntil && !Number.isNaN(Date.parse(throttledUntil))) return after(new Date(throttledUntil));
-    if (error.startsWith("Daily send limit reached")) {
-        // The mailbox counter resets at local midnight.
+    if (error === "GROWTH_CAP" || error.startsWith("Daily send limit reached")) {
+        // Both are the mailbox's daily count, which resets at local midnight.
         const tomorrow = new Date(now);
         tomorrow.setHours(24, 0, 0, 0);
         return after(tomorrow);
