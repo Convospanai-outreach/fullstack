@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { hunterService } from "../service/hunterService";
 import { internalErrorMessage } from "@/lib/internalError";
+import { refusedLookup } from "./guard";
 
 export async function POST(req: Request) {
     try {
@@ -19,6 +20,9 @@ export async function POST(req: Request) {
                 { status: 400 }
             );
         }
+
+        const refused = await refusedLookup(userId, teamId);
+        if (refused) return refused;
 
         const result = await hunterService.findAndStoreEmail({
             firstName,
