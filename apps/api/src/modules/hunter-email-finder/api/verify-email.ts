@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { hunterService } from "../service/hunterService";
 import { internalErrorMessage } from "@/lib/internalError";
+import { refusedLookup } from "./guard";
 
 export async function POST(req: Request) {
     try {
@@ -9,6 +10,8 @@ export async function POST(req: Request) {
         if (!userId || !teamId) {
             return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
         }
+        const refused = await refusedLookup(userId, teamId);
+        if (refused) return refused;
 
         const body = await req.json();
         const { email, leadId } = body;
