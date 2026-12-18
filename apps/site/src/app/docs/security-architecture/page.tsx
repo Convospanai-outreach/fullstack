@@ -10,8 +10,8 @@ export const metadata: Metadata = {
     },
     openGraph: {
         images: [{ url: "/images/brand/share-card.jpg", width: 1200, height: 630, alt: "CraftMyFunnel AI: Someone is ready to buy. Are you in the picture?" }],
-        title: "Security, Outbox & Blind Indexing Architecture",
-        description: "Explore the database security, deterministic blind indexing, and transactional outbox patterns powering CraftMyFunnel.",
+        title: "Security & Reliability Architecture",
+        description: "How CraftMyFunnel keeps workspaces apart, what the application encrypts, and how it uses the Transactional Outbox pattern.",
     },
 };
 
@@ -44,8 +44,8 @@ export default function SecurityArchitectureDocPage() {
             },
             {
                 "@type": "TechArticle",
-                "headline": "Security, Outbox & Blind Indexing Architecture in CraftMyFunnel",
-                "description": "Technical specification of multi-tenant data isolation, Transactional Outbox relay, and HMAC-SHA256 blind indexing.",
+                "headline": "Security & Reliability Architecture in CraftMyFunnel",
+                "description": "Multi-tenant data isolation, what the application encrypts, and the Transactional Outbox relay.",
                 "author": {
                     "@type": "Organization",
                     "name": "CraftMyFunnel"
