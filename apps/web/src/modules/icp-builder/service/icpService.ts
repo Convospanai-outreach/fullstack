@@ -41,6 +41,7 @@ class ICPService {
     }
 
     async getById(teamId: string, id: string) {
+        if (!id) return null;
         const icp = await prisma.iCP.findFirst({
             where: { id, teamId },
         });
@@ -48,6 +49,7 @@ class ICPService {
     }
 
     async update(teamId: string, id: string, input: Partial<ICPInput>) {
+        if (!id) return null;
         const existing = await this.getById(teamId, id);
         if (!existing) return null;
         const icp = await prisma.iCP.update({
@@ -63,6 +65,7 @@ class ICPService {
     }
 
     async delete(teamId: string, id: string) {
+        if (!id) return false;
         const existing = await this.getById(teamId, id);
         if (!existing) return false;
         await prisma.iCP.delete({

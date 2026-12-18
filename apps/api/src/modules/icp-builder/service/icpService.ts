@@ -42,6 +42,7 @@ class ICPService {
     }
 
     async getById(teamId: string, id: string) {
+        if (!id) return null;
         const icp = await prisma.iCP.findFirst({
             where: { id, teamId },
         });
@@ -49,6 +50,7 @@ class ICPService {
     }
 
     async update(teamId: string, id: string, input: Partial<ICPInput>) {
+        if (!id) return null;
         // Scoped by teamId here too, not just via getById's pre-check - the
         // mutation's own safety must not depend solely on a separate
         // pre-check holding true (see OPEN-99/109/110/118/120/121/122/123/
@@ -74,6 +76,7 @@ class ICPService {
     }
 
     async delete(teamId: string, id: string) {
+        if (!id) return false;
         // Scoped by teamId here too, not just via getById's pre-check - same
         // reasoning as update(). deleteMany() is used since delete() can't
         // take teamId without a compound unique on (id, teamId).
