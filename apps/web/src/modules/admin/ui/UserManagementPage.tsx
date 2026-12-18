@@ -102,7 +102,8 @@ export default function UserManagementPage() {
                 })
             });
             if (!res.ok) {
-                alert("Failed to update user roles");
+                const data = await res.json().catch(() => ({}));
+                alert(data.error || "Failed to update user roles");
             } else {
                 fetchUsers();
             }
