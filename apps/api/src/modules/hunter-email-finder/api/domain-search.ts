@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { hunterClient } from "../service/hunterClient";
 import { internalErrorMessage } from "@/lib/internalError";
+import { refusedLookup } from "./guard";
 
 const MAX_DOMAIN_SEARCH_LIMIT = 25;
 
@@ -23,6 +24,9 @@ export async function GET(req: Request) {
                 { status: 400 }
             );
         }
+
+        const refused = await refusedLookup(userId, teamId);
+        if (refused) return refused;
 
         const result = await hunterClient.domainSearch(domain, limit);
         return NextResponse.json({ ok: true, result });
