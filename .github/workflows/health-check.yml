@@ -56,6 +56,12 @@ jobs:
               return
             fi
 
+            if echo "$body" | grep -qiE '"status"[[:space:]]*:[[:space:]]*"(degraded|unhealthy)"'; then
+              echo "::error::$name ($url) reports a degraded service: $body"
+              failed=true
+              return
+            fi
+
             if awk "BEGIN{exit !(${ttfb}+0 > ${LATENCY_FAIL_SECONDS})}"; then
               echo "::warning::$name TTFB ${ttfb}s exceeds severe latency threshold ${LATENCY_FAIL_SECONDS}s"
               severe=true
