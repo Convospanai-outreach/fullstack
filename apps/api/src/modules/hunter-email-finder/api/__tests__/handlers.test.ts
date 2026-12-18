@@ -10,7 +10,7 @@ const { mockGetCurrentContext, mockDomainSearch, mockFindAndStore, mockVerify } 
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
 
 const { mockForbidden, mockLimit } = vi.hoisted(() => ({ mockForbidden: vi.fn(), mockLimit: vi.fn() }));
-vi.mock("@/lib/permissions", () => ({ forbiddenUnlessRole: mockForbidden }));
+vi.mock("@/lib/permissions", () => ({ forbiddenUnlessRole: mockForbidden, TeamRole: { MEMBER: "MEMBER" } }));
 vi.mock("@/lib/rateLimit", () => ({ checkRateLimit: mockLimit }));
 vi.mock("../../service/hunterClient", () => ({ hunterClient: { domainSearch: mockDomainSearch } }));
 vi.mock("../../service/hunterService", () => ({

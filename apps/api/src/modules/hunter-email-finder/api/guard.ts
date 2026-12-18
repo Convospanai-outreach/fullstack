@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { TeamRole } from "@prisma/client";
-import { forbiddenUnlessRole } from "@/lib/permissions";
+import { forbiddenUnlessRole, TeamRole } from "@/lib/permissions";
 import { checkRateLimit } from "@/lib/rateLimit";
 
 // Each lookup spends the Hunter account's quota and costs no credits, so a team gets a daily allowance.
