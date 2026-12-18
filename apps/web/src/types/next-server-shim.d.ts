@@ -34,4 +34,7 @@ declare module "next/server" {
 
   // Opts the calling server component's route into per-request (dynamic) rendering.
   export function connection(): Promise<void>;
+
+  // Runs the task once the response has been sent.
+  export function after(task: () => unknown): void;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, MailCheck, ShieldCheck } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -7,6 +8,32 @@ import { Button } from "@/components/ui/button";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 
 export default function ForgotPasswordPage() {
+    const [email, setEmail] = useState("");
+    const [message, setMessage] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+
+    async function submit(e: React.FormEvent) {
+        e.preventDefault();
+        setSubmitting(true);
+        setMessage("");
+        try {
+            const response = await fetch("/api/auth/password-reset/request", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email }),
+            });
+            setMessage(
+                response.ok
+                    ? "If that address has a password account, we've sent a link. It expires in an hour. If you sign in with Google or LinkedIn, use that button on the sign-in page."
+                    : "Too many attempts. Please wait a few minutes and try again.",
+            );
+        } catch {
+            setMessage("Could not send the request. Please try again.");
+        } finally {
+            setSubmitting(false);
+        }
+    }
+
     return (
         <div className="min-h-screen p-4">
             <div className="relative mx-auto flex min-h-screen w-full max-w-4xl items-center justify-center py-10">
@@ -28,19 +55,25 @@ export default function ForgotPasswordPage() {
                     </div>
 
                     <GlassCard>
-                        <form className="space-y-6">
+                        <form onSubmit={submit} className="space-y-6">
                             <div>
                                 <label className="mb-2 block text-sm font-medium text-muted-foreground">Work email</label>
                                 <input
                                     type="email"
+                                    required
+                                    aria-label="Work email"
+                                    autoComplete="email"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
                                     className="w-full rounded-[2px] border border-input bg-card px-4 py-3 text-foreground transition focus:border-primary focus:outline-none"
                                     placeholder="you@company.com"
                                 />
                             </div>
 
-                            <Button className="w-full border-0 bg-primary text-primary-foreground hover:bg-primary/90">
-                                Send recovery link
+                            <Button type="submit" disabled={submitting} className="w-full border-0 bg-primary text-primary-foreground hover:bg-primary/90">
+                                {submitting ? "Sending..." : "Send recovery link"}
                             </Button>
+                            {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
                         </form>
 
                         <div className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">

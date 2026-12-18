@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { EmailService } from "@/lib/emailService";
 import { applyRateLimit, RATE_LIMITS } from "@/lib/rateLimit";
 import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
-import { hashPassword, registerSchema, TERMS_VERSION } from "@/lib/passwordAuth";
-import { allowForEmail, clientIpFromRequest, isBreachedPassword, looksLikeBot, verifyTurnstile } from "@/lib/botCheck";
+import { hashPassword, passwordProblem, registerSchema, TERMS_VERSION } from "@/lib/passwordAuth";
+import { allowForEmail, clientIpFromRequest, looksLikeBot, verifyTurnstile } from "@/lib/botCheck";
 import { logger } from "@/lib/logger";
 import { referralTokenFromCookies, usableReferralClickId } from "@/lib/referrals";
 
@@ -38,15 +38,8 @@ export async function POST(req: NextRequest) {
     if (!(await allowForEmail(email, "register", 5, 60 * 60 * 1000))) {
         return NextResponse.json({ error: "Too many attempts. Please try again later." }, { status: 429 });
     }
-    if (password.toLowerCase().includes(email.split("@")[0]!.toLowerCase()) && email.split("@")[0]!.length >= 4) {
-        return NextResponse.json({ error: "Password must not contain your email address." }, { status: 400 });
-    }
-    if (await isBreachedPassword(password)) {
-        return NextResponse.json(
-            { error: "That password has appeared in a known data breach. Please choose a different one." },
-            { status: 400 }
-        );
-    }
+    const problem = await passwordProblem(password, email);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
     if (await isSsoEnforcedForEmail(email)) {
         return NextResponse.json(

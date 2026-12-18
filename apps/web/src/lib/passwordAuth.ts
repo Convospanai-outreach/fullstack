@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { isSsoEnforcedForEmail } from "@/lib/sso/oidc";
 import { provisionUserTeam } from "@/lib/passwordOnboarding";
-import { allowForEmail } from "@/lib/botCheck";
+import { allowForEmail, isBreachedPassword } from "@/lib/botCheck";
 import { clientIp as ipFromHeaders } from "@/lib/clientIp";
 
 export const PASSWORD_MIN_LENGTH = 10;
@@ -48,6 +48,14 @@ export const registerSchema = profileFieldsSchema.extend({
         .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`)
         .refine((v) => Buffer.byteLength(v, "utf8") <= PASSWORD_MAX_LENGTH, `Password must be at most ${PASSWORD_MAX_LENGTH} bytes`),
 });
+
+/** Why this password is refused for this account, or null. Signup and password reset share it. */
+export async function passwordProblem(password: string, email: string): Promise<string | null> {
+    const localPart = email.split("@")[0]!.toLowerCase();
+    if (localPart.length >= 4 && password.toLowerCase().includes(localPart)) return "Password must not contain your email address.";
+    if (await isBreachedPassword(password)) return "That password has appeared in a known data breach. Please choose a different one.";
+    return null;
+}
 
 export function hashPassword(password: string) {
     return bcrypt.hash(password, BCRYPT_COST);

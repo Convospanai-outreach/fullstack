@@ -75,6 +75,9 @@ function LoginForm() {
             <form onSubmit={submit} className="space-y-3">
                 <input required aria-label="Email" placeholder="Email" type="email" autoComplete="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
                 <input required aria-label="Password" placeholder="Password" type="password" autoComplete="current-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+                <Link href="/forgot-password" className="block text-right text-sm text-foreground underline">
+                    Forgot password?
+                </Link>
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 {code === "EMAIL_NOT_VERIFIED" && (
                     <button type="button" onClick={resend} className="text-sm text-foreground underline">
@@ -161,6 +164,11 @@ export default function LoginPage() {
                 {linkedInNotice && (
                     <p role="alert" className="mb-5 rounded-2xl border border-warning/20 bg-warning/10 p-4 text-sm text-foreground">
                         {linkedInNotice}
+                    </p>
+                )}
+                {searchParams.get("reset") === "done" && (
+                    <p role="status" className="mb-5 rounded-2xl border border-success/20 bg-success/10 p-4 text-sm text-foreground">
+                        Your password was changed. Sign in with the new one.
                     </p>
                 )}
                 {suspended ? <SuspendedNotice /> : ssoRequired ? <SsoRequiredNotice /> : <LoginForm />}
