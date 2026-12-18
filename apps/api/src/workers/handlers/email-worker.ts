@@ -175,13 +175,18 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "This sending domain is still warming up. Send again once warm-up is done.");
         return { leadId, campaignId, sent: false, held: "domain_warming_up" };
     }
-    if (result?.error === "MAILBOX_REPUTATION_HOLD" || result?.error === "TEAM_SENDING_HOLD" || result?.error === "GROWTH_CAP" || result?.error === "POSTAL_ADDRESS_NOT_SET") {
+    const onHold = result?.error === "MAILBOX_REPUTATION_HOLD" || result?.error === "TEAM_SENDING_HOLD" || result?.error === "GROWTH_CAP" || result?.error === "POSTAL_ADDRESS_NOT_SET";
+    if (onHold && approvedMessageId && resolvedTeamId) {
+        await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", `The email was not sent (${result.error}). Send it again once the hold clears.`);
+        return { leadId, campaignId, sent: false, held: "send_failed" };
+    }
+    if (onHold) {
         const plan = planRefusedSend(result.error);
         return {
             deferredSendingReason: result.error,
             // The day's quota is used up, so checking again in half an hour cannot help.
             ...(result.error === "GROWTH_CAP" && plan.kind === "wait" ? { deferUntil: plan.until } : {}),
-            ...(approvedMessageId ? {} : { deferPayload: { ...payload, savedDraft: { ...emailContent, copyProvenance } } }),
+            deferPayload: { ...payload, savedDraft: { ...emailContent, copyProvenance } },
         };
     }
     if (result?.error === "ACCOUNT_REPLY_COOLDOWN" && result.retryAt) {

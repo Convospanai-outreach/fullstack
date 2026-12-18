@@ -428,6 +428,18 @@ describe("email-worker", () => {
             nothingRecordedAsSent();
         });
 
+        it.each(["GROWTH_CAP", "MAILBOX_REPUTATION_HOLD", "TEAM_SENDING_HOLD"])("hands an approved email back to a person on %s, since a retry would skip it", async (error) => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error });
+
+            const result = await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(result).toMatchObject({ sent: false, held: "send_failed" });
+            expect(result).not.toHaveProperty("deferredSendingReason");
+            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
+            nothingRecordedAsSent();
+        });
+
         it("skips a suppressed recipient without retrying", async () => {
             (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "RECIPIENT_SUPPRESSED" });
 
