@@ -5,6 +5,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/db";
 import type { TransactionClient } from "@/lib/db";
 import { addCredits } from "@/lib/credits";
+import { razorpay } from "@/lib/razorpay";
 import { computeGstInclusive } from "@/lib/gst";
 import { OutboxService } from "@/lib/outboxService";
 import { MONTHLY_PERIOD_DAYS, YEARLY_PERIOD_DAYS } from "@/modules/billing/service/yearlyCredits";
@@ -217,9 +218,32 @@ export async function POST(req: Request) {
                 return NextResponse.json({ status: "ok" });
             }
 
-            if (notes.teamId) {
+            // Platform billing. Whoever opens Razorpay Checkout chooses the payment's notes, so the team, credits
+            // and plan are read from the order this server created, and the payment must match its amount.
+            if (!payment.order_id) {
+                if (notes.teamId) console.error("razorpay_webhook_payment_without_order", { paymentId: payment.id });
+                return NextResponse.json({ status: "ok" });
+            }
+            // Throwing answers 500, so Razorpay retries instead of the payment being dropped.
+            if (!razorpay) throw new Error("Razorpay API keys are not configured");
+            const order = await razorpay.orders.fetch(payment.order_id);
+            const orderNotes = WebhookNotesSchema.safeParse(
+                Array.isArray(order.notes) && order.notes.length === 0 ? {} : order.notes ?? {},
+            );
+            if (!orderNotes.success) {
+                console.error("razorpay_webhook_invalid_notes", { paymentId: payment.id, errors: orderNotes.error.flatten() });
+                return NextResponse.json({ status: "ok" });
+            }
+
+            if (orderNotes.data.teamId) {
                 // Re-bind so teamId stays a string inside the transaction callbacks below.
-                const notes = { ...notesParsed.data, teamId: notesParsed.data.teamId! };
+                const notes = { ...orderNotes.data, teamId: orderNotes.data.teamId };
+                if (Number(order.amount) !== payment.amount) {
+                    const { AuditService } = await import("@/modules/audit/auditService");
+                    await AuditService.log(notes.teamId, notes.userId ?? null, "WEBHOOK_AMOUNT_MISMATCH", "Billing", payment.id,
+                        { orderId: payment.order_id, orderAmount: order.amount, paidAmount: payment.amount }, null, null, true);
+                    return NextResponse.json({ status: "ok" });
+                }
                 // Cheap early-exit for a known retry. Not the correctness guarantee
                 // by itself (two concurrent deliveries can both pass this read before
                 // either writes) - that comes from the unique constraints on
