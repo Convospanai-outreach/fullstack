@@ -24,9 +24,13 @@ const { mockPrisma, mockTx } = vi.hoisted(() => {
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 
+const { mockFetchOrder, delivered } = vi.hoisted(() => ({ mockFetchOrder: vi.fn(), delivered: { payment: null as any } }));
+vi.mock("@/lib/razorpay", () => ({ razorpay: { orders: { fetch: mockFetchOrder } }, isRazorpayConfigured: true }));
+
 const WEBHOOK_SECRET = "test_webhook_secret";
 
 function signedRequest(body: any) {
+    delivered.payment = body.payload?.payment?.entity;
     const rawBody = JSON.stringify(body);
     const signature = crypto.createHmac("sha256", WEBHOOK_SECRET).update(rawBody).digest("hex");
     return new Request("http://localhost/webhooks/razorpay", {
@@ -35,6 +39,12 @@ function signedRequest(body: any) {
         body: rawBody,
     });
 }
+
+// By default the order on Razorpay's side matches what the payment says, as it does for our own checkout.
+// At file level so every block below gets it, whether or not the others run first.
+beforeEach(() => {
+    mockFetchOrder.mockReset().mockImplementation(async () => ({ amount: delivered.payment.amount, notes: delivered.payment.notes }));
+});
 
 describe("/webhooks/razorpay", () => {
     beforeEach(() => {
@@ -52,6 +62,43 @@ describe("/webhooks/razorpay", () => {
         mockTx.invoice.create.mockResolvedValue({});
         mockTx.$queryRaw.mockResolvedValue([{ id: "sub-1" }]);
         mockPrisma.order.findFirst.mockResolvedValue(null);
+    });
+
+    describe("trusts the order, not the payment's notes", () => {
+        const deliver = async (entity: Record<string, unknown>) => {
+            const { POST } = await import("./route");
+            return POST(signedRequest({ event: "payment.captured", payload: { payment: { entity: { id: "pay_f", amount: 100, currency: "INR", ...entity } } } }) as any);
+        };
+        const forged = { teamId: "team-1", type: "topup", credits: "1000000" };
+
+        it("grants nothing for a payment that has no order", async () => {
+            expect((await deliver({ notes: forged })).status).toBe(200);
+            expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+        });
+
+        it("grants what the order says, not what the payment claims", async () => {
+            mockFetchOrder.mockResolvedValue({ amount: 100, notes: { teamId: "team-1", type: "topup", credits: "5" } });
+
+            await deliver({ order_id: "order_f", notes: forged });
+
+            expect(mockTx.creditTransaction.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ amount: 5 }) }));
+        });
+
+        it("grants nothing and records it when the amount paid is not the order's amount", async () => {
+            mockFetchOrder.mockResolvedValue({ amount: 99900, notes: forged });
+
+            await deliver({ order_id: "order_f", notes: {} });
+
+            expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+            expect(mockPrisma.auditLog.create).toHaveBeenCalled();
+        });
+
+        it("500s, so Razorpay retries, when the order cannot be read", async () => {
+            mockFetchOrder.mockRejectedValue(new Error("network"));
+
+            expect((await deliver({ order_id: "order_f", notes: forged })).status).toBe(500);
+            expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+        });
     });
 
     it("rejects a mismatched-length signature with 400 instead of throwing", async () => {
