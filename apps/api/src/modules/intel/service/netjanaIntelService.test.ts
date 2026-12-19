@@ -1,10 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/db", () => ({ prisma: { lead: { findFirst: vi.fn() } } }));
+const { mockEmbed } = vi.hoisted(() => ({ mockEmbed: vi.fn() }));
+
+vi.mock("@/lib/db", () => ({
+    prisma: {
+        lead: { findFirst: vi.fn() },
+        knowledgeBase: { findFirst: vi.fn() },
+        knowledgeItem: { findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
+        $executeRawUnsafe: vi.fn(),
+    },
+}));
+vi.mock("@/modules/rag/service/vectorStore", () => ({ embedKnowledgeItem: mockEmbed }));
 vi.mock("@/lib/queue", () => ({ JobQueue: {} }));
 
 import { prisma } from "@/lib/db";
-import { findLeadForSignal } from "./netjanaIntelService";
+import { findLeadForSignal, upsertIntelKnowledgeItem } from "./netjanaIntelService";
 
 describe("findLeadForSignal", () => {
     it("matches the company name literally, with _ and % escaped", async () => {
@@ -15,5 +25,44 @@ describe("findLeadForSignal", () => {
         expect(prisma.lead.findFirst).toHaveBeenCalledWith({
             where: { teamId: "team-a", company: { equals: String.raw`A\_B 100\% Ltd`, mode: "insensitive" } },
         });
+    });
+});
+
+describe("upsertIntelKnowledgeItem", () => {
+    it("does not embed again when the text is unchanged", async () => {
+        const signal = { trustedForKnowledge: true, companyName: "Acme", signalId: "s1", strengthPercent: 70, whyNow: "hiring", keywords: [], evidence: [] } as never;
+        vi.mocked(prisma.knowledgeBase.findFirst).mockResolvedValue({ id: "kb-1" } as never);
+        vi.mocked(prisma.knowledgeItem.findMany).mockResolvedValue([]);
+        vi.mocked(prisma.knowledgeItem.create).mockResolvedValue({ id: "item-1" } as never);
+        await upsertIntelKnowledgeItem("team-a", signal);
+        const { content } = vi.mocked(prisma.knowledgeItem.create).mock.calls[0]![0].data;
+        mockEmbed.mockClear();
+        vi.mocked(prisma.knowledgeItem.findMany).mockResolvedValue([{ id: "item-1", content, metadata: { signalId: "s1" } }] as never);
+        vi.mocked(prisma.knowledgeItem.update).mockResolvedValue({ id: "item-1" } as never);
+
+        await upsertIntelKnowledgeItem("team-a", signal);
+
+        expect(mockEmbed).not.toHaveBeenCalled();
+    });
+
+    it("drops the old vector when the text changes", async () => {
+        vi.mocked(prisma.knowledgeBase.findFirst).mockResolvedValue({ id: "kb-1" } as never);
+        vi.mocked(prisma.knowledgeItem.findMany).mockResolvedValue([{ id: "item-1", content: "old text", metadata: { signalId: "s1" } }] as never);
+        vi.mocked(prisma.knowledgeItem.update).mockResolvedValue({ id: "item-1" } as never);
+
+        await upsertIntelKnowledgeItem("team-a", { trustedForKnowledge: true, companyName: "Acme", signalId: "s1", strengthPercent: 70, whyNow: "hiring", keywords: [], evidence: [] } as never);
+
+        expect(prisma.$executeRawUnsafe).toHaveBeenCalledWith(expect.stringContaining("embedding = NULL"), "item-1");
+        expect(mockEmbed).toHaveBeenCalledWith("item-1", "team-a", expect.stringContaining("Acme"));
+    });
+
+    it("embeds the signal it saves", async () => {
+        vi.mocked(prisma.knowledgeBase.findFirst).mockResolvedValue({ id: "kb-1" } as never);
+        vi.mocked(prisma.knowledgeItem.findMany).mockResolvedValue([]);
+        vi.mocked(prisma.knowledgeItem.create).mockResolvedValue({ id: "item-1" } as never);
+
+        await upsertIntelKnowledgeItem("team-a", { trustedForKnowledge: true, companyName: "Acme", signalId: "s1", strengthPercent: 70, whyNow: "hiring", keywords: [], evidence: [] } as never);
+
+        expect(mockEmbed).toHaveBeenCalledWith("item-1", "team-a", expect.stringContaining("Acme"));
     });
 });

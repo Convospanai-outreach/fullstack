@@ -3,6 +3,9 @@ import { getCurrentContext } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { enforcePolicy } from '@/lib/governance/guard';
 import { internalErrorMessage } from "@/lib/internalError";
+import { randomUUID } from 'crypto';
+import { extractPdfText, splitIntoChunks } from '@/modules/rag/service/pdfText';
+import { embedKnowledgeItem } from '@/modules/rag/service/vectorStore';
 
 const MAX_PDF_SIZE = 10 * 1024 * 1024; // 10 MB
 
@@ -39,10 +42,15 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        // Read file content
-        const arrayBuffer = await file.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
-        const textContent = buffer.toString('utf-8');
+        let textContent: string;
+        try {
+            textContent = await extractPdfText(await file.arrayBuffer());
+        } catch {
+            return NextResponse.json({ error: 'This file could not be read as a PDF.' }, { status: 400 });
+        }
+        if (!textContent) {
+            return NextResponse.json({ error: 'No text found in this PDF. Scanned pages are not supported.' }, { status: 422 });
+        }
 
         // First, ensure a KnowledgeBase exists for this team
         let knowledgeBase = await prisma.knowledgeBase.findFirst({
@@ -59,11 +67,16 @@ export async function POST(req: NextRequest) {
             });
         }
 
-        // Store as a KnowledgeItem
-        const item = await prisma.knowledgeItem.create({
-            data: {
+        // One KnowledgeItem per chunk. The first chunk's id stands for the whole document.
+        const chunks = splitIntoChunks(textContent);
+        const ids = chunks.map(() => randomUUID());
+        const documentId = ids[0]!;
+        const uploadedAt = new Date().toISOString();
+        await prisma.knowledgeItem.createMany({
+            data: chunks.map((content, chunkIndex) => ({
+                id: ids[chunkIndex]!,
                 knowledgeBaseId: knowledgeBase.id,
-                content: textContent.substring(0, 500000), // Cap content at 500K chars
+                content,
                 metadata: {
                     source: 'PDF',
                     type: 'PDF',
@@ -71,14 +84,22 @@ export async function POST(req: NextRequest) {
                     sizeBytes: file.size,
                     mimeType: file.type,
                     uploadedBy: ctx.userId,
-                    uploadedAt: new Date().toISOString()
-                }
-            }
+                    uploadedAt,
+                    documentId,
+                    chunkIndex,
+                },
+            })),
         });
+
+        // Not awaited: a long document takes longer to embed than the request should stay open.
+        const teamId = ctx.teamId;
+        void (async () => {
+            for (const [i, content] of chunks.entries()) await embedKnowledgeItem(ids[i]!, teamId, content);
+        })();
 
         return NextResponse.json({
             ok: true,
-            documentId: item.id,
+            documentId,
             knowledgeBaseId: knowledgeBase.id,
             title: file.name.replace('.pdf', ''),
             sizeBytes: file.size
