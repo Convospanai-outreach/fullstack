@@ -4,7 +4,7 @@ import { createHash } from "crypto";
 const m = vi.hoisted(() => {
     const tx = {
         verificationToken: { deleteMany: vi.fn() },
-        user: { update: vi.fn() },
+        user: { updateMany: vi.fn() },
         session: { deleteMany: vi.fn() },
     };
     const prisma = {
@@ -39,6 +39,7 @@ beforeEach(() => {
     m.prisma.user.findUnique.mockResolvedValue(account);
     m.prisma.$transaction.mockImplementation((run: any) => run(m.tx));
     m.tx.verificationToken.deleteMany.mockResolvedValue({ count: 1 });
+    m.tx.user.updateMany.mockResolvedValue({ count: 1 });
     m.send.mockResolvedValue({ success: true });
     m.sso.mockResolvedValue(false);
     m.breached.mockResolvedValue(false);
@@ -62,6 +63,16 @@ describe("asking for a reset link", () => {
         const token = /forgot-password\/reset#token=([\w-]+)/.exec(sent.text)![1]!;
         expect(sent.to).toBe("ada@example.com");
         expect(m.prisma.verificationToken.create.mock.calls[0]![0].data).toMatchObject({ identifier: "password-reset:u1", token: sha(token) });
+    });
+
+    it("keeps the earlier link when the new email cannot be sent", async () => {
+        m.send.mockResolvedValue({ success: false, error: "refused" });
+        vi.spyOn(console, "error").mockImplementation(() => {});
+
+        expect(await ask()).toEqual(SAME);
+
+        const created = m.prisma.verificationToken.create.mock.calls[0]![0].data.token;
+        expect(m.prisma.verificationToken.deleteMany.mock.calls).toEqual([[{ where: { token: created } }]]);
     });
 
     it.each([
@@ -91,7 +102,7 @@ describe("using a reset link", () => {
         expect((await use()).status).toBe(200);
 
         expect(m.prisma.verificationToken.findUnique).toHaveBeenCalledWith({ where: { token: sha("tok") } });
-        const { data } = m.tx.user.update.mock.calls[0]![0];
+        const { data } = m.tx.user.updateMany.mock.calls[0]![0];
         expect(data.sessionVersion).toEqual({ increment: 1 });
         expect(data.emailVerified).toBeInstanceOf(Date);
         expect(data.password).not.toContain(password);
@@ -106,14 +117,21 @@ describe("using a reset link", () => {
         m.prisma.verificationToken.findUnique.mockResolvedValue(row);
 
         expect((await use()).status).toBe(400);
-        expect(m.tx.user.update).not.toHaveBeenCalled();
+        expect(m.tx.user.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("changes nothing more if the account was suspended meanwhile", async () => {
+        m.tx.user.updateMany.mockResolvedValue({ count: 0 });
+
+        expect((await use()).status).toBe(400);
+        expect(m.tx.session.deleteMany).not.toHaveBeenCalled();
     });
 
     it("refuses a link that was used a moment ago", async () => {
         m.tx.verificationToken.deleteMany.mockResolvedValue({ count: 0 });
 
         expect((await use()).status).toBe(400);
-        expect(m.tx.user.update).not.toHaveBeenCalled();
+        expect(m.tx.user.updateMany).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -125,6 +143,6 @@ describe("using a reset link", () => {
         m.prisma.user.findUnique.mockResolvedValue({ ...account, email: "ada.password@example.com" });
 
         expect((await use({ password: chosen })).status).toBe(400);
-        expect(m.tx.user.update).not.toHaveBeenCalled();
+        expect(m.tx.user.updateMany).not.toHaveBeenCalled();
     });
 });
