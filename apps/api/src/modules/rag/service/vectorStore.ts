@@ -125,11 +125,19 @@ export const vectorStore = {
             },
         });
 
-        const kb = await prisma.knowledgeBase.findUnique({
-            where: { id: knowledgeBaseId },
-            select: { teamId: true },
-        });
-        if (kb?.teamId) await embedKnowledgeItem(item.id, kb.teamId, content);
+        try {
+            const kb = await prisma.knowledgeBase.findUnique({
+                where: { id: knowledgeBaseId },
+                select: { teamId: true },
+            });
+            if (kb?.teamId) await embedKnowledgeItem(item.id, kb.teamId, content);
+        } catch (error: any) {
+            // The item is saved, so failing to look up its team must not fail the save.
+            logger.warn("[vectorStore] Could not embed new document", {
+                itemId: item.id,
+                error: error?.message ?? String(error),
+            });
+        }
 
         return { success: true, id: item.id };
     },
