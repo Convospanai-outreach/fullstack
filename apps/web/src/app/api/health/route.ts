@@ -33,6 +33,8 @@ export async function GET(req: Request) {
             status: "alive",
             probe,
             service: "craftmyfunnel-web",
+            // Set by Render. The deploy workflow waits for it before calling a deploy done.
+            commit: process.env["RENDER_GIT_COMMIT"] ?? null,
             timestamp: new Date().toISOString(),
             durationMs: Date.now() - startedAt,
         });

@@ -8,7 +8,7 @@ name: Deploy web to Render (batched)
 # Setup (once): in Render, set craftmyfunnel-web Auto-Deploy to "Off", create a
 # Deploy Hook, and save its URL as the repository secret RENDER_DEPLOY_HOOK_URL.
 #
-# The last deployed commit is remembered as the git tag render-deployed.
+# The last commit seen running is remembered as the git tag render-deployed.
 
 on:
   schedule:
@@ -70,11 +70,23 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
           SHA: ${{ steps.plan.outputs.sha }}
+          HEALTH_URL: https://app.craftmyfunnel.live/api/health?probe=live
         run: |
           if [ -z "$HOOK" ]; then
             echo "RENDER_DEPLOY_HOOK_URL is not set." >&2
             exit 1
           fi
           curl --fail --silent --show-error -X POST "${HOOK}&ref=${SHA}"
-          git tag -f render-deployed "$SHA"
-          git push -f origin refs/tags/render-deployed
+
+          # The hook only starts a deploy. Tag the commit once the app reports running it, so that a failed
+          # deploy turns this run red and the next one retries it. Waits at least 30 minutes.
+          for _ in $(seq 1 60); do
+            sleep 30
+            if curl --fail --silent --max-time 20 "$HEALTH_URL" | grep -qF "\"commit\":\"${SHA}\""; then
+              git tag -f render-deployed "$SHA"
+              git push -f origin refs/tags/render-deployed
+              exit 0
+            fi
+          done
+          echo "::error::Render did not put ${SHA} live. See the service's deploy log in Render."
+          exit 1
