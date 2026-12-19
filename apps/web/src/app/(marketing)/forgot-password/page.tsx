@@ -10,25 +10,27 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 export default function ForgotPasswordPage() {
     const [email, setEmail] = useState("");
     const [message, setMessage] = useState("");
+    const [error, setError] = useState("");
     const [submitting, setSubmitting] = useState(false);
 
     async function submit(e: React.FormEvent) {
         e.preventDefault();
         setSubmitting(true);
         setMessage("");
+        setError("");
         try {
             const response = await fetch("/api/auth/password-reset/request", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email }),
             });
-            setMessage(
-                response.ok
-                    ? "If that address has a password account, we've sent a link. It expires in an hour. If you sign in with Google or LinkedIn, use that button on the sign-in page."
-                    : "Too many attempts. Please wait a few minutes and try again.",
-            );
+            if (response.ok) {
+                setMessage("If that address has a password account, we've sent a link. It expires in an hour. If you sign in with Google or LinkedIn, use that button on the sign-in page.");
+            } else {
+                setError("Too many attempts. Please wait a few minutes and try again.");
+            }
         } catch {
-            setMessage("Could not send the request. Please try again.");
+            setError("Could not send the request. Please try again.");
         } finally {
             setSubmitting(false);
         }
@@ -57,11 +59,11 @@ export default function ForgotPasswordPage() {
                     <GlassCard>
                         <form onSubmit={submit} className="space-y-6">
                             <div>
-                                <label className="mb-2 block text-sm font-medium text-muted-foreground">Work email</label>
+                                <label htmlFor="reset-email" className="mb-2 block text-sm font-medium text-muted-foreground">Work email</label>
                                 <input
                                     type="email"
                                     required
-                                    aria-label="Work email"
+                                    id="reset-email"
                                     autoComplete="email"
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
@@ -74,6 +76,7 @@ export default function ForgotPasswordPage() {
                                 {submitting ? "Sending..." : "Send recovery link"}
                             </Button>
                             {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
+                            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                         </form>
 
                         <div className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">

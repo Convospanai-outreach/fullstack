@@ -49,7 +49,9 @@ export default function ResetPasswordPage() {
         <div className="flex min-h-screen items-center justify-center p-4">
             <GlassCard className="w-full max-w-md p-8">
                 <h1 className="mb-6 text-2xl font-bold text-foreground">Choose a new password</h1>
-                {token === "" ? (
+                {token === null ? (
+                    <p role="status" className="text-sm text-muted-foreground">Loading...</p>
+                ) : token === "" ? (
                     <p role="alert" className="text-sm text-muted-foreground">
                         This link is incomplete. Open the link from your email again, or request a new one.
                     </p>
@@ -57,7 +59,7 @@ export default function ResetPasswordPage() {
                     <form onSubmit={submit} className="space-y-4">
                         <input required minLength={10} aria-label="New password" placeholder="New password (10 characters or more)" type="password" autoComplete="new-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
                         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-                        <Button type="submit" disabled={submitting || !token} className="w-full">
+                        <Button type="submit" disabled={submitting} className="w-full">
                             {submitting ? "Saving..." : "Save new password"}
                         </Button>
                     </form>
