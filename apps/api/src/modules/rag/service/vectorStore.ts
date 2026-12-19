@@ -70,10 +70,12 @@ async function lexicalSearch(query: string, teamId: string, limit: number): Prom
 export async function embedKnowledgeItem(itemId: string, teamId: string, content: string): Promise<void> {
     try {
         const embedding = await aiService.getRagEmbedding(content, teamId);
+        // Matching on content drops a vector that arrives after the text has changed again.
         await prisma.$executeRawUnsafe(
-            `UPDATE "KnowledgeItem" SET embedding = $1::vector WHERE id = $2`,
+            `UPDATE "KnowledgeItem" SET embedding = $1::vector WHERE id = $2 AND content = $3`,
             toVectorLiteral(embedding),
-            itemId
+            itemId,
+            content
         );
     } catch (error: any) {
         logger.warn("[vectorStore] Failed to embed document, leaving it lexical-only", {

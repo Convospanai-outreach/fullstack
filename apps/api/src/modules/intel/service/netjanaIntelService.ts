@@ -654,7 +654,13 @@ export async function upsertIntelKnowledgeItem(teamId: string, signal: Normalize
         : await prisma.knowledgeItem.create({ data });
     // Not awaited, so the webhook does not wait on the embedding provider. Each embedding is billed,
     // so an update that leaves the text as it was keeps the one it has.
-    if (existingItem?.content !== data.content) void embedKnowledgeItem(item.id, teamId, data.content);
+    if (existingItem?.content !== data.content) {
+        // The old vector describes the old text; drop it in case the new one cannot be made.
+        if (existingItem) {
+            await prisma.$executeRawUnsafe(`UPDATE "KnowledgeItem" SET embedding = NULL WHERE id = $1`, item.id);
+        }
+        void embedKnowledgeItem(item.id, teamId, data.content);
+    }
     return item;
 }
 
