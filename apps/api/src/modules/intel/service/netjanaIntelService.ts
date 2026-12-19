@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { JobQueue } from "@/lib/queue";
 import { normalizeCompanyName } from "@/lib/crm/domain";
 import { recordLeadDataSource } from "@/lib/crm/leadDataSource";
+import { embedKnowledgeItem } from "@/modules/rag/service/vectorStore";
 
 const NETJANA_SOURCES = ["netjana-intel"] as const;
 const NETJANA_SOURCE = "netjana-intel";
@@ -609,7 +610,7 @@ export async function findLeadForSignal(teamId: string, signal: NormalizedNetjan
     return { lead, matchConfidence: lead ? "MEDIUM" as const : "NONE" as const };
 }
 
-async function upsertIntelKnowledgeItem(teamId: string, signal: NormalizedNetjanaSignal) {
+export async function upsertIntelKnowledgeItem(teamId: string, signal: NormalizedNetjanaSignal) {
     if (!signal.trustedForKnowledge) {
         return null;
     }
@@ -617,7 +618,7 @@ async function upsertIntelKnowledgeItem(teamId: string, signal: NormalizedNetjan
     const knowledgeBase = await ensureIntelKnowledgeBase(teamId);
     const recentItems = await prisma.knowledgeItem.findMany({
         where: { knowledgeBaseId: knowledgeBase.id },
-        select: { id: true, metadata: true },
+        select: { id: true, content: true, metadata: true },
         orderBy: { createdAt: "desc" },
         take: 300,
     });
@@ -642,17 +643,25 @@ async function upsertIntelKnowledgeItem(teamId: string, signal: NormalizedNetjan
         },
     };
 
-    if (existingItem) {
-        return prisma.knowledgeItem.update({
+    const item = existingItem
+        ? await prisma.knowledgeItem.update({
             where: { id: existingItem.id },
             data: {
                 content: data.content,
                 metadata: data.metadata,
             },
-        });
+        })
+        : await prisma.knowledgeItem.create({ data });
+    // Not awaited, so the webhook does not wait on the embedding provider. Each embedding is billed,
+    // so an update that leaves the text as it was keeps the one it has.
+    if (existingItem?.content !== data.content) {
+        // The old vector describes the old text; drop it in case the new one cannot be made.
+        if (existingItem) {
+            await prisma.$executeRawUnsafe(`UPDATE "KnowledgeItem" SET embedding = NULL WHERE id = $1`, item.id);
+        }
+        void embedKnowledgeItem(item.id, teamId, data.content);
     }
-
-    return prisma.knowledgeItem.create({ data });
+    return item;
 }
 
 export async function ingestNetjanaSignal(

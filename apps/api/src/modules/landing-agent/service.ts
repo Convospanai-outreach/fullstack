@@ -521,6 +521,21 @@ export const landingAgentService = {
                 throw new Error("Knowledge item not found for this team");
             }
             resolvedText = knowledgeItem.content;
+            // An uploaded PDF is stored in chunks, so put the whole document back together.
+            const documentId = (knowledgeItem.metadata as any)?.documentId;
+            if (documentId) {
+                const chunks = await prisma.knowledgeItem.findMany({
+                    where: {
+                        knowledgeBaseId: knowledgeItem.knowledgeBaseId,
+                        metadata: { path: ["documentId"], equals: documentId },
+                    },
+                    select: { content: true, metadata: true },
+                });
+                resolvedText = chunks
+                    .sort((a, b) => (a.metadata as any).chunkIndex - (b.metadata as any).chunkIndex)
+                    .map((chunk) => chunk.content)
+                    .join("");
+            }
             resolvedSource = (knowledgeItem.metadata as any)?.originalName || knowledgeItem.id;
             type = "PDF";
         }
