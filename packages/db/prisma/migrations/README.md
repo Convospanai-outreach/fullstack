@@ -71,7 +71,7 @@ DROP INDEX "KnowledgeItem_embedding_hnsw_idx";
 Plain `prisma migrate dev` generates a migration and applies it in one go, so use `--create-only`, delete those two
 lines from the new `migration.sql`, then run `prisma migrate dev` again to apply it.
 
-Both indexes come from `20260908130000_add_vector_embeddings`. Anything else in the diff is real drift: fix the
+Both indexes come from `20260908130000_add_vector_embeddings`. Production recorded that migration as `manual-apply` and lacked them, so `20261212000000_vector_hnsw_indexes` creates them wherever they are missing. Anything else in the diff is real drift: fix the
 schema, or add a guarded migration.
 
 Kept out of the diff by the schema, not by an exception:
