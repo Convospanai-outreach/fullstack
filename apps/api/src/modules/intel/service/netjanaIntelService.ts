@@ -618,7 +618,7 @@ export async function upsertIntelKnowledgeItem(teamId: string, signal: Normalize
     const knowledgeBase = await ensureIntelKnowledgeBase(teamId);
     const recentItems = await prisma.knowledgeItem.findMany({
         where: { knowledgeBaseId: knowledgeBase.id },
-        select: { id: true, metadata: true },
+        select: { id: true, content: true, metadata: true },
         orderBy: { createdAt: "desc" },
         take: 300,
     });
@@ -652,7 +652,9 @@ export async function upsertIntelKnowledgeItem(teamId: string, signal: Normalize
             },
         })
         : await prisma.knowledgeItem.create({ data });
-    await embedKnowledgeItem(item.id, teamId, data.content);
+    // Not awaited, so the webhook does not wait on the embedding provider. Each embedding is billed,
+    // so an update that leaves the text as it was keeps the one it has.
+    if (existingItem?.content !== data.content) void embedKnowledgeItem(item.id, teamId, data.content);
     return item;
 }
 

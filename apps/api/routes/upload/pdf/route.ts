@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
         }
 
         // One KnowledgeItem per chunk. The first chunk's id stands for the whole document.
-        const chunks = splitIntoChunks(textContent.substring(0, 500000)); // Cap content at 500K chars
+        const chunks = splitIntoChunks(textContent);
         const ids = chunks.map(() => randomUUID());
         const documentId = ids[0]!;
         const uploadedAt = new Date().toISOString();
