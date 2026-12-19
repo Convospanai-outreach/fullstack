@@ -32,6 +32,13 @@ describe("/api/health", () => {
     expect(queryRawMock).not.toHaveBeenCalled();
   });
 
+  it("names the commit it is running, so a deploy can be confirmed", async () => {
+    vi.stubEnv("RENDER_GIT_COMMIT", "abc123");
+    const response = await GET(request("/api/health?probe=live"));
+    expect((await response.json()).commit).toBe("abc123");
+    vi.unstubAllEnvs();
+  });
+
   it("returns healthy readiness when the database probe succeeds", async () => {
     const response = await GET(request("/api/health?probe=ready"));
     const body = await response.json();
