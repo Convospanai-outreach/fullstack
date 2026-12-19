@@ -317,6 +317,9 @@ jobs:
     - name: Test the deploy never downgrades a host
       run: node --test scripts/ci/deploy-no-downgrade.test.mjs
 
+    - name: Test a failed web deploy is reported and retried
+      run: node --test scripts/ci/deploy-render.test.mjs
+
     - name: Production secrets only in protected environments
       run: node --test scripts/ci/prod-secrets-environment.test.mjs
 
