@@ -63,6 +63,26 @@ async function lexicalSearch(query: string, teamId: string, limit: number): Prom
         .slice(0, limit);
 }
 
+/**
+ * Stores the embedding for a saved item. Best-effort: on failure the item stays searchable by
+ * keyword (and the backfill script can embed it later), so saving it must not fail.
+ */
+export async function embedKnowledgeItem(itemId: string, teamId: string, content: string): Promise<void> {
+    try {
+        const embedding = await aiService.getRagEmbedding(content, teamId);
+        await prisma.$executeRawUnsafe(
+            `UPDATE "KnowledgeItem" SET embedding = $1::vector WHERE id = $2`,
+            toVectorLiteral(embedding),
+            itemId
+        );
+    } catch (error: any) {
+        logger.warn("[vectorStore] Failed to embed document, leaving it lexical-only", {
+            itemId,
+            error: error?.message ?? String(error),
+        });
+    }
+}
+
 export const vectorStore = {
     search: async (query?: string, teamId?: string, limit: number = 5): Promise<VectorResult[]> => {
         if (!query || !teamId) return [];
@@ -105,29 +125,11 @@ export const vectorStore = {
             },
         });
 
-        try {
-            const kb = await prisma.knowledgeBase.findUnique({
-                where: { id: knowledgeBaseId },
-                select: { teamId: true },
-            });
-            if (kb?.teamId) {
-                const embedding = await aiService.getRagEmbedding(content, kb.teamId);
-                await prisma.$executeRawUnsafe(
-                    `UPDATE "KnowledgeItem" SET embedding = $1::vector WHERE id = $2`,
-                    toVectorLiteral(embedding),
-                    item.id
-                );
-            }
-        } catch (error: any) {
-            // Best-effort: the item is already created and stays lexically
-            // searchable via the fallback above - an embedding failure must
-            // not fail the ingest.
-            logger.warn("[vectorStore] Failed to embed new document, leaving it lexical-only", {
-                knowledgeBaseId,
-                itemId: item.id,
-                error: error?.message ?? String(error),
-            });
-        }
+        const kb = await prisma.knowledgeBase.findUnique({
+            where: { id: knowledgeBaseId },
+            select: { teamId: true },
+        });
+        if (kb?.teamId) await embedKnowledgeItem(item.id, kb.teamId, content);
 
         return { success: true, id: item.id };
     },

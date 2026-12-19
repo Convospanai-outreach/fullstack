@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { JobQueue } from "@/lib/queue";
 import { normalizeCompanyName } from "@/lib/crm/domain";
 import { recordLeadDataSource } from "@/lib/crm/leadDataSource";
+import { embedKnowledgeItem } from "@/modules/rag/service/vectorStore";
 
 const NETJANA_SOURCES = ["netjana-intel"] as const;
 const NETJANA_SOURCE = "netjana-intel";
@@ -609,7 +610,7 @@ export async function findLeadForSignal(teamId: string, signal: NormalizedNetjan
     return { lead, matchConfidence: lead ? "MEDIUM" as const : "NONE" as const };
 }
 
-async function upsertIntelKnowledgeItem(teamId: string, signal: NormalizedNetjanaSignal) {
+export async function upsertIntelKnowledgeItem(teamId: string, signal: NormalizedNetjanaSignal) {
     if (!signal.trustedForKnowledge) {
         return null;
     }
@@ -642,17 +643,17 @@ async function upsertIntelKnowledgeItem(teamId: string, signal: NormalizedNetjan
         },
     };
 
-    if (existingItem) {
-        return prisma.knowledgeItem.update({
+    const item = existingItem
+        ? await prisma.knowledgeItem.update({
             where: { id: existingItem.id },
             data: {
                 content: data.content,
                 metadata: data.metadata,
             },
-        });
-    }
-
-    return prisma.knowledgeItem.create({ data });
+        })
+        : await prisma.knowledgeItem.create({ data });
+    await embedKnowledgeItem(item.id, teamId, data.content);
+    return item;
 }
 
 export async function ingestNetjanaSignal(
