@@ -7450,3 +7450,12 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   - **Verified on a fresh local Postgres 16:** diff goes from 10 statements to the 2 HNSW drops.
   - **Owner-owed:** production was not read (the Supabase MCP refused the query). If prod lacks
     `ConnectedMailbox_email_key`, or has Prisma's default index names, prod differs from fresh databases; see the PR.
+- **OPEN-377 (Fixed in code - production had no pgvector HNSW indexes):** found while checking OPEN-376 against production (read-only,
+  run by the owner). `KnowledgeItem_embedding_hnsw_idx` and `AgentMemory_embedding_hnsw_idx` exist in migration
+  `20260908130000` but not in production, where that migration was recorded as `manual-apply`. Everything else OPEN-376 changed matches prod.
+  - **Fix:** migration `20261212000000_vector_hnsw_indexes` (all three trees) creates each index only when it is missing and its
+    `embedding` column is a `vector`. Plain `CREATE INDEX` inside a guarded `DO` block, because `CONCURRENTLY` cannot run in one; production
+    had 1 `KnowledgeItem` row and 0 `AgentMemory` rows, so the build is instant.
+  - **Tested on local Postgres 16 + pgvector:** fresh database (indexes already there, no change); a prod-like database with both
+    indexes dropped (creates them); one with the `embedding` columns dropped (skips, deploy succeeds).
+  - **Owner-owed:** after the deploy, confirm both indexes exist in prod (`pg_indexes`, `indexname LIKE '%hnsw%'`).
