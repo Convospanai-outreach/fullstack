@@ -85,12 +85,13 @@ export async function pollBatch(batchId: string): Promise<{ ready: boolean }> {
     }
 
     const results = await aiService.readMessageBatchResults(batch.providerBatchId, batch.teamId, { taskType: BATCH_TASK_TYPE });
+    // updateMany: a lead deleted while the batch ran has no row left, which must not fail the others.
     for (const line of results) {
         if (line.text !== null) {
             const text = line.text;
             try {
                 const json = JSON.parse(extractJsonBlock(text));
-                await prisma.aiDraftBatchItem.update({
+                await prisma.aiDraftBatchItem.updateMany({
                     where: { customId: line.customId },
                     data: {
                         status: "succeeded",
@@ -99,13 +100,13 @@ export async function pollBatch(batchId: string): Promise<{ ready: boolean }> {
                     },
                 });
             } catch (parseErr: any) {
-                await prisma.aiDraftBatchItem.update({
+                await prisma.aiDraftBatchItem.updateMany({
                     where: { customId: line.customId },
                     data: { status: "failed", error: `Failed to parse draft: ${parseErr?.message ?? "unknown error"}` },
                 });
             }
         } else {
-            await prisma.aiDraftBatchItem.update({
+            await prisma.aiDraftBatchItem.updateMany({
                 where: { customId: line.customId },
                 data: { status: "failed", error: line.resultType },
             });

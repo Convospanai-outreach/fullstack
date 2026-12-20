@@ -5,7 +5,7 @@ const { mockPrisma, mockSubmit, mockIsDone, mockRead } = vi.hoisted(() => ({
         lead: { findMany: vi.fn() },
         campaign: { findUnique: vi.fn() },
         aiDraftBatch: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
-        aiDraftBatchItem: { createMany: vi.fn(), update: vi.fn() },
+        aiDraftBatchItem: { createMany: vi.fn(), updateMany: vi.fn() },
     },
     mockSubmit: vi.fn(),
     mockIsDone: vi.fn(),
@@ -149,11 +149,11 @@ describe("batchDraftService.pollBatch", () => {
 
         expect(result).toEqual({ ready: true });
         expect(mockRead).toHaveBeenCalledWith("msgbatch_123", "team-1", { taskType: "EMAIL_DRAFT_BATCH" });
-        expect(mockPrisma.aiDraftBatchItem.update).toHaveBeenCalledWith({
+        expect(mockPrisma.aiDraftBatchItem.updateMany).toHaveBeenCalledWith({
             where: { customId: "lead-1" },
             data: { status: "succeeded", subject: "Hi", body: "Hello" },
         });
-        expect(mockPrisma.aiDraftBatchItem.update).toHaveBeenCalledWith({
+        expect(mockPrisma.aiDraftBatchItem.updateMany).toHaveBeenCalledWith({
             where: { customId: "lead-2" },
             data: { status: "failed", error: "errored" },
         });
@@ -168,7 +168,7 @@ describe("batchDraftService.pollBatch", () => {
 
         await pollBatch("db-batch-1");
 
-        expect(mockPrisma.aiDraftBatchItem.update).toHaveBeenCalledWith({
+        expect(mockPrisma.aiDraftBatchItem.updateMany).toHaveBeenCalledWith({
             where: { customId: "lead-1" },
             data: { status: "failed", error: expect.stringContaining("Failed to parse draft") },
         });

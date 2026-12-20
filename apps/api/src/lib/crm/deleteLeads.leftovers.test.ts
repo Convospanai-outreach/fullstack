@@ -1,0 +1,62 @@
+/**
+ * What a lead delete erases beyond the rows whose foreign keys would block it. The raw SQL and the real
+ * foreign keys are covered by deleteLeads.db.test.ts.
+ */
+import { describe, expect, it, vi } from "vitest";
+import { deleteLeadsWithRecords, hashContact } from "../../../../../packages/db/leadDeletion";
+
+const consent = { given: true, text: "Email me", at: "2026-12-01T00:00:00.000Z" };
+
+function fakeDb(landingRows: unknown[]) {
+    const models: Record<string, Record<string, ReturnType<typeof vi.fn>>> = {};
+    const model = (name: string) => (models[name] ??= {
+        findMany: vi.fn().mockResolvedValue(name === "lead" ? [{ id: "lead-1", email: " Jane@Example.com ", phone: null, whatsappNumber: null, status: "NEW" }] : []),
+        createMany: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+    });
+    // The first raw query is the row lock, the second finds the landing submissions.
+    const $queryRaw = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(landingRows);
+    const tx = new Proxy({ $queryRaw, $executeRaw: vi.fn() } as Record<string, unknown>, {
+        get: (target, key: string) => target[key] ?? (key === "then" ? undefined : model(key)),
+    });
+    return { db: { $transaction: (run: (t: unknown) => unknown) => run(tx) }, model };
+}
+
+const run = (db: ReturnType<typeof fakeDb>["db"]) => deleteLeadsWithRecords(db as never, "team-1", ["lead-1"], () => false);
+const byLead = { leadId: { in: ["lead-1"] } };
+
+describe("deleteLeadsWithRecords - data with no blocking foreign key", () => {
+    it.each(["aiDraftBatchItem", "verificationLog", "overseerNudge", "task", "dmFlowRun"])("erases %s rows", async (name) => {
+        const { db, model } = fakeDb([]);
+        await run(db);
+        expect(model(name).deleteMany).toHaveBeenCalledWith({ where: byLead });
+    });
+
+    it("blanks meetings, keyword replies and step errors but keeps the rows", async () => {
+        const { db, model } = fakeDb([]);
+        await run(db);
+        expect(model("meeting").updateMany).toHaveBeenCalledWith({ where: byLead, data: { title: "Deleted lead", notes: null } });
+        expect(model("keywordTriggerReply").updateMany).toHaveBeenCalledWith({ where: byLead, data: { personHandle: null, lastError: null, leadId: null } });
+        expect(model("sequenceStepRun").updateMany).toHaveBeenCalledWith({ where: byLead, data: { errorMessage: null } });
+    });
+
+    it("strips a landing submission to its consent answer and a hash of the address", async () => {
+        const { db, model } = fakeDb([{ id: "ll-1", email: "jane@example.com", sessionId: "s-1", rawPayload: { answers: { q: "a" }, consent } }]);
+        await run(db);
+        expect(model("landingLead").update).toHaveBeenCalledWith({
+            where: { id: "ll-1" },
+            data: {
+                name: null, email: null, phone: null, company: null, title: null, ipAddress: null, userAgent: null,
+                socialToken: null, referrer: null,
+                rawPayload: { consent, emailHash: hashContact("team-1", "email", "jane@example.com") },
+            },
+        });
+        expect(model("blindIndex").deleteMany).toHaveBeenCalledWith({ where: { teamId: "team-1", entityType: "LandingLead", entityId: { in: ["ll-1"] } } });
+        expect(model("landingEvent").updateMany).toHaveBeenCalledWith({ where: { teamId: "team-1", sessionId: { in: ["s-1"] } }, data: { ipAddress: null, userAgent: null } });
+    });
+
+    it("leaves nothing of a landing submission that had no consent box", async () => {
+        const { db, model } = fakeDb([{ id: "ll-1", email: "jane@example.com", sessionId: null, rawPayload: null }]);
+        await run(db);
+        expect(model("landingLead").update.mock.calls[0]?.[0].data.rawPayload).toEqual({});
+    });
+});

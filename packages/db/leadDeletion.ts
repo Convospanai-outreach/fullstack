@@ -36,8 +36,46 @@ export async function recordSendAfterDelete(
 }
 
 /**
- * Deletes a team's leads. Every foreign key to Lead is ON DELETE RESTRICT, so each table is dealt with here:
- * sent emails and consent records stay without the lead, everything else is erased.
+ * A landing-page submission has no link to the lead; it is matched by email, the way intake matches it. The row
+ * stays for funnel counts, holding only the visitor's consent answer under a hash of the address. Phone-only
+ * submissions are not matched.
+ */
+async function eraseLandingSubmissions(tx: Prisma.TransactionClient, teamId: string, leadIds: string[], emails: string[]) {
+    if (emails.length === 0) return;
+    // An address another lead still holds is still a contact (removing a duplicate must not touch it).
+    const rows = await tx.$queryRaw<Array<{ id: string; email: string; sessionId: string | null; rawPayload: unknown }>>`
+        SELECT ll."id", lower(trim(ll."email")) AS "email", ll."sessionId", ll."rawPayload" FROM "LandingLead" ll
+        WHERE ll."teamId" = ${teamId} AND lower(trim(ll."email")) = ANY(${emails})
+            AND NOT EXISTS (SELECT 1 FROM "Lead" l WHERE l."teamId" = ll."teamId"
+                AND lower(trim(l."email")) = lower(trim(ll."email")) AND l."id" <> ALL(${leadIds}))`;
+    if (rows.length === 0) return;
+
+    const ids = rows.map((row) => row.id);
+    for (const row of rows) {
+        const consent = (row.rawPayload as { consent?: Prisma.InputJsonValue } | null)?.consent;
+        await tx.landingLead.update({
+            where: { id: row.id },
+            data: {
+                name: null, email: null, phone: null, company: null, title: null, ipAddress: null, userAgent: null,
+                socialToken: null, referrer: null,
+                rawPayload: consent ? { consent, emailHash: hashContact(teamId, "email", row.email) } : {},
+            },
+        });
+    }
+    await tx.blindIndex.deleteMany({ where: { teamId, entityType: "LandingLead", entityId: { in: ids } } });
+    // The queued or finished intake event carries its own copy of the name and address.
+    await tx.$executeRaw`UPDATE "OutboxEvent" SET "payload" = "payload" - 'email' - 'name'
+        WHERE "teamId" = ${teamId} AND "aggregateType" = 'LandingLead' AND "aggregateId" = ANY(${ids})
+            AND jsonb_typeof("payload") = 'object'`;
+    const sessions = rows.flatMap((row) => (row.sessionId ? [row.sessionId] : []));
+    if (sessions.length > 0) {
+        await tx.landingEvent.updateMany({ where: { teamId, sessionId: { in: sessions } }, data: { ipAddress: null, userAgent: null } });
+    }
+}
+
+/**
+ * Deletes a team's leads. Each table holding a lead's data is dealt with here: sent emails, consent records
+ * and landing submissions stay without the person, everything else is erased or blanked.
  *
  * An opted-out lead's address goes on the suppression list first. One with no email cannot be suppressed,
  * so nothing is deleted and its id comes back in `blocked`.
@@ -124,6 +162,18 @@ export async function deleteLeadsWithRecords(
         await tx.meetingCoordinationQueue.deleteMany({ where: byLead });
         await tx.replyTracker.deleteMany({ where: byLead });
         await tx.leadDataSource.deleteMany({ where: byLead });
+
+        // No foreign key, or one that only clears the link: these would keep the person's text otherwise.
+        await tx.aiDraftBatchItem.deleteMany({ where: byLead });
+        await tx.verificationLog.deleteMany({ where: byLead });
+        await tx.overseerNudge.deleteMany({ where: byLead });
+        await tx.task.deleteMany({ where: byLead });
+        await tx.dmFlowRun.deleteMany({ where: byLead });
+        // Kept, blanked: the calendar slot, and the row that stops one comment being answered twice.
+        await tx.meeting.updateMany({ where: byLead, data: { title: "Deleted lead", notes: null } });
+        await tx.keywordTriggerReply.updateMany({ where: byLead, data: { personHandle: null, lastError: null, leadId: null } });
+        await tx.sequenceStepRun.updateMany({ where: byLead, data: { errorMessage: null } });
+        await eraseLandingSubmissions(tx, teamId, leadIds, [...addresses.values()].filter((email): email is string => !!email));
 
         const { count } = await tx.lead.deleteMany({ where: { id: { in: leadIds }, teamId } });
         return { count, blocked: [] };
