@@ -72,7 +72,8 @@ export type JobType =
     | "mailbox_reputation_check"
     | "reply_subsequence_inbound"
     | "reply_subsequence_notice"
-    | "whatsapp_reply_classification";
+    | "whatsapp_reply_classification"
+    | "whatsapp_send";
 
 export interface JobPayload {
     leadId?: string | undefined;

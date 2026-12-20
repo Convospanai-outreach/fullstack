@@ -55,6 +55,7 @@ export async function PUT(req: Request) {
             allowUploads,
             requiresApprovalForCampaign,
             requiresMessageApproval,
+            requiresWhatsAppApproval,
             mcpShareLeadDetails,
             maskAiPersonalData,
             blockedKeywords,
@@ -71,6 +72,7 @@ export async function PUT(req: Request) {
         if (typeof allowUploads === 'boolean') updateData.allowUploads = allowUploads;
         if (typeof requiresApprovalForCampaign === 'boolean') updateData.requiresApprovalForCampaign = requiresApprovalForCampaign;
         if (typeof requiresMessageApproval === 'boolean') updateData.requiresMessageApproval = requiresMessageApproval;
+        if (typeof requiresWhatsAppApproval === 'boolean') updateData.requiresWhatsAppApproval = requiresWhatsAppApproval;
         if (typeof mcpShareLeadDetails === 'boolean') updateData.mcpShareLeadDetails = mcpShareLeadDetails;
         if (typeof maskAiPersonalData === 'boolean') updateData.maskAiPersonalData = maskAiPersonalData;
         if (Array.isArray(blockedKeywords)) updateData.blockedKeywords = blockedKeywords;

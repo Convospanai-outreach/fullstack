@@ -176,7 +176,7 @@ function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; on
             const result = await postJson(scheduledPath, { content: draft, ...(reply.platform === "EMAIL" && scheduleInHours ? { scheduleInHours } : {}) });
             setDraft("");
             setScheduleInHours(0);
-            toast.success(result?.scheduled ? "Reply scheduled" : "Reply sent");
+            toast.success(result?.pendingApproval ? "Sent for approval. It goes out once approved." : result?.scheduled ? "Reply scheduled" : "Reply sent");
             if (result?.scheduled) void refreshSchedule({ scheduled: result });
             mutate();
             onChanged();

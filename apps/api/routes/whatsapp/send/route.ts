@@ -8,6 +8,7 @@ import { withFeatureGuard } from "@/lib/flags/guard";
 import { WhatsAppService } from "@/services/WhatsAppService";
 import { getTeamWabaConfig } from "@/modules/whatsapp/wabaCredentials";
 import { logger } from "@/lib/logger";
+import { holdWhatsAppSend, whatsAppApprovalRequired } from "@/modules/governance/messageApproval";
 import { DO_NOT_CONTACT_MESSAGE, isDoNotContactStatus } from "@/lib/leadOptOut";
 
 export async function POST(req: NextRequest) {
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest) {
         }
 
         // Feature Guard: Strict Execution Check
+        let heldApprovalId: string | null = null;
         await withFeatureGuard("whatsapp_outbound", { teamId: lead.teamId }, async () => {
             // Step 1: Validate Consent (DPDP Act 2023)
             const consentCheck = await ConsentService.validateConsent(leadId);
@@ -80,6 +82,16 @@ export async function POST(req: NextRequest) {
                 throw new Error(`Template Violation: ${templateCheck.reason}`);
             }
 
+            // Team setting (off by default): the message waits for a reviewer, who sends it from the approvals page.
+            if (await whatsAppApprovalRequired(teamId)) {
+                const held = await holdWhatsAppSend({
+                    teamId, userId, leadId, message,
+                    payload: { teamId, leadId, userId, isTemplate: isTemplate === true, ...(body.recipientPhone ? { recipientPhone: String(body.recipientPhone) } : {}) },
+                });
+                if (!held.send && held.held === "approval") { heldApprovalId = held.approvalId; return; }
+                throw new Error("Approval could not be requested for this message.");
+            }
+
             const { onLeadHumanAction } = await import("@/modules/inbox/replySubsequenceService");
             await onLeadHumanAction(teamId, leadId, userId, "manual_reply");
             // Step 3: Send via the team's own WABA credentials.
@@ -92,6 +104,10 @@ export async function POST(req: NextRequest) {
             // Record in Database
             await TemplateGuard.recordMessageSent(leadId, message, isTemplate || false, sent.providerMessageId);
         });
+
+        if (heldApprovalId) {
+            return NextResponse.json({ success: true, status: "pending_approval", approvalId: heldApprovalId });
+        }
 
         return NextResponse.json({
             success: true,

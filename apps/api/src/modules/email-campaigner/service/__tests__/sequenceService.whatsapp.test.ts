@@ -40,11 +40,13 @@ vi.mock("@/modules/whatsapp/wabaCredentials", () => ({
 vi.mock("@/modules/analytics/service/PipelineService", () => ({
     PipelineService: { createTask: vi.fn() },
 }));
+vi.mock("@/modules/governance/messageApproval", () => ({ whatsAppApprovalRequired: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/modules/governance/lawfulBasis", () => ({
     checkSendGate: vi.fn().mockResolvedValue({ allowed: true }),
     NO_LAWFUL_BASIS_REASON: "No consent or proven public source",
 }));
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
+import { whatsAppApprovalRequired } from "@/modules/governance/messageApproval";
 
 import { SequenceService } from "../sequenceService";
 import { WhatsAppService } from "@/services/WhatsAppService";
@@ -140,6 +142,19 @@ describe("SequenceService.executeRun - whatsapp step", () => {
         expect(advanceLeadAfterEmailSent).toHaveBeenCalled();
         expect(result.status).toBe("SENT");
         expect(PipelineService.createTask).not.toHaveBeenCalled();
+    });
+
+    it("hands the free-text step to a person, sending nothing, when the team reviews WhatsApp sends", async () => {
+        (whatsAppApprovalRequired as any).mockResolvedValueOnce(true);
+        mockDb.sequenceStepRun.findUnique.mockResolvedValue(baseRun());
+
+        const result = await SequenceService.executeRun({ runId: "run-1" });
+
+        expect(WhatsAppService.sendMessage).not.toHaveBeenCalled();
+        expect(PipelineService.createTask).toHaveBeenCalledWith(
+            expect.objectContaining({ leadId: "lead-1", sequenceStepRunId: "run-1", description: expect.stringContaining("goes through approval") })
+        );
+        expect(result.status).toBe("AWAITING_MANUAL_REVIEW");
     });
 
     it("falls back to a human task when the team has no WABA configured", async () => {
