@@ -15,6 +15,7 @@ const mockDb: any = vi.hoisted(() => ({
 }));
 const sendEmail = vi.hoisted(() => vi.fn());
 
+vi.mock("@/modules/governance/messageApproval", () => ({ whatsAppApprovalRequired: vi.fn().mockResolvedValue(false), holdWhatsAppSend: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
 vi.mock("@/modules/email-campaigner", () => ({ emailService: { sendEmail } }));
 vi.mock("../googleMailboxService", () => ({ assertMailboxCanSend: vi.fn(), isSuppressed: vi.fn() }));

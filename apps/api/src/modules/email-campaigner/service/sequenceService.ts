@@ -6,6 +6,7 @@ import { advanceLeadAfterEmailSent } from "@/lib/crm/leadStageTransitions";
 import { WhatsAppService } from "@/services/WhatsAppService";
 import { ConsentService } from "@/modules/whatsapp/ConsentService";
 import { TemplateGuard } from "@/modules/whatsapp/TemplateGuard";
+import { whatsAppApprovalRequired } from "@/modules/governance/messageApproval";
 import { getTeamWabaConfig } from "@/modules/whatsapp/wabaCredentials";
 import { checkTemplate, templateValues, whatsappRecipient } from "@/modules/whatsapp/whatsappTemplates";
 import { resolveMessageTokens, type MissingToken } from "./messageTokens";
@@ -801,7 +802,10 @@ export class SequenceService {
         // No per-team WABA configured, or this send requires a pre-approved template
         // (first contact / outside the 24h window) which we don't manage automatically -
         // both cases fall back to a human rep sending the message manually.
-        if (!wabaConfig || validation.requiresTemplate) {
+        // A team that reviews WhatsApp sends gets the same hand-off: the rep sends it from the Inbox or the lead,
+        // where the send goes through approval.
+        const needsApproval = await whatsAppApprovalRequired(run.teamId);
+        if (!wabaConfig || validation.requiresTemplate || needsApproval) {
             const assigneeId = await manualStepAssignee(run.teamId, run.enrollment?.campaign?.ownerId);
             if (assigneeId) {
                 const { PipelineService } = await import("@/modules/analytics/service/PipelineService");
@@ -812,6 +816,8 @@ export class SequenceService {
                     title: `Send WhatsApp message to ${lead.name || lead.email || lead.phone}`,
                     description: !wabaConfig
                         ? `WhatsApp isn't automated for this team yet. Suggested message:\n\n${message}`
+                        : needsApproval && !validation.requiresTemplate
+                        ? `Your team reviews WhatsApp messages before they go out. Send this from the lead or the Inbox so it goes through approval. Suggested message:\n\n${message}`
                         : `This message requires an approved WhatsApp template (${validation.reason}). Suggested message:\n\n${message}`,
                     priority: "MEDIUM",
                     sequenceStepRunId: run.id,
