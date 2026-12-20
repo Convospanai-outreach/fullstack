@@ -57,7 +57,7 @@ async function eraseLandingSubmissions(tx: Prisma.TransactionClient, teamId: str
             where: { id: row.id },
             data: {
                 name: null, email: null, phone: null, company: null, title: null, ipAddress: null, userAgent: null,
-                socialToken: null, referrer: null,
+                socialToken: null, referrer: null, whatsappConsent: null,
                 rawPayload: consent ? { consent, emailHash: hashContact(teamId, "email", row.email) } : {},
             },
         });
@@ -168,12 +168,15 @@ export async function deleteLeadsWithRecords(
         await tx.verificationLog.deleteMany({ where: byLead });
         await tx.overseerNudge.deleteMany({ where: byLead });
         await tx.task.deleteMany({ where: byLead });
+        await tx.dmFlowRun.deleteMany({ where: byLead }); // keyed by the person's social id
         // Held or queued messages for the lead, drafts included.
         await tx.approvalRequest.deleteMany({ where: { teamId, entityType: "Lead", entityId: { in: leadIds } } });
-        // Kept, blanked: the calendar slot, and the rows that stop one comment being answered twice.
-        await tx.dmFlowRun.updateMany({ where: byLead, data: { leadId: null, status: "STOPPED", awaitingAnswer: false, waitingSince: null } });
+        // Kept, blanked: the calendar slot, and the row that stops one comment being answered twice.
         await tx.meeting.updateMany({ where: byLead, data: { title: "Deleted lead", notes: null } });
-        await tx.keywordTriggerReply.updateMany({ where: byLead, data: { personHandle: null, lastError: null, leadId: null } });
+        // Anything still queued is dropped first, while the rows can still be found by lead.
+        await tx.keywordTriggerReply.updateMany({ where: { ...byLead, status: "PENDING" }, data: { status: "SKIPPED" } });
+        await tx.keywordTriggerReply.updateMany({ where: { ...byLead, publicStatus: "PENDING" }, data: { publicStatus: "SKIPPED" } });
+        await tx.keywordTriggerReply.updateMany({ where: byLead, data: { personKey: "", personHandle: null, lastError: null, leadId: null } });
         await tx.sequenceStepRun.updateMany({ where: byLead, data: { errorMessage: null } });
         await eraseLandingSubmissions(tx, teamId, leadIds, [...addresses.values()].filter((email): email is string => !!email));
 

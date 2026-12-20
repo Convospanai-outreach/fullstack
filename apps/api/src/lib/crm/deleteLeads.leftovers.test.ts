@@ -25,7 +25,7 @@ const run = (db: ReturnType<typeof fakeDb>["db"]) => deleteLeadsWithRecords(db a
 const byLead = { leadId: { in: ["lead-1"] } };
 
 describe("deleteLeadsWithRecords - data with no blocking foreign key", () => {
-    it.each(["aiDraftBatchItem", "verificationLog", "overseerNudge", "task"])("erases %s rows", async (name) => {
+    it.each(["aiDraftBatchItem", "verificationLog", "overseerNudge", "task", "dmFlowRun"])("erases %s rows", async (name) => {
         const { db, model } = fakeDb([]);
         await run(db);
         expect(model(name).deleteMany).toHaveBeenCalledWith({ where: byLead });
@@ -35,15 +35,15 @@ describe("deleteLeadsWithRecords - data with no blocking foreign key", () => {
         const { db, model } = fakeDb([]);
         await run(db);
         expect(model("meeting").updateMany).toHaveBeenCalledWith({ where: byLead, data: { title: "Deleted lead", notes: null } });
-        expect(model("keywordTriggerReply").updateMany).toHaveBeenCalledWith({ where: byLead, data: { personHandle: null, lastError: null, leadId: null } });
+        expect(model("keywordTriggerReply").updateMany).toHaveBeenCalledWith({ where: byLead, data: { personKey: "", personHandle: null, lastError: null, leadId: null } });
         expect(model("sequenceStepRun").updateMany).toHaveBeenCalledWith({ where: byLead, data: { errorMessage: null } });
     });
 
-    it("stops a DM flow without forgetting it ran, and erases held messages", async () => {
+    it("does not send a queued keyword reply, and erases held messages", async () => {
         const { db, model } = fakeDb([]);
         await run(db);
-        expect(model("dmFlowRun").updateMany).toHaveBeenCalledWith({ where: byLead, data: { leadId: null, status: "STOPPED", awaitingAnswer: false, waitingSince: null } });
-        expect(model("dmFlowRun").deleteMany).not.toHaveBeenCalled();
+        expect(model("keywordTriggerReply").updateMany).toHaveBeenCalledWith({ where: { ...byLead, status: "PENDING" }, data: { status: "SKIPPED" } });
+        expect(model("keywordTriggerReply").updateMany).toHaveBeenCalledWith({ where: { ...byLead, publicStatus: "PENDING" }, data: { publicStatus: "SKIPPED" } });
         expect(model("approvalRequest").deleteMany).toHaveBeenCalledWith({ where: { teamId: "team-1", entityType: "Lead", entityId: { in: ["lead-1"] } } });
     });
 
@@ -54,7 +54,7 @@ describe("deleteLeadsWithRecords - data with no blocking foreign key", () => {
             where: { id: "ll-1" },
             data: {
                 name: null, email: null, phone: null, company: null, title: null, ipAddress: null, userAgent: null,
-                socialToken: null, referrer: null,
+                socialToken: null, referrer: null, whatsappConsent: null,
                 rawPayload: { consent, emailHash: hashContact("team-1", "email", "jane@example.com") },
             },
         });
