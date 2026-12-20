@@ -7459,3 +7459,14 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   - **Tested on local Postgres 16 + pgvector:** fresh database (indexes already there, no change); a prod-like database with both
     indexes dropped (creates them); one with the `embedding` columns dropped (skips, deploy succeeds).
   - **Owner-owed:** after the deploy, confirm both indexes exist in prod (`pg_indexes`, `indexname LIKE '%hnsw%'`).
+- **OPEN-378 (Fixed in code - production's vector columns never existed; semantic search was silently keyword-only):** found when the
+  owner checked production after OPEN-377 merged (read-only). `KnowledgeItem.embedding` is still the old `text` column and `AgentMemory` has no
+  `embedding` column, because `20260908130000_add_vector_embeddings` was recorded as `manual-apply` and never ran there. So OPEN-377's guarded
+  migration correctly skipped, and `vectorStore.search` (`embedding <=> $1::vector`) fails and falls back to keyword search; `AgentMemory` embedding writes fail (caught).
+  - **Fix:** migration `20261220000000_vector_columns_repair` (all three trees). Converts `KnowledgeItem.embedding` to `vector(1536)`
+    keeping values that are 1536-dimension literals (NULL otherwise), adds `AgentMemory.embedding vector(1536)`, then creates the two HNSW indexes.
+    Guarded, so a no-op where the columns are already vectors; skips if pgvector is unavailable instead of failing the deploy.
+  - **Tested on local Postgres 16 + pgvector:** fresh database (unchanged); a prod-like one with a `text` column holding a valid vector, junk, a
+    wrong-dimension vector and NULL (valid kept, rest NULL), the new column and both indexes created, re-run a no-op, `<=>` and `SET embedding = $1::vector` work.
+  - **Owner-owed after deploy:** run `npx tsx src/scripts/backfill-knowledge-embeddings.ts` from apps/api so rows nulled by the conversion get embedded
+    (prod had 1 `KnowledgeItem`, 0 `AgentMemory`); then re-check `pg_indexes` for `%hnsw%` and the column types.
