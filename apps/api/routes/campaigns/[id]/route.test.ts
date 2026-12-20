@@ -12,7 +12,7 @@ vi.mock("@/lib/permissions", () => ({
 
 vi.mock("@/lib/db", () => ({
     prisma: {
-        campaign: { findFirst: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
+        campaign: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
         organizationPolicy: { findUnique: vi.fn() },
         approvalRequest: { findFirst: vi.fn() },
     },
@@ -99,6 +99,17 @@ describe("PATCH /api/campaigns/[id]", () => {
         const response = await PATCH(patchRequest({ status: "active", draftGenerationMode: "BATCH" }), { params: Promise.resolve({ id: "campaign-1" }) });
 
         expect(response.status).toBe(403);
+        expect(prisma.campaign.update).not.toHaveBeenCalled();
+    });
+
+    it("does not put a started campaign back into draft", async () => {
+        (prisma.campaign.findFirst as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", status: "draft", leadList: [] });
+        (prisma.campaign.updateMany as any).mockResolvedValue({ count: 0 });
+
+        const response = await PATCH(patchRequest({ status: "draft" }), { params: Promise.resolve({ id: "campaign-1" }) });
+
+        expect(response.status).toBe(409);
+        expect(prisma.campaign.updateMany).toHaveBeenCalledWith({ where: { id: "campaign-1", status: "draft" }, data: { status: "draft" } });
         expect(prisma.campaign.update).not.toHaveBeenCalled();
     });
 
