@@ -13,6 +13,7 @@ const seen = (minutesAgo: number) => ({ lastSeenAt: new Date(Date.now() - minute
 
 describe("GET /health worker check", () => {
     beforeEach(() => {
+        vi.unstubAllEnvs();
         vi.stubEnv("BETA_SKIP_HARDWARE_VERIFY", "true");
         db.$queryRaw.mockResolvedValue([1]);
     });
@@ -37,5 +38,16 @@ describe("GET /health worker check", () => {
     ])("stays healthy when %s", async (_case, arrange) => {
         arrange();
         expect((await check()).body).toMatchObject({ status: "healthy", checks: { worker: "unknown" } });
+    });
+
+    it.each([
+        ["no worker has ever run", () => db.serviceHeartbeat.findUnique.mockResolvedValue(null)],
+        ["the heartbeat cannot be read", () => db.serviceHeartbeat.findUnique.mockRejectedValue(new Error("no table"))],
+    ])("reports degraded, still 200, in production when %s", async (_case, arrange) => {
+        vi.stubEnv("NODE_ENV", "production");
+        arrange();
+        const { code, body } = await check();
+        expect(code).toBe(200);
+        expect(body).toMatchObject({ status: "degraded", checks: { worker: "unknown" } });
     });
 });
