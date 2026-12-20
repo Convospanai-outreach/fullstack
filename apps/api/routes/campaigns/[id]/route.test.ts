@@ -13,6 +13,8 @@ vi.mock("@/lib/permissions", () => ({
 vi.mock("@/lib/db", () => ({
     prisma: {
         campaign: { findFirst: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
+        organizationPolicy: { findUnique: vi.fn() },
+        approvalRequest: { findFirst: vi.fn() },
     },
 }));
 
@@ -73,6 +75,31 @@ describe("PATCH /api/campaigns/[id]", () => {
         expect(response.status).toBe(409);
         expect(checkPlacementGate).toHaveBeenCalledWith("team-a", "campaign-1");
         expect(CampaignService.startCampaign).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["no policy row", null, null, 200],
+        ["approval required and none granted", { requiresApprovalForCampaign: true }, null, 403],
+        ["approval required and granted", { requiresApprovalForCampaign: true }, { id: "a-1", status: "APPROVED" }, 200],
+    ])("applies the team's start approval policy: %s", async (_name, policy, approval, status) => {
+        (prisma.organizationPolicy.findUnique as any).mockResolvedValue(policy);
+        (prisma.approvalRequest.findFirst as any).mockResolvedValue(approval);
+
+        const response = await PATCH(patchRequest({ status: "active" }), { params: Promise.resolve({ id: "campaign-1" }) });
+
+        expect(response.status).toBe(status);
+        expect(CampaignService.startCampaign).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    });
+
+    it("does not change the draft mode when the start is refused", async () => {
+        (prisma.campaign.findFirst as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", status: "draft", leadList: [] });
+        (prisma.organizationPolicy.findUnique as any).mockResolvedValue({ requiresApprovalForCampaign: true });
+        (prisma.approvalRequest.findFirst as any).mockResolvedValue(null);
+
+        const response = await PATCH(patchRequest({ status: "active", draftGenerationMode: "BATCH" }), { params: Promise.resolve({ id: "campaign-1" }) });
+
+        expect(response.status).toBe(403);
+        expect(prisma.campaign.update).not.toHaveBeenCalled();
     });
 
     it("returns 404 for a campaign that doesn't belong to the caller's team", async () => {
