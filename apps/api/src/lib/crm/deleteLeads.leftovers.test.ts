@@ -74,6 +74,7 @@ describe("deleteLeadsWithRecords - data with no blocking foreign key", () => {
         expect(statements).toContain(`"payload" ->> 'leadId'`);
         expect(statements).toContain('DELETE FROM "Job"');
         expect(statements).toContain("'precomputedDraft'");
+        expect(statements).toContain("- 'subject' - 'body'");
         expect(statements).toContain("'fbc'");
         expect(model("outboxEvent").deleteMany).toHaveBeenCalledWith({ where: { teamId: "team-1", eventType: "LANDING_META_LEAD_CAPI", aggregateId: { in: ["ll-1"] } } });
     });

@@ -91,7 +91,7 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
         const event = { teamId, campaignId: landing.campaign, landingPageId: landing.page, ipAddress: "192.0.2.1" };
         const submit = await prisma.landingEvent.create({ data: { ...event, sessionId: "s-1", eventName: "form_submit", eventData: { leadId: landing.lead } } });
         const anchor = await prisma.landingEvent.create({ data: { ...event, sessionId: "s-1", eventName: "cta_click", eventData: { cta: "anchor", note: "Jane" } } });
-        const send = (status: string) => prisma.job.create({ data: { teamId, type: "email_sending", status, payload: { leadId: id, precomputedDraft: { body: "Hello Jane" } } } });
+        const send = (status: string) => prisma.job.create({ data: { teamId, type: "email_sending", status, payload: { leadId: id, precomputedDraft: { body: "Hello Jane" }, subject: "Hi Jane", body: "Hello Jane" } } });
         const [waiting, done] = [await send("queued"), await send("completed")];
 
         const { id: requesterId } = await prisma.user.create({ data: { id: `${run}-user`, email: `${run}@example.com` } });

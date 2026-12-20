@@ -194,7 +194,7 @@ export async function deleteLeadsWithRecords(
         // Send jobs: drop the waiting ones, and take the written email out of the rest.
         await tx.$executeRaw`DELETE FROM "Job" WHERE "teamId" = ${teamId} AND "type" = 'email_sending'
             AND "status" IN ('queued', 'pending') AND "payload" ->> 'leadId' = ANY(${leadIds})`;
-        await tx.$executeRaw`UPDATE "Job" SET "payload" = "payload" - 'precomputedDraft' - 'savedDraft' - 'enrichmentData' - 'context'
+        await tx.$executeRaw`UPDATE "Job" SET "payload" = "payload" - 'precomputedDraft' - 'savedDraft' - 'enrichmentData' - 'context' - 'subject' - 'body'
             WHERE "teamId" = ${teamId} AND "type" = 'email_sending' AND "payload" ->> 'leadId' = ANY(${leadIds})`;
         await eraseLandingSubmissions(tx, teamId, leadIds, [...addresses.values()].filter((email): email is string => !!email));
 
