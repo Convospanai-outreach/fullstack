@@ -637,6 +637,18 @@ describe("AIService.getRagEmbedding - embeddings-only key", () => {
         expect(llmCtorOptions.openai.apiKey).toBe("team-key");
     });
 
+    it("is used rather than the platform's text key", async () => {
+        vi.stubEnv("OPENAI_API_KEY", "platform-key");
+        await aiService.getRagEmbedding("hello", "team-1");
+        expect(llmCtorOptions.openai.apiKey).toBe("embed-key");
+    });
+
+    it("asks for vectors that fit the columns, whichever 3rd-generation model is set", async () => {
+        vi.stubEnv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-large");
+        await aiService.getRagEmbedding("hello", "team-1");
+        expect(mockOpenAIEmbeddingsCreate).toHaveBeenCalledWith(expect.objectContaining({ dimensions: 1536 }));
+    });
+
     it("does not make OpenAI a text provider", async () => {
         expect((await loadTeamProviders("team-1")).openai).toBeUndefined();
     });

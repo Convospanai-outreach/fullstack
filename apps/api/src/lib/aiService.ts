@@ -1025,6 +1025,8 @@ export class AIService {
             const response = await client.embeddings.create({
                 model,
                 input: safeText,
+                // The vector columns hold 1536 numbers; the large model returns 3072 unless asked.
+                ...(model.startsWith("text-embedding-3") ? { dimensions: 1536 } : {}),
                 ...observability,
             });
             const tokensIn = response.usage?.prompt_tokens || estimatedTokensIn;
@@ -1154,7 +1156,9 @@ export class AIService {
     async getRagEmbedding(text: string, teamId?: string, actorId?: string): Promise<number[]> {
         const providers = await loadTeamProviders(teamId);
         // Kept apart from OPENAI_API_KEY, which would also move text tasks to OpenAI.
-        const key = providers.openai?.apiKey || process.env["EMBEDDINGS_OPENAI_API_KEY"];
+        const configured = providers.openai?.apiKey;
+        const teamKey = configured !== process.env["OPENAI_API_KEY"] ? configured : undefined;
+        const key = teamKey || process.env["EMBEDDINGS_OPENAI_API_KEY"] || configured;
         if (!key) {
             throw new Error("RAG embeddings require a configured OpenAI API key for consistent vector dimensionality.");
         }
