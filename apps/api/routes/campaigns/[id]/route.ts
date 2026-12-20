@@ -66,16 +66,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         const parsed = await parseBody(req, patchCampaignSchema);
         if (!parsed.ok) return parsed.response;
         const body = parsed.data;
-        if (body.draftGenerationMode !== undefined) {
-            // BATCH submits once the enrichment counter seeded at campaign start reaches 0, so the mode
-            // can't change after start without stranding in-flight leads.
-            if (campaign.status !== "draft") {
-                throw new APIError("Draft generation mode can only be changed before the campaign starts", 409, "CONFLICT");
-            }
-            // Applied first so a combined { status: "active", draftGenerationMode } request starts with the new mode.
-            await prisma.campaign.update({ where: { id }, data: { draftGenerationMode: body.draftGenerationMode } });
+        const starting = body.action === "start" || body.status === "active";
+        // BATCH submits once the enrichment counter seeded at campaign start reaches 0, so the mode
+        // can't change after start without stranding in-flight leads.
+        if (body.draftGenerationMode !== undefined && campaign.status !== "draft") {
+            throw new APIError("Draft generation mode can only be changed before the campaign starts", 409, "CONFLICT");
         }
-        if (body.action === "start" || body.status === "active") {
+        // Every check that can refuse a start runs before anything is written.
+        if (starting) {
             if (!(await hasSendingChannel(teamId))) {
                 return NextResponse.json(NO_SENDING_CHANNEL_BODY, { status: 409 });
             }
@@ -84,6 +82,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             if (await campaignStartNeedsApproval(teamId, id)) {
                 return NextResponse.json({ error: "APPROVAL_REQUIRED" }, { status: 403 });
             }
+        }
+        // Applied first so a combined { status: "active", draftGenerationMode } request starts with the new mode.
+        if (body.draftGenerationMode !== undefined) {
+            await prisma.campaign.update({ where: { id }, data: { draftGenerationMode: body.draftGenerationMode } });
+        }
+        if (starting) {
             await CampaignService.startCampaign(id);
         } else if (body.action === "pause" || body.status === "paused") {
             await CampaignService.pauseCampaign(id);

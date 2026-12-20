@@ -91,6 +91,17 @@ describe("PATCH /api/campaigns/[id]", () => {
         expect(CampaignService.startCampaign).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
     });
 
+    it("does not change the draft mode when the start is refused", async () => {
+        (prisma.campaign.findFirst as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", status: "draft", leadList: [] });
+        (prisma.organizationPolicy.findUnique as any).mockResolvedValue({ requiresApprovalForCampaign: true });
+        (prisma.approvalRequest.findFirst as any).mockResolvedValue(null);
+
+        const response = await PATCH(patchRequest({ status: "active", draftGenerationMode: "BATCH" }), { params: Promise.resolve({ id: "campaign-1" }) });
+
+        expect(response.status).toBe(403);
+        expect(prisma.campaign.update).not.toHaveBeenCalled();
+    });
+
     it("returns 404 for a campaign that doesn't belong to the caller's team", async () => {
         (prisma.campaign.findFirst as any).mockResolvedValue(null);
 
