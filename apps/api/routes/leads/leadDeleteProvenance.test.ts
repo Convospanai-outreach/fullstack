@@ -56,7 +56,8 @@ const { db, mockPrisma, CHILDREN, TABLES, locks } = vi.hoisted(() => {
         return [];
     };
     // Stands in for the one statement that scrubs kept events; deleteLeads.db.test.ts runs the real SQL.
-    mockPrisma.$executeRaw = async (_sql: TemplateStringsArray, emailIds: string[], leadIds: string[]) => {
+    mockPrisma.$executeRaw = async (sql: TemplateStringsArray, emailIds: string[], leadIds: string[]) => {
+        if (!sql.join("?").includes('"EmailEvent"')) return 0;
         for (const event of db.emailEvent!) {
             if (event.type === "UNSUBSCRIBE_TOKEN" || !event.payload || !(emailIds.includes(event.emailId) || leadIds.includes(event.leadId))) continue;
             const { recipient: _recipient, ...rest } = event.payload;

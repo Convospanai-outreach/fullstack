@@ -15,10 +15,12 @@ function fakeDb(landingRows: unknown[]) {
     });
     // The first raw query is the row lock, the second finds the landing submissions.
     const $queryRaw = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(landingRows);
-    const tx = new Proxy({ $queryRaw, $executeRaw: vi.fn() } as Record<string, unknown>, {
+    const $executeRaw = vi.fn();
+    const tx = new Proxy({ $queryRaw, $executeRaw } as Record<string, unknown>, {
         get: (target, key: string) => target[key] ?? (key === "then" ? undefined : model(key)),
     });
-    return { db: { $transaction: (run: (t: unknown) => unknown) => run(tx) }, model };
+    const sql = () => $executeRaw.mock.calls.map(([strings]) => (strings as TemplateStringsArray).join("?"));
+    return { db: { $transaction: (run: (t: unknown) => unknown) => run(tx) }, model, sql };
 }
 
 const run = (db: ReturnType<typeof fakeDb>["db"]) => deleteLeadsWithRecords(db as never, "team-1", ["lead-1"], () => false);
@@ -35,7 +37,7 @@ describe("deleteLeadsWithRecords - data with no blocking foreign key", () => {
         const { db, model } = fakeDb([]);
         await run(db);
         expect(model("meeting").updateMany).toHaveBeenCalledWith({ where: byLead, data: { title: "Deleted lead", notes: null } });
-        expect(model("keywordTriggerReply").updateMany).toHaveBeenCalledWith({ where: byLead, data: { personKey: "", personHandle: null, lastError: null, leadId: null } });
+        expect(model("keywordTriggerReply").updateMany).toHaveBeenCalledWith({ where: byLead, data: { personKey: "", personHandle: null, commentId: null, messageId: null, lastError: null, leadId: null } });
         expect(model("sequenceStepRun").updateMany).toHaveBeenCalledWith({ where: byLead, data: { errorMessage: null } });
     });
 
@@ -59,7 +61,18 @@ describe("deleteLeadsWithRecords - data with no blocking foreign key", () => {
             },
         });
         expect(model("blindIndex").deleteMany).toHaveBeenCalledWith({ where: { teamId: "team-1", entityType: "LandingLead", entityId: { in: ["ll-1"] } } });
-        expect(model("landingEvent").updateMany).toHaveBeenCalledWith({ where: { teamId: "team-1", sessionId: { in: ["s-1"] } }, data: { ipAddress: null, userAgent: null } });
+    });
+
+    // The statements themselves run against Postgres in deleteLeads.db.test.ts.
+    it("cleans the copies held in events and jobs", async () => {
+        const { db, model, sql } = fakeDb([{ id: "ll-1", email: "jane@example.com", sessionId: "s-1", rawPayload: null }]);
+        await run(db);
+        const statements = sql().join("\n");
+        expect(statements).toContain('UPDATE "LandingEvent"');
+        expect(statements).toContain('DELETE FROM "Job"');
+        expect(statements).toContain("'precomputedDraft'");
+        expect(statements).toContain("'fbc'");
+        expect(model("outboxEvent").deleteMany).toHaveBeenCalledWith({ where: { teamId: "team-1", eventType: "LANDING_META_LEAD_CAPI", aggregateId: { in: ["ll-1"] } } });
     });
 
     it("leaves nothing of a landing submission that had no consent box", async () => {

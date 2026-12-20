@@ -35,6 +35,8 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
     afterAll(async () => {
         if (!prisma) return;
         await prisma.meeting.deleteMany({ where: { teamId } });
+        await prisma.job.deleteMany({ where: { teamId } });
+        await prisma.landingEvent.deleteMany({ where: { teamId } });
         await prisma.outboxEvent.deleteMany({ where: { teamId } });
         await prisma.landingLead.deleteMany({ where: { teamId } });
         await prisma.landingPage.deleteMany({ where: { teamId } });
@@ -84,8 +86,18 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
         await prisma.landingLead.create({ data: { id: landing.lead, teamId, campaignId: landing.campaign, landingPageId: landing.page, email: " Form@Example.com", name: "Jane", sessionId: "s-1", rawPayload: { answers: { q: "a" }, consent: { given: true } } } });
         await prisma.outboxEvent.create({ data: { teamId, eventType: "LANDING_LEAD_CREATED", aggregateType: "LandingLead", aggregateId: landing.lead, idempotencyKey: `${run}-outbox`, payload: { email: "form@example.com", name: "Jane", slug: "x" } } });
 
+        const event = { teamId, campaignId: landing.campaign, landingPageId: landing.page, ipAddress: "192.0.2.1" };
+        const submit = await prisma.landingEvent.create({ data: { ...event, sessionId: "s-1", eventName: "form_submit", eventData: { leadId: landing.lead } } });
+        const anchor = await prisma.landingEvent.create({ data: { ...event, sessionId: "s-1", eventName: "cta_click", eventData: { cta: "anchor", note: "Jane" } } });
+        const send = (status: string) => prisma.job.create({ data: { teamId, type: "email_sending", status, payload: { leadId: id, precomputedDraft: { body: "Hello Jane" } } } });
+        const [waiting, done] = [await send("queued"), await send("completed")];
+
         await expect(deleteLeads(teamId, [id])).resolves.toEqual({ count: 1 });
 
+        expect(await prisma.landingEvent.findUniqueOrThrow({ where: { id: submit.id } })).toMatchObject({ ipAddress: null, eventData: null });
+        expect((await prisma.landingEvent.findUniqueOrThrow({ where: { id: anchor.id } })).eventData).toEqual({ cta: "anchor" });
+        expect(await prisma.job.findUnique({ where: { id: waiting.id } })).toBeNull();
+        expect((await prisma.job.findUniqueOrThrow({ where: { id: done.id } })).payload).toEqual({ leadId: id });
         expect(await prisma.meeting.findUniqueOrThrow({ where: { id: meeting.id } })).toMatchObject({ leadId: null, title: "Deleted lead", notes: null });
         expect(await prisma.landingLead.findUniqueOrThrow({ where: { id: landing.lead } })).toMatchObject({ email: null, name: null, rawPayload: { consent: { given: true }, emailHash: hashContact(teamId, "email", "form@example.com") } });
         expect((await prisma.outboxEvent.findUniqueOrThrow({ where: { idempotencyKey: `${run}-outbox` } })).payload).toEqual({ slug: "x" });

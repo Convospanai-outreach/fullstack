@@ -67,9 +67,20 @@ async function eraseLandingSubmissions(tx: Prisma.TransactionClient, teamId: str
     await tx.$executeRaw`UPDATE "OutboxEvent" SET "payload" = "payload" - 'email' - 'name'
         WHERE "teamId" = ${teamId} AND "aggregateType" = 'LandingLead' AND "aggregateId" = ANY(${ids})
             AND jsonb_typeof("payload") = 'object'`;
+    // The Meta conversion event carries the visitor's cookies and page address.
+    await tx.outboxEvent.deleteMany({ where: { teamId, eventType: "LANDING_META_LEAD_CAPI", aggregateId: { in: ids } } });
+    await tx.$executeRaw`DELETE FROM "Job" WHERE "teamId" = ${teamId} AND "type" = 'meta_capi_lead'
+        AND "status" IN ('queued', 'pending') AND "payload" ->> 'landingLeadId' = ANY(${ids})`;
+    await tx.$executeRaw`UPDATE "Job" SET "payload" = "payload" - 'fbc' - 'fbp' - 'eventSourceUrl'
+        WHERE "teamId" = ${teamId} AND "type" = 'meta_capi_lead' AND "payload" ->> 'landingLeadId' = ANY(${ids})`;
+    // A session another submission still stands on is left alone. The fixed "anchor" click stays for the funnel report.
     const sessions = rows.flatMap((row) => (row.sessionId ? [row.sessionId] : []));
     if (sessions.length > 0) {
-        await tx.landingEvent.updateMany({ where: { teamId, sessionId: { in: sessions } }, data: { ipAddress: null, userAgent: null } });
+        await tx.$executeRaw`UPDATE "LandingEvent" e SET "ipAddress" = NULL, "userAgent" = NULL,
+                "eventData" = CASE WHEN e."eventData" ->> 'cta' = 'anchor' THEN '{"cta":"anchor"}'::jsonb END
+            WHERE e."teamId" = ${teamId} AND e."sessionId" = ANY(${sessions})
+                AND NOT EXISTS (SELECT 1 FROM "LandingLead" o WHERE o."teamId" = e."teamId" AND o."sessionId" = e."sessionId"
+                    AND o."id" <> ALL(${ids}) AND (o."email" IS NOT NULL OR o."phone" IS NOT NULL))`;
     }
 }
 
@@ -176,8 +187,13 @@ export async function deleteLeadsWithRecords(
         // Anything still queued is dropped first, while the rows can still be found by lead.
         await tx.keywordTriggerReply.updateMany({ where: { ...byLead, status: "PENDING" }, data: { status: "SKIPPED" } });
         await tx.keywordTriggerReply.updateMany({ where: { ...byLead, publicStatus: "PENDING" }, data: { publicStatus: "SKIPPED" } });
-        await tx.keywordTriggerReply.updateMany({ where: byLead, data: { personKey: "", personHandle: null, lastError: null, leadId: null } });
+        await tx.keywordTriggerReply.updateMany({ where: byLead, data: { personKey: "", personHandle: null, commentId: null, messageId: null, lastError: null, leadId: null } });
         await tx.sequenceStepRun.updateMany({ where: byLead, data: { errorMessage: null } });
+        // Send jobs: drop the waiting ones, and take the written email out of the rest.
+        await tx.$executeRaw`DELETE FROM "Job" WHERE "teamId" = ${teamId} AND "type" = 'email_sending'
+            AND "status" IN ('queued', 'pending') AND "payload" ->> 'leadId' = ANY(${leadIds})`;
+        await tx.$executeRaw`UPDATE "Job" SET "payload" = "payload" - 'precomputedDraft' - 'savedDraft' - 'enrichmentData' - 'context'
+            WHERE "teamId" = ${teamId} AND "type" = 'email_sending' AND "payload" ->> 'leadId' = ANY(${leadIds})`;
         await eraseLandingSubmissions(tx, teamId, leadIds, [...addresses.values()].filter((email): email is string => !!email));
 
         const { count } = await tx.lead.deleteMany({ where: { id: { in: leadIds }, teamId } });
