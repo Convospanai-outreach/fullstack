@@ -34,6 +34,15 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
 
     afterAll(async () => {
         if (!prisma) return;
+        await prisma.approvalRequest.deleteMany({ where: { teamId } });
+        await prisma.user.deleteMany({ where: { id: `${run}-user` } });
+        await prisma.meeting.deleteMany({ where: { teamId } });
+        await prisma.job.deleteMany({ where: { teamId } });
+        await prisma.landingEvent.deleteMany({ where: { teamId } });
+        await prisma.outboxEvent.deleteMany({ where: { teamId } });
+        await prisma.landingLead.deleteMany({ where: { teamId } });
+        await prisma.landingPage.deleteMany({ where: { teamId } });
+        await prisma.landingCampaign.deleteMany({ where: { teamId } });
         await prisma.emailEvent.deleteMany({ where: { teamId } });
         await prisma.email.deleteMany({ where: { campaignId: ids.campaign } });
         await prisma.consentLedger.deleteMany({ where: { OR: [{ teamId }, { leadId: ids.lead }] } });
@@ -67,6 +76,39 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
             ["PHONE", null, null, hashContact(teamId, "phone", "+10000000001")],
             ["WHATSAPP", null, null, hashContact(teamId, "phone", "+10000000009")],
         ]);
+    }, 60_000);
+
+    it("erases what is left behind: meeting notes, tasks and the landing submission", async () => {
+        const { deleteLeads } = await import("./deleteLeads");
+        const landing = { campaign: `${run}-landing-campaign`, page: `${run}-landing-page`, lead: `${run}-landing-lead` };
+        const { id } = await prisma.lead.create({ data: { teamId, email: "form@example.com" } });
+        const meeting = await prisma.meeting.create({ data: { teamId, leadId: id, title: "Call with Jane", notes: "Jane's notes", startTime: new Date(), endTime: new Date() } });
+        await prisma.landingCampaign.create({ data: { id: landing.campaign, teamId, name: "Landing", prompt: "test" } });
+        await prisma.landingPage.create({ data: { id: landing.page, teamId, campaignId: landing.campaign, slug: landing.page, renderedJson: {} } });
+        await prisma.landingLead.create({ data: { id: landing.lead, teamId, campaignId: landing.campaign, landingPageId: landing.page, email: " Form@Example.com", name: "Jane", sessionId: "s-1", rawPayload: { answers: { q: "a" }, consent: { given: true } } } });
+        await prisma.outboxEvent.create({ data: { teamId, eventType: "LANDING_LEAD_CREATED", aggregateType: "LandingLead", aggregateId: landing.lead, idempotencyKey: `${run}-outbox`, payload: { email: "form@example.com", name: "Jane", slug: "x" } } });
+
+        const event = { teamId, campaignId: landing.campaign, landingPageId: landing.page, ipAddress: "192.0.2.1" };
+        const submit = await prisma.landingEvent.create({ data: { ...event, sessionId: "s-1", eventName: "form_submit", eventData: { leadId: landing.lead } } });
+        const anchor = await prisma.landingEvent.create({ data: { ...event, sessionId: "s-1", eventName: "cta_click", eventData: { cta: "anchor", note: "Jane" } } });
+        const send = (status: string) => prisma.job.create({ data: { teamId, type: "email_sending", status, payload: { leadId: id, precomputedDraft: { body: "Hello Jane" }, subject: "Hi Jane", body: "Hello Jane" } } });
+        const [waiting, done] = [await send("queued"), await send("completed")];
+
+        const { id: requesterId } = await prisma.user.create({ data: { id: `${run}-user`, email: `${run}@example.com` } });
+        for (const [entityType, entityId] of [["Lead", `${id}:EMAIL`], ["Email", `${run}-held`]] as const) {
+            await prisma.approvalRequest.create({ data: { teamId, requesterId, actionType: "SEND_EMAIL_DRAFT", entityType, entityId, payload: { leadId: id, body: "Hello Jane" } } });
+        }
+
+        await expect(deleteLeads(teamId, [id])).resolves.toEqual({ count: 1 });
+
+        expect(await prisma.approvalRequest.count({ where: { teamId } })).toBe(0);
+        expect(await prisma.landingEvent.findUniqueOrThrow({ where: { id: submit.id } })).toMatchObject({ ipAddress: null, eventData: null });
+        expect((await prisma.landingEvent.findUniqueOrThrow({ where: { id: anchor.id } })).eventData).toEqual({ cta: "anchor" });
+        expect(await prisma.job.findUnique({ where: { id: waiting.id } })).toBeNull();
+        expect((await prisma.job.findUniqueOrThrow({ where: { id: done.id } })).payload).toEqual({ leadId: id });
+        expect(await prisma.meeting.findUniqueOrThrow({ where: { id: meeting.id } })).toMatchObject({ leadId: null, title: "Deleted lead", notes: null });
+        expect(await prisma.landingLead.findUniqueOrThrow({ where: { id: landing.lead } })).toMatchObject({ email: null, name: null, rawPayload: { consent: { given: true }, emailHash: hashContact(teamId, "email", "form@example.com") } });
+        expect((await prisma.outboxEvent.findUniqueOrThrow({ where: { idempotencyKey: `${run}-outbox` } })).payload).toEqual({ slug: "x" });
     }, 60_000);
 
     it("records a send that finished after its lead was deleted", async () => {

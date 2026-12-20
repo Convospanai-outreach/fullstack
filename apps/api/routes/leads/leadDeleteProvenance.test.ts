@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // In-memory stand-in that enforces every ON DELETE RESTRICT foreign key to Lead.
-const { db, mockPrisma, CHILDREN, locks } = vi.hoisted(() => {
+const { db, mockPrisma, CHILDREN, TABLES, locks } = vi.hoisted(() => {
     const CHILDREN = [
         "leadDataSource", "email", "generation", "conversationEntry", "conversationThread",
         "whatsAppMessage", "meetingCoordinationQueue", "consentLedger", "replyTracker",
     ] as const;
-    const TABLES = ["lead", ...CHILDREN, "emailEvent", "suppressionEntry"] as const;
+    const TABLES = [
+        "lead", ...CHILDREN, "emailEvent", "suppressionEntry", "aiDraftBatchItem", "verificationLog", "overseerNudge",
+        "task", "dmFlowRun", "approvalRequest", "meeting", "keywordTriggerReply", "sequenceStepRun",
+    ] as const;
     const db: Record<string, any[]> = {};
 
     const matches = (row: any, where: any): boolean =>
@@ -53,7 +56,8 @@ const { db, mockPrisma, CHILDREN, locks } = vi.hoisted(() => {
         return [];
     };
     // Stands in for the one statement that scrubs kept events; deleteLeads.db.test.ts runs the real SQL.
-    mockPrisma.$executeRaw = async (_sql: TemplateStringsArray, emailIds: string[], leadIds: string[]) => {
+    mockPrisma.$executeRaw = async (sql: TemplateStringsArray, emailIds: string[], leadIds: string[]) => {
+        if (!sql.join("?").includes('"EmailEvent"')) return 0;
         for (const event of db.emailEvent!) {
             if (event.type === "UNSUBSCRIBE_TOKEN" || !event.payload || !(emailIds.includes(event.emailId) || leadIds.includes(event.leadId))) continue;
             const { recipient: _recipient, ...rest } = event.payload;
@@ -70,7 +74,7 @@ const { db, mockPrisma, CHILDREN, locks } = vi.hoisted(() => {
             throw error;
         }
     };
-    return { db, mockPrisma, CHILDREN, locks };
+    return { db, mockPrisma, CHILDREN, TABLES, locks };
 });
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
@@ -100,7 +104,7 @@ function contacted(leadId: string) {
 }
 
 beforeEach(() => {
-    for (const name of [...CHILDREN, "emailEvent", "suppressionEntry"]) db[name] = [];
+    for (const name of TABLES) db[name] = [];
     db["lead"] = [
         lead("mine", { phone: "+10000000001" }),
         lead("optedout", { status: "DNC" }),
@@ -179,7 +183,8 @@ describe.each(paths)("%s for a contacted lead", (_name, deleteLead) => {
         const before = db.lead!.length;
         await deleteLead("mine");
 
-        expect(locks).toHaveLength(1);
+        // The landing submission lookup is a second raw query; the lock still comes first.
+        expect(locks.filter((lock) => lock.sql.includes("FOR UPDATE"))).toHaveLength(1);
         expect(locks[0]!.sql).toContain('FROM "Lead"');
         expect(locks[0]!.sql).toContain("FOR UPDATE");
         expect(locks[0]!.values).toEqual([["mine"], "team-1"]);
