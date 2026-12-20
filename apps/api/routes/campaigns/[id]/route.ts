@@ -89,19 +89,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             const allowedUpdates: Record<string, unknown> = {};
             if (body.name !== undefined) allowedUpdates.name = body.name;
             if (body.description !== undefined) allowedUpdates.description = body.description;
-            if (body.status !== undefined) {
-                // Draft means never started; settings that are locked at start rely on that.
-                if (body.status === "draft" && campaign.status !== "draft") {
-                    throw new APIError("A campaign that has started cannot go back to draft", 409, "CONFLICT");
-                }
-                allowedUpdates.status = body.status;
-            }
+            if (body.status !== undefined) allowedUpdates.status = body.status;
 
             if (Object.keys(allowedUpdates).length === 0 && body.draftGenerationMode === undefined) {
                 throw new APIError("No valid update fields provided", 400, "VALIDATION_ERROR");
             }
 
-            if (Object.keys(allowedUpdates).length > 0) {
+            // Draft means never started; settings that are locked at start rely on that. The condition is
+            // part of the write so a start arriving at the same moment cannot be undone.
+            if (allowedUpdates.status === "draft") {
+                const { count } = await prisma.campaign.updateMany({ where: { id, status: "draft" }, data: allowedUpdates });
+                if (count === 0) throw new APIError("A campaign that has started cannot go back to draft", 409, "CONFLICT");
+            } else if (Object.keys(allowedUpdates).length > 0) {
                 await prisma.campaign.update({
                     where: { id },
                     data: allowedUpdates,
