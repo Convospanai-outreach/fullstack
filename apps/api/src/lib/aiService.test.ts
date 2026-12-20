@@ -614,3 +614,30 @@ describe("AIService - masking is each team's own setting", () => {
         expect(JSON.stringify(mockOpenAICreate.mock.calls[0][0].messages)).not.toContain(EMAIL);
     });
 });
+
+describe("AIService.getRagEmbedding - embeddings-only key", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.stubEnv("OPENAI_API_KEY", "");
+        vi.stubEnv("DEEPSEEK_API_KEY", "deepseek-key");
+        vi.stubEnv("EMBEDDINGS_OPENAI_API_KEY", "embed-key");
+        mockPrisma.team.findUnique.mockResolvedValue({ aiConfig: {} });
+        mockOpenAIEmbeddingsCreate.mockResolvedValue({ data: [{ embedding: [0.1] }], usage: { prompt_tokens: 5 } });
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("embeds with that key when neither the team nor the platform has an OpenAI one", async () => {
+        await expect(aiService.getRagEmbedding("hello", "team-1")).resolves.toEqual([0.1]);
+        expect(llmCtorOptions.openai.apiKey).toBe("embed-key");
+    });
+
+    it("prefers the team's own OpenAI key", async () => {
+        mockPrisma.team.findUnique.mockResolvedValue({ aiConfig: { providers: { openai: { apiKey: "team-key" } } } });
+        await aiService.getRagEmbedding("hello", "team-1");
+        expect(llmCtorOptions.openai.apiKey).toBe("team-key");
+    });
+
+    it("does not make OpenAI a text provider", async () => {
+        expect((await loadTeamProviders("team-1")).openai).toBeUndefined();
+    });
+});

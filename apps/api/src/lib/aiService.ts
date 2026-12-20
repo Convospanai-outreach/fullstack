@@ -978,7 +978,7 @@ export class AIService {
         return out;
     }
 
-    async getEmbeddings(text: string, teamId?: string, actorId?: string): Promise<number[]> {
+    async getEmbeddings(text: string, teamId?: string, actorId?: string, embeddingsKey?: string): Promise<number[]> {
         const resolvedActorId = actorId || RequestContext.get()?.userId;
         // Embeddings are never read back as text, so the placeholders are simply left in.
         const safeText = maskForLLM({
@@ -989,7 +989,12 @@ export class AIService {
             }),
         }, undefined, await aiMaskingOn(teamId)).prompt;
         const providers = await loadTeamProviders(teamId);
-        const resolved = resolveProvider(providers, TaskComplexity.ROUTINE);
+        const openaiKey = embeddingsKey || providers.openai?.apiKey;
+        const openaiModel = process.env["OPENAI_EMBEDDING_MODEL"] || "text-embedding-3-small";
+        // What the usage and credit records name. The text model is only right when OpenAI is not used.
+        const resolved = openaiKey
+            ? { provider: LLMProvider.OPENAI, model: openaiModel }
+            : resolveProvider(providers, TaskComplexity.ROUTINE);
         const billedTeamId = isChargeableTeamId(teamId) ? teamId : undefined;
         const start = Date.now();
         const estimatedCredits = estimateCreditsForPrompt(safeText, TaskComplexity.ROUTINE);
@@ -1011,12 +1016,12 @@ export class AIService {
         const observability = createAIObservabilityContext(resolvedActorId);
 
         try {
-        if (providers.openai?.apiKey) {
-            const client = createOpenAIClient({ apiKey: providers.openai.apiKey, timeout: LLM_TIMEOUT_MS, maxRetries: MAX_RETRIES_PER_PROVIDER });
+        if (openaiKey) {
+            const client = createOpenAIClient({ apiKey: openaiKey, timeout: LLM_TIMEOUT_MS, maxRetries: MAX_RETRIES_PER_PROVIDER });
             // providers.openai.model is the team's chat-completion model override
             // (e.g. "gpt-4o") - never a valid embeddings model, so it must not be
             // reused here the way it is for chat calls elsewhere in this file.
-            const model = process.env["OPENAI_EMBEDDING_MODEL"] || "text-embedding-3-small";
+            const model = openaiModel;
             const response = await client.embeddings.create({
                 model,
                 input: safeText,
@@ -1141,17 +1146,19 @@ export class AIService {
      * (OpenAI 1536-dim or Gemini 768-dim) - fine for one-off use, but a
      * vector column needs one fixed dimension, and cosine similarity between
      * embeddings from different models is meaningless. This forces OpenAI
-     * specifically (team key or the platform env-var fallback loadTeamProviders
-     * already merges in) and throws a clear, catchable error otherwise, so
+     * specifically (team key, the platform OPENAI_API_KEY, or
+     * EMBEDDINGS_OPENAI_API_KEY, which serves embeddings only) and throws a clear, catchable error otherwise, so
      * every RAG write/read path can degrade to lexical search instead of
      * silently mixing embedding spaces.
      */
     async getRagEmbedding(text: string, teamId?: string, actorId?: string): Promise<number[]> {
         const providers = await loadTeamProviders(teamId);
-        if (!providers.openai?.apiKey) {
+        // Kept apart from OPENAI_API_KEY, which would also move text tasks to OpenAI.
+        const key = providers.openai?.apiKey || process.env["EMBEDDINGS_OPENAI_API_KEY"];
+        if (!key) {
             throw new Error("RAG embeddings require a configured OpenAI API key for consistent vector dimensionality.");
         }
-        return this.getEmbeddings(text, teamId, actorId);
+        return this.getEmbeddings(text, teamId, actorId, key);
     }
 
     async generateImage(prompt: string, teamId?: string): Promise<Buffer> {
