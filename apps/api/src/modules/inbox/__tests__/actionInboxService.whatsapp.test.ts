@@ -56,7 +56,7 @@ beforeEach(() => {
     m.flag.mockResolvedValue(true);
     m.consent.mockResolvedValue({ hasConsent: true });
     m.window.mockResolvedValue({ isValid: true, requiresTemplate: false });
-    m.send.mockResolvedValue(true);
+    m.send.mockResolvedValue({ providerMessageId: "wamid.IN" });
     m.stop.mockResolvedValue({ stopped: 0 });
     m.guardrails.mockResolvedValue({ isSafe: true, violations: [] });
     db.whatsAppMessage.findFirst.mockResolvedValue(storedReply);
@@ -147,7 +147,7 @@ describe("replying on WhatsApp from the inbox", () => {
         const result = await sendReply({ teamId: "team-a", userId: "user-1", messageId: "wa_wm-1", content: "Happy to help" });
 
         expect(m.send).toHaveBeenCalledWith("lead-1", "Happy to help", false, "919876543210", { phoneNumberId: "pn-1", accessToken: "token" });
-        expect(m.record).toHaveBeenCalledWith("lead-1", "Happy to help", false);
+        expect(m.record).toHaveBeenCalledWith("lead-1", "Happy to help", false, "wamid.IN");
         expect(m.humanAction).toHaveBeenCalledWith("team-a", "lead-1", "user-1", "manual_reply");
         expect(db.whatsAppMessage.update).toHaveBeenCalledWith({ where: { id: "wm-1" }, data: { isRead: true } });
         expect(result).toEqual({ sent: true, platform: "WHATSAPP" });

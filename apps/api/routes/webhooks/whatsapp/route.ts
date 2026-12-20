@@ -110,6 +110,35 @@ async function resolveLeadForInboundMessage(
     });
 }
 
+// Delivery receipts for our outbound messages, matched on Meta's message id (stored when we sent it).
+// Meta can deliver them out of order, so a receipt only moves a row forward: sent -> delivered -> read,
+// and "failed" only replaces "sent". One conditional update per receipt, so a retried webhook changes nothing.
+// "sent" is the status a stored row already has; other values (deleted, warning) aren't tracked.
+const RECEIPT_APPLIES_TO = new Map<string, string[]>([
+    ["delivered", ["sent"]],
+    ["read", ["sent", "delivered"]],
+    ["failed", ["sent"]],
+]);
+
+async function applyDeliveryReceipts(statuses: unknown[]) {
+    for (const item of statuses) {
+        const receipt = item as { id?: unknown; status?: unknown; errors?: Array<{ code?: unknown; title?: unknown }> } | null;
+        const providerMessageId = typeof receipt?.id === "string" ? receipt.id : "";
+        const status = typeof receipt?.status === "string" ? receipt.status : "";
+        const from = RECEIPT_APPLIES_TO.get(status);
+        if (!providerMessageId || !from) continue;
+
+        const result = await prisma.whatsAppMessage.updateMany({
+            where: { providerMessageId, direction: "OUTBOUND", status: { in: from } },
+            data: { status },
+        });
+        if (status === "failed" && result.count > 0) {
+            const reason = receipt?.errors?.[0];
+            logger.warn("[WhatsApp Webhook] An outbound message failed to deliver", { code: reason?.code, title: reason?.title });
+        }
+    }
+}
+
 export async function POST(req: NextRequest) {
     const rawBody = await req.text();
 
@@ -147,6 +176,7 @@ export async function POST(req: NextRequest) {
                 if (change?.field !== "messages") continue;
                 const value = change?.value;
                 const phoneNumberId = value?.metadata?.phone_number_id;
+                if (Array.isArray(value?.statuses)) await applyDeliveryReceipts(value.statuses);
                 const messages = Array.isArray(value?.messages) ? value.messages : [];
                 if (!phoneNumberId || messages.length === 0) continue;
 
@@ -213,10 +243,6 @@ export async function POST(req: NextRequest) {
                         await enqueueWhatsAppReplyClassification({ id: stored.id, leadId: lead.id });
                     }
                 }
-
-                // "statuses" delivery/read receipts for outbound sends aren't handled here:
-                // WhatsAppMessage has no provider-message-id column to correlate a receipt
-                // back to the specific row it belongs to.
             }
         }
 

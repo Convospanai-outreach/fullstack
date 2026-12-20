@@ -829,14 +829,15 @@ export class SequenceService {
             return { runId: run.id, status: "AWAITING_MANUAL_REVIEW" };
         }
 
+        let sent: { providerMessageId: string | null } | undefined;
         try {
-            await WhatsAppService.sendMessage(run.leadId, message, false, lead.phone, wabaConfig);
+            sent = await WhatsAppService.sendMessage(run.leadId, message, false, lead.phone, wabaConfig);
         } catch (error: any) {
             await this.failRun(run.id, "WHATSAPP_SEND_FAILED", error?.message || "WhatsApp send failed.", false, now);
             return { runId: run.id, status: "FAILED", errorCode: "WHATSAPP_SEND_FAILED" };
         }
 
-        await TemplateGuard.recordMessageSent(run.leadId, message, false);
+        await TemplateGuard.recordMessageSent(run.leadId, message, false, sent?.providerMessageId);
 
         await client.sequenceStepRun.update({
             where: { id: run.id },
@@ -892,7 +893,7 @@ export class SequenceService {
             return { runId: run.id, status: "FAILED", errorCode: "WHATSAPP_SEND_FAILED" };
         }
 
-        await TemplateGuard.recordMessageSent(run.leadId, `[template] ${name}`, true);
+        await TemplateGuard.recordMessageSent(run.leadId, `[template] ${name}`, true, messageId);
         await client.sequenceStepRun.update({
             where: { id: run.id },
             data: { status: "SENT", completedAt: now, errorCode: null, errorMessage: null, ...(messageId ? { providerMessageId: messageId } : {}) },
