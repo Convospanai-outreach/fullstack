@@ -653,10 +653,10 @@ async function sendWhatsAppReply(teamId: string, userId: string, whatsAppId: str
     await onLeadHumanAction(teamId, reply.leadId, userId, "manual_reply");
 
     const { WhatsAppService } = await import("@/services/WhatsAppService");
-    const sent = await WhatsAppService.sendMessage(reply.leadId, content, false, phone, waba).catch(() => false);
+    const sent = await WhatsAppService.sendMessage(reply.leadId, content, false, phone, waba).catch(() => null);
     if (!sent) throw new APIError("WhatsApp didn't accept the message. Check the conversation in WhatsApp before sending again.", 502, "SEND_FAILED");
 
-    await TemplateGuard.recordMessageSent(reply.leadId, content, false);
+    await TemplateGuard.recordMessageSent(reply.leadId, content, false, sent.providerMessageId);
     await prisma.whatsAppMessage.update({ where: { id: reply.id }, data: { isRead: true } });
     return { sent: true, platform: "WHATSAPP" };
 }

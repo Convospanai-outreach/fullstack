@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
             }
 
             // Record in Database
-            await TemplateGuard.recordMessageSent(leadId, message, isTemplate || false);
+            await TemplateGuard.recordMessageSent(leadId, message, isTemplate || false, sent.providerMessageId);
         });
 
         return NextResponse.json({

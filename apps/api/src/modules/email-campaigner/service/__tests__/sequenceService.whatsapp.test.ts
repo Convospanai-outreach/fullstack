@@ -80,7 +80,7 @@ describe("SequenceService.executeRun - whatsapp step", () => {
         (TemplateGuard.validateMessage as any).mockResolvedValue({ isValid: true, requiresTemplate: false });
         (TemplateGuard.recordMessageSent as any).mockResolvedValue(undefined);
         (getTeamWabaConfig as any).mockResolvedValue({ phoneNumberId: "pn-1", accessToken: "token-1" });
-        (WhatsAppService.sendMessage as any).mockResolvedValue(true);
+        (WhatsAppService.sendMessage as any).mockResolvedValue({ providerMessageId: "wamid.SEQ" });
         (PipelineService.createTask as any).mockResolvedValue({});
     });
 
@@ -136,7 +136,7 @@ describe("SequenceService.executeRun - whatsapp step", () => {
             phoneNumberId: "pn-1",
             accessToken: "token-1",
         });
-        expect(TemplateGuard.recordMessageSent).toHaveBeenCalledWith("lead-1", "Hi there", false);
+        expect(TemplateGuard.recordMessageSent).toHaveBeenCalledWith("lead-1", "Hi there", false, "wamid.SEQ");
         expect(advanceLeadAfterEmailSent).toHaveBeenCalled();
         expect(result.status).toBe("SENT");
         expect(PipelineService.createTask).not.toHaveBeenCalled();
@@ -223,6 +223,7 @@ describe("SequenceService.executeRun - whatsapp step", () => {
                 { phoneNumberId: "pn-1", accessToken: "token-1" },
             );
             expect(TemplateGuard.validateMessage).not.toHaveBeenCalled(); // Meta's approval is the gate
+            expect(TemplateGuard.recordMessageSent).toHaveBeenCalledWith("lead-1", "[template] guide_ready", true, "wamid.1");
             expect(mockDb.sequenceStepRun.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "SENT", providerMessageId: "wamid.1" }) }));
             expect(result.status).toBe("SENT");
             expect(PipelineService.createTask).not.toHaveBeenCalled();

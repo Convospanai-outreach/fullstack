@@ -34,7 +34,7 @@ vi.mock("@/modules/whatsapp/TemplateGuard", () => ({
 
 vi.mock("@/services/WhatsAppService", () => ({
     WhatsAppService: {
-        sendMessage: vi.fn().mockResolvedValue(true),
+        sendMessage: vi.fn().mockResolvedValue({ providerMessageId: "wamid.OUT" }),
     },
 }));
 
@@ -49,6 +49,7 @@ vi.mock("@/lib/logger", () => ({
 import { getCurrentContextFromRequest } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { WhatsAppService } from "@/services/WhatsAppService";
+import { TemplateGuard } from "@/modules/whatsapp/TemplateGuard";
 import { getTeamWabaConfig } from "@/modules/whatsapp/wabaCredentials";
 
 function postRequest(body: unknown) {
@@ -117,6 +118,8 @@ describe("POST /api/whatsapp/send", () => {
             "+15551234567",
             { phoneNumberId: "pn-a", accessToken: "tok-a" },
         );
+        // Meta's message id is stored so the delivery receipt can find the row.
+        expect(TemplateGuard.recordMessageSent).toHaveBeenCalledWith("lead-1", "hi", false, "wamid.OUT");
     });
 
     it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED"])("refuses a lead marked %s even with consent on file", async (status) => {

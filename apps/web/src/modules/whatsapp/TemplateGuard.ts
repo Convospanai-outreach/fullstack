@@ -158,9 +158,10 @@ export class TemplateGuard {
     }
 
     /**
-     * Record that a message was sent (for 24h window tracking)
+     * Record that a message was sent (for 24h window tracking). `providerMessageId` is Meta's wamid; with it
+     * the delivery receipts (sent / delivered / read / failed) in the webhook can find this row.
      */
-    static async recordMessageSent(leadId: string, message: string, _isTemplate: boolean) {
+    static async recordMessageSent(leadId: string, message: string, _isTemplate: boolean, providerMessageId?: string | null) {
         const { prisma } = await import("@/lib/db");
 
         const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { teamId: true } });
@@ -170,7 +171,8 @@ export class TemplateGuard {
                 teamId: lead?.teamId ?? null,
                 body: message,
                 direction: "OUTBOUND",
-                status: "sent"
+                status: "sent",
+                providerMessageId: providerMessageId ?? null,
             }
         });
     }
