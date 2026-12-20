@@ -13,6 +13,8 @@ vi.mock("@/lib/permissions", () => ({
 vi.mock("@/lib/db", () => ({
     prisma: {
         campaign: { findFirst: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
+        organizationPolicy: { findUnique: vi.fn() },
+        approvalRequest: { findFirst: vi.fn() },
     },
 }));
 
@@ -73,6 +75,20 @@ describe("PATCH /api/campaigns/[id]", () => {
         expect(response.status).toBe(409);
         expect(checkPlacementGate).toHaveBeenCalledWith("team-a", "campaign-1");
         expect(CampaignService.startCampaign).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["no policy row", null, null, 200],
+        ["approval required and none granted", { requiresApprovalForCampaign: true }, null, 403],
+        ["approval required and granted", { requiresApprovalForCampaign: true }, { id: "a-1", status: "APPROVED" }, 200],
+    ])("applies the team's start approval policy: %s", async (_name, policy, approval, status) => {
+        (prisma.organizationPolicy.findUnique as any).mockResolvedValue(policy);
+        (prisma.approvalRequest.findFirst as any).mockResolvedValue(approval);
+
+        const response = await PATCH(patchRequest({ status: "active" }), { params: Promise.resolve({ id: "campaign-1" }) });
+
+        expect(response.status).toBe(status);
+        expect(CampaignService.startCampaign).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
     });
 
     it("returns 404 for a campaign that doesn't belong to the caller's team", async () => {
