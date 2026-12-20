@@ -180,8 +180,10 @@ export async function deleteLeadsWithRecords(
         await tx.overseerNudge.deleteMany({ where: byLead });
         await tx.task.deleteMany({ where: byLead });
         await tx.dmFlowRun.deleteMany({ where: byLead }); // keyed by the person's social id
-        // Held or queued messages for the lead, drafts included.
-        await tx.approvalRequest.deleteMany({ where: { teamId, entityType: "Lead", entityId: { in: leadIds } } });
+        // Held or queued messages for the lead. Message approvals are filed under "leadId:CHANNEL",
+        // draft approvals under the email's id with the lead in the payload.
+        await tx.$executeRaw`DELETE FROM "ApprovalRequest" WHERE "teamId" = ${teamId}
+            AND (("entityType" = 'Lead' AND split_part("entityId", ':', 1) = ANY(${leadIds})) OR "payload" ->> 'leadId' = ANY(${leadIds}))`;
         // Kept, blanked: the calendar slot, and the row that stops one comment being answered twice.
         await tx.meeting.updateMany({ where: byLead, data: { title: "Deleted lead", notes: null } });
         // Anything still queued is dropped first, while the rows can still be found by lead.

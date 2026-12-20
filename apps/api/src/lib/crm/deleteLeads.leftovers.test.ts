@@ -46,7 +46,6 @@ describe("deleteLeadsWithRecords - data with no blocking foreign key", () => {
         await run(db);
         expect(model("keywordTriggerReply").updateMany).toHaveBeenCalledWith({ where: { ...byLead, status: "PENDING" }, data: { status: "SKIPPED" } });
         expect(model("keywordTriggerReply").updateMany).toHaveBeenCalledWith({ where: { ...byLead, publicStatus: "PENDING" }, data: { publicStatus: "SKIPPED" } });
-        expect(model("approvalRequest").deleteMany).toHaveBeenCalledWith({ where: { teamId: "team-1", entityType: "Lead", entityId: { in: ["lead-1"] } } });
     });
 
     it("strips a landing submission to its consent answer and a hash of the address", async () => {
@@ -69,6 +68,10 @@ describe("deleteLeadsWithRecords - data with no blocking foreign key", () => {
         await run(db);
         const statements = sql().join("\n");
         expect(statements).toContain('UPDATE "LandingEvent"');
+        // Held messages are filed under "leadId:CHANNEL", held drafts under the email's id.
+        expect(statements).toContain('DELETE FROM "ApprovalRequest"');
+        expect(statements).toContain('split_part("entityId"');
+        expect(statements).toContain(`"payload" ->> 'leadId'`);
         expect(statements).toContain('DELETE FROM "Job"');
         expect(statements).toContain("'precomputedDraft'");
         expect(statements).toContain("'fbc'");

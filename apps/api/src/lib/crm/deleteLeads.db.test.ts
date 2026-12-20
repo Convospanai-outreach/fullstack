@@ -34,6 +34,8 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
 
     afterAll(async () => {
         if (!prisma) return;
+        await prisma.approvalRequest.deleteMany({ where: { teamId } });
+        await prisma.user.deleteMany({ where: { id: `${run}-user` } });
         await prisma.meeting.deleteMany({ where: { teamId } });
         await prisma.job.deleteMany({ where: { teamId } });
         await prisma.landingEvent.deleteMany({ where: { teamId } });
@@ -92,8 +94,14 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
         const send = (status: string) => prisma.job.create({ data: { teamId, type: "email_sending", status, payload: { leadId: id, precomputedDraft: { body: "Hello Jane" } } } });
         const [waiting, done] = [await send("queued"), await send("completed")];
 
+        const { id: requesterId } = await prisma.user.create({ data: { id: `${run}-user`, email: `${run}@example.com` } });
+        for (const [entityType, entityId] of [["Lead", `${id}:EMAIL`], ["Email", `${run}-held`]] as const) {
+            await prisma.approvalRequest.create({ data: { teamId, requesterId, actionType: "SEND_EMAIL_DRAFT", entityType, entityId, payload: { leadId: id, body: "Hello Jane" } } });
+        }
+
         await expect(deleteLeads(teamId, [id])).resolves.toEqual({ count: 1 });
 
+        expect(await prisma.approvalRequest.count({ where: { teamId } })).toBe(0);
         expect(await prisma.landingEvent.findUniqueOrThrow({ where: { id: submit.id } })).toMatchObject({ ipAddress: null, eventData: null });
         expect((await prisma.landingEvent.findUniqueOrThrow({ where: { id: anchor.id } })).eventData).toEqual({ cta: "anchor" });
         expect(await prisma.job.findUnique({ where: { id: waiting.id } })).toBeNull();
