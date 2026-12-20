@@ -105,6 +105,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
                 if (!CAMPAIGN_STATUSES.has(body.status)) {
                     return NextResponse.json({ error: "Invalid campaign status" }, { status: 400 });
                 }
+                // Draft means never started; settings that are locked at start rely on that.
+                if (body.status === "draft" && campaign.status !== "draft") {
+                    return NextResponse.json({ error: "A campaign that has started cannot go back to draft" }, { status: 409 });
+                }
                 allowedUpdates["status"] = body.status;
             }
             if (body.draftGenerationMode !== undefined) {

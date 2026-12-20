@@ -75,6 +75,15 @@ describe("PATCH /api/campaigns/[id]", () => {
         expect(CampaignService.startCampaign).not.toHaveBeenCalled();
     });
 
+    it("does not put a started campaign back into draft", async () => {
+        (prisma.campaign.findFirst as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", status: "active", leadList: [] });
+
+        const response = await PATCH(patchRequest({ status: "draft" }), { params: Promise.resolve({ id: "campaign-1" }) });
+
+        expect(response.status).toBe(409);
+        expect(prisma.campaign.update).not.toHaveBeenCalled();
+    });
+
     it("returns 404 for a campaign that doesn't belong to the caller's team", async () => {
         (prisma.campaign.findFirst as any).mockResolvedValue(null);
 

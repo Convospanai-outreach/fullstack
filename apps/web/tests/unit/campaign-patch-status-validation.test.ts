@@ -75,3 +75,16 @@ describe("PATCH /api/campaigns/[id] status validation", () => {
         expect(mockCampaign.update).not.toHaveBeenCalled();
     });
 });
+
+describe("PATCH /api/campaigns/[id] draft status", () => {
+    it("does not put a started campaign back into draft", async () => {
+        mockCampaign.update.mockClear();
+        mockCampaign.findFirst.mockResolvedValue({ id: "camp-1", teamId: "team-1", status: "active", leadList: [] });
+
+        const req = new Request("http://localhost/api/campaigns/camp-1", { method: "PATCH", body: JSON.stringify({ status: "draft" }) });
+        const res = await PATCH(req, { params: Promise.resolve({ id: "camp-1" }) });
+
+        expect(res.status).toBe(409);
+        expect(mockCampaign.update).not.toHaveBeenCalled();
+    });
+});
