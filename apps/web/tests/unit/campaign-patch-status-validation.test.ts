@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // straight into Campaign.status. It must now be one of the real statuses.
 
 const { mockCampaign, mockCheckCampaignStartApproval } = vi.hoisted(() => ({
-    mockCampaign: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    mockCampaign: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     mockCheckCampaignStartApproval: vi.fn(),
 }));
 
@@ -72,6 +72,22 @@ describe("PATCH /api/campaigns/[id] status validation", () => {
         const res = await patch({ status: "active" });
 
         expect(res.status).toBe(202);
+        expect(mockCampaign.update).not.toHaveBeenCalled();
+    });
+});
+
+describe("PATCH /api/campaigns/[id] draft status", () => {
+    it("does not put a started campaign back into draft", async () => {
+        mockCampaign.update.mockClear();
+        mockCampaign.findFirst.mockResolvedValue({ id: "camp-1", teamId: "team-1", status: "draft", leadList: [] });
+        // Another request starts the campaign between that read and the write.
+        mockCampaign.updateMany.mockResolvedValue({ count: 0 });
+
+        const req = new Request("http://localhost/api/campaigns/camp-1", { method: "PATCH", body: JSON.stringify({ status: "draft" }) });
+        const res = await PATCH(req, { params: Promise.resolve({ id: "camp-1" }) });
+
+        expect(res.status).toBe(409);
+        expect(mockCampaign.updateMany).toHaveBeenCalledWith({ where: { id: "camp-1", status: "draft" }, data: { status: "draft" } });
         expect(mockCampaign.update).not.toHaveBeenCalled();
     });
 });

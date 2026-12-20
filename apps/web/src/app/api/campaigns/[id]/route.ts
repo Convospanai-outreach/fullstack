@@ -127,7 +127,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
                 allowedUpdates["aiConfig"] = applyStrategyInput(campaign.aiConfig, strategyInput.value) ?? DbNull;
             }
 
-            if (Object.keys(allowedUpdates).length > 0) {
+            // Draft means never started; settings that are locked at start rely on that. The condition is
+            // part of the write so a start arriving at the same moment cannot be undone.
+            if (allowedUpdates["status"] === "draft") {
+                const { count } = await prisma.campaign.updateMany({ where: { id, status: "draft" }, data: allowedUpdates });
+                if (count === 0) {
+                    return NextResponse.json({ error: "A campaign that has started cannot go back to draft" }, { status: 409 });
+                }
+            } else if (Object.keys(allowedUpdates).length > 0) {
                 await prisma.campaign.update({
                     where: { id },
                     data: allowedUpdates,
