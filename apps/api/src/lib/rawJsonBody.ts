@@ -6,8 +6,9 @@ import type { FastifyInstance } from "fastify";
 // "/" as "\/"). For these paths the body isn't parsed at all: the original bytes go on
 // request.rawBody, which server.ts passes through unchanged, and the handler parses them only
 // after verifying the signature. Razorpay and WhatsApp (Meta) sign
-// their bytes the same way, and their handlers already read req.text() before parsing (OPEN-306).
-export const RAW_JSON_BODY_PATHS = ["/webhooks/meta-social", "/webhooks/razorpay", "/webhooks/dodo", "/webhooks/whatsapp", "/webhooks/mautic"];
+// their bytes the same way, and their handlers already read req.text() before parsing (OPEN-306). Resend signs with Svix over the
+// exact bytes; its handler also reads req.text() first and verifies before it acts.
+export const RAW_JSON_BODY_PATHS = ["/webhooks/meta-social", "/webhooks/razorpay", "/webhooks/dodo", "/webhooks/whatsapp", "/webhooks/mautic", "/webhooks/resend"];
 
 export function keepRawJsonBody(app: FastifyInstance, paths: readonly string[] = RAW_JSON_BODY_PATHS) {
     // Same parser and poisoning options as Fastify's default ("error" for both), so every
