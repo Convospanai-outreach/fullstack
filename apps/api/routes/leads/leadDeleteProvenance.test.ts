@@ -8,7 +8,7 @@ const { db, mockPrisma, CHILDREN, TABLES, locks } = vi.hoisted(() => {
     ] as const;
     const TABLES = [
         "lead", ...CHILDREN, "emailEvent", "suppressionEntry", "aiDraftBatchItem", "verificationLog", "overseerNudge",
-        "task", "dmFlowRun", "meeting", "keywordTriggerReply", "sequenceStepRun",
+        "task", "dmFlowRun", "approvalRequest", "meeting", "keywordTriggerReply", "sequenceStepRun",
     ] as const;
     const db: Record<string, any[]> = {};
 

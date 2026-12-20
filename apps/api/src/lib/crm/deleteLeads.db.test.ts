@@ -34,6 +34,11 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
 
     afterAll(async () => {
         if (!prisma) return;
+        await prisma.meeting.deleteMany({ where: { teamId } });
+        await prisma.outboxEvent.deleteMany({ where: { teamId } });
+        await prisma.landingLead.deleteMany({ where: { teamId } });
+        await prisma.landingPage.deleteMany({ where: { teamId } });
+        await prisma.landingCampaign.deleteMany({ where: { teamId } });
         await prisma.emailEvent.deleteMany({ where: { teamId } });
         await prisma.email.deleteMany({ where: { campaignId: ids.campaign } });
         await prisma.consentLedger.deleteMany({ where: { OR: [{ teamId }, { leadId: ids.lead }] } });
@@ -84,12 +89,6 @@ describe.skipIf(!disposable)("deleteLeads with a real database", () => {
         expect(await prisma.meeting.findUniqueOrThrow({ where: { id: meeting.id } })).toMatchObject({ leadId: null, title: "Deleted lead", notes: null });
         expect(await prisma.landingLead.findUniqueOrThrow({ where: { id: landing.lead } })).toMatchObject({ email: null, name: null, rawPayload: { consent: { given: true }, emailHash: hashContact(teamId, "email", "form@example.com") } });
         expect((await prisma.outboxEvent.findUniqueOrThrow({ where: { idempotencyKey: `${run}-outbox` } })).payload).toEqual({ slug: "x" });
-
-        await prisma.meeting.deleteMany({ where: { teamId } });
-        await prisma.outboxEvent.deleteMany({ where: { teamId } });
-        await prisma.landingLead.deleteMany({ where: { teamId } });
-        await prisma.landingPage.deleteMany({ where: { teamId } });
-        await prisma.landingCampaign.deleteMany({ where: { teamId } });
     }, 60_000);
 
     it("records a send that finished after its lead was deleted", async () => {

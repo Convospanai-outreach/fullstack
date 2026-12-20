@@ -168,8 +168,10 @@ export async function deleteLeadsWithRecords(
         await tx.verificationLog.deleteMany({ where: byLead });
         await tx.overseerNudge.deleteMany({ where: byLead });
         await tx.task.deleteMany({ where: byLead });
-        await tx.dmFlowRun.deleteMany({ where: byLead });
-        // Kept, blanked: the calendar slot, and the row that stops one comment being answered twice.
+        // Held or queued messages for the lead, drafts included.
+        await tx.approvalRequest.deleteMany({ where: { teamId, entityType: "Lead", entityId: { in: leadIds } } });
+        // Kept, blanked: the calendar slot, and the rows that stop one comment being answered twice.
+        await tx.dmFlowRun.updateMany({ where: byLead, data: { leadId: null, status: "STOPPED", awaitingAnswer: false, waitingSince: null } });
         await tx.meeting.updateMany({ where: byLead, data: { title: "Deleted lead", notes: null } });
         await tx.keywordTriggerReply.updateMany({ where: byLead, data: { personHandle: null, lastError: null, leadId: null } });
         await tx.sequenceStepRun.updateMany({ where: byLead, data: { errorMessage: null } });
