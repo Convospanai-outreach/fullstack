@@ -13,52 +13,32 @@ export async function GET(_req: NextRequest) {
 
         await authorizeRole(userId, teamId, TeamRole.VIEWER);
 
-        // 1. Fetch all leads for this team
-        const leads = await prisma.lead.findMany({
-            where: { teamId },
-            select: {
-                id: true,
-                pipelineState: true,
-                createdAt: true,
-                pipelineStateChangedAt: true,
-                hotAt: true,
-                intentScore: true,
-                dwellTimeMinutes: true,
-                emailClicks: true,
-                socialMentions: true,
-            }
-        });
-
-        // 2. Fetch Coordination queue history
-        const queueItems = await prisma.meetingCoordinationQueue.findMany({
-            where: { lead: { teamId } },
-            select: {
-                status: true,
-                createdAt: true,
-                updatedAt: true,
-                assignedUserId: true,
-            }
-        });
+        // Stage counts come from the database; only leads that can contribute to a duration are loaded
+        // (a lead with neither a state change nor a hot time adds nothing to any average below).
+        const [stageGroups, leads, totalQueue, claimedQueue, completedQueue, claimedItems] = await Promise.all([
+            prisma.lead.groupBy({ by: ["pipelineState"], where: { teamId }, _count: { _all: true } }),
+            prisma.lead.findMany({
+                where: { teamId, OR: [{ pipelineStateChangedAt: { not: null } }, { hotAt: { not: null } }] },
+                select: { pipelineState: true, createdAt: true, pipelineStateChangedAt: true, hotAt: true },
+            }),
+            prisma.meetingCoordinationQueue.count({ where: { lead: { teamId } } }),
+            prisma.meetingCoordinationQueue.count({ where: { lead: { teamId }, assignedUserId: { not: null } } }),
+            prisma.meetingCoordinationQueue.count({ where: { lead: { teamId }, status: "COMPLETED" } }),
+            prisma.meetingCoordinationQueue.findMany({
+                where: { lead: { teamId }, assignedUserId: { not: null } },
+                select: { createdAt: true, updatedAt: true },
+            }),
+        ]);
 
         // --- Calculate Funnel Stage Counts ---
-        let coldCount = 0;
-        let warmCount = 0;
-        let hotCount = 0;
-        let coordinatingCount = 0;
-        let confirmedCount = 0;
-        let completedCount = 0;
-
-        for (const l of leads) {
-            const state = l.pipelineState || "COLD";
-            if (state === "COLD") coldCount++;
-            else if (state === "WARM") warmCount++;
-            else if (state === "HOT") hotCount++;
-            else if (state === "COORDINATING") coordinatingCount++;
-            else if (state === "MEETING_CONFIRMED") confirmedCount++;
-            else if (state === "COMPLETED") completedCount++;
-        }
-
-        const totalLeads = leads.length;
+        const stageCount = (state: string) => stageGroups.reduce((sum, g) => sum + ((g.pipelineState || "COLD") === state ? g._count._all : 0), 0);
+        const coldCount = stageCount("COLD");
+        const warmCount = stageCount("WARM");
+        const hotCount = stageCount("HOT");
+        const coordinatingCount = stageCount("COORDINATING");
+        const confirmedCount = stageCount("MEETING_CONFIRMED");
+        const completedCount = stageCount("COMPLETED");
+        const totalLeads = stageGroups.reduce((sum, g) => sum + g._count._all, 0);
 
         // --- Calculate Conversion Rates (Funnel Steps) ---
         // To build a true cumulative funnel, we check progression.
@@ -126,22 +106,13 @@ export async function GET(_req: NextRequest) {
         }
 
         // --- Caller Handover Analytics ---
-        const totalQueue = queueItems.length;
-        const claimedQueue = queueItems.filter(q => q.assignedUserId !== null).length;
-        const completedQueue = queueItems.filter(q => q.status === "COMPLETED").length;
-
-        // Calculate average claim time (hotAt on lead to queue item claim)
-        // If queue item exists, we measure queueItem.createdAt to queueItem.updatedAt (when claimed/completed)
+        // Average claim time (queue item created to updated once claimed or completed).
         let totalClaimTimeMinutes = 0;
         let claimTimeCount = 0;
-        for (const q of queueItems) {
-            if (q.assignedUserId) {
-                const created = new Date(q.createdAt).getTime();
-                const updated = new Date(q.updatedAt).getTime();
-                const diffMin = (updated - created) / (1000 * 60);
-                totalClaimTimeMinutes += Math.max(0, diffMin);
-                claimTimeCount++;
-            }
+        for (const q of claimedItems) {
+            const diffMin = (new Date(q.updatedAt).getTime() - new Date(q.createdAt).getTime()) / (1000 * 60);
+            totalClaimTimeMinutes += Math.max(0, diffMin);
+            claimTimeCount++;
         }
 
         return NextResponse.json({
