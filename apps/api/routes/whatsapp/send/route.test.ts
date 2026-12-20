@@ -34,12 +34,17 @@ vi.mock("@/modules/whatsapp/TemplateGuard", () => ({
 
 vi.mock("@/services/WhatsAppService", () => ({
     WhatsAppService: {
-        sendMessage: vi.fn().mockResolvedValue(true),
+        sendMessage: vi.fn().mockResolvedValue({ providerMessageId: "wamid.OUT" }),
     },
 }));
 
 vi.mock("@/modules/whatsapp/wabaCredentials", () => ({
     getTeamWabaConfig: vi.fn(),
+}));
+
+vi.mock("@/modules/governance/messageApproval", () => ({
+    whatsAppApprovalRequired: vi.fn().mockResolvedValue(false),
+    holdWhatsAppSend: vi.fn(),
 }));
 
 vi.mock("@/lib/logger", () => ({
@@ -49,7 +54,9 @@ vi.mock("@/lib/logger", () => ({
 import { getCurrentContextFromRequest } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { WhatsAppService } from "@/services/WhatsAppService";
+import { TemplateGuard } from "@/modules/whatsapp/TemplateGuard";
 import { getTeamWabaConfig } from "@/modules/whatsapp/wabaCredentials";
+import { holdWhatsAppSend, whatsAppApprovalRequired } from "@/modules/governance/messageApproval";
 
 function postRequest(body: unknown) {
     return new NextRequest("http://localhost:3001/api/whatsapp/send", {
@@ -68,6 +75,30 @@ describe("POST /api/whatsapp/send", () => {
         (getCurrentContextFromRequest as any).mockResolvedValue({ userId: "user-1", teamId: "team-a" });
         (prisma.teamMember.findFirst as any).mockResolvedValue({ role: "member" });
         (getTeamWabaConfig as any).mockResolvedValue({ phoneNumberId: "pn-a", accessToken: "tok-a" });
+    });
+
+    it("holds the message for approval, without sending, when the team reviews WhatsApp sends", async () => {
+        (prisma.lead.findFirst as any).mockResolvedValue({ teamId: "team-a", phone: "+911", status: "NEW" });
+        (whatsAppApprovalRequired as any).mockResolvedValueOnce(true);
+        (holdWhatsAppSend as any).mockResolvedValueOnce({ send: false, held: "approval", approvalId: "appr-1" });
+
+        const response = await POST(postRequest({ leadId: "lead-1", message: "hi" }));
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ success: true, status: "pending_approval", approvalId: "appr-1" });
+        expect(holdWhatsAppSend).toHaveBeenCalledWith(expect.objectContaining({ teamId: "team-a", leadId: "lead-1", message: "hi" }));
+        expect(WhatsAppService.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it("does not report the message as sent when approval cannot be requested", async () => {
+        (prisma.lead.findFirst as any).mockResolvedValue({ teamId: "team-a", phone: "+911", status: "NEW" });
+        (whatsAppApprovalRequired as any).mockResolvedValueOnce(true);
+        (holdWhatsAppSend as any).mockResolvedValueOnce({ send: false, held: "needs_attention" });
+
+        const response = await POST(postRequest({ leadId: "lead-1", message: "hi" }));
+
+        expect(response.status).toBe(500);
+        expect(WhatsAppService.sendMessage).not.toHaveBeenCalled();
     });
 
     it("refuses a viewer", async () => {
@@ -117,6 +148,8 @@ describe("POST /api/whatsapp/send", () => {
             "+15551234567",
             { phoneNumberId: "pn-a", accessToken: "tok-a" },
         );
+        // Meta's message id is stored so the delivery receipt can find the row.
+        expect(TemplateGuard.recordMessageSent).toHaveBeenCalledWith("lead-1", "hi", false, "wamid.OUT");
     });
 
     it.each(["DNC", "do_not_contact", "OPT_OUT", "UNSUBSCRIBED"])("refuses a lead marked %s even with consent on file", async (status) => {

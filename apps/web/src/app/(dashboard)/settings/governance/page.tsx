@@ -198,6 +198,22 @@ export default function GovernancePage() {
                         />
                     </div>
 
+                    <div className="flex items-center justify-between p-4 bg-success/20 rounded-xl border border-success/10">
+                        <div className="flex items-center gap-4">
+                            <div className="bg-success/10 p-2 rounded-lg text-success">
+                                <ClipboardCheck className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-foreground font-medium">Review WhatsApp messages before they are sent</div>
+                                <div className="text-xs text-muted-foreground">Messages your team sends by hand, including Inbox replies, wait for an Admin to approve them. Sequence steps are handed to a person to send. Off by default.</div>
+                            </div>
+                        </div>
+                        <Toggle
+                            checked={policy.requiresWhatsAppApproval === true}
+                            onChange={(val) => handleUpdate("requiresWhatsAppApproval", val)}
+                        />
+                    </div>
+
                     <div className="flex items-center justify-between p-4 bg-warning/20 rounded-xl border border-warning/10">
                         <div className="flex items-center gap-4">
                             <div className="bg-warning/10 p-2 rounded-lg text-warning">

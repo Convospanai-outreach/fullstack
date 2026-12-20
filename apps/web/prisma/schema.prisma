@@ -2670,6 +2670,7 @@ model OrganizationPolicy {
 
   requiresApprovalForCampaign Boolean @default(false)
   requiresMessageApproval     Boolean @default(true) // AI-written outreach is held for approval before it is sent; teams may opt out
+  requiresWhatsAppApproval    Boolean @default(false) // Manual WhatsApp sends and Inbox replies wait for approval before they go out; off by default
   mcpShareLeadDetails         Boolean @default(false) // Connected AI apps (MCP) get real lead details and message text; hidden unless an admin allows it
   aiMaskingPurchased          Boolean @default(false) // Paid add-on, granted from the superadmin panel: the team may switch masking on
   edgeNodePurchased           Boolean @default(false) // Paid add-on, granted from the superadmin panel: the team may connect its own edge node

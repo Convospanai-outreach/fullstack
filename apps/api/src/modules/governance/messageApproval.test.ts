@@ -21,8 +21,10 @@ import {
     gateAiMessage,
     generateWithRetry,
     messageApprovalRequired,
+    holdWhatsAppSend,
     rejectMessageSend,
     resolveApprovedMessage,
+    whatsAppApprovalRequired,
 } from "./messageApproval";
 
 const gateInput = {
@@ -297,5 +299,27 @@ describe("flagNeedsAttention", () => {
                 }),
             }),
         );
+    });
+});
+
+
+describe("WhatsApp send approval", () => {
+    it("is off for a team with no policy row and follows the setting otherwise", async () => {
+        prismaMock.organizationPolicy.findUnique.mockResolvedValueOnce(null);
+        expect(await whatsAppApprovalRequired("team-1")).toBe(false);
+        prismaMock.organizationPolicy.findUnique.mockResolvedValueOnce({ requiresWhatsAppApproval: true });
+        expect(await whatsAppApprovalRequired("team-1")).toBe(true);
+    });
+
+    it("holds the message as a WHATSAPP approval that re-runs whatsapp_send when approved", async () => {
+        prismaMock.approvalRequest.findFirst.mockResolvedValue(null);
+        prismaMock.approvalRequest.create.mockResolvedValue({ id: "appr-1" });
+
+        const result = await holdWhatsAppSend({ teamId: "team-1", userId: "user-1", leadId: "lead-1", message: "Hello", payload: { teamId: "team-1", leadId: "lead-1" } });
+
+        expect(result).toEqual({ send: false, held: "approval", approvalId: "appr-1" });
+        const data = prismaMock.approvalRequest.create.mock.calls[0]![0].data;
+        expect(data).toMatchObject({ teamId: "team-1", requesterId: "user-1", actionType: "MESSAGE_SEND", entityId: "lead-1:WHATSAPP", status: "PENDING" });
+        expect(data.payload).toMatchObject({ jobType: "whatsapp_send", channel: "WHATSAPP", body: "Hello" });
     });
 });

@@ -40,11 +40,13 @@ vi.mock("@/modules/whatsapp/wabaCredentials", () => ({
 vi.mock("@/modules/analytics/service/PipelineService", () => ({
     PipelineService: { createTask: vi.fn() },
 }));
+vi.mock("@/modules/governance/messageApproval", () => ({ whatsAppApprovalRequired: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/modules/governance/lawfulBasis", () => ({
     checkSendGate: vi.fn().mockResolvedValue({ allowed: true }),
     NO_LAWFUL_BASIS_REASON: "No consent or proven public source",
 }));
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
+import { whatsAppApprovalRequired } from "@/modules/governance/messageApproval";
 
 import { SequenceService } from "../sequenceService";
 import { WhatsAppService } from "@/services/WhatsAppService";
@@ -80,7 +82,7 @@ describe("SequenceService.executeRun - whatsapp step", () => {
         (TemplateGuard.validateMessage as any).mockResolvedValue({ isValid: true, requiresTemplate: false });
         (TemplateGuard.recordMessageSent as any).mockResolvedValue(undefined);
         (getTeamWabaConfig as any).mockResolvedValue({ phoneNumberId: "pn-1", accessToken: "token-1" });
-        (WhatsAppService.sendMessage as any).mockResolvedValue(true);
+        (WhatsAppService.sendMessage as any).mockResolvedValue({ providerMessageId: "wamid.SEQ" });
         (PipelineService.createTask as any).mockResolvedValue({});
     });
 
@@ -136,10 +138,23 @@ describe("SequenceService.executeRun - whatsapp step", () => {
             phoneNumberId: "pn-1",
             accessToken: "token-1",
         });
-        expect(TemplateGuard.recordMessageSent).toHaveBeenCalledWith("lead-1", "Hi there", false);
+        expect(TemplateGuard.recordMessageSent).toHaveBeenCalledWith("lead-1", "Hi there", false, "wamid.SEQ");
         expect(advanceLeadAfterEmailSent).toHaveBeenCalled();
         expect(result.status).toBe("SENT");
         expect(PipelineService.createTask).not.toHaveBeenCalled();
+    });
+
+    it("hands the free-text step to a person, sending nothing, when the team reviews WhatsApp sends", async () => {
+        (whatsAppApprovalRequired as any).mockResolvedValueOnce(true);
+        mockDb.sequenceStepRun.findUnique.mockResolvedValue(baseRun());
+
+        const result = await SequenceService.executeRun({ runId: "run-1" });
+
+        expect(WhatsAppService.sendMessage).not.toHaveBeenCalled();
+        expect(PipelineService.createTask).toHaveBeenCalledWith(
+            expect.objectContaining({ leadId: "lead-1", sequenceStepRunId: "run-1", description: expect.stringContaining("goes through approval") })
+        );
+        expect(result.status).toBe("AWAITING_MANUAL_REVIEW");
     });
 
     it("falls back to a human task when the team has no WABA configured", async () => {
@@ -223,6 +238,7 @@ describe("SequenceService.executeRun - whatsapp step", () => {
                 { phoneNumberId: "pn-1", accessToken: "token-1" },
             );
             expect(TemplateGuard.validateMessage).not.toHaveBeenCalled(); // Meta's approval is the gate
+            expect(TemplateGuard.recordMessageSent).toHaveBeenCalledWith("lead-1", "[template] guide_ready", true, "wamid.1");
             expect(mockDb.sequenceStepRun.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "SENT", providerMessageId: "wamid.1" }) }));
             expect(result.status).toBe("SENT");
             expect(PipelineService.createTask).not.toHaveBeenCalled();

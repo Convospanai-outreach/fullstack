@@ -17,7 +17,7 @@ const EXECUTING = "EXECUTING";
 const SENT = "SENT";
 const NEEDS_ATTENTION = "NEEDS_ATTENTION";
 
-export type MessageChannel = "EMAIL" | "CONNECT" | "MESSAGE";
+export type MessageChannel = "EMAIL" | "CONNECT" | "MESSAGE" | "WHATSAPP";
 
 export type HeldMessage = {
     jobType: JobType;
@@ -59,6 +59,16 @@ export async function messageApprovalRequired(teamId: string): Promise<boolean> 
         select: { requiresMessageApproval: true },
     });
     return policy?.requiresMessageApproval ?? true;
+}
+
+// WhatsApp sends a person writes themselves (manual send, Inbox reply) wait for approval only when the
+// team turned this on; no policy row means off.
+export async function whatsAppApprovalRequired(teamId: string): Promise<boolean> {
+    const policy = await prisma.organizationPolicy.findUnique({
+        where: { organizationId: teamId },
+        select: { requiresWhatsAppApproval: true },
+    });
+    return policy?.requiresWhatsAppApproval ?? false;
 }
 
 // Runs `generate` up to 1 + retries times; null when every attempt threw or came back empty.
@@ -151,6 +161,12 @@ export async function gateAiMessage(input: GateInput): Promise<GateResult> {
         reason = holdReason;
     }
 
+    return holdMessage(input, teamId, reason);
+}
+
+// Holds the message as a pending MESSAGE_SEND approval; one already waiting for this lead and channel is reused.
+async function holdMessage(input: GateInput, teamId: string, reason: string): Promise<GateResult> {
+    const { leadId, channel } = input;
     const entityId = entityIdFor(leadId, channel);
     const now = new Date();
     const pending = await prisma.approvalRequest.findFirst({
@@ -191,6 +207,15 @@ function readHeld(payload: unknown): HeldMessage | null {
     const p = payload as Partial<HeldMessage>;
     if (typeof p.jobType !== "string" || typeof p.body !== "string" || !p.jobPayload || !p.channel) return null;
     return p as HeldMessage;
+}
+
+// A message a person wrote and the team wants reviewed first (WhatsApp send approval setting).
+export async function holdWhatsAppSend(input: { teamId: string; userId: string; leadId: string; message: string; payload: JobPayload }): Promise<GateResult> {
+    return holdMessage(
+        { teamId: input.teamId, leadId: input.leadId, channel: "WHATSAPP", jobType: "whatsapp_send", jobPayload: input.payload, body: input.message, requesterHint: input.userId },
+        input.teamId,
+        "WhatsApp message waiting for review",
+    );
 }
 
 // Approving queues the original job again with the approved text, once: the job's idempotency

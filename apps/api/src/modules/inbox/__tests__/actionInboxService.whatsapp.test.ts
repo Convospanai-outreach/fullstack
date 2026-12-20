@@ -10,10 +10,11 @@ const db: any = vi.hoisted(() => ({
 }));
 const m = vi.hoisted(() => ({
     waba: vi.fn(), flag: vi.fn(), consent: vi.fn(), revoke: vi.fn(), window: vi.fn(), record: vi.fn(),
-    send: vi.fn(), humanAction: vi.fn(), suppress: vi.fn(), stop: vi.fn(), decisions: vi.fn(), guardrails: vi.fn(),
+    send: vi.fn(), humanAction: vi.fn(), suppress: vi.fn(), stop: vi.fn(), decisions: vi.fn(), guardrails: vi.fn(), approval: vi.fn(), hold: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: db }));
+vi.mock("@/modules/governance/messageApproval", () => ({ whatsAppApprovalRequired: m.approval, holdWhatsAppSend: m.hold }));
 vi.mock("@/modules/creator-funnel/socialInbox", () => ({ REPLY_WINDOW_MS: 24 * 60 * 60 * 1000, sendSocialReply: vi.fn() }));
 vi.mock("@/modules/whatsapp/wabaCredentials", () => ({ getTeamWabaConfig: m.waba }));
 vi.mock("@/lib/flags/service", () => ({ FeatureFlagService: { isEnabled: m.flag } }));
@@ -56,8 +57,9 @@ beforeEach(() => {
     m.flag.mockResolvedValue(true);
     m.consent.mockResolvedValue({ hasConsent: true });
     m.window.mockResolvedValue({ isValid: true, requiresTemplate: false });
-    m.send.mockResolvedValue(true);
+    m.send.mockResolvedValue({ providerMessageId: "wamid.IN" });
     m.stop.mockResolvedValue({ stopped: 0 });
+    m.approval.mockResolvedValue(false);
     m.guardrails.mockResolvedValue({ isSafe: true, violations: [] });
     db.whatsAppMessage.findFirst.mockResolvedValue(storedReply);
 });
@@ -147,10 +149,22 @@ describe("replying on WhatsApp from the inbox", () => {
         const result = await sendReply({ teamId: "team-a", userId: "user-1", messageId: "wa_wm-1", content: "Happy to help" });
 
         expect(m.send).toHaveBeenCalledWith("lead-1", "Happy to help", false, "919876543210", { phoneNumberId: "pn-1", accessToken: "token" });
-        expect(m.record).toHaveBeenCalledWith("lead-1", "Happy to help", false);
+        expect(m.record).toHaveBeenCalledWith("lead-1", "Happy to help", false, "wamid.IN");
         expect(m.humanAction).toHaveBeenCalledWith("team-a", "lead-1", "user-1", "manual_reply");
         expect(db.whatsAppMessage.update).toHaveBeenCalledWith({ where: { id: "wm-1" }, data: { isRead: true } });
         expect(result).toEqual({ sent: true, platform: "WHATSAPP" });
+    });
+
+    it("holds the reply for approval, sending and recording nothing, when the team reviews WhatsApp sends", async () => {
+        m.approval.mockResolvedValue(true);
+        m.hold.mockResolvedValue({ send: false, held: "approval", approvalId: "appr-1" });
+
+        const result = await sendReply({ teamId: "team-a", userId: "user-1", messageId: "wa_wm-1", content: "Happy to help" });
+
+        expect(result).toEqual({ sent: false, pendingApproval: true, approvalId: "appr-1", platform: "WHATSAPP" });
+        expect(m.hold).toHaveBeenCalledWith(expect.objectContaining({ teamId: "team-a", leadId: "lead-1", message: "Happy to help" }));
+        expect(m.send).not.toHaveBeenCalled();
+        expect(m.record).not.toHaveBeenCalled();
     });
 
     it.each([

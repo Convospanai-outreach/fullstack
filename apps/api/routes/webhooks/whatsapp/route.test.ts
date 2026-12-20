@@ -6,7 +6,7 @@ const { mockPrisma, mockAdvanceLeadAfterReply, mockRevokeConsent, mockRecordWind
     mockPrisma: {
         team: { findFirst: vi.fn() },
         lead: { findFirst: vi.fn(), create: vi.fn(), count: vi.fn() },
-        whatsAppMessage: { create: vi.fn() },
+        whatsAppMessage: { create: vi.fn(), updateMany: vi.fn() },
         $executeRaw: vi.fn(),
         $transaction: vi.fn(),
     },
@@ -42,6 +42,10 @@ function messagePayload(overrides: Partial<{ phoneNumberId: string; from: string
     };
 }
 
+function receiptPayload(statuses: unknown[]) {
+    return { entry: [{ id: "waba-1", changes: [{ field: "messages", value: { metadata: { phone_number_id: "phone-number-1" }, statuses } }] }] };
+}
+
 function signedRequest(body: any, secret = APP_SECRET) {
     const rawBody = JSON.stringify(body);
     const signature = `sha256=${crypto.createHmac("sha256", secret).update(rawBody).digest("hex")}`;
@@ -61,6 +65,7 @@ describe("/webhooks/whatsapp", () => {
         mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-1" });
         mockPrisma.lead.count.mockResolvedValue(0);
         mockPrisma.whatsAppMessage.create.mockResolvedValue({ id: "msg-1" });
+        mockPrisma.whatsAppMessage.updateMany.mockResolvedValue({ count: 1 });
         mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(mockPrisma));
         mockAdvanceLeadAfterReply.mockResolvedValue({ leadStageChanged: true });
         mockRevokeConsent.mockResolvedValue({ id: "lead-1" });
@@ -399,6 +404,95 @@ describe("/webhooks/whatsapp", () => {
             expect(res.status).toBe(200);
             expect(mockRevokeConsent).not.toHaveBeenCalled();
             expect(mockAdvanceLeadAfterReply).toHaveBeenCalled();
+        });
+
+        describe("delivery receipts for outbound sends", () => {
+            const updateWhere = (from: string[]) => ({ providerMessageId: "wamid.OUT", direction: "OUTBOUND", status: { in: from } });
+
+            it.each([
+                ["delivered", ["sent"]],
+                ["read", ["sent", "delivered"]],
+                ["failed", ["sent"]],
+            ])("moves an outbound row to %s only from an earlier status", async (status, from) => {
+                const { POST } = await import("./route");
+
+                const res = await POST(signedRequest(receiptPayload([{ id: "wamid.OUT", status, timestamp: "1764400000", recipient_id: "919876543210" }])) as any);
+
+                expect(res.status).toBe(200);
+                expect(mockPrisma.whatsAppMessage.updateMany).toHaveBeenCalledTimes(1);
+                expect(mockPrisma.whatsAppMessage.updateMany).toHaveBeenCalledWith({ where: updateWhere(from), data: { status } });
+                expect(mockPrisma.whatsAppMessage.create).not.toHaveBeenCalled();
+                expect(mockAdvanceLeadAfterReply).not.toHaveBeenCalled();
+            });
+
+            it("ignores 'sent' (the stored default) and statuses it doesn't track", async () => {
+                const { POST } = await import("./route");
+
+                const res = await POST(signedRequest(receiptPayload([
+                    { id: "wamid.OUT", status: "sent" },
+                    { id: "wamid.OUT", status: "deleted" },
+                    { id: "wamid.OUT", status: "constructor" },
+                    { status: "delivered" },
+                    { id: 42, status: "read" },
+                    null,
+                ])) as any);
+
+                expect(res.status).toBe(200);
+                expect(mockPrisma.whatsAppMessage.updateMany).not.toHaveBeenCalled();
+            });
+
+            it("applies every receipt in one delivery, in order", async () => {
+                const { POST } = await import("./route");
+
+                await POST(signedRequest(receiptPayload([
+                    { id: "wamid.A", status: "delivered" },
+                    { id: "wamid.B", status: "read" },
+                ])) as any);
+
+                expect(mockPrisma.whatsAppMessage.updateMany.mock.calls.map((call: any[]) => [call[0].where.providerMessageId, call[0].data.status]))
+                    .toEqual([["wamid.A", "delivered"], ["wamid.B", "read"]]);
+            });
+
+            it("logs a failed delivery's error code without the message or recipient", async () => {
+                const { POST } = await import("./route");
+
+                await POST(signedRequest(receiptPayload([
+                    { id: "wamid.OUT", status: "failed", recipient_id: "919876543210", errors: [{ code: 131026, title: "Message undeliverable" }] },
+                ])) as any);
+
+                expect(logger.warn).toHaveBeenCalledWith("[WhatsApp Webhook] An outbound message failed to deliver", { code: 131026, title: "Message undeliverable" });
+            });
+
+            it("stays quiet when the receipt matches no outbound row (a retry or an unknown id)", async () => {
+                mockPrisma.whatsAppMessage.updateMany.mockResolvedValue({ count: 0 });
+                const { POST } = await import("./route");
+
+                const res = await POST(signedRequest(receiptPayload([{ id: "wamid.OUT", status: "failed", errors: [{ code: 1, title: "x" }] }])) as any);
+
+                expect(res.status).toBe(200);
+                expect(logger.warn).not.toHaveBeenCalled();
+            });
+
+            it("returns 500 when the update throws, so Meta retries the receipt", async () => {
+                mockPrisma.whatsAppMessage.updateMany.mockRejectedValue(new Error("db unavailable"));
+                const { POST } = await import("./route");
+
+                const res = await POST(signedRequest(receiptPayload([{ id: "wamid.OUT", status: "read" }])) as any);
+
+                expect(res.status).toBe(500);
+            });
+
+            it("handles a delivery that carries both a receipt and a new inbound message", async () => {
+                const { POST } = await import("./route");
+                const payload = messagePayload();
+                (payload.entry[0] as any).changes[0].value.statuses = [{ id: "wamid.OUT", status: "delivered" }];
+
+                const res = await POST(signedRequest(payload) as any);
+
+                expect(res.status).toBe(200);
+                expect(mockPrisma.whatsAppMessage.updateMany).toHaveBeenCalledTimes(1);
+                expect(mockPrisma.whatsAppMessage.create).toHaveBeenCalledTimes(1);
+            });
         });
 
         it("returns 500 when processing throws unexpectedly, so Meta retries delivery", async () => {

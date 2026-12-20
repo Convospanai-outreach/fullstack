@@ -8,6 +8,8 @@ export const WhatsAppService = {
    * Requires valid credentials; no mock mode in production path.
    * `credentials` lets callers (e.g. per-team sequence sends) use a team's own
    * WABA instead of the global env-var account; omit to use the global account.
+   * Resolves with Meta's message id (wamid) so the delivery receipt can be matched to the stored row;
+   * it throws if the send fails.
    */
   async sendMessage(
     leadId: string,
@@ -15,7 +17,7 @@ export const WhatsAppService = {
     isTemplate: boolean,
     recipientPhone: string,
     credentials?: { phoneNumberId: string; accessToken: string }
-  ): Promise<boolean> {
+  ): Promise<{ providerMessageId: string | null }> {
     const phoneNumberId = credentials?.phoneNumberId || process.env["WHATSAPP_PHONE_NUMBER_ID"];
     const accessToken = credentials?.accessToken || process.env["WHATSAPP_ACCESS_TOKEN"];
     if (!phoneNumberId || !accessToken) {
@@ -42,7 +44,7 @@ export const WhatsAppService = {
         payload.text = { body: message };
       }
 
-      await axios.post(url, payload, {
+      const res = await axios.post(url, payload, {
         headers: {
           Authorization: `Bearer ${accessToken}`,
           "Content-Type": "application/json"
@@ -51,7 +53,8 @@ export const WhatsAppService = {
       });
 
       logger.info(`[WhatsApp] Message sent successfully to lead ${leadId}`, { leadId });
-      return true;
+      const messageId = res?.data?.messages?.[0]?.id;
+      return { providerMessageId: typeof messageId === "string" && messageId ? messageId : null };
     } catch (error: any) {
       const apiError = error.response?.data?.error?.message || error.message;
       logger.error(`[WhatsApp] Failed to send message to lead ${leadId}: ${apiError}`, { leadId });

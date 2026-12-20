@@ -649,14 +649,21 @@ async function sendWhatsAppReply(teamId: string, userId: string, whatsAppId: str
         throw new APIError(validation.violations[0]?.reason || "Content blocked by guardrails", 403, "GUARDRAIL_BLOCKED");
     }
 
+    const { holdWhatsAppSend, whatsAppApprovalRequired } = await import("@/modules/governance/messageApproval");
+    if (await whatsAppApprovalRequired(teamId)) {
+        const held = await holdWhatsAppSend({ teamId, userId, leadId: reply.leadId, message: content, payload: { teamId, leadId: reply.leadId, userId, isTemplate: false, replyMessageId: reply.id } });
+        if (held.send || held.held !== "approval") throw new APIError("Approval could not be requested for this reply.", 502, "APPROVAL_NOT_REQUESTED");
+        return { sent: false, pendingApproval: true, approvalId: held.approvalId, platform: "WHATSAPP" };
+    }
+
     const { onLeadHumanAction } = await import("./replySubsequenceService");
     await onLeadHumanAction(teamId, reply.leadId, userId, "manual_reply");
 
     const { WhatsAppService } = await import("@/services/WhatsAppService");
-    const sent = await WhatsAppService.sendMessage(reply.leadId, content, false, phone, waba).catch(() => false);
+    const sent = await WhatsAppService.sendMessage(reply.leadId, content, false, phone, waba).catch(() => null);
     if (!sent) throw new APIError("WhatsApp didn't accept the message. Check the conversation in WhatsApp before sending again.", 502, "SEND_FAILED");
 
-    await TemplateGuard.recordMessageSent(reply.leadId, content, false);
+    await TemplateGuard.recordMessageSent(reply.leadId, content, false, sent.providerMessageId);
     await prisma.whatsAppMessage.update({ where: { id: reply.id }, data: { isRead: true } });
     return { sent: true, platform: "WHATSAPP" };
 }

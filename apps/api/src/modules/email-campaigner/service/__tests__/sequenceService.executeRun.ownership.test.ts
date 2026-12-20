@@ -10,6 +10,7 @@ const mockDb: any = vi.hoisted(() => ({
     team: { findUnique: vi.fn(), update: vi.fn() },
 }));
 
+vi.mock("@/modules/governance/messageApproval", () => ({ whatsAppApprovalRequired: vi.fn().mockResolvedValue(false), holdWhatsAppSend: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
 vi.mock("@/modules/email-campaigner", () => ({ emailService: { sendEmail: vi.fn() } }));
 vi.mock("../googleMailboxService", () => ({
