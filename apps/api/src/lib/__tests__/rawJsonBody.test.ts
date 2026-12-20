@@ -16,6 +16,7 @@ async function buildApp() {
         text: request.body?.entry?.[0]?.messaging?.[0]?.message?.text ?? null,
     });
     app.post("/webhooks/meta-social", echo);
+    app.post("/webhooks/resend", echo);
     app.post("/other", echo);
     return app;
 }
@@ -78,5 +79,14 @@ describe("keepRawJsonBody", () => {
         expect((await send("")).statusCode).toBe(400);
         expect((await send("{nope")).statusCode).toBe(400);
         expect((await send('{"__proto__":{"x":1}}')).statusCode).toBe(400);
+    });
+
+    it("keeps the exact signed bytes for the Resend webhook path too", async () => {
+        const app = await buildApp();
+        const payload = '{"type": "email.bounced",  "data": {"to": ["caf\\u00e9@example.com"]}}';
+        const res = await app.inject({ method: "POST", url: "/webhooks/resend", headers: { "content-type": "application/json" }, payload });
+        const body = res.json();
+        expect(body.raw).toBe(payload);
+        expect(body.parsed).toBe(false);
     });
 });
