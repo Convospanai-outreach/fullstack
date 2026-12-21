@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { toast } from "sonner";
@@ -253,6 +253,45 @@ export default function ApprovalsPage() {
         }
     };
 
+    // Keyboard: J/K move, A approve (asks first), R reject, E edit. Ignored while typing or with a dialog open.
+    const [focusedId, setFocusedId] = useState<string | null>(null);
+    const keyState = { requests, focusedId, processing, edits };
+    const keyRef = useRef(keyState);
+    const actRef = useRef(handleAction);
+    useEffect(() => {
+        keyRef.current = keyState;
+        actRef.current = handleAction;
+    });
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            const el = e.target as HTMLElement | null;
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(el.tagName))) return;
+            if (document.querySelector('[role="dialog"]')) return;
+            const { requests: list, focusedId: current, processing: busy, edits: open } = keyRef.current;
+            const key = e.key.toLowerCase();
+            const index = list.findIndex(r => r.id === current);
+            if (key === "j" || key === "k") {
+                if (list.length === 0) return;
+                const next = key === "j" ? Math.min(index + 1, list.length - 1) : Math.max(index - 1, 0);
+                setFocusedId(list[next]!.id);
+                return;
+            }
+            const req = list[index];
+            if (!req || busy) return;
+            if (key === "r") {
+                actRef.current(req.id, "REJECT");
+            } else if (key === "a") {
+                const what = req.actionType === "MESSAGE_SEND" ? "Approve and send this message?" : "Approve this request?";
+                confirmAction(what, "Approve").then(ok => { if (ok) actRef.current(req.id, "APPROVE"); });
+            } else if (key === "e" && req.actionType === "MESSAGE_SEND" && req.payload?.body && !open[req.id]) {
+                setEdits(cur => ({ ...cur, [req.id]: { subject: req.payload?.subject, body: req.payload?.body ?? "" } }));
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, []);
+
     if (loading) return <div className="p-8 text-foreground">Loading approvals...</div>;
 
     return (
@@ -282,6 +321,7 @@ export default function ApprovalsPage() {
                             </p>
                         </div>
                     )}
+                    <p className="text-xs text-muted-foreground">Keys: J / K move, A approve, R reject, E edit.</p>
                     {selectable.length > 1 && (
                         <div className="flex flex-wrap items-center gap-3 text-sm">
                             <label className="flex items-center gap-2 text-muted-foreground">
@@ -313,7 +353,7 @@ export default function ApprovalsPage() {
                         </div>
                     )}
                     {requests.map((req) => (
-                        <GlassCard key={req.id} className="p-6 flex flex-col md:flex-row gap-6 items-start md:items-center justify-between group hover:border-primary/30 transition-all">
+                        <GlassCard key={req.id} aria-current={focusedId === req.id ? "true" : undefined} className={`p-6 flex flex-col md:flex-row gap-6 items-start md:items-center justify-between group hover:border-primary/30 transition-all ${focusedId === req.id ? "ring-2 ring-primary/60" : ""}`}>
                             <div className="flex gap-4 items-start">
                                 {selectable.length > 1 && (
                                     <input

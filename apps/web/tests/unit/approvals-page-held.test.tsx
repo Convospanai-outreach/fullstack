@@ -54,3 +54,58 @@ describe("approvals page held drafts", () => {
         expect(container.textContent).toContain("Hi d");
     });
 });
+
+describe("approvals page keyboard", () => {
+    const press = async (key: string, target: EventTarget = document.body) => {
+        await act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+        await act(async () => { await Promise.resolve(); });
+    };
+    const posts = () => (fetch as any).mock.calls.filter(([, init]: any[]) => init?.method === "POST");
+
+    it("J moves to the next message, R rejects the focused one, and typing in a box does nothing", async () => {
+        await act(async () => { root.render(<ApprovalsPage />); });
+        await act(async () => { await Promise.resolve(); });
+        await press("j");
+        await press("j");
+        expect(container.querySelector('[aria-current="true"]')?.textContent).toContain("Hi b");
+        const box = document.createElement("textarea");
+        document.body.appendChild(box);
+        await press("r", box);
+        expect(posts()).toHaveLength(0);
+        await press("r");
+        expect(posts()).toHaveLength(1);
+        expect(posts()[0][0]).toContain("/api/approvals/b");
+        expect(JSON.parse(posts()[0][1].body).action).toBe("REJECT");
+        box.remove();
+    });
+
+    it("A asks before sending, and sends nothing when you say no", async () => {
+        vi.stubGlobal("confirm", vi.fn(() => false));
+        await act(async () => { root.render(<ApprovalsPage />); });
+        await act(async () => { await Promise.resolve(); });
+        await press("j");
+        await press("a");
+        expect(posts()).toHaveLength(0);
+        vi.stubGlobal("confirm", vi.fn(() => true));
+        await press("a");
+        expect(posts()).toHaveLength(1);
+        expect(JSON.parse(posts()[0][1].body).action).toBe("APPROVE");
+    });
+
+    it("sends the edited text when you edit with E and then approve with A", async () => {
+        vi.stubGlobal("confirm", vi.fn(() => true));
+        await act(async () => { root.render(<ApprovalsPage />); });
+        await act(async () => { await Promise.resolve(); });
+        await press("j");
+        await press("e");
+        const area = container.querySelector("textarea") as HTMLTextAreaElement;
+        expect(area).toBeTruthy();
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "Edited body");
+            area.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await press("a");
+        expect(posts()).toHaveLength(1);
+        expect(JSON.parse(posts()[0][1].body)).toMatchObject({ action: "APPROVE", body: "Edited body" });
+    });
+});
