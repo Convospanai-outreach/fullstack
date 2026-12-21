@@ -289,10 +289,13 @@ describe('remote MCP protocol and authorization', () => {
     expect(destructive).toEqual(['move_lead_stage', 'update_campaign_details', 'update_lead']);
     for (const tool of tools) {
       expect(tool.annotations.title).toBe(tool.title);
-      expect(tool.title).toMatch(/^[A-Z][a-z]+( [A-Z][a-z]+)*$/);
+      expect(tool.title).toMatch(/^[A-Z][a-z]+( (?:[A-Z][a-z]+|ICPs))*$/);
       if (tool.annotations.readOnlyHint) expect(tool.annotations.destructiveHint).toBe(false);
     }
     expect(tools.find(t => t.name === 'create_task')!.annotations).toMatchObject({ destructiveHint: false, idempotentHint: false });
+    expect(tools.find(t => t.name === 'list_icps')!.title).toBe('List ICPs');
+    expect(tools.find(t => t.name === 'record_meeting')!.annotations.openWorldHint).toBe(false);
+    expect(tools.find(t => t.name === 'generate_message_preview')!.annotations.openWorldHint).toBe(true);
   });
 });
 
