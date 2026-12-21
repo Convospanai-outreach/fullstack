@@ -75,14 +75,12 @@ export default function LeadJourneyAnalyticsPage() {
                             value={data?.stages?.total?.toLocaleString() || "0"}
                             icon={Users}
                             description="All leads inside ecosystem"
-                            trend={{ value: 8.4, isUp: true }}
                         />
                         <StatCard
                             label="HOT Handoffs"
                             value={(data?.funnelProgress?.reachedHot || 0).toString()}
                             icon={Flame}
                             description="Leads sent to caller queue"
-                            trend={{ value: 14.2, isUp: true }}
                         />
                         <StatCard
                             label="Claimed by Callers"
@@ -95,7 +93,6 @@ export default function LeadJourneyAnalyticsPage() {
                             value={data?.callerPerformance?.bookingRate != null ? `${data.callerPerformance.bookingRate}%` : "—"}
                             icon={Award}
                             description="Handoff conversion velocity"
-                            trend={{ value: 4.1, isUp: true }}
                         />
                         <StatCard
                             label="Median First Response"
