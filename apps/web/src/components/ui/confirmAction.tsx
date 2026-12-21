@@ -20,7 +20,10 @@ export function confirmAction(message: string, confirmLabel = "Continue"): Promi
 export function ConfirmHost() {
     const [pending, setPending] = useState<Pending | null>(null);
     const latest = useRef<Pending | null>(null);
-    latest.current = pending;
+
+    useEffect(() => {
+        latest.current = pending;
+    }, [pending]);
 
     useEffect(() => {
         show = (next) => setPending((current) => {
