@@ -345,7 +345,7 @@ describe("email-worker", () => {
 
         it("hands an approved email back to a person when the team has no postal address yet", async () => {
             (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "S", body: "B" });
-            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "POSTAL_ADDRESS_NOT_SET" });
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "POSTAL_ADDRESS_NOT_SET", preDispatch: true });
 
             const result = await handleEmailSend({ ...job, approvedMessageId: "appr-1" }, "job-2");
 
@@ -430,7 +430,7 @@ describe("email-worker", () => {
 
         it.each(["GROWTH_CAP", "MAILBOX_REPUTATION_HOLD", "TEAM_SENDING_HOLD"])("hands an approved email back to a person on %s, since a retry would skip it", async (error) => {
             (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
-            (emailService.sendEmail as any).mockResolvedValue({ success: false, error });
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error, preDispatch: true });
 
             const result = await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
 
@@ -439,6 +439,17 @@ describe("email-worker", () => {
             // Refused before anything left, so the person may send it again without a double-send risk.
             expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String), { resendable: true });
             nothingRecordedAsSent();
+        });
+
+        it("does not offer Send again when a hold came back after a provider may already have been tried", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            // No preDispatch mark: an earlier provider attempt may have delivered before this fallback refused.
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "GROWTH_CAP" });
+
+            await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
+            expect(settleMessageApproval).not.toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String), expect.anything());
         });
 
         it("skips a suppressed recipient without retrying", async () => {

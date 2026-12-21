@@ -174,6 +174,13 @@ describe("resolveNeedsAttention", () => {
         );
     });
 
+    it("write manually gives the message a fresh 48 hours; a needs-attention row has no deadline and the send job would call it expired", async () => {
+        await resolveNeedsAttention(row, "t1", "u1", "WRITE", { subject: "Hi", body: "Text" });
+
+        const data = mockPrisma.approvalRequest.updateMany.mock.calls[0][0].data;
+        expect(data.autoDenyAt.getTime()).toBeGreaterThan(Date.now() + 47 * 60 * 60 * 1000);
+    });
+
     it("write manually refuses an empty body, and an email with no subject, before touching the row", async () => {
         await expect(resolveNeedsAttention(row, "t1", "u1", "WRITE", { body: "  " })).rejects.toThrow(/Write the message/);
         await expect(resolveNeedsAttention(row, "t1", "u1", "WRITE", { body: "text" })).rejects.toThrow(/subject/);
@@ -249,6 +256,13 @@ describe("resolveNeedsAttention", () => {
                 { ...failedJob.jobPayload, approvedMessageId: "na3" },
                 { teamId: "t1", idempotencyKey: expect.stringMatching(/^resend_message_na3_/) },
             );
+        });
+
+        it("gives the claimed message a fresh 48 hours, since the send job refuses an expired approval", async () => {
+            await resolveNeedsAttention(blocked, "t1", "u1", "RESEND");
+
+            const data = mockPrisma.approvalRequest.updateMany.mock.calls[0][0].data;
+            expect(data.autoDenyAt.getTime()).toBeGreaterThan(Date.now() + 47 * 60 * 60 * 1000);
         });
 
         it("a second click finds the row already claimed and queues nothing", async () => {
