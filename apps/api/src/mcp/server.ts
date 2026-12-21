@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { getRoleRank } from '@/lib/permissions';
 import { MCP_OPERATIONS, MCP_INSTRUCTIONS, type McpOperation } from './catalog';
-import { getMcpConfig, getMcpRelaySecret, type McpConfig } from './config';
+import { getMcpConfig, getMcpRelaySecret, MCP_SCOPES, type McpConfig } from './config';
 import { authenticateMcpToken, registerMcpOAuth, type McpPrincipal } from './oauth';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { executeReviewedAction, type McpOutcome } from './actions';
@@ -139,7 +139,7 @@ export function registerMcp(app: FastifyInstance, config: McpConfig = getMcpConf
     maintenance.unref();
   });
   app.addHook('onClose', async () => { if (maintenance) clearInterval(maintenance); });
-  const challenge = `Bearer resource_metadata="${config.issuer}/.well-known/oauth-protected-resource/mcp"`;
+  const challenge = `Bearer resource_metadata="${config.issuer}/.well-known/oauth-protected-resource", scope="${MCP_SCOPES.join(' ')}"`;
   const authenticated = new WeakMap<FastifyRequest, { principal: McpPrincipal | null; unavailable: boolean }>();
   app.route({ method: ['GET', 'POST', 'DELETE'], url: '/mcp', bodyLimit: 65_536,
     onRequest: async (req, reply) => {
@@ -173,9 +173,9 @@ export function registerMcp(app: FastifyInstance, config: McpConfig = getMcpConf
         if (!limit.allowed) return reply.code(429).header('Retry-After', Math.max(1, Math.ceil((limit.resetTime - Date.now()) / 1000))).send({ error: 'Too many requests' });
       }
       const method = (req.body as { method?: string } | undefined)?.method;
-      const discovery = req.method === 'POST' && ['initialize', 'ping', 'notifications/initialized'].includes(method || '');
-      if ((authorization && !principal) || (!principal && !discovery)) {
-        const authChallenge = `${challenge}, error="invalid_token", error_description="Connect your CraftMyFunnel account to continue"`;
+      if (!principal) {
+        // No credentials: the bare challenge. A token that failed verification also says why (RFC 6750).
+        const authChallenge = authorization ? `${challenge}, error="invalid_token"` : challenge;
         const id = (req.body as { id?: unknown } | undefined)?.id;
         const authResult = { isError: true, content: [{ type: 'text', text: 'Authentication required. Connect your CraftMyFunnel account.' }],
           _meta: { 'mcp/www_authenticate': [authChallenge] } };
