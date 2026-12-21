@@ -11,6 +11,17 @@ export function buildOpenPixelHtml(trackingId: string): string {
 
 const HREF_PATTERN = /(<a\s+(?:[^>]*?\s)?href=)(["'])(.*?)\2/gi;
 
+// An href in HTML writes & as &amp; (and quotes, angle brackets as entities). The stored destination
+// must be the real URL, or the redirect sends "?a=1&amp;b=2" and the second parameter is lost.
+export function decodeHrefEntities(value: string): string {
+  return value
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, "&");
+}
+
 export interface LinkRewriteContext {
   teamId: string;
   emailId: string;
@@ -45,7 +56,7 @@ export async function rewriteLinksForTracking(html: string, ctx: LinkRewriteCont
         campaignId: ctx.campaignId || null,
         leadId: ctx.leadId || null,
         trackingKey,
-        destinationUrl: r.url,
+        destinationUrl: decodeHrefEntities(r.url),
       },
     });
     (r as any).trackedUrl = `${baseUrl}/api/track/click/${trackingKey}`;
