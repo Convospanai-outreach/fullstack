@@ -50,4 +50,22 @@ describe("command center numbers", () => {
         expect(text).toContain("0 Inboxes");
         expect(text).not.toContain("Could not load: review queue");
     });
+
+    it("drops old numbers when a later refresh fails, so the banner is true", async () => {
+        let ok = true;
+        await render(async (url) => {
+            if (!ok) return json({}, false);
+            if (url.includes("/leads")) return json({ leads: [{ status: "PENDING_APPROVAL" }] });
+            if (url.includes("/mailboxes")) return json({ mailboxes: [] });
+            if (url.includes("/campaigns")) return json([]);
+            if (url.includes("/jobs")) return json([]);
+            return json({ ok: false });
+        });
+        expect(container.textContent).toContain("Review Queue (1)");
+        ok = false;
+        const retry = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Refresh") || b.textContent?.includes("Retry")) as HTMLButtonElement;
+        await act(async () => { retry.click(); });
+        await act(async () => { await Promise.resolve(); });
+        expect(container.textContent).toContain("Review Queue (–)");
+    });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -19,13 +19,18 @@ export function confirmAction(message: string, confirmLabel = "Continue"): Promi
 
 export function ConfirmHost() {
     const [pending, setPending] = useState<Pending | null>(null);
+    const latest = useRef<Pending | null>(null);
+    latest.current = pending;
 
     useEffect(() => {
         show = (next) => setPending((current) => {
             current?.resolve(false);
             return next;
         });
-        return () => { show = null; };
+        return () => {
+            show = null;
+            latest.current?.resolve(false); // leaving the page counts as "no"
+        };
     }, []);
 
     const answer = (ok: boolean) => {

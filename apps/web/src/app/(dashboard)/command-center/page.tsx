@@ -59,6 +59,15 @@ export default function CommandCenterPage() {
             if (!campaignsRes?.ok) failed.push("campaigns");
             if (!pendingJobsRes?.ok) failed.push("outbox");
             setFailedPanels(failed);
+            // A panel that failed shows a dash, not the number from an earlier refresh.
+            setMetrics(prev => ({
+                activeCampaigns: campaignsRes?.ok ? prev.activeCampaigns : null,
+                pendingApprovals: leadsRes?.ok ? prev.pendingApprovals : null,
+                mailboxesActive: mailboxesRes?.ok ? prev.mailboxesActive : null,
+                outboxQueueDepth: pendingJobsRes?.ok ? prev.outboxQueueDepth : null,
+            }));
+            if (!deliverabilityRes?.ok) setDeliverability(null);
+            if (!campaignsRes?.ok) setActiveCampaigns([]);
 
             if (leadsRes?.ok) {
                 const data = await leadsRes.json();
@@ -174,7 +183,7 @@ export default function CommandCenterPage() {
                     </div>
                     <div className="text-2xl font-bold text-foreground">{metrics.mailboxesActive ?? "–"} Inboxes</div>
                     <div className="flex items-center gap-1.5 text-[11px] text-success">
-                        <span>Bounce Rate: {deliverability ? `${(deliverability.bounceRate * 100).toFixed(1)}%` : "–"} (Safe &lt; 5%)</span>
+                        <span>Bounce Rate: {deliverability ? `${(deliverability.bounceRate * 100).toFixed(1)}%` : "–"}{deliverability ? " (Safe < 5%)" : ""}</span>
                     </div>
                 </div>
 

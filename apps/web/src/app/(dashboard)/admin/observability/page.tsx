@@ -8,6 +8,7 @@ import { getBrowserApiBase } from "@/lib/api/browserBase";
 export default function ObservabilityPage() {
     const [data, setData] = useState<any>(null);
     const [range, setRange] = useState("1h");
+    const [attempt, setAttempt] = useState(0);
 
     const [error, setError] = useState("");
 
@@ -23,7 +24,7 @@ export default function ObservabilityPage() {
                 setData(d);
             })
             .catch((err) => setError(err instanceof Error ? err.message : "Could not load metrics"));
-    }, [range]);
+    }, [range, attempt]);
 
     return (
         <div className="p-6">
@@ -42,7 +43,9 @@ export default function ObservabilityPage() {
                     ))}
                 </div>
                 {error ? (
-                    <p role="alert" className="text-sm text-destructive">Could not load metrics. {error}. Pick a range again to retry.</p>
+                    <p role="alert" className="text-sm text-destructive">Could not load metrics. {error}.{" "}
+                        <button type="button" className="underline" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
+                    </p>
                 ) : data ? (
                     <pre className="bg-muted p-4 rounded text-xs overflow-auto">
                         {JSON.stringify(data, null, 2)}
