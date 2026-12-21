@@ -59,7 +59,7 @@
         "next-auth": "^4.24.14",
         "nodemailer": "~10.1.5",
         "openai": "^6.16.0",
-        "papaparse": "^5.5.3",
+        "papaparse": "^5.7.2",
         "pg": "^8.20.0",
         "posthog-node": "5.54.1",
         "prisma": "^7.10.1",
