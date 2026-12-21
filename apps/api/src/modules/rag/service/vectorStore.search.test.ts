@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const m = vi.hoisted(() => ({
+    prisma: { $queryRawUnsafe: vi.fn(), knowledgeItem: { findMany: vi.fn() } },
+    getRagEmbedding: vi.fn(),
+}));
+vi.mock("@/lib/db", () => ({ prisma: m.prisma }));
+vi.mock("@/lib/aiService", () => ({ aiService: { getRagEmbedding: m.getRagEmbedding } }));
+vi.mock("@/lib/ai/vectorLiteral", () => ({ toVectorLiteral: () => "[0.1,0.2]" }));
+vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
+
+import { MIN_VECTOR_SIMILARITY, vectorStore } from "./vectorStore";
+
+beforeEach(() => {
+    vi.resetAllMocks();
+    m.getRagEmbedding.mockResolvedValue([0.1, 0.2]);
+});
+
+describe("vectorStore.search", () => {
+    it("asks the database only for matches above the minimum similarity", async () => {
+        m.prisma.$queryRawUnsafe.mockResolvedValue([{ id: "a", content: "x", similarity: 0.9 }]);
+        m.prisma.knowledgeItem.findMany.mockResolvedValue([]);
+        await vectorStore.search("refund policy", "team-1", 1);
+        const args = m.prisma.$queryRawUnsafe.mock.calls[0]!;
+        expect(args[0]).toContain(">= $4");
+        expect(args[args.length - 1]).toBe(MIN_VECTOR_SIMILARITY);
+    });
+
+    it("tops up a short vector answer with keyword matches on items that have no embedding", async () => {
+        m.prisma.$queryRawUnsafe.mockResolvedValue([{ id: "a", content: "x", similarity: 0.9 }]);
+        m.prisma.knowledgeItem.findMany.mockResolvedValue([
+            { id: "a", content: "refund policy", metadata: null },
+            { id: "b", content: "our refund policy is simple", metadata: null },
+            { id: "c", content: "unrelated shipping text", metadata: null },
+        ]);
+        const results = await vectorStore.search("refund policy", "team-1", 3);
+        expect(results.map((r) => r.id)).toEqual(["a", "b"]);
+    });
+
+    it("keyword search scores every page of items, not only the newest", async () => {
+        m.prisma.$queryRawUnsafe.mockRejectedValue(new Error("no pgvector"));
+        const page = (prefix: string, n: number, content: string) =>
+            Array.from({ length: n }, (_, i) => ({ id: `${prefix}${String(i).padStart(4, "0")}`, content, metadata: null }));
+        m.prisma.knowledgeItem.findMany
+            .mockResolvedValueOnce(page("a", 500, "nothing relevant"))
+            .mockResolvedValueOnce([{ id: "z-old", content: "refund policy details", metadata: null }]);
+        const results = await vectorStore.search("refund policy", "team-1", 3);
+        expect(results.map((r) => r.id)).toEqual(["z-old"]);
+        expect(m.prisma.knowledgeItem.findMany).toHaveBeenCalledTimes(2);
+    });
+});

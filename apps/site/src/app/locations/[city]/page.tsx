@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { MapPin, Building, ArrowRight, ShieldCheck, CheckCircle2, Users, Target, Phone, Mail } from 'lucide-react';
 import { CITIES_MATRIX, getLocationBySlug } from '@/lib/locations';
 import { APP_URL } from '../../../../config/appUrl.mjs';
+import { jsonLdScript } from "@/lib/jsonLd";
 
 
 interface LocationPageProps {
@@ -165,7 +166,7 @@ export default async function LocationCityPage({ params }: LocationPageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }}
       />
       <div className="min-h-screen font-[family-name:var(--font-home)] bg-[#F3EDE4] text-[#1A1414] overflow-hidden">
         {/* Background glow */}

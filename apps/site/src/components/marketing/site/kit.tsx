@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { siteSans, siteSerif } from "../home/fonts";
 import "./site.css";
+import { jsonLdScript } from "@/lib/jsonLd";
 
 /** Presidio-style building blocks shared by every marketing page. Server-safe. */
 
@@ -114,7 +115,7 @@ export function CtaBand({ title, lead, primary, secondary }: { title: ReactNode;
 }
 
 export function JsonLd({ data }: { data: object }) {
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(data) }} />;
 }
 
 /** Text-heavy pages (legal, policies, support): navy title band + readable prose column. */

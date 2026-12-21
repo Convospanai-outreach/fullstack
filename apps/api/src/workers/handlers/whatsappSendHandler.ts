@@ -67,6 +67,14 @@ async function sendApproved(payload: JobPayload, body: string, approvedMessageId
         console.error("[WhatsAppSend] Sent but could not record the message", error instanceof Error ? error.message : error);
     }
     await settleMessageApproval(approvedMessageId, teamId, "SENT");
+    // An approved Inbox reply is answered now: mark the reply read, as a direct Inbox send does.
+    if (typeof payload.replyMessageId === "string") {
+        try {
+            await prisma.whatsAppMessage.updateMany({ where: { id: payload.replyMessageId, teamId }, data: { isRead: true } });
+        } catch (error) {
+            console.error("[WhatsAppSend] Could not mark the reply read", error instanceof Error ? error.message : error);
+        }
+    }
     if (typeof payload.userId === "string") {
         try {
             const { onLeadHumanAction } = await import("@/modules/inbox/replySubsequenceService");

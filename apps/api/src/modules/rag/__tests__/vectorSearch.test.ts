@@ -29,11 +29,12 @@ describe("vectorStore.search", () => {
             { id: "item-1", content: "vector match", metadata: null, similarity: 0.98 },
         ]);
 
+        mockPrisma.knowledgeItem.findMany.mockResolvedValue([]);
+
         const results = await vectorStore.search("test query", "team-1");
 
         expect(mockGetRagEmbedding).toHaveBeenCalledWith("test query", "team-1");
         expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalled();
-        expect(mockPrisma.knowledgeItem.findMany).not.toHaveBeenCalled();
         expect(results).toEqual([{ id: "item-1", content: "vector match", metadata: null, similarity: 0.98 }]);
     });
 

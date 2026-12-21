@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
-    prisma: { lead: { findFirst: vi.fn() } },
+    prisma: { lead: { findFirst: vi.fn() }, whatsAppMessage: { updateMany: vi.fn() } },
     resolveApprovedMessage: vi.fn(),
     settleMessageApproval: vi.fn(),
     validateConsent: vi.fn(),
@@ -70,5 +70,10 @@ describe("handleWhatsAppSend", () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         expect(await handleWhatsAppSend(payload)).toEqual({ sent: true });
         expect(m.settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-1", "SENT");
+    });
+
+    it("marks the Inbox reply read once its approved answer is sent", async () => {
+        expect(await handleWhatsAppSend({ ...payload, replyMessageId: "reply-1" })).toEqual({ sent: true });
+        expect(m.prisma.whatsAppMessage.updateMany).toHaveBeenCalledWith({ where: { id: "reply-1", teamId: "team-1" }, data: { isRead: true } });
     });
 });

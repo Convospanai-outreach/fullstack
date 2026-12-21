@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { GET } from '@/app/api/auth/verify-email/route';
+import { POST } from '@/app/api/auth/verify-email/route';
 import { EmailService } from '@/lib/emailService';
 
 // Mock EmailService
@@ -28,8 +28,8 @@ describe('POST /api/auth/verify-email', () => {
             email
         });
 
-        const request = new Request(`http://localhost:3000/api/auth/verify-email?token=${token}`);
-        const response = await GET(request);
+        const request = new Request('http://localhost:3000/api/auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) });
+        const response = await POST(request);
         const data = await response.json();
 
         expect(response.status).toBe(200);
@@ -43,8 +43,8 @@ describe('POST /api/auth/verify-email', () => {
             error: 'Invalid or expired verification link'
         });
 
-        const request = new Request('http://localhost:3000/api/auth/verify-email?token=invalid');
-        const response = await GET(request);
+        const request = new Request('http://localhost:3000/api/auth/verify-email', { method: 'POST', body: JSON.stringify({ token: 'invalid' }) });
+        const response = await POST(request);
         const data = await response.json();
 
         expect(response.status).toBe(400);
@@ -52,8 +52,8 @@ describe('POST /api/auth/verify-email', () => {
     });
 
     it('should return 400 if token is missing', async () => {
-        const request = new Request('http://localhost:3000/api/auth/verify-email');
-        const response = await GET(request);
+        const request = new Request('http://localhost:3000/api/auth/verify-email', { method: 'POST', body: '{}' });
+        const response = await POST(request);
         const data = await response.json();
 
         expect(response.status).toBe(400);
@@ -63,11 +63,16 @@ describe('POST /api/auth/verify-email', () => {
     it('should handle server errors gracefully', async () => {
         (EmailService.verifyToken as any).mockRejectedValue(new Error('Database error'));
 
-        const request = new Request('http://localhost:3000/api/auth/verify-email?token=test');
-        const response = await GET(request);
+        const request = new Request('http://localhost:3000/api/auth/verify-email', { method: 'POST', body: JSON.stringify({ token: 'test' }) });
+        const response = await POST(request);
         const data = await response.json();
 
         expect(response.status).toBe(500);
         expect(data.error).toBe('Failed to verify email');
+    });
+
+    it('does not export a GET handler, so a link prefetch cannot use up the token', async () => {
+        const routeModule = await import('@/app/api/auth/verify-email/route');
+        expect((routeModule as Record<string, unknown>)['GET']).toBeUndefined();
     });
 });
