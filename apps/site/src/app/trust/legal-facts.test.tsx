@@ -17,7 +17,7 @@ describe("legal pages render the shared facts", () => {
     it("shows the controller and privacy contact on the privacy page and DPA", () => {
         for (const html of [privacy, dpa]) {
             expect(html).toContain(facts.controller.name);
-            expect(html).toContain(facts.controller.registeredAddress);
+            expect(html).toContain(facts.controller.registeredAddress.replace(/&/g, "&amp;"));
             expect(html).toContain(`mailto:${facts.privacyContactEmail}`);
         }
         expect(PRIVACY_CONTACT_EMAIL).toBe(facts.privacyContactEmail);
