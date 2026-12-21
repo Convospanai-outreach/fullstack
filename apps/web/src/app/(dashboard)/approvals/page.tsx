@@ -9,6 +9,7 @@ import { CAPSULE_ACTIONS, ContextCapsule } from "@/components/approvals/ContextC
 import { getExpiryState, formatTimeLeft } from "@/lib/approvalExpiry";
 import { StalledNudgeList } from "@/components/overseer/StalledNudgeList";
 import { ApprovalRecord } from "@/components/approvals/ApprovalRecord";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 interface NeedsAttentionItem {
     id: string;
@@ -195,7 +196,7 @@ export default function ApprovalsPage() {
     const handleBulk = async (action: "APPROVE" | "REJECT") => {
         const ids = picked.map(r => r.id);
         if (ids.length === 0) return;
-        if (action === "APPROVE" && !window.confirm(`Approve and send ${ids.length} message${ids.length === 1 ? "" : "s"}? They will be sent as written.`)) return;
+        if (action === "APPROVE" && !await confirmAction(`Approve and send ${ids.length} message${ids.length === 1 ? "" : "s"}? They will be sent as written.`, "Approve and send")) return;
         setBulkBusy(true);
         try {
             const res = await fetch("/api/approvals/bulk", {

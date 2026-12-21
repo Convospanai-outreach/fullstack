@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Globe, Shield, Activity, Plus, Trash2, Eye, ShieldCheck, CheckCircle2, XCircle, Clock, Zap } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 const AVAILABLE_EVENTS = [
     { id: "lead.created", label: "Lead Created" },
@@ -64,7 +65,7 @@ export default function WebhooksPage() {
     };
 
     const handleDelete = async (id: string) => {
-        if (!confirm("Delete this webhook and all logs?")) return;
+        if (!await confirmAction("Delete this webhook and all logs?", "Delete")) return;
         try {
             const res = await fetch(`${getBrowserApiBase()}/settings/webhooks?id=${id}`, { method: "DELETE" });
             if (!res.ok) {
@@ -112,7 +113,7 @@ export default function WebhooksPage() {
     };
 
     const rotateSecret = async (webhookId: string) => {
-        if (!confirm("Rotating the secret will immediately invalidate the previous one. Continue?")) return;
+        if (!await confirmAction("Rotating the secret will immediately invalidate the previous one. Continue?", "Rotate secret")) return;
         try {
             const res = await fetch(getBrowserApiBase() + "/settings/webhooks/secret", {
                 method: "POST",

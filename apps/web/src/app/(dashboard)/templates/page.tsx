@@ -6,6 +6,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import TemplateList from "@/components/templates/TemplateList";
 import TemplateEditor from "@/components/templates/TemplateEditor";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 export default function TemplatesPage() {
     const [templates, setTemplates] = useState<any[]>([]);
@@ -50,7 +51,7 @@ export default function TemplatesPage() {
     };
 
     const handleDelete = async (id: string) => {
-        if (!confirm("Delete this template?")) return;
+        if (!await confirmAction("Delete this template?", "Delete")) return;
         try {
             await fetch(`${getBrowserApiBase()}/templates/${id}`, { method: "DELETE" });
             fetchTemplates();

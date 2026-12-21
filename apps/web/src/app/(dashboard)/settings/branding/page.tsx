@@ -8,6 +8,7 @@ import { pageLink } from '@/components/landing-agent/landingPageAddress';
 import { Palette, Globe, Upload, MailPlus } from 'lucide-react';
 import { PostalAddressBanner } from '@/components/settings/PostalAddressBanner';
 import { DomainDnsStatus } from '@/components/settings/DomainDnsStatus';
+import { confirmAction } from "@/components/ui/confirmAction";
 
 const DEFAULT_EMAIL_FOOTER_TEXT = "Thanks for your time.";
 
@@ -144,7 +145,7 @@ export default function BrandingSettingsPage() {
     };
 
     const handleRemoveDomain = async (d: CustomDomainRecord) => {
-        if (!window.confirm(`Disconnect ${d.domain}? Pages will stop loading on it.`)) return;
+        if (!await confirmAction(`Disconnect ${d.domain}? Pages will stop loading on it.`, "Disconnect")) return;
         try {
             const res = await fetch(`/api/settings/branding/domains?id=${encodeURIComponent(d.id)}`, { method: "DELETE" });
             const data = await res.json().catch(() => ({}));

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 // Shown when the editor is open on unpublished edits to a live page. The live page keeps
 // serving its last publish until the user publishes again or discards these edits.
@@ -9,7 +10,7 @@ export default function UnpublishedChangesBanner({ onDiscard }: { onDiscard: () 
     const [error, setError] = useState<string | null>(null);
 
     async function discard() {
-        if (!window.confirm("Discard your unpublished changes? The live page stays as it was last published.")) return;
+        if (!await confirmAction("Discard your unpublished changes? The live page stays as it was last published.", "Discard")) return;
         setBusy(true);
         setError(null);
         try {

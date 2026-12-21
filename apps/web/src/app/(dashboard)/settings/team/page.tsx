@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { useTeamRole, TeamRole } from "@/hooks/useTeamRole";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 // The invite form's choices, as the roles the invites API takes.
 const INVITE_ROLES: Record<string, string> = { member: "SALES_USER", admin: "ORG_ADMIN", viewer: "VIEWER", caller: "CALLER" };
@@ -93,7 +94,7 @@ export default function TeamSettingsPage() {
     };
 
     const handleRemove = async (id: string) => {
-        if (!confirm("Are you sure you want to remove this member?")) return;
+        if (!await confirmAction("Are you sure you want to remove this member?", "Remove")) return;
 
         try {
             const res = await fetch(getBrowserApiUrl(`/team/members/${id}`), { method: "DELETE" });

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { CheckCircle2, XCircle, Plus, Trash2 } from "lucide-react";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 import { ProductAutomations } from "@/components/checkout/ProductAutomations";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 const API_BASE = getBrowserApiBase();
 
@@ -133,7 +134,7 @@ function ProductRow({ product, onChanged }: { product: Product; onChanged: () =>
     const [deleting, setDeleting] = useState(false);
 
     const handleDelete = async () => {
-        if (!window.confirm(`Delete "${product.name}"? This cannot be undone.`)) return;
+        if (!await confirmAction(`Delete "${product.name}"? This cannot be undone.`, "Delete")) return;
         setDeleting(true);
         try {
             const res = await fetch(`${API_BASE}/checkout/products/${product.id}`, { method: "DELETE" });

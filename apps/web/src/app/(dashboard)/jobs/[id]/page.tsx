@@ -15,6 +15,7 @@ export default function JobDetailPage({
     const [job, setJob] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [retryError, setRetryError] = useState("");
 
     useEffect(() => {
         loadJob();
@@ -39,11 +40,12 @@ export default function JobDetailPage({
     };
 
     const handleRetry = async () => {
+        setRetryError("");
         try {
             await retryJob(id);
             loadJob();
         } catch (err) {
-            alert(err instanceof Error ? err.message : "Failed to retry job");
+            setRetryError(err instanceof Error ? err.message : "Failed to retry job");
         }
     };
 
@@ -158,6 +160,7 @@ export default function JobDetailPage({
                         >
                             Retry Job
                         </button>
+                        {retryError && <p role="alert" className="mt-2 text-sm text-destructive">{retryError}</p>}
                     </div>
                 )}
             </div>

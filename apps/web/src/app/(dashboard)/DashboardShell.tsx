@@ -29,6 +29,7 @@ import { SectionTabs } from "@/components/dashboard/SectionTabs";
 import { SiteBanner } from "@/components/dashboard/SiteBanner";
 import { browserStorage, readSidebarCollapsed, sidebarWidthVar, writeSidebarCollapsed } from "@/components/dashboard/sidebarCollapse";
 import WelcomeTour from "@/components/onboarding/WelcomeTour";
+import { ConfirmHost } from "@/components/ui/confirmAction";
 
 export default function DashboardShell({
     children,
@@ -84,6 +85,7 @@ export default function DashboardShell({
             {/* Global overlays */}
             <Omnibox />
             <WelcomeTour />
+            <ConfirmHost />
         </div>
     );
 }

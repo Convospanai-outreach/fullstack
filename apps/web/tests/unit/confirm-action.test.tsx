@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConfirmHost, confirmAction } from "../../src/components/ui/confirmAction";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root;
+const button = (label: string) => [...document.body.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLButtonElement;
+
+describe("confirmAction", () => {
+    beforeEach(() => {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+    afterEach(async () => {
+        await act(async () => { root.unmount(); });
+        container.remove();
+    });
+
+    it("falls back to the browser prompt when no host is mounted", async () => {
+        const spy = vi.spyOn(window, "confirm").mockReturnValue(true);
+        expect(await confirmAction("Sure?")).toBe(true);
+        expect(spy).toHaveBeenCalledWith("Sure?");
+        spy.mockRestore();
+    });
+
+    it("shows the message in a dialog and resolves true on the confirm button", async () => {
+        await act(async () => { root.render(<ConfirmHost />); });
+        let result: Promise<boolean> | undefined;
+        await act(async () => { result = confirmAction("Delete this template?", "Delete"); });
+        expect(document.body.textContent).toContain("Delete this template?");
+        expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+        await act(async () => { button("Delete").click(); });
+        expect(await result).toBe(true);
+        expect(document.body.textContent).not.toContain("Delete this template?");
+    });
+
+    it("resolves false on Cancel", async () => {
+        await act(async () => { root.render(<ConfirmHost />); });
+        let result: Promise<boolean> | undefined;
+        await act(async () => { result = confirmAction("Remove it?"); });
+        await act(async () => { button("Cancel").click(); });
+        expect(await result).toBe(false);
+    });
+});

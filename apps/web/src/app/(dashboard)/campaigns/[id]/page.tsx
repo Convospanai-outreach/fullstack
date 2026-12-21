@@ -26,6 +26,7 @@ import { CampaignApprovalGate } from "@/components/campaigns/CampaignApprovalGat
 import { CompanyResearchSetting } from "@/components/campaigns/CompanyResearchSetting";
 import { CheckWebsitesButton } from "@/components/netjana/CheckWebsitesButton";
 import { CAMPAIGN_TABS, tabFromQuery } from "@/lib/campaigns/campaignTabs";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 // Removed unused Switch import
 
@@ -201,8 +202,9 @@ export default function CampaignDetailPage({
     // marks the campaign active only when the start actually succeeds and surfaces
     // any failure as a toast instead of a swallowed console.warn.
     const handleStart = async () => {
-        const confirmed = window.confirm(
-            "Start outreach for this campaign? If it has a saved sequence, its assigned leads are enrolled and sending begins on schedule; otherwise an AI draft is generated per lead for your approval. This starts real outbound - there is no undo."
+        const confirmed = await confirmAction(
+            "Start outreach for this campaign? If it has a saved sequence, its assigned leads are enrolled and sending begins on schedule; otherwise an AI draft is generated per lead for your approval. This starts real outbound - there is no undo.",
+            "Start outreach"
         );
         if (!confirmed) return;
 
@@ -259,7 +261,7 @@ export default function CampaignDetailPage({
     };
 
     const handleDelete = async () => {
-        if (!confirm("Are you sure you want to delete this campaign?")) return;
+        if (!await confirmAction("Are you sure you want to delete this campaign?", "Delete")) return;
 
         try {
             await deleteCampaign(campaignId);

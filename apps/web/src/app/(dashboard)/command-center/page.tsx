@@ -19,14 +19,14 @@ import Link from "next/link";
 
 export default function CommandCenterPage() {
     const [loading, setLoading] = useState(true);
-    const [metrics, setMetrics] = useState({
-        activeCampaigns: 4,
-        pendingApprovals: 12,
-        mailboxesActive: 3,
-        bounceRate: 0.8,
-        outboxQueueDepth: 5,
-        healthyDaemons: 3,
-    });
+    // null until the real number arrives: a placeholder here would read as live data.
+    const [metrics, setMetrics] = useState<{
+        activeCampaigns: number | null;
+        pendingApprovals: number | null;
+        mailboxesActive: number | null;
+        outboxQueueDepth: number | null;
+    }>({ activeCampaigns: null, pendingApprovals: null, mailboxesActive: null, outboxQueueDepth: null });
+    const [failedPanels, setFailedPanels] = useState<string[]>([]);
     const [deliverability, setDeliverability] = useState<{
         score: number;
         sentCount: number;
@@ -42,6 +42,7 @@ export default function CommandCenterPage() {
 
     const refreshData = async () => {
         setLoading(true);
+        setFailedPanels([]);
         try {
             const [leadsRes, mailboxesRes, deliverabilityRes, campaignsRes, pendingJobsRes] = await Promise.all([
                 fetch("/api/proxy/leads?limit=5").catch(() => null),
@@ -51,18 +52,35 @@ export default function CommandCenterPage() {
                 fetch("/api/proxy/jobs?status=pending&limit=100").catch(() => null),
             ]);
 
+            const failed: string[] = [];
+            if (!leadsRes?.ok) failed.push("review queue");
+            if (!mailboxesRes?.ok) failed.push("mailboxes");
+            if (!deliverabilityRes?.ok) failed.push("deliverability");
+            if (!campaignsRes?.ok) failed.push("campaigns");
+            if (!pendingJobsRes?.ok) failed.push("outbox");
+            setFailedPanels(failed);
+            // A panel that failed shows a dash, not the number from an earlier refresh.
+            setMetrics(prev => ({
+                activeCampaigns: campaignsRes?.ok ? prev.activeCampaigns : null,
+                pendingApprovals: leadsRes?.ok ? prev.pendingApprovals : null,
+                mailboxesActive: mailboxesRes?.ok ? prev.mailboxesActive : null,
+                outboxQueueDepth: pendingJobsRes?.ok ? prev.outboxQueueDepth : null,
+            }));
+            if (!deliverabilityRes?.ok) setDeliverability(null);
+            if (!campaignsRes?.ok) setActiveCampaigns([]);
+
             if (leadsRes?.ok) {
                 const data = await leadsRes.json();
                 const leads = data.leads || [];
                 const pending = leads.filter((l: any) => l.status === "DRAFT_GENERATED" || l.status === "PENDING_APPROVAL").length;
-                setMetrics(prev => ({ ...prev, pendingApprovals: pending || prev.pendingApprovals }));
+                setMetrics(prev => ({ ...prev, pendingApprovals: pending }));
             }
 
             if (mailboxesRes?.ok) {
                 const data = await mailboxesRes.json();
                 const mailboxes = data.mailboxes || [];
                 const active = mailboxes.filter((m: any) => m.status === "CONNECTED").length;
-                setMetrics(prev => ({ ...prev, mailboxesActive: active || prev.mailboxesActive }));
+                setMetrics(prev => ({ ...prev, mailboxesActive: active }));
             }
 
             if (deliverabilityRes?.ok) {
@@ -120,11 +138,18 @@ export default function CommandCenterPage() {
                     </Button>
                     <Link href="/inbox?tab=approvals">
                         <Button size="sm" className="bg-primary hover:bg-primary text-primary-foreground text-xs shadow-lg shadow-primary/20">
-                            Review Queue ({metrics.pendingApprovals})
+                            Review Queue ({metrics.pendingApprovals ?? "–"})
                         </Button>
                     </Link>
                 </div>
             </div>
+
+            {failedPanels.length > 0 && (
+                <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                    <span>Could not load: {failedPanels.join(", ")}. Those numbers show – until they load.</span>
+                    <Button variant="outline" size="sm" onClick={refreshData} disabled={loading}>Retry</Button>
+                </div>
+            )}
 
             {/* Metric Pulse Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -133,7 +158,7 @@ export default function CommandCenterPage() {
                         <span>Active Campaigns</span>
                         <Play className="w-4 h-4 text-primary" />
                     </div>
-                    <div className="text-2xl font-bold text-foreground">{metrics.activeCampaigns}</div>
+                    <div className="text-2xl font-bold text-foreground">{metrics.activeCampaigns ?? "–"}</div>
                     <div className="flex items-center gap-1.5 text-[11px] text-success">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>All cadences executing normally</span>
@@ -145,7 +170,7 @@ export default function CommandCenterPage() {
                         <span>Pending Approvals</span>
                         <Clock className="w-4 h-4 text-warning" />
                     </div>
-                    <div className="text-2xl font-bold text-warning">{metrics.pendingApprovals}</div>
+                    <div className="text-2xl font-bold text-warning">{metrics.pendingApprovals ?? "–"}</div>
                     <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                         <span>Manager sign-off required</span>
                     </div>
@@ -156,9 +181,9 @@ export default function CommandCenterPage() {
                         <span>Mailbox Sender Health</span>
                         <Mail className="w-4 h-4 text-success" />
                     </div>
-                    <div className="text-2xl font-bold text-foreground">{metrics.mailboxesActive} Inboxes</div>
+                    <div className="text-2xl font-bold text-foreground">{metrics.mailboxesActive ?? "–"} Inboxes</div>
                     <div className="flex items-center gap-1.5 text-[11px] text-success">
-                        <span>Bounce Rate: {deliverability ? (deliverability.bounceRate * 100).toFixed(1) : metrics.bounceRate}% (Safe &lt; 5%)</span>
+                        <span>Bounce Rate: {deliverability ? `${(deliverability.bounceRate * 100).toFixed(1)}%` : "–"}{deliverability ? " (Safe < 5%)" : ""}</span>
                     </div>
                 </div>
 
@@ -167,7 +192,7 @@ export default function CommandCenterPage() {
                         <span>Transactional Outbox</span>
                         <Zap className="w-4 h-4 text-primary" />
                     </div>
-                    <div className="text-2xl font-bold text-foreground">{metrics.outboxQueueDepth} Pending</div>
+                    <div className="text-2xl font-bold text-foreground">{metrics.outboxQueueDepth ?? "–"} Pending</div>
                     <div className="flex items-center gap-1.5 text-[11px] text-primary">
                         <span>Jobs waiting to be picked up by a worker</span>
                     </div>
