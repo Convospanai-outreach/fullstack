@@ -42,3 +42,25 @@ describe("Billing page balance", () => {
         expect(disabled).toBe(false);
     });
 });
+
+describe("Billing page actions", () => {
+    async function renderPage() {
+        const container = document.createElement("div");
+        const root = createRoot(container);
+        await act(async () => root.render(<BillingPage />));
+        return { container, done: () => act(() => root.unmount()) };
+    }
+
+    it("has no payment-method button, as there is no card to update", async () => {
+        const { container, done } = await renderPage();
+        expect(container.textContent).not.toContain("Update Payment Method");
+        done();
+    });
+
+    it("sends Talk to Sales to the site's contact page", async () => {
+        const { container, done } = await renderPage();
+        const link = [...container.querySelectorAll("a")].find((a) => a.textContent?.includes("Talk to Sales"));
+        expect(link?.getAttribute("href")).toMatch(/\/contact$/);
+        done();
+    });
+});
