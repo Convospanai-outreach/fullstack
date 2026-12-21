@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { authorizePermission, Permission } from "@/lib/permissions";
 import { internalErrorMessage } from "@/lib/internalError";
+import { isFlaggedHold } from "@/lib/approvalHold";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,10 @@ export async function POST(req: NextRequest) {
             const row = byId.get(id);
             if (!row) {
                 results.push({ id, ok: false, error: "Not a message waiting for approval." });
+                continue;
+            }
+            if (action === "APPROVE" && isFlaggedHold(row.reason)) {
+                results.push({ id, ok: false, error: "A check flagged this draft. Open it and approve it on its own." });
                 continue;
             }
             try {
