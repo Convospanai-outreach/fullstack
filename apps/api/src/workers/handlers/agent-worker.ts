@@ -3,6 +3,7 @@ import { JobPayload } from "@/lib/queue";
 import { logger } from "@/lib/logger";
 import { aiService } from "@/lib/aiService";
 import { generateUserBehaviorReport, SwarmMetrics } from "./user-behavior-swarm";
+import { enforceMultilineGuardrails } from "@/lib/ai/agentOutputGuardrails";
 
 type AgentTaskContext = Record<string, any>;
 
@@ -51,8 +52,9 @@ Perform your specialist review for this role and goal, using the live data above
             : null;
         if (!checks) throw new Error("Malformed specialist review response");
 
+        // The reply is JSON, so askAI's guardrails never ran: keep only sentences whose numbers and links are in the data given.
         const summary = typeof parsed.summary === "string" && parsed.summary.trim().length > 0
-            ? parsed.summary.trim().slice(0, 600)
+            ? enforceMultilineGuardrails(parsed.summary.trim(), { sourceContext: prompt, strictGrounding: true }).text.slice(0, 600) || undefined
             : undefined;
 
         return { checks, summary };

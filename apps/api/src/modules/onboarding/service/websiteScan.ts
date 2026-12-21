@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { logger } from "@/lib/logger";
 import { aiService, extractJsonBlock } from "@/lib/aiService";
+import { enforceMultilineGuardrails } from "@/lib/ai/agentOutputGuardrails";
 import { fetchPublicPage, UnsafeUrlError } from "@/lib/safePublicFetch";
 
 /**
@@ -145,5 +146,13 @@ export async function scanWebsite(rawUrl: string, teamId: string): Promise<{ pro
         logger.warn(`Website scan: reply failed validation at ${result.error.issues.slice(0, 5).map((i) => i.path.join(".") || "(root)").join(", ")}`);
         throw new ScanFailedError("The scan did not return a usable result");
     }
-    return { profile: result.data, pagesRead: pages.map((p) => p.url) };
+    // The reply is JSON, so askAI's guardrails never ran. Proof points feed outreach claims: keep only those whose numbers and links are on the scanned pages.
+    const pageText = blocks.join("\n\n");
+    const profile = {
+        ...result.data,
+        proof_points: result.data.proof_points
+            .map((pp) => enforceMultilineGuardrails(pp, { sourceContext: pageText, strictGrounding: true }).text.trim())
+            .filter(Boolean),
+    };
+    return { profile, pagesRead: pages.map((p) => p.url) };
 }

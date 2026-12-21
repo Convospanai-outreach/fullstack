@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HUMAN_VOICE_RULES, NURTURE_RULES, frameworkFor } from "@/lib/ai/writingRules";
 import { stripEmDashes } from "@/lib/ai/aiTells/aiTells";
+import { enforceMultilineGuardrails } from "@/lib/ai/agentOutputGuardrails";
 import { prisma } from "@/lib/db";
 import { readIcpCriteria } from "@/modules/icp-builder/service/icpCriteria";
 import { emailHtml } from "@/modules/creator-funnel/playbookSequences";
@@ -140,9 +141,19 @@ export async function createDripDraft(
     const written = await Promise.all(
         playbook.emails.map(async (email, i) => {
             const link = linkFor(email, links);
-            const raw = await writer(buildDripEmailPrompt(lines, playbook, email, i, Boolean(link)));
+            const prompt = buildDripEmailPrompt(lines, playbook, email, i, Boolean(link));
+            const raw = await writer(prompt);
             const parsed = emailSchema.parse(JSON.parse(raw));
-            return { subject: clip(stripEmDashes(parsed.subject), 200), body: emailHtml(clip(stripEmDashes(parsed.body), 4000), link) };
+            // The reply is JSON, so askAI's guardrails never saw it, and this email goes to every lead once the
+            // owner switches the sequence on. A number, link or address that is not in the team's own profile
+            // (`lines`, not the whole prompt, whose "150 words" style rules would pass as facts) is removed;
+            // links come only from `link`.
+            const sourceContext = lines.join("\n");
+            const grounded = (text: string) => enforceMultilineGuardrails(text, { sourceContext, strictGrounding: true }).text;
+            const subject = grounded(parsed.subject);
+            const body = grounded(parsed.body);
+            if (!body) throw new DripInputError("The model's email had no content that could be checked against the team's profile. Try again.");
+            return { subject: clip(stripEmDashes(subject || playbook.name), 200), body: emailHtml(clip(stripEmDashes(body), 4000), link) };
         }),
     );
 

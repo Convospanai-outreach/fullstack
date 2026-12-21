@@ -1,6 +1,9 @@
 import { aiService } from "@/lib/aiService";
 import { logger } from "@/lib/logger";
 
+const NEXT_ACTIONS = ["FOLLOW_UP", "SEND_MATERIAL", "WAIT", "DROP"] as const;
+type NextAction = (typeof NEXT_ACTIONS)[number];
+
 /**
  * Calendar Nurture Flow
  * Uses AI to determine the best follow-up action for a calendar event or lead.
@@ -35,10 +38,15 @@ export const calendarNurtureFlow = {
             const cleaned = response.replace(/```json/g, '').replace(/```/g, '').trim();
             const parsed = JSON.parse(cleaned);
             
+            // A JSON reply skips askAI's guardrails: an action the flow does not define (or none) is not a decision,
+            // and defaulting it to FOLLOW_UP would create a high-priority task from nothing.
+            if (!NEXT_ACTIONS.includes(parsed.nextAction)) {
+                throw new Error(`Unusable nextAction: ${String(parsed.nextAction).slice(0, 40)}`);
+            }
             return {
                 success: true,
-                message: parsed.message || "Calendar nurture flow executed successfully.",
-                nextAction: parsed.nextAction || "FOLLOW_UP"
+                message: typeof parsed.message === "string" && parsed.message ? parsed.message : "Calendar nurture flow executed successfully.",
+                nextAction: parsed.nextAction as NextAction
             };
         } catch (error: any) {
             console.error("[Genkit] Calendar nurture flow failed:", error.message);

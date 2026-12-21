@@ -101,6 +101,39 @@ describe("createDripDraft", () => {
         expect(mockDb.campaign.create).not.toHaveBeenCalled();
     });
 
+    it("drops invented statistics and links from the model's email before saving", async () => {
+        const inventing = vi.fn(async () => JSON.stringify({
+            subject: "Hi",
+            body: "We fix leaky funnels.\n\nOur clients saw 340% more replies. See https://invented.example/case for proof.\n\nWant to talk?",
+        }));
+        await createDripDraft({ teamId: "t1", userId: "u1", kind: "welcome" }, inventing);
+        const body: string = mockDb.sequenceStep.createMany.mock.calls[0]![0].data[0].body;
+        expect(body).toContain("We fix leaky funnels");
+        expect(body).toContain("Want to talk");
+        expect(body).not.toContain("340");
+        expect(body).not.toContain("invented.example");
+    });
+
+    it("does not treat the prompt's own rules (e.g. 150 words) as facts the model may cite", async () => {
+        const w = vi.fn(async () => JSON.stringify({ subject: "Hi", body: "We fix leaky funnels.\n\nOver 150 customers trust us.\n\nWant to talk?" }));
+        await createDripDraft({ teamId: "t1", userId: "u1", kind: "welcome" }, w);
+        const body: string = mockDb.sequenceStep.createMany.mock.calls[0]![0].data[0].body;
+        expect(body).toContain("We fix leaky funnels");
+        expect(body).not.toContain("150");
+    });
+
+    it("falls back to the playbook name when the subject is entirely ungrounded", async () => {
+        await createDripDraft({ teamId: "t1", userId: "u1", kind: "welcome" }, async () => JSON.stringify({ subject: "Get 500% more replies", body: "We fix leaky funnels." }));
+        const subject: string = mockDb.sequenceStep.createMany.mock.calls[0]![0].data[0].subject;
+        expect(subject).not.toContain("500");
+        expect(subject.length).toBeGreaterThan(0);
+    });
+
+    it("saves nothing when nothing grounded is left of an email", async () => {
+        await expect(createDripDraft({ teamId: "t1", userId: "u1", kind: "welcome" }, async () => JSON.stringify({ subject: "Hi", body: "We lifted revenue 900% at https://x.example/y." }))).rejects.toThrow();
+        expect(mockDb.campaign.create).not.toHaveBeenCalled();
+    });
+
     it("rejects an unknown playbook", async () => {
         await expect(createDripDraft({ teamId: "t1", userId: "u1", kind: "nope" }, writer)).rejects.toBeInstanceOf(DripInputError);
     });

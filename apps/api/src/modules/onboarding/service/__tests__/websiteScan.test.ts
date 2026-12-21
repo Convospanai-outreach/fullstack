@@ -97,4 +97,11 @@ describe("scanWebsite", () => {
         const out = await scanWebsite("https://acme.test", TEAM);
         expect(out.pagesRead).toEqual(["https://acme.test"]);
     });
+
+    it("drops proof points whose numbers are not on the scanned pages", async () => {
+        mockFetch.mockImplementation(async (u: string) => page(u, "<p>We helped 120 clinics cut no-shows.</p>"));
+        mockAsk.mockResolvedValue(JSON.stringify({ company_name: "Acme", proof_points: ["Helped 120 clinics cut no-shows.", "Boosted revenue 340% in 2 weeks."] }));
+        const out = await scanWebsite("https://acme.test", TEAM);
+        expect(out.profile.proof_points).toEqual(["Helped 120 clinics cut no-shows."]);
+    });
 });
