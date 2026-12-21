@@ -107,7 +107,9 @@ describe("BasicAnswerService", () => {
         expect(result.source).not.toBe("cache");
     });
 
-    it("falls back to aiService only after FAQ, knowledge and cache miss", async () => {
+    it("asks the model only with the weak knowledge matches as its grounding", async () => {
+        mockVectorSearch.mockResolvedValue([{ id: "doc-1", content: "Campaign tone guide: keep it plain.", similarity: 0.3, metadata: { title: "Tone" } }]);
+
         const { BasicAnswerService } = await import("./basicAnswerService");
         const result = await new BasicAnswerService().answer({
             question: "How should I think about campaign tone for this new segment?",
@@ -115,12 +117,42 @@ describe("BasicAnswerService", () => {
             context: "campaign"
         });
 
-        expect(result).toMatchObject({ source: "llm", answer: "AI fallback answer", usedLLM: true });
+        expect(result).toMatchObject({ source: "llm", answer: "AI fallback answer", usedLLM: true, confidence: 52 });
+        expect(result.citations?.[0]).toMatchObject({ id: "doc-1", title: "Tone" });
         expect(mockAiAsk).toHaveBeenCalledWith(
             expect.stringContaining("Question: How should I think about campaign tone"),
             "team-1",
-            expect.objectContaining({ taskType: "HELPER_QA", surface: "HELPER" })
+            expect.objectContaining({ taskType: "HELPER_QA", surface: "HELPER", groundingContext: expect.stringContaining("Campaign tone guide") })
         );
+    });
+
+    it("does not call the model when nothing in the workspace relates to the question", async () => {
+        const { BasicAnswerService } = await import("./basicAnswerService");
+        const result = await new BasicAnswerService().answer({
+            question: "How should I think about campaign tone for this new segment?",
+            teamId: "team-1",
+            context: "campaign"
+        });
+
+        expect(result).toMatchObject({ source: "not_found", confidence: 0, usedLLM: false });
+        expect(mockAiAsk).not.toHaveBeenCalled();
+    });
+
+    it("reports not found when the model says the context does not answer", async () => {
+        mockVectorSearch.mockResolvedValue([{ id: "doc-1", content: "Unrelated text.", similarity: 0.25 }]);
+        mockAiAsk.mockResolvedValue("NOT_FOUND");
+
+        const { BasicAnswerService } = await import("./basicAnswerService");
+        const result = await new BasicAnswerService().answer({ question: "How should I think about campaign tone for this new segment?", teamId: "team-1", context: "campaign" });
+
+        expect(result).toMatchObject({ source: "not_found", usedLLM: false });
+    });
+
+    it("matches the short FAQ keyword 'ai'", async () => {
+        const { BasicAnswerService } = await import("./basicAnswerService");
+        const result = await new BasicAnswerService().answer({ question: "Does ai usage charge billing credit?", teamId: "team-1", context: "support" });
+
+        expect(result.source).toBe("faq");
     });
 
     it("rejects blocked prompts before lookup or LLM calls", async () => {

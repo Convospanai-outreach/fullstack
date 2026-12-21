@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { EmailService } from "@/lib/emailService";
 import { provisionUserTeam } from "@/lib/passwordOnboarding";
 
-export async function GET(req: Request) {
+// POST, not GET: verifying consumes the token, and a link prefetcher or mail scanner must not be able to use it up.
+export async function POST(req: Request) {
     try {
-        const { searchParams } = new URL(req.url);
-        const token = searchParams.get("token");
+        const body = await req.json().catch(() => null);
+        const token = typeof body?.token === "string" ? body.token : "";
         if (!token) {
             return NextResponse.json({ error: "Verification token is required" }, { status: 400 });
         }

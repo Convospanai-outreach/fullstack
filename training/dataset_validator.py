@@ -23,11 +23,17 @@ def validate_file(path: Path):
 
     with path.open("r", encoding="utf-8") as f:
         for line_no, line in enumerate(f, start=1):
+            if not line.strip():
+                continue  # a blank line (such as a trailing newline) is not a record
             count += 1
             try:
                 record = json.loads(line)
             except json.JSONDecodeError:
                 errors.append(f"{path.name}:{line_no} invalid JSON")
+                continue
+
+            if not isinstance(record, dict):
+                errors.append(f"{path.name}:{line_no} record is not a JSON object")
                 continue
 
             missing = REQUIRED_FIELDS - record.keys()
@@ -38,11 +44,12 @@ def validate_file(path: Path):
             if task not in VALID_TASKS:
                 errors.append(f"{path.name}:{line_no} invalid task '{task}'")
 
-            if len(record.get("input", "")) > MAX_INPUT_CHARS:
-                errors.append(f"{path.name}:{line_no} input too long")
-
-            if len(record.get("output", "")) > MAX_OUTPUT_CHARS:
-                errors.append(f"{path.name}:{line_no} output too long")
+            for field, limit in (("input", MAX_INPUT_CHARS), ("output", MAX_OUTPUT_CHARS)):
+                value = record.get(field, "")
+                if not isinstance(value, str):
+                    errors.append(f"{path.name}:{line_no} {field} is not text")
+                elif len(value) > limit:
+                    errors.append(f"{path.name}:{line_no} {field} too long")
 
     return count, errors
 

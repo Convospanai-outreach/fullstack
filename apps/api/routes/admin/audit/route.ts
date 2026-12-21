@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { UserRole } from "@prisma/client";
 import { getCurrentContextFromRequest } from "@/lib/auth";
+import { parseLimit } from "@/lib/pagination";
 
 // ORG_ADMIN/COMPLIANCE_OFFICER are normal, self-service-assignable per-workspace
 // roles (see the identical framing in admin/actions/[action]/route.ts) - only
@@ -40,7 +41,7 @@ export async function GET(req: NextRequest) {
         const endDate = searchParams.get("endDate");
         const actorId = searchParams.get("actorId");
         const page = parseInt(searchParams.get("page") || "1");
-        const limit = parseInt(searchParams.get("limit") || "50");
+        const limit = parseLimit(searchParams.get("limit"), 50, 200);
 
         const where: any = {};
 

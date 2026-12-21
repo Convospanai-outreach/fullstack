@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getAdminUser } from "@/lib/admin";
+import { parseLimit } from "@/lib/pagination";
 
 export async function GET(req: NextRequest) {
     // Cross-tenant client error payloads (ClientError has no teamId, so it
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
     }
 
     const params = req.nextUrl.searchParams;
-    const limit = parseInt(params.get("limit") || "50");
+    const limit = parseLimit(params.get("limit"), 50, 200);
     const url = params.get("url");
     const userId = params.get("userId");
     const fromDate = params.get("fromDate");

@@ -18,7 +18,7 @@ import { domainTrustEnabled } from "@/lib/sso/domainTrust";
 
 export default function SsoSettingsPage() {
     const [config, setConfig] = useState<any>({
-        providerType: 'SAML',
+        providerType: 'OIDC',
         enforced: false,
         allowedDomains: []
     });
@@ -111,10 +111,12 @@ export default function SsoSettingsPage() {
                         <div className="flex gap-4">
                             <button
                                 onClick={() => handleUpdate("providerType", "SAML")}
-                                className={`flex-1 py-4 rounded-xl border transition-all flex flex-col items-center gap-2 ${config.providerType === 'SAML' ? 'bg-primary/20 border-primary/30 text-foreground' : 'bg-muted border-border text-muted-foreground hover:bg-muted'}`}
+                                disabled={config.providerType !== 'SAML'}
+                                title="SAML sign-in is not supported yet. Use OIDC."
+                                className={`flex-1 py-4 rounded-xl border transition-all flex flex-col items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60 ${config.providerType === 'SAML' ? 'bg-primary/20 border-primary/30 text-foreground' : 'bg-muted border-border text-muted-foreground hover:bg-muted'}`}
                             >
                                 <span className="font-bold">SAML 2.0</span>
-                                <span className="text-[10px] opacity-60">Okta, JumpCloud, OneLogin</span>
+                                <span className="text-[10px] opacity-60">Not supported yet, use OIDC</span>
                             </button>
                             <button
                                 onClick={() => handleUpdate("providerType", "OIDC")}

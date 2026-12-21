@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { checkAdmin } from "@/lib/admin";
 import { UserRole } from "@prisma/client";
 import { handleAPIError, successResponse, APIError } from "@/lib/apiResponse";
+import { parseLimit } from "@/lib/pagination";
 
 // System admin only — lists dead-lettered jobs platform-wide, unscoped by team.
 export async function GET(req: NextRequest) {
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
 
         const searchParams = req.nextUrl.searchParams;
         const page = parseInt(searchParams.get("page") || "1");
-        const limit = parseInt(searchParams.get("limit") || "50");
+        const limit = parseLimit(searchParams.get("limit"), 50, 200);
         const skip = (page - 1) * limit;
 
         const [jobs, total] = await Promise.all([

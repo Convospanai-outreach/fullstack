@@ -37,6 +37,9 @@ type GateInput = HeldMessage & {
     requesterHint?: string | null | undefined;
     // Prompt text the draft must not repeat. The leak check only runs when this is given.
     protectedTexts?: string[];
+    // Why a person must read this draft even when approvals and autopilot checks would let it go
+    // (e.g. it states a fact the writer was never given). Held as a pending approval.
+    holdForReview?: string;
 };
 
 export type GateResult =
@@ -155,7 +158,9 @@ export async function gateAiMessage(input: GateInput): Promise<GateResult> {
         return { send: false, held: "needs_attention" };
     }
     let reason = `AI-written ${channel.toLowerCase()} message waiting for review`;
-    if (!(await messageApprovalRequired(teamId))) {
+    if (input.holdForReview) {
+        reason = input.holdForReview;
+    } else if (!(await messageApprovalRequired(teamId))) {
         const holdReason = await autopilotHoldReason(input, teamId);
         if (!holdReason) return { send: true };
         reason = holdReason;
@@ -165,15 +170,21 @@ export async function gateAiMessage(input: GateInput): Promise<GateResult> {
 }
 
 // Holds the message as a pending MESSAGE_SEND approval; one already waiting for this lead and channel is reused.
-async function holdMessage(input: GateInput, teamId: string, reason: string): Promise<GateResult> {
+// reuseDifferentText false: a message a person wrote is never swallowed by a pending one with other text.
+async function holdMessage(input: GateInput, teamId: string, reason: string, reuseDifferentText = true): Promise<GateResult> {
     const { leadId, channel } = input;
     const entityId = entityIdFor(leadId, channel);
     const now = new Date();
-    const pending = await prisma.approvalRequest.findFirst({
-        where: { teamId, entityType: "Lead", entityId, actionType: MESSAGE_ACTION_TYPE, status: "PENDING", autoDenyAt: { gt: now } },
-        select: { id: true },
-    });
-    if (pending) return { send: false, held: "approval", approvalId: pending.id };
+    const pendingWhere = { teamId, entityType: "Lead", entityId, actionType: MESSAGE_ACTION_TYPE, status: "PENDING", autoDenyAt: { gt: now } };
+    // A message a person wrote is only reused by a pending approval with the same text, and any of the
+    // pending ones may hold it, not just the first the database returns.
+    const pending = reuseDifferentText
+        ? await prisma.approvalRequest.findFirst({ where: pendingWhere, select: { id: true, payload: true } })
+        : (await prisma.approvalRequest.findMany({ where: pendingWhere, select: { id: true, payload: true }, take: 20 }))
+            .find((row) => readHeld(row.payload)?.body === input.body) ?? null;
+    if (pending) {
+        return { send: false, held: "approval", approvalId: pending.id };
+    }
 
     const requesterId = await resolveRequesterId(teamId, input.requesterHint);
     if (!requesterId) {
@@ -215,6 +226,7 @@ export async function holdWhatsAppSend(input: { teamId: string; userId: string; 
         { teamId: input.teamId, leadId: input.leadId, channel: "WHATSAPP", jobType: "whatsapp_send", jobPayload: input.payload, body: input.message, requesterHint: input.userId },
         input.teamId,
         "WhatsApp message waiting for review",
+        false,
     );
 }
 

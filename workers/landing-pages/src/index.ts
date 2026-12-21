@@ -164,11 +164,18 @@ async function serveExperiment(env: Env, request: Request, host: string, slug: s
 	return new Response(stored.html, { headers });
 }
 
+// Slugs are lowercase letters, digits and dashes (slugify in the API). The slug is pasted into the API path, so
+// anything else (an encoded slash or query mark) is refused here instead of changing which route is called.
+const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
+
 async function proxyToApi(env: Env, request: Request, path: string): Promise<Response> {
 	const upstream = new URL(path, env.API_ORIGIN);
 	const clientIp = request.headers.get("CF-Connecting-IP");
 	const headers = new Headers(request.headers);
 	headers.delete("host");
+	// The browser's cookies and credentials belong to the page's own domain, not to the API.
+	headers.delete("cookie");
+	headers.delete("authorization");
 	if (clientIp) headers.set("X-Forwarded-For", clientIp);
 
 	return fetch(upstream, {
@@ -189,7 +196,7 @@ export default {
 		// has no home page.
 		const slug = segments[0] ?? (host === env.DEFAULT_HOST ? null : await env.LANDING_PAGES.get(`home:${host}`));
 
-		if (!slug) {
+		if (!slug || !SLUG_PATTERN.test(slug)) {
 			return new Response("Not found", { status: 404 });
 		}
 

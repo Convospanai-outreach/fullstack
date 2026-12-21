@@ -164,7 +164,8 @@ class CloudRegistrationClient:
     async def _loop(self):
         while not self._stopped:
             try:
-                await self.send_heartbeat_once()
+                # The node reports the vault as unlocked once its key is loaded; it never did before.
+                await self.send_heartbeat_once(vault_unlocked=bool(os.getenv("EDGE_VAULT_KEY")))
             except Exception as exc:  # noqa: BLE001 - heartbeat must never crash the node
                 logger.warning(f"Heartbeat loop iteration errored: {exc}")
             await asyncio.sleep(self.interval_seconds)

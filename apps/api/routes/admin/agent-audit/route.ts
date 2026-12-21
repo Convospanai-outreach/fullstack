@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentContextFromRequest } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { neutralizeCsvFormula } from "@/lib/csvStream";
+import { parseLimit } from "@/lib/pagination";
 
 // See admin/audit/route.ts - ORG_ADMIN/COMPLIANCE_OFFICER are self-service
 // per-workspace roles, not platform-level operators.
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest) {
     const eventType = params.get("eventType");
     const fromDate = params.get("fromDate");
     const toDate = params.get("toDate");
-    const limit = parseInt(params.get("limit") || "100");
+    const limit = parseLimit(params.get("limit"), 100, 500);
 
     const scopedTeamId = await resolveScopedTeamId(ctx.userId, ctx.role, requestedTeamId);
     if (scopedTeamId && typeof scopedTeamId === "object") {

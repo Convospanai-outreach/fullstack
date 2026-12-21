@@ -212,8 +212,14 @@ export async function POST(req: NextRequest) {
                     }
 
                     if (stored?.id) {
-                        const { updateFollowUpForInbound } = await import("@/modules/inbox/inboundReplyNotifier");
-                        await updateFollowUpForInbound({ id: stored.id, leadId: lead.id, content: text }, "whatsapp");
+                        // Best effort: the message is stored, and a retry would skip it (P2002), so a failure here
+                        // must not stop the opt-out and reply-window handling below.
+                        try {
+                            const { updateFollowUpForInbound } = await import("@/modules/inbox/inboundReplyNotifier");
+                            await updateFollowUpForInbound({ id: stored.id, leadId: lead.id, content: text }, "whatsapp");
+                        } catch (followUpError) {
+                            logger.error("[WhatsApp Webhook] Failed to update the follow-up for an inbound message", followUpError);
+                        }
                     }
                     if (OPT_OUT_KEYWORDS.has(text.trim().toLowerCase())) {
                         try {
@@ -239,8 +245,12 @@ export async function POST(req: NextRequest) {
                     // The reply only marks the lead REPLIED. Whether it shows buying interest (and so makes the
                     // lead HOT) is judged by a queued job. Only real text is judged, not "[image message]" placeholders.
                     if (stored?.id && typeof message?.text?.body === "string") {
-                        const { enqueueWhatsAppReplyClassification } = await import("@/modules/whatsapp/whatsappReplyClassification");
-                        await enqueueWhatsAppReplyClassification({ id: stored.id, leadId: lead.id });
+                        try {
+                            const { enqueueWhatsAppReplyClassification } = await import("@/modules/whatsapp/whatsappReplyClassification");
+                            await enqueueWhatsAppReplyClassification({ id: stored.id, leadId: lead.id });
+                        } catch (classifyError) {
+                            logger.error("[WhatsApp Webhook] Failed to queue reply classification", classifyError);
+                        }
                     }
                 }
             }

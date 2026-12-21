@@ -3,6 +3,7 @@ import { AuditService } from "@/modules/audit/auditService";
 import { prisma } from "@/lib/db";
 import { getCurrentContext } from "@/lib/auth";
 import { APIError, handleAPIError } from "@/lib/apiResponse";
+import { parseLimit } from "@/lib/pagination";
 
 export async function GET(req: Request) {
     try {
@@ -15,7 +16,7 @@ export async function GET(req: Request) {
         }
 
         const { searchParams } = new URL(req.url);
-        const limit = parseInt(searchParams.get("limit") || "50");
+        const limit = parseLimit(searchParams.get("limit"), 50, 200);
 
 
         const logs = await AuditService.getSystemLogs(limit);

@@ -3,6 +3,7 @@ import { authorizeApiKey } from "@/lib/apiAuth";
 import { prisma } from "@/lib/db";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
+import { parseLimit, parseOffset } from "@/lib/pagination";
 
 // System-managed fields (pipelineState, intentScore, leadScore, isEnriched,
 // wonAt/lostAt, etc.) must not be settable from a caller-supplied body -
@@ -27,8 +28,8 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const limit = parseInt(searchParams.get("limit") || "10");
-    const offset = parseInt(searchParams.get("offset") || "0");
+    const limit = parseLimit(searchParams.get("limit"), 10, 100);
+    const offset = parseOffset(searchParams.get("offset"));
     const status = searchParams.get("status");
     const search = searchParams.get("q");
 

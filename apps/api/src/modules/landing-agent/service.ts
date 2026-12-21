@@ -25,6 +25,7 @@ import { BlindIndexService } from "@/lib/blindIndexService";
 import { ApprovalService } from "@/modules/governance/ApprovalService";
 import { loadActivePropertyDefinitions } from "@/modules/lead-properties/leadCustomFields";
 import { pickPropertyAnswers } from "@/modules/lead-properties/leadProperties";
+import { enforceMultilineGuardrails } from "@/lib/ai/agentOutputGuardrails";
 
 export function extractJsonCandidate(raw: string): string {
     const trimmed = raw.trim();
@@ -585,14 +586,31 @@ export const landingAgentService = {
                 expectsJson: true,
                 disableGuardrails: true,
             });
-            const parsed = JSON.parse(extractJsonCandidate(raw)) as Partial<LandingBrief>;
+            // A JSON reply skips askAI's guardrails: text with a number that isn't in the campaign prompt is dropped,
+            // and an emptied field falls back to the deterministic brief below.
+            const grounded = (value: unknown) => typeof value === "string"
+                ? enforceMultilineGuardrails(value, { sourceContext: `${prompt}\n${campaign.prompt}`, strictGrounding: true }).text
+                : "";
+            // Each list item is checked on its own; null (no usable item) keeps the deterministic list.
+            const groundedList = (value: unknown): string[] | null => {
+                if (!Array.isArray(value)) return null;
+                const kept = value.map((item) => grounded(String(item))).filter((item) => item.length > 0);
+                return kept.length > 0 ? kept : null;
+            };
+            const rawBrief = JSON.parse(extractJsonCandidate(raw)) as Partial<LandingBrief>;
+            const parsed: Partial<LandingBrief> = {
+                ...rawBrief,
+                challenge: grounded(rawBrief.challenge),
+                solution: grounded(rawBrief.solution),
+                benefit: grounded(rawBrief.benefit),
+            };
             brief = {
                 challenge: parsed.challenge || brief.challenge,
                 solution: parsed.solution || brief.solution,
                 benefit: parsed.benefit || brief.benefit,
                 framework: parsed.framework || input.framework || campaign.framework || brief.framework,
-                audience: Array.isArray(parsed.audience) ? parsed.audience.map((x) => String(x)) : brief.audience,
-                proofPoints: Array.isArray(parsed.proofPoints) ? parsed.proofPoints.map((x) => String(x)) : brief.proofPoints,
+                audience: groundedList(parsed.audience) ?? brief.audience,
+                proofPoints: groundedList(parsed.proofPoints) ?? brief.proofPoints,
             };
         } catch {
             // Keep deterministic fallback for unavailable AI or invalid JSON.

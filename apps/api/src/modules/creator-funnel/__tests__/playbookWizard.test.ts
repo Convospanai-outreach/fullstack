@@ -58,7 +58,9 @@ const input = (overrides: any = {}) => ({
     ...overrides,
 });
 
-const draft = (n: number) => ({ facebook: `FB ${n}`, instagram: `IG ${n} #food`, linkedin: `LI ${n}`, visualBrief: `Photo ${n}` });
+// Letters, not digits: a number that is not in the prompt is treated as invented and dropped.
+const tag = (n: number) => String.fromCharCode(97 + (n % 26)) + String.fromCharCode(97 + Math.floor(n / 26));
+const draft = (n: number) => ({ facebook: `FB ${tag(n)}`, instagram: `IG ${tag(n)} #food`, linkedin: `LI ${tag(n)}`, visualBrief: `Photo ${tag(n)}` });
 let calls = 0;
 const postReply = () => `Here you go: ${JSON.stringify(draft(calls++))}`;
 
@@ -290,6 +292,14 @@ describe("playbookWizard", () => {
             expect(mockDb.playbookRun.updateMany.mock.calls[0][0].data.error).toMatch(/Not enough AI credits/);
             // The first failure stops further (billed) calls.
             expect(askAI.mock.calls.length).toBeLessThanOrEqual(4);
+        });
+
+        it("drops invented numbers from a post and fails the run when nothing grounded is left", async () => {
+            mockDb.playbookRun.findFirst.mockResolvedValue(stored());
+            askAI.mockImplementation(async () => JSON.stringify({ ...draft(0), facebook: "Members save 4000 dollars a year.", linkedin: "Plain and honest. Members save 4000 dollars." }));
+            expect(await generatePlaybookRun("run-1", NOW)).toEqual({ done: false });
+            expect(mockDb.contentPost.createMany).not.toHaveBeenCalled();
+            expect(mockDb.playbookRun.updateMany).toHaveBeenCalledWith({ where: { id: "run-1", status: "GENERATING" }, data: { status: "FAILED", error: expect.any(String) } });
         });
 
         it("trims captions to Instagram's limit", async () => {

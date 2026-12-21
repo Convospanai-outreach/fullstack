@@ -4,6 +4,7 @@ import { JobQueue } from "@/lib/queue";
 import { TaskEnvelopeSchema, LegacyJobSchema } from "@/contracts/taskEnvelope";
 import { getCurrentContext } from "@/lib/auth";
 import { TeamRole, forbiddenUnlessRole } from "@/lib/permissions";
+import { parseLimit, parseOffset } from "@/lib/pagination";
 
 // GET /api/jobs - List all jobs for current tenant
 export async function GET(req: NextRequest) {
@@ -16,8 +17,8 @@ export async function GET(req: NextRequest) {
         const { searchParams } = new URL(req.url);
         const type = searchParams.get("type") || undefined;
         const status = searchParams.get("status") || undefined;
-        const limit = Math.min(parseInt(searchParams.get("limit") || "50"), 100);
-        const offset = parseInt(searchParams.get("offset") || "0");
+        const limit = parseLimit(searchParams.get("limit"), 50, 100);
+        const offset = parseOffset(searchParams.get("offset"));
 
         const jobs = await prisma.job.findMany({
             where: {

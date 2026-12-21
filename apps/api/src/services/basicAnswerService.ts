@@ -34,6 +34,8 @@ type FaqAnswer = {
     answer: string;
 };
 
+const NOT_FOUND_MARKER = "NOT_FOUND";
+
 const LOW_CONFIDENCE_MESSAGE =
     "I could not find a reliable answer from your saved knowledge. Try adding this to your workspace knowledge base or ask an admin to enable AI.";
 
@@ -75,7 +77,7 @@ function normalize(value: string) {
 }
 
 function tokenize(value: string) {
-    return normalize(value).split(" ").filter((token) => token.length >= 3);
+    return normalize(value).split(" ").filter((token) => token.length >= 2);
 }
 
 function snippet(value: string, maxLength = 320) {
@@ -138,8 +140,9 @@ export class BasicAnswerService {
             return faq;
         }
 
+        let results: Awaited<ReturnType<typeof vectorStore.search>> = [];
         if (input.teamId) {
-            const results = await vectorStore.search(question, input.teamId, 3);
+            results = await vectorStore.search(question, input.teamId, 3);
             const best = results[0];
             if (best && best.similarity >= 0.5) {
                 const citations = results.map((result) => ({
@@ -173,21 +176,38 @@ export class BasicAnswerService {
             return result;
         }
 
+        // Nothing in the workspace relates to the question, so any answer would be made up: say so instead.
+        const notFound = (): BasicAnswerResult => {
+            const result: BasicAnswerResult = { answer: LOW_CONFIDENCE_MESSAGE, source: "not_found", confidence: 0, usedLLM: false };
+            this.logResult(result, input.teamId, context);
+            return result;
+        };
+        if (results.length === 0) return notFound();
+
         try {
+            // The weak matches are the only grounding: the model may use them and nothing else, and the guardrails
+            // check its numbers against the same text.
+            const grounding = results.map((result, index) => `[${index + 1}] ${snippet(result.content, 700)}`).join("\n");
             const answer = await aiService.askAI(
-                `Answer this CraftMyFunnel user question concisely. If the answer depends on workspace-specific data you cannot see, say what data is needed.\n\nQuestion: ${question}`,
+                `Answer this CraftMyFunnel user question using ONLY the context below. If the context does not answer it, reply with exactly ${NOT_FOUND_MARKER}.\n\nContext:\n${grounding}\n\nQuestion: ${question}`,
                 input.teamId,
                 {
                     taskType: "HELPER_QA",
                     surface: "HELPER",
-                    groundingContext: ""
+                    groundingContext: grounding
                 }
             );
+            if (answer.includes(NOT_FOUND_MARKER)) return notFound();
             const result: BasicAnswerResult = {
                 answer,
                 source: "llm",
-                confidence: 64,
-                usedLLM: true
+                confidence: Math.min(80, Math.round(40 + (results[0]?.similarity ?? 0) * 40)),
+                usedLLM: true,
+                citations: results.map((hit) => ({
+                    id: hit.id,
+                    title: typeof hit.metadata?.title === "string" ? hit.metadata.title : undefined,
+                    snippet: snippet(hit.content)
+                }))
             };
             this.logResult(result, input.teamId, context);
             return result;

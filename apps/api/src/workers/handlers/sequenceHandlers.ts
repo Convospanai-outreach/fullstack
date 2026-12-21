@@ -335,6 +335,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                         teamId: emailApprovalTeamId, leadId, channel: "EMAIL", jobType: "SEQUENCE_ACTION", jobPayload: payload,
                         subject: draft.subject, body: draft.body, requesterHint: campaign.ownerId,
                         protectedTexts: [buildNodeASystemPrompt(nodeAInput)],
+                        ...(draft.ungrounded?.length ? { holdForReview: "AI-written email states a number, link or address that is not in the lead or campaign data. Check it before sending." } : {}),
                         ...(draft.provenance ? { copyProvenance: draft.provenance } : {}),
                     });
                     if (!gate.send) return { ok: false, held: gate.held };

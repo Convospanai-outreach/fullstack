@@ -1,3 +1,10 @@
+# ==============================================================================
+# SIMULATION ONLY - NOT FOR PRODUCTION, NOT IMPORTED ANYWHERE.
+# This file shows the intended shape of the edge agents. It does not run a model:
+# "PII detection" is an email regex plus the literal string "John Doe", intent is
+# keyword matching, token counts are made up, and PIIVault does not encrypt.
+# The real PII handling is apps/edge-fastapi/services/local_intelligence.py.
+# ==============================================================================
 from typing import Dict, Any, List, Optional
 import json
 import re

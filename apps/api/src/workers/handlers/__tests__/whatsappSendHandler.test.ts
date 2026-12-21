@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
-    prisma: { lead: { findFirst: vi.fn() } },
+    prisma: { lead: { findFirst: vi.fn() }, whatsAppMessage: { updateMany: vi.fn() } },
     resolveApprovedMessage: vi.fn(),
     settleMessageApproval: vi.fn(),
     validateConsent: vi.fn(),
@@ -58,5 +58,34 @@ describe("handleWhatsAppSend", () => {
         expect(result).toMatchObject({ skipped: "needs_attention" });
         expect(m.settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-1", "NEEDS_ATTENTION", expect.any(String));
         expect(m.recordMessageSent).not.toHaveBeenCalled();
+    });
+    it("hands the approval to a person when a check throws after it was claimed", async () => {
+        m.prisma.lead.findFirst.mockRejectedValue(new Error("db down"));
+        await expect(handleWhatsAppSend(payload)).rejects.toThrow("db down");
+        expect(m.settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-1", "NEEDS_ATTENTION", expect.any(String));
+    });
+
+    it("still marks the approval sent when recording the sent message fails", async () => {
+        m.recordMessageSent.mockRejectedValue(new Error("write failed"));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        expect(await handleWhatsAppSend(payload)).toEqual({ sent: true });
+        expect(m.settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-1", "SENT");
+    });
+
+    it("does not report a sent message as unsent when marking the approval sent fails", async () => {
+        m.settleMessageApproval.mockRejectedValueOnce(new Error("db down"));
+        expect(await handleWhatsAppSend(payload)).toEqual({ sent: true });
+        expect(m.settleMessageApproval).not.toHaveBeenCalledWith("appr-1", "team-1", "NEEDS_ATTENTION", expect.any(String));
+    });
+
+    it("hands the approval to a person when resolving it fails after it was claimed", async () => {
+        m.resolveApprovedMessage.mockRejectedValue(new Error("db down"));
+        await expect(handleWhatsAppSend(payload)).rejects.toThrow("db down");
+        expect(m.settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-1", "NEEDS_ATTENTION", expect.any(String));
+    });
+
+    it("marks the Inbox reply read once its approved answer is sent", async () => {
+        expect(await handleWhatsAppSend({ ...payload, replyMessageId: "reply-1" })).toEqual({ sent: true });
+        expect(m.prisma.whatsAppMessage.updateMany).toHaveBeenCalledWith({ where: { id: "reply-1", teamId: "team-1" }, data: { isRead: true } });
     });
 });

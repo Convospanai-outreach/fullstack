@@ -29,7 +29,11 @@ export default function VerifyEmailPage() {
 
     const verifyEmail = async (token: string) => {
         try {
-            const response = await fetch(`${getBrowserApiBase()}/auth/verify-email?token=${token}`);
+            const response = await fetch(`${getBrowserApiBase()}/auth/verify-email`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token }),
+            });
             const data = await response.json();
 
             if (response.ok && data.success) {
