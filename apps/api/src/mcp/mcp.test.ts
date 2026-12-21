@@ -86,7 +86,7 @@ afterEach(async () => { await Promise.all(apps.map(instance => instance.close())
 describe('remote MCP protocol and authorization', () => {
   it('requires a token for every request, initialize and tools/list included', async () => {
     const instance = await app();
-    const expected = `Bearer resource_metadata="${new URL(config.resource).origin}/.well-known/oauth-protected-resource", scope="cmf:read cmf:write cmf:generate"`;
+    const expected = `Bearer resource_metadata="${config.issuer}/.well-known/oauth-protected-resource/mcp", scope="cmf:read cmf:write cmf:generate", error="invalid_token", error_description="Connect your CraftMyFunnel account to continue"`;
     const init = await instance.inject({ method: 'POST', url: '/mcp', headers: { accept: 'application/json, text/event-stream' }, payload: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } } });
     expect(init.statusCode).toBe(401);
     expect(init.headers['www-authenticate']).toBe(expected);
@@ -94,6 +94,11 @@ describe('remote MCP protocol and authorization', () => {
     expect(list.statusCode).toBe(401);
     expect(list.headers['www-authenticate']).toBe(expected);
     expect(mocks.db.user.findUnique).not.toHaveBeenCalled();
+  });
+  it('accepts initialize from a verified token', async () => {
+    const instance = await app();
+    const init = await instance.inject({ method: 'POST', url: '/mcp', headers: { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' }, payload: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } } });
+    expect(init.statusCode).toBe(200);
   });
   it('keeps the OAuth discovery documents public', async () => {
     const instance = await app();
@@ -104,7 +109,7 @@ describe('remote MCP protocol and authorization', () => {
     const instance = await app();
     const response = await instance.inject({ method: 'POST', url: '/mcp', payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_leads', arguments: {} } } });
     expect(response.statusCode).toBe(401);
-    expect(response.headers['www-authenticate']).toContain('/.well-known/oauth-protected-resource"');
+    expect(response.headers['www-authenticate']).toContain('/.well-known/oauth-protected-resource/mcp"');
     expect(response.json().result._meta['mcp/www_authenticate'][0]).toBe(response.headers['www-authenticate']);
   });
   it('does not let an invalid bearer use anonymous discovery', async () => {

@@ -139,7 +139,7 @@ export function registerMcp(app: FastifyInstance, config: McpConfig = getMcpConf
     maintenance.unref();
   });
   app.addHook('onClose', async () => { if (maintenance) clearInterval(maintenance); });
-  const challenge = `Bearer resource_metadata="${config.issuer}/.well-known/oauth-protected-resource", scope="${MCP_SCOPES.join(' ')}"`;
+  const challenge = `Bearer resource_metadata="${config.issuer}/.well-known/oauth-protected-resource/mcp", scope="${MCP_SCOPES.join(' ')}"`;
   const authenticated = new WeakMap<FastifyRequest, { principal: McpPrincipal | null; unavailable: boolean }>();
   app.route({ method: ['GET', 'POST', 'DELETE'], url: '/mcp', bodyLimit: 65_536,
     onRequest: async (req, reply) => {
@@ -174,8 +174,7 @@ export function registerMcp(app: FastifyInstance, config: McpConfig = getMcpConf
       }
       const method = (req.body as { method?: string } | undefined)?.method;
       if (!principal) {
-        // No credentials: the bare challenge. A token that failed verification also says why (RFC 6750).
-        const authChallenge = authorization ? `${challenge}, error="invalid_token"` : challenge;
+        const authChallenge = `${challenge}, error="invalid_token", error_description="Connect your CraftMyFunnel account to continue"`;
         const id = (req.body as { id?: unknown } | undefined)?.id;
         const authResult = { isError: true, content: [{ type: 'text', text: 'Authentication required. Connect your CraftMyFunnel account.' }],
           _meta: { 'mcp/www_authenticate': [authChallenge] } };
