@@ -97,7 +97,7 @@ async function testAgentIdentity() {
 async function runAllTests() {
     try {
         process.env.DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:5433/craftmyfunnel?schema=public";
-        console.log("DATABASE_URL (Forced IPv4):", process.env.DATABASE_URL);
+        console.log("DATABASE_URL (Forced IPv4):", String(process.env.DATABASE_URL).replace(/\/\/[^@/]*@/, "//***@"));
         await setupMockData();
         await testSentinel();
         await testBrowserConcurrency();
