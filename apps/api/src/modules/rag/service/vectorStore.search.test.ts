@@ -33,6 +33,8 @@ describe("vectorStore.search", () => {
             { id: "b", content: "our refund policy is simple", metadata: null },
             { id: "c", content: "unrelated shipping text", metadata: null },
         ]);
+        // "b" has no embedding; the second raw query reports which candidates do have one.
+        m.prisma.$queryRawUnsafe.mockResolvedValueOnce([{ id: "a", content: "x", similarity: 0.9 }]).mockResolvedValueOnce([]);
         const results = await vectorStore.search("refund policy", "team-1", 3);
         expect(results.map((r) => r.id)).toEqual(["a", "b"]);
     });
@@ -64,5 +66,21 @@ describe("vectorStore.search", () => {
     it("returns nothing for a non-string query without calling the embedder", async () => {
         expect(await vectorStore.search({ q: 1 } as unknown as string, "team-1", 3)).toEqual([]);
         expect(m.getRagEmbedding).not.toHaveBeenCalled();
+    });
+
+    it("does not bring back an embedded item that the similarity floor excluded", async () => {
+        m.prisma.$queryRawUnsafe
+            .mockResolvedValueOnce([{ id: "a", content: "x", similarity: 0.9 }])
+            .mockResolvedValueOnce([{ id: "b" }]);
+        m.prisma.knowledgeItem.findMany.mockResolvedValue([{ id: "b", content: "our refund policy is simple", metadata: null }]);
+        const results = await vectorStore.search("refund policy", "team-1", 3);
+        expect(results.map((r) => r.id)).toEqual(["a"]);
+    });
+
+    it("keeps the vector matches when the keyword top-up fails", async () => {
+        m.prisma.$queryRawUnsafe.mockResolvedValue([{ id: "a", content: "x", similarity: 0.9 }]);
+        m.prisma.knowledgeItem.findMany.mockRejectedValue(new Error("db"));
+        const results = await vectorStore.search("refund policy", "team-1", 3);
+        expect(results.map((r) => r.id)).toEqual(["a"]);
     });
 });

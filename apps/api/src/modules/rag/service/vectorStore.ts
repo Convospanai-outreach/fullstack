@@ -120,10 +120,25 @@ export const vectorStore = {
             );
             if (results.length >= limit) return results;
             // Items saved before they were embedded (or whose embedding failed) cannot appear in a vector
-            // search, so a short answer is topped up from keyword matches rather than hiding them.
-            const seen = new Set(results.map((result) => result.id));
-            const lexical = (await lexicalSearch(query, teamId, limit)).filter((item) => !seen.has(item.id) && item.similarity >= MIN_TOP_UP_OVERLAP);
-            return [...results, ...lexical].slice(0, limit);
+            // search, so a short answer is topped up from keyword matches rather than hiding them. Only
+            // unembedded items qualify: an embedded one left out above scored below the similarity floor.
+            // The top-up is best-effort: if it fails the vector hits are still the answer.
+            try {
+                const seen = new Set(results.map((result) => result.id));
+                const candidates = (await lexicalSearch(query, teamId, Math.min(limit * 4, 200)))
+                    .filter((item) => !seen.has(item.id) && item.similarity >= MIN_TOP_UP_OVERLAP);
+                if (candidates.length === 0) return results;
+                const embedded = await prisma.$queryRawUnsafe<{ id: string }[]>(
+                    `SELECT id FROM "KnowledgeItem" WHERE id = ANY($1::text[]) AND embedding IS NOT NULL`,
+                    candidates.map((item) => item.id),
+                );
+                const hasEmbedding = new Set(embedded.map((row) => row.id));
+                const lexical = candidates.filter((item) => !hasEmbedding.has(item.id));
+                return [...results, ...lexical].slice(0, limit);
+            } catch (error: any) {
+                logger.warn("[vectorStore] Keyword top-up failed; returning vector matches only", { teamId, error: error?.message ?? String(error) });
+                return results;
+            }
         } catch (error: any) {
             logger.warn("[vectorStore] Vector search unavailable, falling back to lexical search", {
                 teamId,

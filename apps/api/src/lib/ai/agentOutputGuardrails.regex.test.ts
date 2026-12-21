@@ -28,4 +28,10 @@ describe("entity grounding", () => {
         expect(out.text).toContain("Cal.com/acme");
         expect(out.issues).toEqual([]);
     });
+
+    it("also checks a link written without a scheme", () => {
+        const out = enforceAgentOutputGuardrails("Book at cal.com/fake-person today. We help teams.", { sourceContext: "We help teams grow.", strictGrounding: true });
+        expect(out.issues.some((i) => i.code === "UNGROUNDED_ENTITY")).toBe(true);
+        expect(out.text).toBe("We help teams.");
+    });
 });

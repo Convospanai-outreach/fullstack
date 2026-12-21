@@ -175,11 +175,14 @@ async function holdMessage(input: GateInput, teamId: string, reason: string, reu
     const { leadId, channel } = input;
     const entityId = entityIdFor(leadId, channel);
     const now = new Date();
-    const pending = await prisma.approvalRequest.findFirst({
-        where: { teamId, entityType: "Lead", entityId, actionType: MESSAGE_ACTION_TYPE, status: "PENDING", autoDenyAt: { gt: now } },
-        select: { id: true, payload: true },
-    });
-    if (pending && (reuseDifferentText || readHeld(pending.payload)?.body === input.body)) {
+    const pendingWhere = { teamId, entityType: "Lead", entityId, actionType: MESSAGE_ACTION_TYPE, status: "PENDING", autoDenyAt: { gt: now } };
+    // A message a person wrote is only reused by a pending approval with the same text, and any of the
+    // pending ones may hold it, not just the first the database returns.
+    const pending = reuseDifferentText
+        ? await prisma.approvalRequest.findFirst({ where: pendingWhere, select: { id: true, payload: true } })
+        : (await prisma.approvalRequest.findMany({ where: pendingWhere, select: { id: true, payload: true }, take: 20 }))
+            .find((row) => readHeld(row.payload)?.body === input.body) ?? null;
+    if (pending) {
         return { send: false, held: "approval", approvalId: pending.id };
     }
 

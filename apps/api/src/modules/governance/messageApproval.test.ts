@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { prismaMock, enqueue, loadHoldbackContext } = vi.hoisted(() => ({
     prismaMock: {
         organizationPolicy: { findUnique: vi.fn() },
-        approvalRequest: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
+        approvalRequest: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
         user: { findFirst: vi.fn() },
     },
     enqueue: vi.fn(),
@@ -40,6 +40,7 @@ const gateInput = {
 
 beforeEach(() => {
     vi.resetAllMocks();
+    prismaMock.approvalRequest.findMany.mockResolvedValue([]);
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     loadHoldbackContext.mockResolvedValue({ ownedHosts: ["acme.com"], knownContacts: { emails: ["ann@example.com"], phones: [] } });
@@ -329,7 +330,7 @@ describe("WhatsApp send approval", () => {
         expect(data.payload).toMatchObject({ jobType: "whatsapp_send", channel: "WHATSAPP", body: "Hello" });
     });
     it("does not reuse a pending approval that holds different text", async () => {
-        prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-old", payload: { jobType: "whatsapp_send", channel: "WHATSAPP", jobPayload: {}, body: "First" } });
+        prismaMock.approvalRequest.findMany.mockResolvedValue([{ id: "appr-old", payload: { jobType: "whatsapp_send", channel: "WHATSAPP", jobPayload: {}, body: "First" } }]);
         prismaMock.user.findFirst.mockResolvedValue({ id: "user-1" });
         prismaMock.approvalRequest.create.mockResolvedValue({ id: "appr-new" });
 
@@ -339,7 +340,10 @@ describe("WhatsApp send approval", () => {
     });
 
     it("reuses a pending approval that holds the same text", async () => {
-        prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-old", payload: { jobType: "whatsapp_send", channel: "WHATSAPP", jobPayload: {}, body: "Same" } });
+        prismaMock.approvalRequest.findMany.mockResolvedValue([
+            { id: "appr-first", payload: { jobType: "whatsapp_send", channel: "WHATSAPP", jobPayload: {}, body: "Other" } },
+            { id: "appr-old", payload: { jobType: "whatsapp_send", channel: "WHATSAPP", jobPayload: {}, body: "Same" } },
+        ]);
 
         const result = await holdWhatsAppSend({ teamId: "team-1", userId: "user-1", leadId: "lead-1", message: "Same", payload: { teamId: "team-1", leadId: "lead-1" } });
 

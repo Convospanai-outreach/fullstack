@@ -72,6 +72,18 @@ describe("handleWhatsAppSend", () => {
         expect(m.settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-1", "SENT");
     });
 
+    it("does not report a sent message as unsent when marking the approval sent fails", async () => {
+        m.settleMessageApproval.mockRejectedValueOnce(new Error("db down"));
+        expect(await handleWhatsAppSend(payload)).toEqual({ sent: true });
+        expect(m.settleMessageApproval).not.toHaveBeenCalledWith("appr-1", "team-1", "NEEDS_ATTENTION", expect.any(String));
+    });
+
+    it("hands the approval to a person when resolving it fails after it was claimed", async () => {
+        m.resolveApprovedMessage.mockRejectedValue(new Error("db down"));
+        await expect(handleWhatsAppSend(payload)).rejects.toThrow("db down");
+        expect(m.settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-1", "NEEDS_ATTENTION", expect.any(String));
+    });
+
     it("marks the Inbox reply read once its approved answer is sent", async () => {
         expect(await handleWhatsAppSend({ ...payload, replyMessageId: "reply-1" })).toEqual({ sent: true });
         expect(m.prisma.whatsAppMessage.updateMany).toHaveBeenCalledWith({ where: { id: "reply-1", teamId: "team-1" }, data: { isRead: true } });

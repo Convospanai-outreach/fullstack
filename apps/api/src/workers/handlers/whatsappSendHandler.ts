@@ -17,10 +17,10 @@ export async function handleWhatsAppSend(payload: JobPayload) {
         throw new Error("whatsapp_send needs approvedMessageId, teamId and leadId.");
     }
 
-    const approved = await resolveApprovedMessage(approvedMessageId, teamId);
-    if (approved.state !== "ready") return { skipped: approved.state };
-
     try {
+        // Inside the try: resolving claims the approval (EXECUTING) before it re-reads the row, and a failure there must not strand it.
+        const approved = await resolveApprovedMessage(approvedMessageId, teamId);
+        if (approved.state !== "ready") return { skipped: approved.state };
         return await sendApproved(payload, approved.body, approvedMessageId, teamId, leadId, isTemplate);
     } catch (error) {
         // The approval is claimed (EXECUTING), so a retry would be skipped: hand it to a person instead.
@@ -66,7 +66,12 @@ async function sendApproved(payload: JobPayload, body: string, approvedMessageId
     } catch (error) {
         console.error("[WhatsAppSend] Sent but could not record the message", error instanceof Error ? error.message : error);
     }
-    await settleMessageApproval(approvedMessageId, teamId, "SENT");
+    // The message is out, so failing to record that must not be reported as "could not be sent" (a person would send it twice).
+    try {
+        await settleMessageApproval(approvedMessageId, teamId, "SENT");
+    } catch (error) {
+        console.error("[WhatsAppSend] Sent but could not mark the approval as sent", error instanceof Error ? error.message : error);
+    }
     // An approved Inbox reply is answered now: mark the reply read, as a direct Inbox send does.
     if (typeof payload.replyMessageId === "string") {
         try {

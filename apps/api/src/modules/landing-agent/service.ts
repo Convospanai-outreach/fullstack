@@ -591,6 +591,12 @@ export const landingAgentService = {
             const grounded = (value: unknown) => typeof value === "string"
                 ? enforceMultilineGuardrails(value, { sourceContext: `${prompt}\n${campaign.prompt}`, strictGrounding: true }).text
                 : "";
+            // Each list item is checked on its own; null (no usable item) keeps the deterministic list.
+            const groundedList = (value: unknown): string[] | null => {
+                if (!Array.isArray(value)) return null;
+                const kept = value.map((item) => grounded(String(item))).filter((item) => item.length > 0);
+                return kept.length > 0 ? kept : null;
+            };
             const rawBrief = JSON.parse(extractJsonCandidate(raw)) as Partial<LandingBrief>;
             const parsed: Partial<LandingBrief> = {
                 ...rawBrief,
@@ -603,8 +609,8 @@ export const landingAgentService = {
                 solution: parsed.solution || brief.solution,
                 benefit: parsed.benefit || brief.benefit,
                 framework: parsed.framework || input.framework || campaign.framework || brief.framework,
-                audience: Array.isArray(parsed.audience) ? parsed.audience.map((x) => String(x)) : brief.audience,
-                proofPoints: Array.isArray(parsed.proofPoints) ? parsed.proofPoints.map((x) => String(x)) : brief.proofPoints,
+                audience: groundedList(parsed.audience) ?? brief.audience,
+                proofPoints: groundedList(parsed.proofPoints) ?? brief.proofPoints,
             };
         } catch {
             // Keep deterministic fallback for unavailable AI or invalid JSON.

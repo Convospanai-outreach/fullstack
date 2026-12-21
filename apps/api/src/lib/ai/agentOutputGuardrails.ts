@@ -43,9 +43,9 @@ function normalizeNumberToken(value: string): string {
     return value.replace(/[$,%\s,]/g, "").trim().toLowerCase();
 }
 
-// URLs and email addresses are concrete claims a model can invent. Names are not checked: a
+// URLs (with or without a scheme, when they have a path) and email addresses are concrete claims a model can invent. Names are not checked: a
 // capitalised word is too often a greeting or product name for the check to be precise.
-const ENTITY_PATTERN = /https?:\/\/[^\s)<>"']+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
+const ENTITY_PATTERN = /https?:\/\/[^\s)<>"']+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s)<>"']*|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
 
 function normalizeEntityToken(value: string): string {
     return value.replace(/[.,;:!?]+$/, "").toLowerCase();
