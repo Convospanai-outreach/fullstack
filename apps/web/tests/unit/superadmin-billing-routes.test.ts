@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getSuperAdminUserId, prisma, tx } = vi.hoisted(() => {
     const tx = {
-        team: { findUnique: vi.fn(), update: vi.fn() },
+        team: { findUnique: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
         creditTransaction: { create: vi.fn() },
     };
     return {
@@ -35,7 +35,10 @@ describe("superadmin billing controls", () => {
         getSuperAdminUserId.mockResolvedValue("sa-1");
         prisma.user.findUnique.mockImplementation(async ({ where }: any) => (where.id === "sa-1" ? actor : { id: where.id }));
         tx.team.findUnique.mockResolvedValue({ credits: 100 });
-        tx.team.update.mockImplementation(async ({ data }: any) => ({ credits: 100 + data.credits.increment }));
+        tx.team.updateMany.mockImplementation(async ({ data }: any) => {
+            tx.team.findUniqueOrThrow.mockResolvedValue({ credits: 100 + data.credits.increment });
+            return { count: 1 };
+        });
         prisma.subscription.findUnique.mockResolvedValue(null);
         prisma.plan.findUnique.mockResolvedValue({ id: "plan-pro", name: "PRO" });
     });
@@ -57,7 +60,7 @@ describe("superadmin billing controls", () => {
 
         const tooMuch = await adjustCredits(req("POST", { amount: -101, reason: "clawback" }), params("t-1"));
         expect(tooMuch.status).toBe(400);
-        expect(tx.team.update).toHaveBeenCalledTimes(1);
+        expect(tx.team.updateMany).toHaveBeenCalledTimes(1);
 
         expect((await adjustCredits(req("POST", { amount: 0, reason: "x" }), params("t-1"))).status).toBe(400);
         expect((await adjustCredits(req("POST", { amount: 1.5, reason: "x" }), params("t-1"))).status).toBe(400);
