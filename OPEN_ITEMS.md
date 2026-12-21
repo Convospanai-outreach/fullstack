@@ -4883,7 +4883,7 @@ verify the `Deploy to Oracle VMs` run succeeds after merge.
   to allow the new `signal`. Full suites green: apps/api 1453/1453, apps/web
   457 passed/7 skipped; `tsc --noEmit` clean on both apps.
 
-- **OPEN-249 (Partially fixed; 2026-12-21: exports are done in OPEN-250, roi in OPEN-251; still deferred: journey aggregates, cursor pagination with the frontend, campaign-worker createMany):** roadmap.md item 2.11 — bound the hot queries
+- **OPEN-249 (Partially fixed; 2026-12-21: exports are done in OPEN-250, roi in OPEN-251; journey aggregates done in OPEN-380; still deferred: cursor pagination with the frontend, campaign-worker createMany):** roadmap.md item 2.11 — bound the hot queries
   (I-04, I-05). **This PR delivers the two behavior-preserving, no-contract-change
   bounds and explicitly defers the rest** (see below); the item is *partially*
   closed, not finished.
@@ -7479,3 +7479,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   (`apps/api/src/lib/rawJsonBody.ts`), the same mechanism already used for Razorpay, WhatsApp, Dodo and Mautic. Its handler already reads `req.text()` and verifies the Svix
   signature before acting, so only the bytes change: before, a payload with whitespace or `\uXXXX` escapes was re-serialized and failed the signature (fails closed). Handler
   logic is unchanged. Test added. Not checked: Resend's delivery log (needs a person); after deploy, a bounce or complaint on a mailbox should show a 200 there.
+- **OPEN-380 (Fixed in code 2026-12-21 - `analytics/journey` no longer loads every lead and queue row; OPEN-249):** stage counts use `lead.groupBy(pipelineState)` (a missing state still counts
+  as COLD), queue totals use `count`, and only leads with a state change or hot time (the only ones any average reads) plus claimed queue items are loaded. Numbers are unchanged;
+  `route.test.ts` pins stage counts, the funnel steps, the three averages and the caller figures. Not changed: the made-up fallbacks shown when there is no data (1.2 / 3.5 / 0.8 days, 62.5% booking rate, 15 min) - that is a
+  product call, since they show numbers that were never measured.
