@@ -36,9 +36,15 @@ export class SyntheticDataGenerator {
         let records: any[];
         try {
             // Extract JSON from response (may be wrapped in markdown code blocks)
-            const jsonMatch = response.match(/```json\n([\s\S]*?)\n```/) || response.match(/\[([\s\S]*)\]/);
-            const jsonStr = jsonMatch ? jsonMatch[1] || jsonMatch[0] : response;
-            records = JSON.parse(jsonStr);
+            const fenced = response.match(/```json\n([\s\S]*?)\n```/);
+            const bare = response.match(/\[[\s\S]*\]/);
+            const candidates = [fenced?.[1], response, bare?.[0]].filter((c): c is string => typeof c === "string");
+            let parsed: unknown;
+            for (const c of candidates) {
+                try { parsed = JSON.parse(c); break; } catch { /* try the next shape */ }
+            }
+            if (!Array.isArray(parsed)) throw new Error("reply is not a JSON array");
+            records = parsed;
         } catch (e) {
             console.error(`[SyntheticGen] Failed to parse response:`, e);
             throw new Error(`Failed to parse Gemini response for ${taskType}`);
