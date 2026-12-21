@@ -11,6 +11,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { verificationAgent } from "@/modules/scoring";
 import { prisma } from "@/lib/db";
 import { internalErrorMessage } from "@/lib/internalError";
+import { parseLimit } from "@/lib/pagination";
 
 export async function POST(req: NextRequest) {
     try {
@@ -71,7 +72,7 @@ export async function GET(req: NextRequest) {
 
         const { searchParams } = new URL(req.url);
         const leadId = searchParams.get("leadId");
-        const limit = parseInt(searchParams.get("limit") || "50");
+        const limit = parseLimit(searchParams.get("limit"), 50, 200);
 
         // Get team ID
         const where: any = { teamId: ctx.teamId };

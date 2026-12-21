@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiKey } from "@/lib/apiAuth";
 import { prisma } from "@/lib/db";
+import { parseLimit, parseOffset } from "@/lib/pagination";
 
 export async function GET(req: NextRequest) {
     const authResult = await authorizeApiKey(req, "workflows:read");
@@ -8,8 +9,8 @@ export async function GET(req: NextRequest) {
     const auth = authResult.context;
 
     const { searchParams } = new URL(req.url);
-    const limit = parseInt(searchParams.get("limit") || "10");
-    const offset = parseInt(searchParams.get("offset") || "0");
+    const limit = parseLimit(searchParams.get("limit"), 10, 100);
+    const offset = parseOffset(searchParams.get("offset"));
 
     const [workflows, total] = await Promise.all([
         prisma.workflow.findMany({
