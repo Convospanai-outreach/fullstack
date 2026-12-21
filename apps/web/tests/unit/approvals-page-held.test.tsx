@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ApprovalsPage from "../../src/app/(dashboard)/approvals/page";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+const row = (id: string, reason: string) => ({
+    id, actionType: "MESSAGE_SEND", entityType: "Lead", entityId: "l-" + id, status: "PENDING", tier: "QUEUED", reason,
+    payload: { subject: "Hi " + id, body: "Body " + id, recipient: id + "@x.com" },
+    requester: { name: "A", email: "a@x.com", image: "" }, createdAt: new Date().toISOString(),
+});
+const FLAG = "AI-written email states a number, link or address that is not in the lead or campaign data. Check it before sending.";
+
+let container: HTMLDivElement;
+let root: Root;
+let requests: ReturnType<typeof row>[];
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    requests = [row("a", "AI-written email message waiting for review"), row("b", FLAG), row("c", "AI-written email message waiting for review")];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
+        ok: true, status: 200,
+        json: async () => (String(url).includes("/breaker") ? { state: "CLOSED" } : { requests, needsAttention: [] }),
+    }) as Response));
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+});
+afterEach(async () => {
+    await act(async () => { root.unmount(); });
+    container.remove();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+});
+
+describe("approvals page held drafts", () => {
+    it("shows why a flagged email is held, and leaves it out of bulk select", async () => {
+        await act(async () => { root.render(<ApprovalsPage />); });
+        await act(async () => { await Promise.resolve(); });
+        expect(container.textContent).toContain("Held for a check.");
+        expect(container.textContent).toContain("not in the lead or campaign data");
+        expect(container.textContent).toContain("Select all messages (2)");
+    });
+
+    it("picks up a new approval within 30 seconds without a reload", async () => {
+        await act(async () => { root.render(<ApprovalsPage />); });
+        await act(async () => { await Promise.resolve(); });
+        expect(container.textContent).not.toContain("Hi d");
+        requests = [...requests, row("d", "AI-written email message waiting for review")];
+        await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+        expect(container.textContent).toContain("Hi d");
+    });
+});

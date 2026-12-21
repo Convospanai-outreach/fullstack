@@ -92,4 +92,20 @@ describe("POST /api/approvals/bulk", () => {
         expect(mockApprove).not.toHaveBeenCalled();
         expect(data.results).toEqual([{ id: "a", ok: true }, { id: "b", ok: false, error: "Already decided." }]);
     });
+
+    it("never approves a draft that a check flagged, but still rejects it", async () => {
+        const flagged = { id: "f", status: "PENDING", reason: "AI-written email states a number, link or address that is not in the lead or campaign data. Check it before sending.", payload: {} };
+        const plain = { id: "p", status: "PENDING", reason: "AI-written email message waiting for review", payload: {} };
+        mockPrisma.approvalRequest.findMany.mockResolvedValue([flagged, plain]);
+        mockReject.mockResolvedValue(true);
+        const { POST } = await import("./route");
+
+        const approved = await (await POST(postRequest({ action: "APPROVE", ids: ["f", "p"] }))).json();
+        expect(mockApprove).toHaveBeenCalledTimes(1);
+        expect(mockApprove.mock.calls[0][0].id).toBe("p");
+        expect(approved.results.find((r: any) => r.id === "f")).toMatchObject({ ok: false });
+
+        const rejected = await (await POST(postRequest({ action: "REJECT", ids: ["f"] }))).json();
+        expect(rejected.results[0]).toMatchObject({ id: "f", ok: true });
+    });
 });

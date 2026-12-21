@@ -10,6 +10,7 @@ import { getExpiryState, formatTimeLeft } from "@/lib/approvalExpiry";
 import { StalledNudgeList } from "@/components/overseer/StalledNudgeList";
 import { ApprovalRecord } from "@/components/approvals/ApprovalRecord";
 import { confirmAction } from "@/components/ui/confirmAction";
+import { isFlaggedHold } from "@/lib/approvalHold";
 
 interface NeedsAttentionItem {
     id: string;
@@ -118,6 +119,11 @@ export default function ApprovalsPage() {
     useEffect(() => {
         fetchRequests();
         fetchBreakerState();
+        // New approvals appear without a reload; skip while the tab is hidden.
+        const timer = setInterval(() => {
+            if (document.visibilityState === "visible") fetchRequests(true);
+        }, 30_000);
+        return () => clearInterval(timer);
     }, []);
 
     const fetchBreakerState = async () => {
@@ -132,7 +138,7 @@ export default function ApprovalsPage() {
         }
     };
 
-    const fetchRequests = async () => {
+    const fetchRequests = async (quiet = false) => {
         try {
             // Assuming context provides teamId or API infers it from session
             // For MVP we just hit the endpoint, assuming it might default or we need to pass a teamId query param
@@ -145,7 +151,7 @@ export default function ApprovalsPage() {
             setNeedsAttention(data.needsAttention ?? []);
         } catch (err) {
             console.error("Failed to load approvals", err);
-            toast.error("Failed to load requests");
+            if (!quiet) toast.error("Failed to load requests");
         } finally {
             setLoading(false);
         }
@@ -183,7 +189,7 @@ export default function ApprovalsPage() {
     // Bulk decisions cover held messages only; a message with an open edit is decided on its own.
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [bulkBusy, setBulkBusy] = useState(false);
-    const selectable = requests.filter(r => r.actionType === "MESSAGE_SEND" && r.payload?.body && !edits[r.id]);
+    const selectable = requests.filter(r => r.actionType === "MESSAGE_SEND" && r.payload?.body && !edits[r.id] && !isFlaggedHold(r.reason));
     const picked = selectable.filter(r => selected.has(r.id));
 
     const toggleSelected = (id: string) =>
@@ -406,7 +412,13 @@ export default function ApprovalsPage() {
                                             )}
                                         </div>
                                     )}
-                                    {req.reason && !req.payload?.subject && (
+                                    {isFlaggedHold(req.reason) && (
+                                        <div role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-foreground flex gap-2 mt-2">
+                                            <AlertCircle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
+                                            <span><span className="font-semibold">Held for a check.</span> {req.reason} It is left out of bulk approve; open it and decide on its own.</span>
+                                        </div>
+                                    )}
+                                    {req.reason && !req.payload?.subject && !isFlaggedHold(req.reason) && (
                                         <div className="bg-muted p-3 rounded-lg border border-border text-sm text-foreground flex gap-2 mt-2">
                                             <AlertCircle className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
                                             "{req.reason}"
