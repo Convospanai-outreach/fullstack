@@ -20,6 +20,18 @@ export async function handleWhatsAppSend(payload: JobPayload) {
     const approved = await resolveApprovedMessage(approvedMessageId, teamId);
     if (approved.state !== "ready") return { skipped: approved.state };
 
+    try {
+        return await sendApproved(payload, approved.body, approvedMessageId, teamId, leadId, isTemplate);
+    } catch (error) {
+        // The approval is claimed (EXECUTING), so a retry would be skipped: hand it to a person instead.
+        await settleMessageApproval(approvedMessageId, teamId, "NEEDS_ATTENTION", "The message could not be sent because of an error. Check the conversation before sending again.");
+        throw error;
+    }
+}
+
+async function sendApproved(payload: JobPayload, body: string, approvedMessageId: string, teamId: string, leadId: string, isTemplate: boolean) {
+    const approved = { body };
+
     const needsAttention = async (note: string) => {
         await settleMessageApproval(approvedMessageId, teamId, "NEEDS_ATTENTION", note);
         return { skipped: "needs_attention", note };
@@ -48,7 +60,20 @@ export async function handleWhatsAppSend(payload: JobPayload) {
     }
     if (!sent) return needsAttention("WhatsApp did not accept the message. Check the conversation before sending again.");
 
-    await TemplateGuard.recordMessageSent(leadId, approved.body, isTemplate, sent.providerMessageId);
+    // The message is out. Whatever fails from here must not leave the approval in EXECUTING, which a retry skips.
+    try {
+        await TemplateGuard.recordMessageSent(leadId, approved.body, isTemplate, sent.providerMessageId);
+    } catch (error) {
+        console.error("[WhatsAppSend] Sent but could not record the message", error instanceof Error ? error.message : error);
+    }
     await settleMessageApproval(approvedMessageId, teamId, "SENT");
+    if (typeof payload.userId === "string") {
+        try {
+            const { onLeadHumanAction } = await import("@/modules/inbox/replySubsequenceService");
+            await onLeadHumanAction(teamId, leadId, payload.userId, "manual_reply");
+        } catch (error) {
+            console.error("[WhatsAppSend] Could not pause the sequence", error instanceof Error ? error.message : error);
+        }
+    }
     return { sent: true };
 }

@@ -322,4 +322,22 @@ describe("WhatsApp send approval", () => {
         expect(data).toMatchObject({ teamId: "team-1", requesterId: "user-1", actionType: "MESSAGE_SEND", entityId: "lead-1:WHATSAPP", status: "PENDING" });
         expect(data.payload).toMatchObject({ jobType: "whatsapp_send", channel: "WHATSAPP", body: "Hello" });
     });
+    it("does not reuse a pending approval that holds different text", async () => {
+        prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-old", payload: { jobType: "whatsapp_send", channel: "WHATSAPP", jobPayload: {}, body: "First" } });
+        prismaMock.user.findFirst.mockResolvedValue({ id: "user-1" });
+        prismaMock.approvalRequest.create.mockResolvedValue({ id: "appr-new" });
+
+        const result = await holdWhatsAppSend({ teamId: "team-1", userId: "user-1", leadId: "lead-1", message: "Second", payload: { teamId: "team-1", leadId: "lead-1" } });
+
+        expect(result).toEqual({ send: false, held: "approval", approvalId: "appr-new" });
+    });
+
+    it("reuses a pending approval that holds the same text", async () => {
+        prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-old", payload: { jobType: "whatsapp_send", channel: "WHATSAPP", jobPayload: {}, body: "Same" } });
+
+        const result = await holdWhatsAppSend({ teamId: "team-1", userId: "user-1", leadId: "lead-1", message: "Same", payload: { teamId: "team-1", leadId: "lead-1" } });
+
+        expect(result).toEqual({ send: false, held: "approval", approvalId: "appr-old" });
+        expect(prismaMock.approvalRequest.create).not.toHaveBeenCalled();
+    });
 });

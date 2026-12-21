@@ -48,6 +48,13 @@ function getContextNumberSet(sourceContext: string): Set<string> {
     return new Set(matches.map(normalizeNumberToken));
 }
 
+// The patterns are global (for replace), so test() keeps lastIndex between calls; reset it so a
+// match in one sentence cannot hide the same claim in the next.
+function matches(pattern: RegExp, text: string): boolean {
+    pattern.lastIndex = 0;
+    return pattern.test(text);
+}
+
 function sanitizeSentence(
     sentence: string,
     options: GuardrailOptions,
@@ -57,7 +64,7 @@ function sanitizeSentence(
     let next = sentence;
 
     for (const pattern of APPEASEMENT_PATTERNS) {
-        if (pattern.test(next)) {
+        if (matches(pattern, next)) {
             issues.push({
                 code: "APPEASEMENT",
                 severity: "warning",
@@ -68,7 +75,7 @@ function sanitizeSentence(
     }
 
     for (const pattern of ABSOLUTE_CLAIM_PATTERNS) {
-        if (pattern.test(next)) {
+        if (matches(pattern, next)) {
             issues.push({
                 code: "ABSOLUTE_CLAIM",
                 severity: "warning",
@@ -79,7 +86,7 @@ function sanitizeSentence(
     }
 
     for (const pattern of UNGROUNDED_REFERENCE_PATTERNS) {
-        if (pattern.test(next)) {
+        if (matches(pattern, next)) {
             issues.push({
                 code: "UNGROUNDED_REFERENCE",
                 severity: "block",

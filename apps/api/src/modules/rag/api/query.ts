@@ -20,7 +20,9 @@ export async function POST(req: Request) {
             );
         }
 
-        const results = await vectorStore.search(query, teamId, limit);
+        const requested = Number(limit);
+        const safeLimit = Number.isInteger(requested) && requested >= 1 ? Math.min(requested, 20) : 5;
+        const results = await vectorStore.search(String(query), teamId, safeLimit);
         return NextResponse.json({ ok: true, results });
     } catch (err: any) {
         return NextResponse.json(

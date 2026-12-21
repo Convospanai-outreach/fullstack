@@ -10,6 +10,8 @@ export interface Signal {
     metadata: Record<string, any>;
 }
 
+const SIGNAL_TYPES: Signal["type"][] = ["INTENT_DETECTED", "DEAL_CLOSED", "MEETING_BOOKED", "CONCERN_RAISED"];
+
 export class BullsEyeRAG {
     /**
      * Detects high-value signals from the RAG context/conversation stream.
@@ -54,13 +56,13 @@ export class BullsEyeRAG {
             try {
                 parsed = JSON.parse(cleanedResult);
             } catch (parseErr) {
+                // A reply that is not JSON is not a signal: guessing a type from loose text would invent one.
                 console.warn("[BullsEye] Failed to parse AI response as JSON:", cleanedResult);
-                // Fallback: try to see if the type is mentioned in text
-                if (cleanedResult.includes("INTENT_DETECTED")) parsed = { type: "INTENT_DETECTED", confidence: 0.5 };
-                else if (cleanedResult.includes("MEETING_BOOKED")) parsed = { type: "MEETING_BOOKED", confidence: 0.5 };
-                else return null;
+                return null;
             }
 
+            // The model's output is unchecked text: only a known signal type with a numeric confidence counts.
+            if (!SIGNAL_TYPES.includes(parsed?.type) || typeof parsed.confidence !== "number") return null;
             if (parsed.confidence > 0.6) {
                 return {
                     id: crypto.randomUUID(),

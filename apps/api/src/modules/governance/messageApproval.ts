@@ -165,15 +165,18 @@ export async function gateAiMessage(input: GateInput): Promise<GateResult> {
 }
 
 // Holds the message as a pending MESSAGE_SEND approval; one already waiting for this lead and channel is reused.
-async function holdMessage(input: GateInput, teamId: string, reason: string): Promise<GateResult> {
+// reuseDifferentText false: a message a person wrote is never swallowed by a pending one with other text.
+async function holdMessage(input: GateInput, teamId: string, reason: string, reuseDifferentText = true): Promise<GateResult> {
     const { leadId, channel } = input;
     const entityId = entityIdFor(leadId, channel);
     const now = new Date();
     const pending = await prisma.approvalRequest.findFirst({
         where: { teamId, entityType: "Lead", entityId, actionType: MESSAGE_ACTION_TYPE, status: "PENDING", autoDenyAt: { gt: now } },
-        select: { id: true },
+        select: { id: true, payload: true },
     });
-    if (pending) return { send: false, held: "approval", approvalId: pending.id };
+    if (pending && (reuseDifferentText || readHeld(pending.payload)?.body === input.body)) {
+        return { send: false, held: "approval", approvalId: pending.id };
+    }
 
     const requesterId = await resolveRequesterId(teamId, input.requesterHint);
     if (!requesterId) {
@@ -215,6 +218,7 @@ export async function holdWhatsAppSend(input: { teamId: string; userId: string; 
         { teamId: input.teamId, leadId: input.leadId, channel: "WHATSAPP", jobType: "whatsapp_send", jobPayload: input.payload, body: input.message, requesterHint: input.userId },
         input.teamId,
         "WhatsApp message waiting for review",
+        false,
     );
 }
 

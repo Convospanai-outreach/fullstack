@@ -59,4 +59,16 @@ describe("handleWhatsAppSend", () => {
         expect(m.settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-1", "NEEDS_ATTENTION", expect.any(String));
         expect(m.recordMessageSent).not.toHaveBeenCalled();
     });
+    it("hands the approval to a person when a check throws after it was claimed", async () => {
+        m.prisma.lead.findFirst.mockRejectedValue(new Error("db down"));
+        await expect(handleWhatsAppSend(payload)).rejects.toThrow("db down");
+        expect(m.settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-1", "NEEDS_ATTENTION", expect.any(String));
+    });
+
+    it("still marks the approval sent when recording the sent message fails", async () => {
+        m.recordMessageSent.mockRejectedValue(new Error("write failed"));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        expect(await handleWhatsAppSend(payload)).toEqual({ sent: true });
+        expect(m.settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-1", "SENT");
+    });
 });
