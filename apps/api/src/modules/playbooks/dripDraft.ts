@@ -146,8 +146,10 @@ export async function createDripDraft(
             const parsed = emailSchema.parse(JSON.parse(raw));
             // The reply is JSON, so askAI's guardrails never saw it, and this email goes to every lead once the
             // owner switches the sequence on. A number, link or address that is not in the team's own profile
-            // (the prompt) is removed; links come only from `link`.
-            const grounded = (text: string) => enforceMultilineGuardrails(text, { sourceContext: prompt, strictGrounding: true }).text;
+            // (`lines`, not the whole prompt, whose "150 words" style rules would pass as facts) is removed;
+            // links come only from `link`.
+            const sourceContext = lines.join("\n");
+            const grounded = (text: string) => enforceMultilineGuardrails(text, { sourceContext, strictGrounding: true }).text;
             const subject = grounded(parsed.subject);
             const body = grounded(parsed.body);
             if (!body) throw new DripInputError("The model's email had no content that could be checked against the team's profile. Try again.");

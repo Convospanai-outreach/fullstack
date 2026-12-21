@@ -114,6 +114,14 @@ describe("createDripDraft", () => {
         expect(body).not.toContain("invented.example");
     });
 
+    it("does not treat the prompt's own rules (e.g. 150 words) as facts the model may cite", async () => {
+        const w = vi.fn(async () => JSON.stringify({ subject: "Hi", body: "We fix leaky funnels.\n\nOver 150 customers trust us.\n\nWant to talk?" }));
+        await createDripDraft({ teamId: "t1", userId: "u1", kind: "welcome" }, w);
+        const body: string = mockDb.sequenceStep.createMany.mock.calls[0]![0].data[0].body;
+        expect(body).toContain("We fix leaky funnels");
+        expect(body).not.toContain("150");
+    });
+
     it("falls back to the playbook name when the subject is entirely ungrounded", async () => {
         await createDripDraft({ teamId: "t1", userId: "u1", kind: "welcome" }, async () => JSON.stringify({ subject: "Get 500% more replies", body: "We fix leaky funnels." }));
         const subject: string = mockDb.sequenceStep.createMany.mock.calls[0]![0].data[0].subject;
