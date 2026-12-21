@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional
 
 # Forbidden phrases that trigger immediate refusal/masking
@@ -21,6 +22,10 @@ PRESSURE_TERMS = [
     "don't wait"
 ]
 
+# Whole-word match: "hack" must not flag "hackathon" or "shack".
+_FORBIDDEN_RE = [re.compile(r"(?<![A-Za-z0-9])" + re.escape(p) + r"(?![A-Za-z0-9])", re.IGNORECASE) for p in FORBIDDEN_PHRASES]
+
+
 class SafetyEnforcer:
     def __init__(self, max_tokens: int = 128):
         self.max_tokens = max_tokens
@@ -31,15 +36,14 @@ class SafetyEnforcer:
         """
         Main entry point for output sanitization.
         """
-        # 1. Check strict length
+        # 1. Check forbidden content on the full text (truncating first could hide a phrase)
+        for pattern in _FORBIDDEN_RE:
+            if pattern.search(text):
+                return "I cannot fulfill this request due to safety policies."
+
+        # 2. Check strict length
         if len(text) > self.max_chars:
             text = text[:self.max_chars] + "..."
-
-        # 2. Check forbidden content
-        lower_text = text.lower()
-        for phrase in FORBIDDEN_PHRASES:
-            if phrase in lower_text:
-                return "I cannot fulfill this request due to safety policies."
 
         return text
 

@@ -1,7 +1,7 @@
 export type GuardrailSeverity = "warning" | "block";
 
 export interface GuardrailIssue {
-    code: "APPEASEMENT" | "ABSOLUTE_CLAIM" | "UNGROUNDED_NUMERIC" | "UNGROUNDED_REFERENCE";
+    code: "APPEASEMENT" | "ABSOLUTE_CLAIM" | "UNGROUNDED_NUMERIC" | "UNGROUNDED_REFERENCE" | "UNGROUNDED_ENTITY";
     severity: GuardrailSeverity;
     detail: string;
 }
@@ -43,21 +43,42 @@ function normalizeNumberToken(value: string): string {
     return value.replace(/[$,%\s,]/g, "").trim().toLowerCase();
 }
 
+// URLs (with or without a scheme, when they have a path) and email addresses are concrete claims a model can invent. Names are not checked: a
+// capitalised word is too often a greeting or product name for the check to be precise.
+const ENTITY_PATTERN = /https?:\/\/[^\s)<>"']+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s)<>"']*|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
+
+function normalizeEntityToken(value: string): string {
+    return value.replace(/[.,;:!?]+$/, "").toLowerCase();
+}
+
+function getContextEntitySet(sourceContext: string): Set<string> {
+    const matches = sourceContext.match(ENTITY_PATTERN) || [];
+    return new Set(matches.map(normalizeEntityToken));
+}
+
 function getContextNumberSet(sourceContext: string): Set<string> {
     const matches = sourceContext.match(NUMBER_PATTERN) || [];
     return new Set(matches.map(normalizeNumberToken));
+}
+
+// The patterns are global (for replace), so test() keeps lastIndex between calls; reset it so a
+// match in one sentence cannot hide the same claim in the next.
+function matches(pattern: RegExp, text: string): boolean {
+    pattern.lastIndex = 0;
+    return pattern.test(text);
 }
 
 function sanitizeSentence(
     sentence: string,
     options: GuardrailOptions,
     contextNumbers: Set<string>,
+    contextEntities: Set<string>,
     issues: GuardrailIssue[]
 ): string {
     let next = sentence;
 
     for (const pattern of APPEASEMENT_PATTERNS) {
-        if (pattern.test(next)) {
+        if (matches(pattern, next)) {
             issues.push({
                 code: "APPEASEMENT",
                 severity: "warning",
@@ -68,7 +89,7 @@ function sanitizeSentence(
     }
 
     for (const pattern of ABSOLUTE_CLAIM_PATTERNS) {
-        if (pattern.test(next)) {
+        if (matches(pattern, next)) {
             issues.push({
                 code: "ABSOLUTE_CLAIM",
                 severity: "warning",
@@ -79,7 +100,7 @@ function sanitizeSentence(
     }
 
     for (const pattern of UNGROUNDED_REFERENCE_PATTERNS) {
-        if (pattern.test(next)) {
+        if (matches(pattern, next)) {
             issues.push({
                 code: "UNGROUNDED_REFERENCE",
                 severity: "block",
@@ -101,6 +122,18 @@ function sanitizeSentence(
         }
     }
 
+    if (options.strictGrounding && next) {
+        const entities = (next.match(ENTITY_PATTERN) || []).map(normalizeEntityToken);
+        if (entities.some((token) => !contextEntities.has(token))) {
+            issues.push({
+                code: "UNGROUNDED_ENTITY",
+                severity: "block",
+                detail: "Removed URL or email address not present in the provided context."
+            });
+            next = "";
+        }
+    }
+
     return next.trim();
 }
 
@@ -108,10 +141,11 @@ function sanitizeText(rawText: string, options: GuardrailOptions, issues: Guardr
     const sourceContext = options.sourceContext || "";
     const strictGrounding = options.strictGrounding ?? true;
     const contextNumbers = getContextNumberSet(sourceContext);
+    const contextEntities = getContextEntitySet(sourceContext);
 
     const sentences = rawText
         .split(/(?<=[.!?])\s+/)
-        .map((sentence) => sanitizeSentence(sentence, { sourceContext, strictGrounding }, contextNumbers, issues))
+        .map((sentence) => sanitizeSentence(sentence, { sourceContext, strictGrounding }, contextNumbers, contextEntities, issues))
         .filter((sentence) => sentence.length > 0);
 
     return sentences.join(" ").trim();

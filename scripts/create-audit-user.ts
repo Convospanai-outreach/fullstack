@@ -2,6 +2,11 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
+if (process.env.NODE_ENV === 'production' || process.env.ALLOW_AUDIT_USER !== 'yes') {
+    // Creates a user with a fixed, public password. NODE_ENV says nothing about which database
+    // DATABASE_URL points at, so this only runs when explicitly opted in (never against production).
+    throw new Error('create-audit-user needs ALLOW_AUDIT_USER=yes and must not run with NODE_ENV=production');
+}
 const prisma = new PrismaClient();
 
 async function main() {

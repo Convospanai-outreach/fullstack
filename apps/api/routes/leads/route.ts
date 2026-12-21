@@ -5,6 +5,7 @@ import { createLeadSchema } from "@/lib/validation/schemas";
 import { AuditService } from "@/modules/audit/auditService";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
 import { logger } from "@/lib/logger";
+import { parseLimit, parseOffset } from "@/lib/pagination";
 
 // GET /api/leads - List leads with optional filters
 export async function GET(req: NextRequest) {
@@ -21,8 +22,8 @@ export async function GET(req: NextRequest) {
         const status = searchParams.get("status") || "";
         const campaignId = searchParams.get("campaignId") || "";
         const channelFilter = searchParams.get("channelFilter") || "";
-        const limit = Math.min(parseInt(searchParams.get("limit") || "100"), 500);
-        const offset = parseInt(searchParams.get("offset") || "0");
+        const limit = parseLimit(searchParams.get("limit"), 100, 500);
+        const offset = parseOffset(searchParams.get("offset"));
 
         const { DbFactory } = await import("@/lib/dbFactory");
         const db = DbFactory.getClient();

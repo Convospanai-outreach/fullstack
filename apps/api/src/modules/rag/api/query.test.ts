@@ -37,6 +37,16 @@ describe("POST /rag/query", () => {
 
         await POST(postRequest({ query: "hello", limit: "team-b" }));
 
-        expect(mockSearch).toHaveBeenCalledWith("hello", "team-a", "team-b");
+        expect(mockSearch).toHaveBeenCalledWith("hello", "team-a", 5);
+    });
+
+    it("caps a large limit and falls back to the default for a bad one", async () => {
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-a" });
+
+        await POST(postRequest({ query: "hello", limit: 100000 }));
+        await POST(postRequest({ query: "hello", limit: -3 }));
+
+        expect(mockSearch).toHaveBeenNthCalledWith(1, "hello", "team-a", 20);
+        expect(mockSearch).toHaveBeenNthCalledWith(2, "hello", "team-a", 5);
     });
 });

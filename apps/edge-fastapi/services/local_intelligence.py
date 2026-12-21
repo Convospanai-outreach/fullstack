@@ -164,12 +164,20 @@ class LocalIntelligenceService:
         entities = os.getenv("PII_ENTITY_TYPES")
         entity_types = [item.strip() for item in entities.split(",")] if entities else DEFAULT_ENTITY_TYPES
         results = self.analyzer.analyze(text=text, language="en", entities=entity_types)
-        sorted_results = sorted(results, key=lambda result: result.start, reverse=True)
+        # Partly overlapping matches (an email inside a URL, say) would splice into each other and garble or
+        # leak the text: keep the strongest, longest match of any overlapping group.
+        chosen = []
+        for result in sorted(results, key=lambda r: (-r.score, -(r.end - r.start), r.start)):
+            if all(result.end <= kept.start or result.start >= kept.end for kept in chosen):
+                chosen.append(result)
+        sorted_results = sorted(chosen, key=lambda result: result.start, reverse=True)
 
         sanitized_text_list = list(text)
         token_stats: Dict[str, int] = {}
         new_db_tokens = []
-        counters: Dict[str, int] = {}
+        # A caller may reuse a session id across calls; numbering continues after the tokens it already
+        # has, so a new token never collides with (or overwrites) an earlier one.
+        counters: Dict[str, int] = self._existing_token_counts(session_id) if sorted_results else {}
 
         for result in sorted_results:
             entity_type = result.entity_type
@@ -192,7 +200,7 @@ class LocalIntelligenceService:
                 tenant_id=tenant_id,
             )
             new_db_tokens.append(token)
-            token_stats[entity_type] = count
+            token_stats[entity_type] = token_stats.get(entity_type, 0) + 1
 
         db = self.db_session_factory()
         try:
@@ -210,6 +218,16 @@ class LocalIntelligenceService:
         )
 
         return "".join(sanitized_text_list), token_stats
+
+    def _existing_token_counts(self, session_id: str) -> Dict[str, int]:
+        db = self.db_session_factory()
+        try:
+            counts: Dict[str, int] = {}
+            for (token_type,) in db.query(PIITokenMap.token_type).filter(PIITokenMap.session_id == session_id).all():
+                counts[token_type] = counts.get(token_type, 0) + 1
+            return counts
+        finally:
+            db.close()
 
     def reidentify_token(self, token_id: str, tenant_id: str, session_id: Optional[str] = None) -> Optional[str]:
         db = self.db_session_factory()
@@ -252,7 +270,7 @@ class LocalIntelligenceService:
             result = db.execute(sql, {"vector": vector_str}).fetchone()
 
             if not result:
-                return {"status": "APPROVED", "score": 0.0, "reason": "No match found"}
+                return {"status": "REJECTED", "score": 0.0, "reason": "No match found to verify against"}
 
             _quality, similarity = result
             similarity = float(similarity)
@@ -273,10 +291,10 @@ class LocalIntelligenceService:
         finally:
             db.close()
 
-    def score_intent(self, text: str) -> int:
+    def score_intent(self, text: str) -> Optional[int]:
         self.load_llm()
         if not self.llm:
-            return 50
+            return None
 
         prompt = f"<|system|>\nRate frustration 0-100. Output ONLY number.\n<|user|>\n{text}\n<|assistant|>"
         try:
@@ -285,13 +303,14 @@ class LocalIntelligenceService:
             score = int("".join(filter(str.isdigit, raw_text)))
             return min(max(score, 0), 100)
         except Exception as exc:
+            # No score is better than an invented neutral one.
             logger.error("Intent scoring failed: %s", exc)
-            return 50
+            return None
 
-    def generate_offline(self, prompt: str) -> str:
+    def generate_offline(self, prompt: str) -> Optional[str]:
         self.load_llm()
         if not self.llm:
-            return "[OFFLINE MODE] Local model not loaded."
+            return None
 
         full_prompt = f"<|system|>\nYou are an offline assistant.\n<|user|>\n{prompt}\n<|assistant|>\n"
         try:
@@ -299,4 +318,4 @@ class LocalIntelligenceService:
             return output["choices"][0]["text"].strip()
         except Exception as exc:
             logger.error("Offline generation failed: %s", exc)
-            return "[OFFLINE MODE] Processing error."
+            return None

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { prismaMock, enqueue, loadHoldbackContext } = vi.hoisted(() => ({
     prismaMock: {
         organizationPolicy: { findUnique: vi.fn() },
-        approvalRequest: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
+        approvalRequest: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
         user: { findFirst: vi.fn() },
     },
     enqueue: vi.fn(),
@@ -40,6 +40,7 @@ const gateInput = {
 
 beforeEach(() => {
     vi.resetAllMocks();
+    prismaMock.approvalRequest.findMany.mockResolvedValue([]);
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     loadHoldbackContext.mockResolvedValue({ ownedHosts: ["acme.com"], knownContacts: { emails: ["ann@example.com"], phones: [] } });
@@ -113,6 +114,12 @@ describe("gateAiMessage", () => {
             const result = await gateAiMessage({ ...gateInput, body: `Hello. ${prompt}.`, protectedTexts: [prompt] });
             expect(result).toMatchObject({ send: false, held: "approval" });
             expect(prismaMock.approvalRequest.create.mock.calls[0][0].data.reason).toContain("instructions");
+        });
+
+        it("holds a clean-looking draft that the caller asks to have reviewed, and says why", async () => {
+            const result = await gateAiMessage({ ...gateInput, body: "Hi Ann", holdForReview: "States a number that is not in the lead data." });
+            expect(result).toMatchObject({ send: false, held: "approval" });
+            expect(prismaMock.approvalRequest.create.mock.calls[0][0].data.reason).toBe("States a number that is not in the lead data.");
         });
 
         it("holds the draft when the checks themselves cannot run", async () => {
@@ -321,5 +328,26 @@ describe("WhatsApp send approval", () => {
         const data = prismaMock.approvalRequest.create.mock.calls[0]![0].data;
         expect(data).toMatchObject({ teamId: "team-1", requesterId: "user-1", actionType: "MESSAGE_SEND", entityId: "lead-1:WHATSAPP", status: "PENDING" });
         expect(data.payload).toMatchObject({ jobType: "whatsapp_send", channel: "WHATSAPP", body: "Hello" });
+    });
+    it("does not reuse a pending approval that holds different text", async () => {
+        prismaMock.approvalRequest.findMany.mockResolvedValue([{ id: "appr-old", payload: { jobType: "whatsapp_send", channel: "WHATSAPP", jobPayload: {}, body: "First" } }]);
+        prismaMock.user.findFirst.mockResolvedValue({ id: "user-1" });
+        prismaMock.approvalRequest.create.mockResolvedValue({ id: "appr-new" });
+
+        const result = await holdWhatsAppSend({ teamId: "team-1", userId: "user-1", leadId: "lead-1", message: "Second", payload: { teamId: "team-1", leadId: "lead-1" } });
+
+        expect(result).toEqual({ send: false, held: "approval", approvalId: "appr-new" });
+    });
+
+    it("reuses a pending approval that holds the same text", async () => {
+        prismaMock.approvalRequest.findMany.mockResolvedValue([
+            { id: "appr-first", payload: { jobType: "whatsapp_send", channel: "WHATSAPP", jobPayload: {}, body: "Other" } },
+            { id: "appr-old", payload: { jobType: "whatsapp_send", channel: "WHATSAPP", jobPayload: {}, body: "Same" } },
+        ]);
+
+        const result = await holdWhatsAppSend({ teamId: "team-1", userId: "user-1", leadId: "lead-1", message: "Same", payload: { teamId: "team-1", leadId: "lead-1" } });
+
+        expect(result).toEqual({ send: false, held: "approval", approvalId: "appr-old" });
+        expect(prismaMock.approvalRequest.create).not.toHaveBeenCalled();
     });
 });

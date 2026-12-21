@@ -59,6 +59,9 @@ export interface NodeAOutput {
     internal_notes: string;
     // True when the critic's verdict could not be used, so nothing checked this draft.
     unreviewed?: boolean;
+    // Set when the draft states a number, link or address that is not in what the writer was given.
+    // The text is left as written; a person must read it before it is sent.
+    ungrounded?: string[];
     // Which prompt versions and settings wrote this draft (see copyProvenance.ts).
     provenance?: CopyProvenance;
 }
@@ -90,6 +93,7 @@ export interface NodeBOutput {
     reasoning: string;
     // True when the critic's verdict could not be used, so nothing checked this draft.
     unreviewed?: boolean;
+    ungrounded?: string[];
 }
 
 // ─── Node C Types ─────────────────────────────────────────────────────────────
@@ -118,6 +122,7 @@ export interface NodeCOutput {
     reasoning: string;
     // True when the critic's verdict could not be used, so nothing checked this draft.
     unreviewed?: boolean;
+    ungrounded?: string[];
 }
 
 // ─── Prompt builders ──────────────────────────────────────────────────────────
@@ -416,6 +421,25 @@ function guardCorrection(
     return { subject: subject.text || draft.subject, body: body.text };
 }
 
+// The first draft is model output that no guardrail has seen (JSON answers skip them). Strict
+// grounding would delete sentences like "a 15 minute call", so the draft is left as written and the
+// claims it cannot back are listed instead, for the caller to hold it for a person.
+export function findUngroundedClaims(input: unknown, draft: { subject?: string; body?: string }): string[] {
+    const options = { sourceContext: JSON.stringify(input), strictGrounding: true };
+    const issues = [
+        ...enforceMultilineGuardrails(String(draft.subject || ""), options).issues,
+        ...enforceMultilineGuardrails(String(draft.body || ""), options).issues,
+    ];
+    return [...new Set(issues.filter((issue) => issue.severity === "block").map((issue) => issue.code))];
+}
+
+function withGrounding<T extends { subject?: string; body?: string }>(input: unknown, out: T): T & { ungrounded?: string[] } {
+    const ungrounded = findUngroundedClaims(input, out);
+    if (ungrounded.length === 0) return out;
+    console.warn("[Guardrails] The draft states claims that are not in its input; it needs a person's review", { issues: ungrounded });
+    return { ...out, ungrounded };
+}
+
 function enforceInputBudget(label: string, input: unknown, maxChars: number) {
     const serialized = JSON.stringify(input || {});
     if (serialized.length > maxChars) {
@@ -495,24 +519,24 @@ export async function composeNodeA(
         draft,
         teamId,
     )) {
-        return { ...normalizeNodeAOutput(draft), provenance: provenance("screened") };
+        return { ...withGrounding(input, normalizeNodeAOutput(draft)), provenance: provenance("screened") };
     }
     const verdict = await critiqueDraft(input, draft, teamId, "Node A", rubric);
     const correction = guardCorrection(usableCorrection(verdict), input, draft, "Node A");
     if (correction) {
         console.log(`[Self-Correction] Pivot applied: ${verdict?.critique}`);
         return {
-            ...normalizeNodeAOutput({
+            ...withGrounding(input, normalizeNodeAOutput({
                 ...draft,
                 subject: correction.subject,
                 body: correction.body,
                 internal_notes: `${draft.internal_notes}\n\n[SELF-CORRECTION]: ${verdict?.critique}`
-            }),
+            })),
             provenance: provenance("corrected"),
         };
     }
 
-    const normalized = normalizeNodeAOutput(draft);
+    const normalized = withGrounding(input, normalizeNodeAOutput(draft));
     if (verdict?.status === "PASS") return { ...normalized, provenance: provenance("passed") };
     if (verdict) console.warn("[Critique] Node A: the critic gave no usable verdict or correction; the draft is marked unreviewed", { status: verdict.status });
     return { ...normalized, internal_notes: `${normalized.internal_notes}\n\n${UNREVIEWED_NOTE}`, unreviewed: true, provenance: provenance("unreviewed") };
@@ -539,15 +563,15 @@ export async function composeNodeB(
     const correction = guardCorrection(usableCorrection(verdict), input, draft, "Node B");
     if (correction) {
         console.log(`[Self-Correction: Node B] Resulted in pivot: ${verdict?.critique}`);
-        return normalizeNodeBOutput({
+        return withGrounding(input, normalizeNodeBOutput({
             ...draft,
             subject: correction.subject,
             body: correction.body,
             reasoning: `${draft.reasoning}\n\n[SELF-CORRECTION]: ${verdict?.critique}`
-        });
+        }));
     }
 
-    const normalized = normalizeNodeBOutput(draft);
+    const normalized = withGrounding(input, normalizeNodeBOutput(draft));
     if (verdict?.status === "PASS") return normalized;
     if (verdict) console.warn("[Critique] Node B: the critic gave no usable verdict or correction; the draft is marked unreviewed", { status: verdict.status });
     return { ...normalized, reasoning: `${normalized.reasoning}\n\n${UNREVIEWED_NOTE}`, unreviewed: true };
@@ -574,15 +598,15 @@ export async function composeNodeC(
     const correction = guardCorrection(usableCorrection(verdict), input, draft, "Node C");
     if (correction) {
         console.log(`[Self-Correction: Node C] Resulted in pivot: ${verdict?.critique}`);
-        return normalizeNodeCOutput({
+        return withGrounding(input, normalizeNodeCOutput({
             ...draft,
             subject: correction.subject,
             body: correction.body,
             reasoning: `${draft.reasoning}\n\n[SELF-CORRECTION]: ${verdict?.critique}`
-        });
+        }));
     }
 
-    const normalized = normalizeNodeCOutput(draft);
+    const normalized = withGrounding(input, normalizeNodeCOutput(draft));
     if (verdict?.status === "PASS") return normalized;
     if (verdict) console.warn("[Critique] Node C: the critic gave no usable verdict or correction; the draft is marked unreviewed", { status: verdict.status });
     return { ...normalized, reasoning: `${normalized.reasoning}\n\n${UNREVIEWED_NOTE}`, unreviewed: true };

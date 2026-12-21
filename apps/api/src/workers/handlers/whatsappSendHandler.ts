@@ -17,8 +17,20 @@ export async function handleWhatsAppSend(payload: JobPayload) {
         throw new Error("whatsapp_send needs approvedMessageId, teamId and leadId.");
     }
 
-    const approved = await resolveApprovedMessage(approvedMessageId, teamId);
-    if (approved.state !== "ready") return { skipped: approved.state };
+    try {
+        // Inside the try: resolving claims the approval (EXECUTING) before it re-reads the row, and a failure there must not strand it.
+        const approved = await resolveApprovedMessage(approvedMessageId, teamId);
+        if (approved.state !== "ready") return { skipped: approved.state };
+        return await sendApproved(payload, approved.body, approvedMessageId, teamId, leadId, isTemplate);
+    } catch (error) {
+        // The approval is claimed (EXECUTING), so a retry would be skipped: hand it to a person instead.
+        await settleMessageApproval(approvedMessageId, teamId, "NEEDS_ATTENTION", "The message could not be sent because of an error. Check the conversation before sending again.");
+        throw error;
+    }
+}
+
+async function sendApproved(payload: JobPayload, body: string, approvedMessageId: string, teamId: string, leadId: string, isTemplate: boolean) {
+    const approved = { body };
 
     const needsAttention = async (note: string) => {
         await settleMessageApproval(approvedMessageId, teamId, "NEEDS_ATTENTION", note);
@@ -48,7 +60,33 @@ export async function handleWhatsAppSend(payload: JobPayload) {
     }
     if (!sent) return needsAttention("WhatsApp did not accept the message. Check the conversation before sending again.");
 
-    await TemplateGuard.recordMessageSent(leadId, approved.body, isTemplate, sent.providerMessageId);
-    await settleMessageApproval(approvedMessageId, teamId, "SENT");
+    // The message is out. Whatever fails from here must not leave the approval in EXECUTING, which a retry skips.
+    try {
+        await TemplateGuard.recordMessageSent(leadId, approved.body, isTemplate, sent.providerMessageId);
+    } catch (error) {
+        console.error("[WhatsAppSend] Sent but could not record the message", error instanceof Error ? error.message : error);
+    }
+    // The message is out, so failing to record that must not be reported as "could not be sent" (a person would send it twice).
+    try {
+        await settleMessageApproval(approvedMessageId, teamId, "SENT");
+    } catch (error) {
+        console.error("[WhatsAppSend] Sent but could not mark the approval as sent", error instanceof Error ? error.message : error);
+    }
+    // An approved Inbox reply is answered now: mark the reply read, as a direct Inbox send does.
+    if (typeof payload.replyMessageId === "string") {
+        try {
+            await prisma.whatsAppMessage.updateMany({ where: { id: payload.replyMessageId, teamId }, data: { isRead: true } });
+        } catch (error) {
+            console.error("[WhatsAppSend] Could not mark the reply read", error instanceof Error ? error.message : error);
+        }
+    }
+    if (typeof payload.userId === "string") {
+        try {
+            const { onLeadHumanAction } = await import("@/modules/inbox/replySubsequenceService");
+            await onLeadHumanAction(teamId, leadId, payload.userId, "manual_reply");
+        } catch (error) {
+            console.error("[WhatsAppSend] Could not pause the sequence", error instanceof Error ? error.message : error);
+        }
+    }
     return { sent: true };
 }
