@@ -118,6 +118,9 @@ export default async function CampaignsPage({
                     <p className="text-xs text-muted-foreground mt-1 max-w-sm font-sans leading-relaxed">
                         No sequences match your search criteria. Create an outreach campaign to start queueing contacts.
                     </p>
+                    {!search && !status && (
+                        <Link href="/campaigns/new" className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors">Create your first campaign</Link>
+                    )}
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

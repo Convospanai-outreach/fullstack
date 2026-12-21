@@ -15,6 +15,7 @@ export default function KnowledgePage() {
     const [docs, setDocs] = useState<any[]>([])
     const [query, setQuery] = useState("")
     const [searching, setSearching] = useState(false)
+    const [searched, setSearched] = useState(false)
 
     // Fetch initial KB (create default if none)
     useEffect(() => {
@@ -61,6 +62,7 @@ export default function KnowledgePage() {
             if (!res.ok) throw new Error("Search failed")
             const data = await res.json()
             setDocs(Array.isArray(data.data) ? data.data : [])
+            setSearched(true)
         } catch (err) {
             console.error(err)
             toast.error("Search failed — try again")
@@ -122,7 +124,7 @@ export default function KnowledgePage() {
                         )}
                         {!searching && docs.length === 0 && (
                             <div className="text-center py-10 text-muted-foreground bg-muted rounded-xl border border-dashed border-border">
-                                No results found or no search performed.
+                                {searched ? "Nothing in your knowledge base matches that. Try different words." : "Type a question above to search your knowledge base."}
                             </div>
                         )}
                         {docs.map((doc: any, _i) => (
