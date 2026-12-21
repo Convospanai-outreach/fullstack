@@ -96,7 +96,7 @@ export default function ApiKeysPage() {
                         <code className="flex-1 bg-background p-3 rounded font-mono text-foreground overflow-x-auto">
                             {newKey}
                         </code>
-                        <button onClick={copyKey} className="p-3 bg-muted hover:bg-accent rounded text-foreground">
+                        <button onClick={copyKey} aria-label="Copy key" className="p-3 bg-muted hover:bg-accent rounded text-foreground">
                             <Copy className="w-5 h-5" />
                         </button>
                     </div>

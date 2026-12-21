@@ -109,6 +109,7 @@ export default function KnowledgePage() {
                             <button
                                 onClick={handleTestSearch}
                                 disabled={searching}
+                                aria-label="Search"
                                 className="bg-muted p-2 rounded-md hover:bg-accent disabled:opacity-50"
                             >
                                 <Search className="w-5 h-5" />
