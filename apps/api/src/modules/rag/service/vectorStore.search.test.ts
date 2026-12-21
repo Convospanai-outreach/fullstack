@@ -48,4 +48,21 @@ describe("vectorStore.search", () => {
         expect(results.map((r) => r.id)).toEqual(["z-old"]);
         expect(m.prisma.knowledgeItem.findMany).toHaveBeenCalledTimes(2);
     });
+
+    it("replaces a bad or huge limit with a safe one before it reaches SQL", async () => {
+        m.prisma.$queryRawUnsafe.mockResolvedValue([]);
+        m.prisma.knowledgeItem.findMany.mockResolvedValue([]);
+        const limitSent = () => m.prisma.$queryRawUnsafe.mock.calls.at(-1)![3];
+        await vectorStore.search("refund", "team-1", "5; DROP" as unknown as number);
+        expect(limitSent()).toBe(5);
+        await vectorStore.search("refund", "team-1", -3);
+        expect(limitSent()).toBe(5);
+        await vectorStore.search("refund", "team-1", 1_000_000);
+        expect(limitSent()).toBe(50);
+    });
+
+    it("returns nothing for a non-string query without calling the embedder", async () => {
+        expect(await vectorStore.search({ q: 1 } as unknown as string, "team-1", 3)).toEqual([]);
+        expect(m.getRagEmbedding).not.toHaveBeenCalled();
+    });
 });

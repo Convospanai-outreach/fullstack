@@ -36,6 +36,7 @@ function lexicalSimilarity(query: string, content: string) {
 
 // A vector match below this cosine similarity is noise, not knowledge: returning it would
 // hand an unrelated passage to the caller as if it were grounding.
+const MAX_SEARCH_LIMIT = 50;
 export const MIN_VECTOR_SIMILARITY = 0.2;
 // Keyword top-up for items without an embedding: at least a third of the query's words must appear.
 const MIN_TOP_UP_OVERLAP = 0.34;
@@ -96,7 +97,10 @@ export async function embedKnowledgeItem(itemId: string, teamId: string, content
 
 export const vectorStore = {
     search: async (query?: string, teamId?: string, limit: number = 5): Promise<VectorResult[]> => {
-        if (!query || !teamId) return [];
+        if (typeof query !== "string" || !query || !teamId) return [];
+        // HTTP callers pass `limit` straight from a request body: a string or negative number is a SQL
+        // error and a huge one scans the whole team's items.
+        limit = Number.isInteger(limit) && limit >= 1 ? Math.min(limit, MAX_SEARCH_LIMIT) : 5;
 
         try {
             const embedding = await aiService.getRagEmbedding(query, teamId);
