@@ -23,7 +23,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const team = await tx.team.findUnique({ where: { id: teamId }, select: { credits: true } });
         if (!team) return { ok: false, error: "Team not found", status: 404 } as const;
         if (team.credits + amount < 0) return { ok: false, error: `The team only has ${team.credits} credits.`, status: 400 } as const;
-        const updated = await tx.team.update({ where: { id: teamId }, data: { credits: { increment: amount } }, select: { credits: true } });
+        // A removal is one conditional update, so two at once can't both pass the balance check above and go below zero.
+        const changed = await tx.team.updateMany({
+            where: amount < 0 ? { id: teamId, credits: { gte: -amount } } : { id: teamId },
+            data: { credits: { increment: amount } },
+        });
+        if (changed.count === 0) return { ok: false, error: "The team's credits changed; try again.", status: 409 } as const;
+        const updated = await tx.team.findUniqueOrThrow({ where: { id: teamId }, select: { credits: true } });
         await tx.creditTransaction.create({
             data: {
                 teamId,

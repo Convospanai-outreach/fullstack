@@ -6,6 +6,8 @@ import { checkRateLimit, RATE_LIMITS } from "@/lib/rateLimit";
 import { clientIp } from "@/lib/clientIp";
 
 const MAX_FAILED_ATTEMPTS = 5;
+// A well-formed hash that matches nothing, so a missing or locked account costs the same scrypt run as a real one.
+const DUMMY_HASH = `scrypt$v1$${"00".repeat(16)}$${"00".repeat(64)}`;
 const LOCKOUT_MS = 15 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
@@ -39,11 +41,14 @@ export async function POST(req: NextRequest) {
     if (!user || !credential) {
         // Same generic response whether the user or the credential is missing -
         // don't let this endpoint reveal which accounts have superadmin access.
+        // The hash check runs anyway so the response time doesn't give it away either.
+        await verifySuperAdminPassword(password, DUMMY_HASH);
         return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
     if (credential.lockedUntil && credential.lockedUntil.getTime() > Date.now()) {
         // Same response as a wrong password: a distinct "locked" status would confirm this email is a superadmin.
+        await verifySuperAdminPassword(password, DUMMY_HASH);
         return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
