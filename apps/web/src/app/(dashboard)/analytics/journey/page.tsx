@@ -261,9 +261,11 @@ export default function LeadJourneyAnalyticsPage() {
                                         </div>
                                     </div>
 
-                                    <div className="pt-4 border-t border-border text-[11px] text-muted-foreground leading-relaxed">
-                                        AI to human handover completes in less than <strong className="text-foreground">15 minutes</strong> on average, driving highly responsive lead conversions.
-                                    </div>
+                                    {data?.callerPerformance?.avgClaimTimeMinutes != null && (
+                                        <div className="pt-4 border-t border-border text-[11px] text-muted-foreground leading-relaxed">
+                                            AI to human handover takes <strong className="text-foreground">{data.callerPerformance.avgClaimTimeMinutes} minutes</strong> on average.
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </CardContent>
