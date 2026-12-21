@@ -24,6 +24,7 @@ import {
     holdWhatsAppSend,
     rejectMessageSend,
     resolveApprovedMessage,
+    settleMessageApproval,
     whatsAppApprovalRequired,
 } from "./messageApproval";
 
@@ -349,5 +350,39 @@ describe("WhatsApp send approval", () => {
 
         expect(result).toEqual({ send: false, held: "approval", approvalId: "appr-old" });
         expect(prismaMock.approvalRequest.create).not.toHaveBeenCalled();
+    });
+});
+
+
+describe("settleMessageApproval", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("marks a send refused before anything left as resendable, keeping the stored message", async () => {
+        prismaMock.approvalRequest.findFirst.mockResolvedValue({ payload: { body: "approved", jobType: "email_sending" } });
+
+        await settleMessageApproval("ap-1", "team-1", "NEEDS_ATTENTION", "Add your postal address", { resendable: true });
+
+        expect(prismaMock.approvalRequest.updateMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({ status: "NEEDS_ATTENTION", payload: { body: "approved", jobType: "email_sending", resendable: true } }),
+            }),
+        );
+    });
+
+    it("leaves the stored message alone when the send is not known to be unsent", async () => {
+        await settleMessageApproval("ap-1", "team-1", "NEEDS_ATTENTION", "The provider did not accept the email.");
+
+        expect(prismaMock.approvalRequest.findFirst).not.toHaveBeenCalled();
+        const data = prismaMock.approvalRequest.updateMany.mock.calls[0]![0].data;
+        expect(data).not.toHaveProperty("payload");
+    });
+
+    it("never marks a sent message resendable", async () => {
+        await settleMessageApproval("ap-1", "team-1", "SENT", undefined, { resendable: true });
+
+        expect(prismaMock.approvalRequest.findFirst).not.toHaveBeenCalled();
+        expect(prismaMock.approvalRequest.updateMany.mock.calls[0]![0].data).not.toHaveProperty("payload");
     });
 });

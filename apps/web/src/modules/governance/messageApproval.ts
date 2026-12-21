@@ -64,7 +64,7 @@ export async function rejectMessageSend(requestId: string, teamId: string, revie
     return rejected.count > 0;
 }
 
-export type AttentionAction = "RETRY" | "WRITE" | "SKIP";
+export type AttentionAction = "RETRY" | "WRITE" | "SKIP" | "RESEND";
 
 // A NEEDS_ATTENTION row from a failed generation keeps the job that was writing the message (and
 // no body). One whose approved text failed to send has a body and is left to Skip: re-running it
@@ -81,6 +81,18 @@ export function canRetryMessage(payload: unknown) {
     return readFailedJob(payload) !== null;
 }
 
+// The send worker marks a failed send resendable only when the send was refused before anything
+// left (postal address, warm-up, holds, cooldown). A failed send without that mark may have gone
+// out, so it stays Skip-only.
+function readResendable(payload: unknown): Held | null {
+    const held = readHeld(payload);
+    return held && (payload as { resendable?: unknown }).resendable === true ? held : null;
+}
+
+export function canResendMessage(payload: unknown) {
+    return readResendable(payload) !== null;
+}
+
 // Retry runs the job again from scratch (a fresh draft goes through the gate). Write manually sends
 // the reviewer's own text as an approved message. Skip closes the row and moves a LinkedIn
 // sequence on to its next step. Each claims the row first, so a second click does nothing.
@@ -93,11 +105,17 @@ export async function resolveNeedsAttention(
 ) {
     if (request.status !== "NEEDS_ATTENTION") throw new Error("This message no longer needs attention.");
     const job = readFailedJob(request.payload);
-    if (action !== "SKIP" && !job) throw new Error("This message cannot be retried or written here. Skip it instead.");
+    const resend = action === "RESEND" ? readResendable(request.payload) : null;
+    if (action === "RESEND" && !resend) throw new Error("This message cannot be resent. Skip it instead.");
+    if (action !== "SKIP" && action !== "RESEND" && !job) throw new Error("This message cannot be retried or written here. Skip it instead.");
 
     let status = "SKIPPED";
     let payload = request.payload;
     if (action === "RETRY") status = "RETRIED";
+    if (action === "RESEND") {
+        status = "APPROVED";
+        payload = { ...(request.payload as object), resendable: false };
+    }
     if (action === "WRITE" && job) {
         status = "APPROVED";
         const body = edit?.body?.trim();
@@ -116,6 +134,13 @@ export async function resolveNeedsAttention(
     try {
         if (action === "RETRY" && job) {
             await JobQueue.enqueue(job.jobType, job.jobPayload, { teamId, idempotencyKey: `retry_message_${request.id}` });
+        } else if (action === "RESEND" && resend) {
+            // The row claim above allows one resend per blocked attempt; the provider's own key
+            // (approved_message_<id>) still stops a message that did go out from going out twice.
+            await JobQueue.enqueue(resend.jobType, { ...resend.jobPayload, approvedMessageId: request.id }, {
+                teamId,
+                idempotencyKey: `resend_message_${request.id}_${Date.now()}`,
+            });
         } else if (action === "WRITE" && job) {
             await JobQueue.enqueue(job.jobType, { ...job.jobPayload, approvedMessageId: request.id }, {
                 teamId,

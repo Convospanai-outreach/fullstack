@@ -10,7 +10,7 @@ vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/queue", () => ({ JobQueue: { enqueue: mockEnqueue } }));
 vi.mock("@/lib/sequenceService", () => ({ SequenceService: { scheduleNextStep: mockScheduleNext } }));
 
-import { approveMessageSend, canRetryMessage, rejectMessageSend, resolveNeedsAttention } from "./messageApproval";
+import { approveMessageSend, canResendMessage, canRetryMessage, rejectMessageSend, resolveNeedsAttention } from "./messageApproval";
 
 const payload = {
     jobType: "SEQUENCE_ACTION",
@@ -221,5 +221,62 @@ describe("resolveNeedsAttention", () => {
 
     it("refuses a row that is no longer waiting", async () => {
         await expect(resolveNeedsAttention({ ...row, status: "SKIPPED" }, "t1", "u1", "SKIP")).rejects.toThrow(/no longer needs attention/);
+    });
+
+    describe("resend after a send that was blocked before leaving", () => {
+        const blocked = { id: "na3", status: "NEEDS_ATTENTION", payload: { ...failedJob, subject: "Hi", body: "approved text", resendable: true } };
+
+        it("only a row the worker marked as blocked before sending can be resent", () => {
+            expect(canResendMessage(blocked.payload)).toBe(true);
+            expect(canResendMessage({ ...blocked.payload, resendable: false })).toBe(false);
+            // A stored body alone is not proof nothing went out: skip is the only safe choice.
+            expect(canResendMessage({ ...failedJob, body: "sent text" })).toBe(false);
+            expect(canResendMessage(failedJob)).toBe(false);
+        });
+
+        it("claims the row once and queues the approved message under a fresh key", async () => {
+            await resolveNeedsAttention(blocked, "t1", "u1", "RESEND");
+
+            expect(mockPrisma.approvalRequest.updateMany).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    where: { id: "na3", teamId: "t1", status: "NEEDS_ATTENTION" },
+                    data: expect.objectContaining({ status: "APPROVED", reviewerId: "u1", payload: expect.objectContaining({ body: "approved text", resendable: false }) }),
+                }),
+            );
+            expect(mockEnqueue).toHaveBeenCalledTimes(1);
+            expect(mockEnqueue).toHaveBeenCalledWith(
+                "SEQUENCE_ACTION",
+                { ...failedJob.jobPayload, approvedMessageId: "na3" },
+                { teamId: "t1", idempotencyKey: expect.stringMatching(/^resend_message_na3_/) },
+            );
+        });
+
+        it("a second click finds the row already claimed and queues nothing", async () => {
+            mockPrisma.approvalRequest.updateMany.mockResolvedValue({ count: 0 });
+
+            await expect(resolveNeedsAttention(blocked, "t1", "u1", "RESEND")).rejects.toThrow(/already handled/);
+            expect(mockEnqueue).not.toHaveBeenCalled();
+        });
+
+        it("refuses a failed send the worker did not mark as blocked, without touching the row", async () => {
+            const unknown = { id: "na4", status: "NEEDS_ATTENTION", payload: { ...failedJob, body: "may have sent" } };
+
+            await expect(resolveNeedsAttention(unknown, "t1", "u1", "RESEND")).rejects.toThrow(/Skip it/);
+            expect(mockPrisma.approvalRequest.updateMany).not.toHaveBeenCalled();
+            expect(mockEnqueue).not.toHaveBeenCalled();
+        });
+
+        it("puts the row back, still resendable, when queueing fails", async () => {
+            mockEnqueue.mockRejectedValueOnce(new Error("queue down"));
+
+            await expect(resolveNeedsAttention(blocked, "t1", "u1", "RESEND")).rejects.toThrow("queue down");
+
+            expect(mockPrisma.approvalRequest.updateMany).toHaveBeenLastCalledWith(
+                expect.objectContaining({
+                    where: { id: "na3", teamId: "t1", status: "APPROVED" },
+                    data: expect.objectContaining({ status: "NEEDS_ATTENTION", payload: blocked.payload }),
+                }),
+            );
+        });
     });
 });

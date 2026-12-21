@@ -47,12 +47,12 @@ export async function POST(
 
         // AI-written messages held for review: approving queues the original send job, never a direct update.
         if (approval.actionType === "MESSAGE_SEND") {
-            if (action !== "APPROVE" && action !== "REJECT" && action !== "RETRY" && action !== "WRITE" && action !== "SKIP") {
-                return NextResponse.json({ error: "action must be APPROVE, REJECT, RETRY, WRITE or SKIP" }, { status: 400 });
+            if (action !== "APPROVE" && action !== "REJECT" && action !== "RETRY" && action !== "WRITE" && action !== "SKIP" && action !== "RESEND") {
+                return NextResponse.json({ error: "action must be APPROVE, REJECT, RETRY, WRITE, SKIP or RESEND" }, { status: 400 });
             }
             const { approveMessageSend, rejectMessageSend, resolveNeedsAttention } = await import("@/modules/governance/messageApproval");
             try {
-                if (action === "RETRY" || action === "WRITE" || action === "SKIP") {
+                if (action === "RETRY" || action === "WRITE" || action === "SKIP" || action === "RESEND") {
                     const edit = {
                         ...(typeof body.subject === "string" ? { subject: body.subject } : {}),
                         ...(typeof body.body === "string" ? { body: body.body } : {}),
