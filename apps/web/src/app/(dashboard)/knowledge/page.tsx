@@ -15,6 +15,7 @@ export default function KnowledgePage() {
     const [docs, setDocs] = useState<any[]>([])
     const [query, setQuery] = useState("")
     const [searching, setSearching] = useState(false)
+    const [searched, setSearched] = useState(false)
 
     // Fetch initial KB (create default if none)
     useEffect(() => {
@@ -56,11 +57,13 @@ export default function KnowledgePage() {
     const handleTestSearch = async () => {
         if (!kbId || !query) return
         setSearching(true)
+        setSearched(false)
         try {
             const res = await fetch(`${getBrowserApiBase()}/knowledge/${kbId}/upload?q=${encodeURIComponent(query)}`) // Re-using the GET handler in upload route
             if (!res.ok) throw new Error("Search failed")
             const data = await res.json()
             setDocs(Array.isArray(data.data) ? data.data : [])
+            setSearched(true)
         } catch (err) {
             console.error(err)
             toast.error("Search failed — try again")
@@ -100,7 +103,7 @@ export default function KnowledgePage() {
                             <Input
                                 placeholder="Ask a question to test retrieval (e.g. 'What is our pricing?')"
                                 value={query}
-                                onChange={(e) => setQuery(e.target.value)}
+                                onChange={(e) => { setQuery(e.target.value); setSearched(false) }}
                                 onKeyDown={(e) => e.key === 'Enter' && handleTestSearch()}
                             />
                             <button
@@ -122,7 +125,7 @@ export default function KnowledgePage() {
                         )}
                         {!searching && docs.length === 0 && (
                             <div className="text-center py-10 text-muted-foreground bg-muted rounded-xl border border-dashed border-border">
-                                No results found or no search performed.
+                                {searched ? "Nothing in your knowledge base matches that. Try different words." : "Type a question above to search your knowledge base."}
                             </div>
                         )}
                         {docs.map((doc: any, _i) => (

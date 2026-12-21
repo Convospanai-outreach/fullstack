@@ -125,6 +125,13 @@ describe("registerSchema", () => {
         expect(parsed.firstName).toBe("Ada");
     });
 
+    it("accepts a missing or blank phone and gives back no phone", () => {
+        const { phone: _omit, ...withoutPhone } = valid;
+        expect(registerSchema.parse(withoutPhone).phone).toBeUndefined();
+        expect(registerSchema.parse({ ...valid, phone: "   " }).phone).toBeUndefined();
+        expect(registerSchema.parse(valid).phone).toBe("+91 98765 43210");
+    });
+
     it.each([
         ["short password", { password: "short" }],
         ["72+ char password", { password: "x".repeat(73) }],

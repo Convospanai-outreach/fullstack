@@ -57,7 +57,7 @@ export default function CompleteProfileForm({ initial, nextPath }: { initial: Fi
                     <input required aria-label="Last name" placeholder="Last name" autoComplete="family-name" className={inputClass} value={fields.lastName} onChange={set("lastName")} />
                 </div>
                 <input required aria-label="Company name" placeholder="Company name" autoComplete="organization" className={inputClass} value={fields.company} onChange={set("company")} />
-                <input required aria-label="Phone number" placeholder="Phone number" type="tel" autoComplete="tel" className={inputClass} value={fields.phone} onChange={set("phone")} />
+                <input aria-label="Phone number (optional)" placeholder="Phone number (optional)" type="tel" autoComplete="tel" className={inputClass} value={fields.phone} onChange={set("phone")} />
                 <TermsConsentCheckbox checked={consent} onChange={setConsent} />
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 <button

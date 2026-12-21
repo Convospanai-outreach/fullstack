@@ -133,6 +133,9 @@ export default async function LeadsPage({
     const minIcpFitScore = firstParam(params["minIcpFitScore"]);
     const sort = firstParam(params["sort"]);
     const propertyKey = firstParam(params["property"]);
+    // Any filter on the page means "no results" is about the filter, not an empty workspace. Sort is not a filter.
+    // The property operator and value only count when a property is chosen (the form always sends op=equals).
+    const filtered = Object.entries(params).some(([key, value]) => key !== "sort" && (propertyKey || (key !== "op" && key !== "value")) && firstParam(value).trim() !== "");
     const propertyOp = firstParam(params["op"]) || "equals";
     const propertyValue = firstParam(params["value"]);
     const { leads, total, unauthorized } = await loadLeads(params);
@@ -354,6 +357,12 @@ export default async function LeadsPage({
                     <p className="text-xs text-muted-foreground mt-1 max-w-sm font-sans leading-relaxed">
                         No active records match the current filter set. Import new targets via CSV or add a lead to get started.
                     </p>
+                    {!filtered && (
+                        <div className="flex gap-3">
+                            <Link href="/leads/import" className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">Import CSV</Link>
+                            <Link href="/leads/new" className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">Add a lead</Link>
+                        </div>
+                    )}
                 </div>
             ) : (
                 <LeadsSelectionGrid leads={leads} />

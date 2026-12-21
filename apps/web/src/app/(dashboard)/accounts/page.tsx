@@ -107,6 +107,9 @@ export default async function AccountsPage({
                     <p className="text-xs text-muted-foreground mt-1 max-w-sm font-sans leading-relaxed">
                         Import leads with a company or domain to see them grouped into accounts here.
                     </p>
+                    {!search && (
+                        <Link href="/leads/import" className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">Import leads</Link>
+                    )}
                 </div>
             ) : (
                 <div className="rounded-lg border bg-card text-card-foreground shadow-sm divide-y divide-border">

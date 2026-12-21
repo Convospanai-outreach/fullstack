@@ -32,13 +32,17 @@ export const profileFieldsSchema = z.object({
     firstName: z.string().trim().min(1, "First name is required").max(80),
     lastName: z.string().trim().min(1, "Last name is required").max(80),
     company: z.string().trim().min(1, "Company name is required").max(120),
+    // Optional: left blank it is stored as none; anything typed must still be a real number.
     phone: z
         .string()
         .trim()
         .refine((v) => {
+            if (v === "") return true;
             const digits = v.replace(/\D/g, "");
             return /^\+?[\d\s().-]+$/.test(v) && digits.length >= 7 && digits.length <= 15;
-        }, "Enter a valid phone number"),
+        }, "Enter a valid phone number")
+        .transform((v) => (v === "" ? undefined : v))
+        .optional(),
 });
 
 export const registerSchema = profileFieldsSchema.extend({
