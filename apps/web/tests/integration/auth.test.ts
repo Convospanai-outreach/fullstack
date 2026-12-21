@@ -9,6 +9,11 @@ vi.mock('@/lib/emailService', () => ({
     }
 }));
 
+// The route also provisions the user's team, which needs a database.
+vi.mock('@/lib/passwordOnboarding', () => ({
+    provisionUserTeam: vi.fn()
+}));
+
 describe('POST /api/auth/verify-email', () => {
     beforeEach(() => {
         vi.clearAllMocks();
