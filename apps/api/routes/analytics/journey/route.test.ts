@@ -71,4 +71,16 @@ describe("GET /analytics/journey", () => {
         expect(body.durations).toEqual({ avgDaysCold: 1.5, avgDaysWarm: 4.5, avgDaysHot: 2 });
         expect(body.callerPerformance).toEqual({ totalAssignedQueue: 5, claimedTasksCount: 2, completedTasksCount: 1, bookingRate: 50, avgClaimTimeMinutes: 30 });
     });
+
+    it("reports null, not made-up numbers, when nothing has been measured", async () => {
+        mockPrisma.lead.groupBy.mockResolvedValue([{ pipelineState: "COLD", _count: { _all: 3 } }]);
+        mockPrisma.lead.findMany.mockResolvedValue([]);
+        mockPrisma.meetingCoordinationQueue.count.mockResolvedValue(0);
+        mockPrisma.meetingCoordinationQueue.findMany.mockResolvedValue([]);
+
+        const body = await (await GET({} as any)).json();
+
+        expect(body.durations).toEqual({ avgDaysCold: null, avgDaysWarm: null, avgDaysHot: null });
+        expect(body.callerPerformance).toMatchObject({ bookingRate: null, avgClaimTimeMinutes: null });
+    });
 });

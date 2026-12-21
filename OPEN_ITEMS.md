@@ -7481,5 +7481,4 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   logic is unchanged. Test added. Not checked: Resend's delivery log (needs a person); after deploy, a bounce or complaint on a mailbox should show a 200 there.
 - **OPEN-380 (Fixed in code 2026-12-21 - `analytics/journey` no longer loads every lead and queue row; OPEN-249):** stage counts use `lead.groupBy(pipelineState)` (a missing state still counts
   as COLD), queue totals use `count`, and only leads with a state change or hot time (the only ones any average reads) plus claimed queue items are loaded. Numbers are unchanged;
-  `route.test.ts` pins stage counts, the funnel steps, the three averages and the caller figures. Not changed: the made-up fallbacks shown when there is no data (1.2 / 3.5 / 0.8 days, 62.5% booking rate, 15 min) - that is a
-  product call, since they show numbers that were never measured.
+  `route.test.ts` pins stage counts, the funnel steps, the three averages and the caller figures. Follow-up 2026-12-21: the made-up no-data fallbacks (1.2 / 3.5 / 0.8 days, 62.5% booking rate, 15 min) are gone; the route returns null and the page shows a dash.

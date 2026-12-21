@@ -133,17 +133,18 @@ export async function GET(_req: NextRequest) {
                 reachedCompleted
             },
             conversionRates,
+            // null means nothing has been measured yet; the page shows a dash.
             durations: {
-                avgDaysCold: coldDurationsCount ? parseFloat((coldDurationsTotal / coldDurationsCount).toFixed(1)) : 1.2,
-                avgDaysWarm: warmDurationsCount ? parseFloat((warmDurationsTotal / warmDurationsCount).toFixed(1)) : 3.5,
-                avgDaysHot: hotDurationsCount ? parseFloat((hotDurationsTotal / hotDurationsCount).toFixed(1)) : 0.8,
+                avgDaysCold: coldDurationsCount ? parseFloat((coldDurationsTotal / coldDurationsCount).toFixed(1)) : null,
+                avgDaysWarm: warmDurationsCount ? parseFloat((warmDurationsTotal / warmDurationsCount).toFixed(1)) : null,
+                avgDaysHot: hotDurationsCount ? parseFloat((hotDurationsTotal / hotDurationsCount).toFixed(1)) : null,
             },
             callerPerformance: {
                 totalAssignedQueue: totalQueue,
                 claimedTasksCount: claimedQueue,
                 completedTasksCount: completedQueue,
-                bookingRate: claimedQueue > 0 ? parseFloat((completedQueue / claimedQueue * 100).toFixed(1)) : 62.5,
-                avgClaimTimeMinutes: claimTimeCount ? Math.round(totalClaimTimeMinutes / claimTimeCount) : 15,
+                bookingRate: claimedQueue > 0 ? parseFloat((completedQueue / claimedQueue * 100).toFixed(1)) : null,
+                avgClaimTimeMinutes: claimTimeCount ? Math.round(totalClaimTimeMinutes / claimTimeCount) : null,
             }
         });
 

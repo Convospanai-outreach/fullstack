@@ -75,14 +75,12 @@ export default function LeadJourneyAnalyticsPage() {
                             value={data?.stages?.total?.toLocaleString() || "0"}
                             icon={Users}
                             description="All leads inside ecosystem"
-                            trend={{ value: 8.4, isUp: true }}
                         />
                         <StatCard
                             label="HOT Handoffs"
                             value={(data?.funnelProgress?.reachedHot || 0).toString()}
                             icon={Flame}
                             description="Leads sent to caller queue"
-                            trend={{ value: 14.2, isUp: true }}
                         />
                         <StatCard
                             label="Claimed by Callers"
@@ -92,10 +90,9 @@ export default function LeadJourneyAnalyticsPage() {
                         />
                         <StatCard
                             label="Meetings Booked"
-                            value={`${data?.callerPerformance?.bookingRate || 0}%`}
+                            value={data?.callerPerformance?.bookingRate != null ? `${data.callerPerformance.bookingRate}%` : "—"}
                             icon={Award}
                             description="Handoff conversion velocity"
-                            trend={{ value: 4.1, isUp: true }}
                         />
                         <StatCard
                             label="Median First Response"
@@ -199,19 +196,19 @@ export default function LeadJourneyAnalyticsPage() {
                                 <div className="space-y-4">
                                     <VelocityCard
                                         stage="COLD"
-                                        duration={`${data?.durations?.avgDaysCold || 0} days`}
+                                        duration={data?.durations?.avgDaysCold != null ? `${data.durations.avgDaysCold} days` : "—"}
                                         color="border-primary/20 bg-primary/5 text-primary"
                                         description="Ingestion to warm engagement trigger"
                                     />
                                     <VelocityCard
                                         stage="WARM"
-                                        duration={`${data?.durations?.avgDaysWarm || 0} days`}
+                                        duration={data?.durations?.avgDaysWarm != null ? `${data.durations.avgDaysWarm} days` : "—"}
                                         color="border-primary/20 bg-primary/5 text-primary"
                                         description="Nurturing to high intent qualification"
                                     />
                                     <VelocityCard
                                         stage="HOT"
-                                        duration={`${data?.durations?.avgDaysHot || 0} days`}
+                                        duration={data?.durations?.avgDaysHot != null ? `${data.durations.avgDaysHot} days` : "—"}
                                         color="border-warning/20 bg-warning/5 text-warning"
                                         description="AI Handoff to human caller claim"
                                     />
@@ -240,8 +237,8 @@ export default function LeadJourneyAnalyticsPage() {
                                         <div>
                                             <div className="text-xs text-muted-foreground mb-1">Average Response SLA</div>
                                             <div className="text-3xl font-black text-foreground tracking-tight flex items-baseline gap-1">
-                                                {data?.callerPerformance?.avgClaimTimeMinutes || 0}
-                                                <span className="text-sm font-semibold text-muted-foreground">mins</span>
+                                                {data?.callerPerformance?.avgClaimTimeMinutes ?? "—"}
+                                                {data?.callerPerformance?.avgClaimTimeMinutes != null && <span className="text-sm font-semibold text-muted-foreground">mins</span>}
                                             </div>
                                         </div>
                                         <div className="px-3 py-1 bg-muted border border-border rounded-full text-xs font-bold text-foreground">
@@ -264,9 +261,11 @@ export default function LeadJourneyAnalyticsPage() {
                                         </div>
                                     </div>
 
-                                    <div className="pt-4 border-t border-border text-[11px] text-muted-foreground leading-relaxed">
-                                        AI to human handover completes in less than <strong className="text-foreground">15 minutes</strong> on average, driving highly responsive lead conversions.
-                                    </div>
+                                    {data?.callerPerformance?.avgClaimTimeMinutes != null && (
+                                        <div className="pt-4 border-t border-border text-[11px] text-muted-foreground leading-relaxed">
+                                            AI to human handover takes <strong className="text-foreground">{data.callerPerformance.avgClaimTimeMinutes} minutes</strong> on average.
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </CardContent>
