@@ -1,13 +1,13 @@
 {
   "controller": {
-    "name": "[OWNER TO FILL]",
-    "registeredAddress": "[OWNER TO FILL]"
+    "name": "Siddharth",
+    "registeredAddress": "486, 8th Floor, No. 11, Airforce & Naval, District Court Complex, Dwarka, South West Delhi, Delhi 110075"
   },
   "privacyContactEmail": "contact.us@craftmyfunnel.live",
   "grievanceEmail": "admin@craftmyfunnel.live",
   "dpo": {
-    "name": "[OWNER TO FILL]",
-    "contact": "[OWNER TO FILL]"
+    "name": "DP Admin",
+    "contact": "contact.us@craftmyfunnel.live"
   },
   "retention": [
     {

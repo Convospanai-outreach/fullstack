@@ -69,6 +69,10 @@ export default function PrivacyPolicyPage() {
             Users may request deletion of account, workspace, campaign, uploaded lead, integration, or Google connection data by contacting support. When a Google mailbox is disconnected, stored OAuth tokens should be revoked or deleted from the application database where applicable.
           </p>
 
+          <p>
+            To request deletion of your personal data, email <a href="mailto:admin@craftmyfunnel.live">admin@craftmyfunnel.live</a> and include your complete contact details so we can verify the request. We complete deletion requests within 72 hours.
+          </p>
+
           <h3>How long we keep data</h3>
           <RetentionPeriods />
 
