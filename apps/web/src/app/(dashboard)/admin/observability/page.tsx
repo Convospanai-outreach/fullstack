@@ -9,12 +9,20 @@ export default function ObservabilityPage() {
     const [data, setData] = useState<any>(null);
     const [range, setRange] = useState("1h");
 
+    const [error, setError] = useState("");
+
     useEffect(() => {
+        setError("");
+        setData(null);
         fetch(`${getBrowserApiBase()}/admin/observability?range=${range}`)
-            .then((res) => res.json())
+            .then((res) => {
+                if (!res.ok) throw new Error(`The server answered ${res.status}`);
+                return res.json();
+            })
             .then((d) => {
                 setData(d);
-            });
+            })
+            .catch((err) => setError(err instanceof Error ? err.message : "Could not load metrics"));
     }, [range]);
 
     return (
@@ -33,7 +41,9 @@ export default function ObservabilityPage() {
                         </Badge>
                     ))}
                 </div>
-                {data ? (
+                {error ? (
+                    <p role="alert" className="text-sm text-destructive">Could not load metrics. {error}. Pick a range again to retry.</p>
+                ) : data ? (
                     <pre className="bg-muted p-4 rounded text-xs overflow-auto">
                         {JSON.stringify(data, null, 2)}
                     </pre>

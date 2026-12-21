@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Key, Trash2, Copy, Check, Plus } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { getBrowserApiUrl } from '@/lib/api/browserBase';
+import { confirmAction } from "@/components/ui/confirmAction";
 
 export default function ApiKeysPage() {
     const [keys, setKeys] = useState<any[]>([]);
@@ -55,7 +56,7 @@ export default function ApiKeysPage() {
     };
 
     const handleDelete = async (id: string) => {
-        if (!confirm("Are you sure? Integration using this key will stop working.")) return;
+        if (!await confirmAction("Are you sure? Integration using this key will stop working.", "Revoke")) return;
         try {
             const res = await fetch(getBrowserApiUrl(`/settings/keys/${id}`), { method: "DELETE" });
             if (!res.ok) {

@@ -24,6 +24,7 @@ import {
     DialogDescription,
     DialogFooter
 } from "@/components/ui/dialog";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 const transitionCurve = { type: "tween", ease: [0.16, 1, 0.3, 1], duration: 0.6 } as const;
 
@@ -99,7 +100,7 @@ export default function WorkflowsPage() {
 
     const handleDelete = async (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!confirm("Confirm complete deletion of this workflow?")) return;
+        if (!await confirmAction("Confirm complete deletion of this workflow?", "Delete")) return;
 
         setDeletingId(id);
         try {

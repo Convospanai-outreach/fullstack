@@ -8,6 +8,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 import { useTeamRole, TeamRole } from "@/hooks/useTeamRole";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 const API_BASE = getBrowserApiBase();
 
@@ -45,7 +46,7 @@ export default function SuppressionsPage() {
     }, []);
 
     const remove = async (entry: SuppressionEntry) => {
-        if (!window.confirm(`Remove ${entry.email} from the do-not-contact list? Campaigns, sequences and inbox replies will be able to email them again.`)) return;
+        if (!await confirmAction(`Remove ${entry.email} from the do-not-contact list? Campaigns, sequences and inbox replies will be able to email them again.`, "Remove")) return;
         setRemoving(entry.id);
         try {
             const res = await fetch(`${API_BASE}/email/suppressions?id=${encodeURIComponent(entry.id)}`, { method: "DELETE" });

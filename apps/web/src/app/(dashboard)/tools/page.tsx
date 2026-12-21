@@ -22,11 +22,14 @@ type ToolStatus = {
     enabled: boolean;
 };
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
+const fetcher = (url: string) => fetch(url).then((res) => {
+    if (!res.ok) throw new Error(`The server answered ${res.status}`);
+    return res.json();
+});
 
 export default function ToolsHubPage() {
     const [query, setQuery] = useState("");
-    const { data } = useSWR<{ features: ToolStatus[] }>("/api/settings/hidden-features", fetcher);
+    const { data, error, mutate } = useSWR<{ features: ToolStatus[] }>("/api/settings/hidden-features", fetcher);
     const tools = data?.features ?? null;
 
     const categories = useMemo(() => {
@@ -66,7 +69,12 @@ export default function ToolsHubPage() {
                 />
             </div>
 
-            {isLoading ? (
+            {error && isLoading ? (
+                <GlassCard className="p-8 text-center text-sm">
+                    <p role="alert" className="text-destructive">Could not load the tools list. {error.message}.</p>
+                    <button type="button" onClick={() => mutate()} className="mt-3 underline">Retry</button>
+                </GlassCard>
+            ) : isLoading ? (
                 <GlassCard className="p-8 text-center text-sm text-muted-foreground">Loading tools…</GlassCard>
             ) : isEmpty ? (
                 <GlassCard className="p-8 text-center text-sm text-muted-foreground">

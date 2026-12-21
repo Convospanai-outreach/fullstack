@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import InboxPlacementCard from "@/components/mailboxes/InboxPlacementCard";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 interface ConnectedMailboxMetadata {
     gmailWatchExpirationAt?: string | null;
@@ -261,7 +262,7 @@ export default function MailboxesSettingsPage() {
     };
 
     const removeResendDomain = async (domain: string) => {
-        if (!confirm(`Remove ${domain} from Resend? Mail can no longer be sent from this domain until it's re-added.`)) return;
+        if (!await confirmAction(`Remove ${domain} from Resend? Mail can no longer be sent from this domain until it's re-added.`, "Remove")) return;
         setDomainActionError("");
         setDomainActionBusy(domain);
         try {
@@ -486,7 +487,7 @@ export default function MailboxesSettingsPage() {
     };
 
     const disconnectMailbox = async (mailboxId: string) => {
-        if (!confirm("Disconnect this mailbox? Outreach for this account will stop.")) return;
+        if (!await confirmAction("Disconnect this mailbox? Outreach for this account will stop.", "Disconnect")) return;
         try {
             await fetch(getBrowserApiUrl("/mailboxes"), {
                 method: "DELETE",
