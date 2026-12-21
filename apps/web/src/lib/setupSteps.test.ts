@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { DATA_RESPONSIBILITY_VERSION, hasDataResponsibilityAck, nextStepId, previousStepId, readOutreachMode, visibleStepIds } from "./setupSteps";
 
 const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+const WIZARD_ORDER = [1, 2, 15, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
 describe("setup steps by outreach mode", () => {
     it("shows every step to a company, or before the question is answered", () => {
@@ -56,5 +57,25 @@ describe("data responsibility acknowledgement", () => {
         expect(hasDataResponsibilityAck({ dataResponsibility: { version: "2026-10", acknowledgedBy: "user-1", acknowledgedAt: "2026-10-01T10:00:00.000Z" } })).toBe(false);
         expect(hasDataResponsibilityAck({ outreachMode: "company" })).toBe(false);
         expect(hasDataResponsibilityAck(null)).toBe(false);
+    });
+});
+
+describe("quick start flow", () => {
+    it("keeps only the steps that lead to a first draft, in wizard order", () => {
+        expect(visibleStepIds(WIZARD_ORDER, "company", "quick")).toEqual([1, 15, 7, 8]);
+        expect(visibleStepIds(WIZARD_ORDER, null, "quick")).toEqual([1, 15, 7, 8]);
+    });
+
+    it("does not change the full flow", () => {
+        expect(visibleStepIds(WIZARD_ORDER, "company", "full")).toEqual(WIZARD_ORDER);
+        expect(visibleStepIds(WIZARD_ORDER, "company")).toEqual(WIZARD_ORDER);
+    });
+
+    it("walks quick start in order and ends after the campaign", () => {
+        const quick = visibleStepIds(WIZARD_ORDER, "personal", "quick");
+        expect(quick).toEqual([1, 15, 7, 8]);
+        expect(nextStepId(quick, 1)).toBe(15);
+        expect(nextStepId(quick, 15)).toBe(7);
+        expect(nextStepId(quick, 8)).toBeNull();
     });
 });
