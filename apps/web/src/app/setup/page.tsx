@@ -371,7 +371,7 @@ export default function SetupWizardPage() {
         // Quick start gets a first campaign in place; sending still needs a mailbox and a voice, so carry on to them.
         setFlow("full");
         setActiveStep(3);
-        setActionMessage("Quick start done. Next: connect a mailbox and set your voice so messages can be sent.");
+        toast.success("Quick start done. Next: connect a mailbox and set your voice so messages can be sent.");
       } else router.push("/dashboard");
     } catch (error) {
       setActionMessage(error instanceof Error ? error.message : "Unable to save setup step.");
@@ -542,7 +542,12 @@ export default function SetupWizardPage() {
                   <p className="text-sm font-medium text-primary">Step {visibleIds.indexOf(active.id) + 1} of {visibleIds.length}</p>
                   <button
                     type="button"
-                    onClick={() => setFlow(flow === "quick" ? "full" : "quick")}
+                    onClick={() => {
+                      const next: SetupFlow = flow === "quick" ? "full" : "quick";
+                      setFlow(next);
+                      // Keep the step the user sees: a step the quick flow hides would resurface on toggling back.
+                      if (next === "quick") setActiveStep(active.id);
+                    }}
                     className="text-xs font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
                   >
                     {flow === "quick" ? "Show all setup steps" : "Back to quick start"}
