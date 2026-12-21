@@ -37,7 +37,7 @@ export async function POST(req: Request) {
         data: {
             firstName,
             lastName,
-            phone,
+            phone: phone ?? null,
             company,
             name: `${firstName} ${lastName}`,
             profileCompletedAt: new Date(),

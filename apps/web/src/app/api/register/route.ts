@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
                 name: `${firstName} ${lastName}`,
                 firstName,
                 lastName,
-                phone,
+                phone: phone ?? null,
                 company,
                 password: await hashPassword(password),
                 // Unverified until the emailed link is used; login is refused until then.

@@ -94,7 +94,7 @@ function SignupForm({ initialEmail, inviteToken }: { initialEmail: string; invit
                 <input required aria-label="Last name" placeholder="Last name" autoComplete="family-name" className={inputClass} value={form.lastName} onChange={set("lastName")} />
             </div>
             <input required aria-label="Company name" placeholder="Company name" autoComplete="organization" className={inputClass} value={form.company} onChange={set("company")} />
-            <input required aria-label="Phone number" placeholder="Phone number" type="tel" autoComplete="tel" className={inputClass} value={form.phone} onChange={set("phone")} />
+            <input aria-label="Phone number (optional)" placeholder="Phone number (optional)" type="tel" autoComplete="tel" className={inputClass} value={form.phone} onChange={set("phone")} />
             <input required aria-label="Work email" placeholder="Work email" type="email" autoComplete="email" className={inputClass} value={form.email} onChange={set("email")} />
             <input required aria-label="Password" placeholder="Password (min 10 characters)" type="password" minLength={10} maxLength={72} autoComplete="new-password" className={inputClass} value={form.password} onChange={set("password")} />
             <TermsConsentCheckbox checked={form.consent} onChange={(consent) => setForm({ ...form, consent })} />
