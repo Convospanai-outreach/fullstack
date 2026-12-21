@@ -22,6 +22,8 @@ describe("empty states point to the next step", () => {
         expect(html.split("No Campaigns Found")[1]).toContain('href="/campaigns/new"');
         const filtered = await render(Page, { search: "zzz" });
         expect(filtered.split("No Campaigns Found")[1] ?? "").not.toContain('href="/campaigns/new"');
+        const blank = await render(Page, { search: "   " });
+        expect(blank.split("No Campaigns Found")[1]).toContain('href="/campaigns/new"');
     });
 
     it("accounts", async () => {
@@ -41,5 +43,8 @@ describe("empty states point to the next step", () => {
         expect(after).toContain('href="/leads/new"');
         const filtered = await render(Page, { search: "zzz" });
         expect(filtered.split("No Leads Found")[1] ?? "").not.toContain('href="/leads/import"');
+        // The search form always sends op=equals, and sends empty fields; neither is a filter.
+        const defaults = await render(Page, { search: "", op: "equals", value: "", property: "" });
+        expect(defaults.split("No Leads Found")[1]).toContain('href="/leads/import"');
     });
 });

@@ -57,6 +57,7 @@ export default function KnowledgePage() {
     const handleTestSearch = async () => {
         if (!kbId || !query) return
         setSearching(true)
+        setSearched(false)
         try {
             const res = await fetch(`${getBrowserApiBase()}/knowledge/${kbId}/upload?q=${encodeURIComponent(query)}`) // Re-using the GET handler in upload route
             if (!res.ok) throw new Error("Search failed")
@@ -102,7 +103,7 @@ export default function KnowledgePage() {
                             <Input
                                 placeholder="Ask a question to test retrieval (e.g. 'What is our pricing?')"
                                 value={query}
-                                onChange={(e) => setQuery(e.target.value)}
+                                onChange={(e) => { setQuery(e.target.value); setSearched(false) }}
                                 onKeyDown={(e) => e.key === 'Enter' && handleTestSearch()}
                             />
                             <button

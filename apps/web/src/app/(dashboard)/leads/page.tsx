@@ -134,7 +134,8 @@ export default async function LeadsPage({
     const sort = firstParam(params["sort"]);
     const propertyKey = firstParam(params["property"]);
     // Any filter on the page means "no results" is about the filter, not an empty workspace. Sort is not a filter.
-    const filtered = Object.entries(params).some(([key, value]) => key !== "sort" && firstParam(value).trim() !== "");
+    // The property operator and value only count when a property is chosen (the form always sends op=equals).
+    const filtered = Object.entries(params).some(([key, value]) => key !== "sort" && (propertyKey || (key !== "op" && key !== "value")) && firstParam(value).trim() !== "");
     const propertyOp = firstParam(params["op"]) || "equals";
     const propertyValue = firstParam(params["value"]);
     const { leads, total, unauthorized } = await loadLeads(params);
@@ -358,8 +359,8 @@ export default async function LeadsPage({
                     </p>
                     {!filtered && (
                         <div className="flex gap-3">
-                            <Link href="/leads/import" className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors">Import CSV</Link>
-                            <Link href="/leads/new" className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors">Add a lead</Link>
+                            <Link href="/leads/import" className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">Import CSV</Link>
+                            <Link href="/leads/new" className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">Add a lead</Link>
                         </div>
                     )}
                 </div>
