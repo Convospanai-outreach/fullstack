@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-    CreditCard,
     Coins,
     Zap,
     History,
@@ -31,6 +30,7 @@ import { BILLING_COUNTRIES, INDIAN_STATES } from "@/lib/billingAddress";
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
+import { SITE_URL } from "../../../../config/siteUrl.mjs";
 import { downloadInvoiceViaJob } from "@/lib/billing/invoiceDownload";
 
 export default function BillingPage() {
@@ -253,13 +253,6 @@ export default function BillingPage() {
                                     </div>
                                     <ChevronRight className="w-4 h-4 text-muted-foreground" />
                                 </button>
-                                <button className="w-full flex items-center justify-between p-4 rounded-xl hover:bg-accent transition group text-left border border-border">
-                                    <div className="flex items-center gap-3">
-                                        <CreditCard className="w-5 h-5 text-muted-foreground group-hover:text-primary" />
-                                        <span className="text-sm font-semibold text-foreground">Update Payment Method</span>
-                                    </div>
-                                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                                </button>
                             </div>
                         </CardContent>
                     </Card>
@@ -394,7 +387,7 @@ export default function BillingPage() {
                                 <h4 className="text-2xl font-bold text-foreground">Need custom quotas?</h4>
                                 <p className="text-sm text-muted-foreground max-w-md">Scale to millions of monthly leads with custom RAG persistence and dedicated infrastructure.</p>
                             </div>
-                            <Button className="bg-card text-foreground hover:bg-foreground/90 font-bold px-8">Talk to Sales</Button>
+                            <Button asChild className="bg-card text-foreground hover:bg-foreground/90 hover:text-background font-bold px-8"><a href={`${SITE_URL}/contact`}>Talk to Sales</a></Button>
                         </div>
                         {/* Decorative Gradient Blob */}
                         <div className="absolute top-[-50%] right-[-10%] w-64 h-64 bg-primary/30 rounded-full blur-[80px] pointer-events-none" />
