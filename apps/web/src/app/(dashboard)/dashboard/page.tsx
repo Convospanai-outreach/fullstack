@@ -20,7 +20,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { SetupBanner } from "@/components/dashboard/SetupBanner";
+import { SetupBanner, type SendBlocker } from "@/components/dashboard/SetupBanner";
 import { DomainHealthBanner } from "@/components/dashboard/DomainHealthBanner";
 import { NeedsYou } from "@/components/dashboard/NeedsYou";
 import { GoalProgress } from "@/components/dashboard/GoalProgress";
@@ -79,6 +79,7 @@ export default function DashboardPage() {
   // Launch readiness comes from /setup/status, the same figure the setup wizard shows.
   // null = not known (still loading, or the status call failed): show no number rather than a wrong one.
   const [setupPercent, setSetupPercent] = useState<number | null>(null);
+  const [blockers, setBlockers] = useState<SendBlocker[]>([]);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [selectedLead, setSelectedLead] = useState<DrilldownLead | null>(null);
 
@@ -110,7 +111,14 @@ export default function DashboardPage() {
     fetch(getBrowserApiUrl('/setup/status'), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((status) => {
-        if (!cancelled) setSetupPercent(typeof status?.completionPercent === 'number' ? status.completionPercent : null);
+        if (cancelled) return;
+        setSetupPercent(typeof status?.completionPercent === 'number' ? status.completionPercent : null);
+        // Only an explicit false/0 counts: a missing field is unknown, not a blocker.
+        const next: SendBlocker[] = [];
+        if (status?.canSendEmail === false) next.push({ label: 'Connect a mailbox', href: '/setup?step=3' });
+        if (status?.emailVoiceComplete === false) next.push({ label: 'Set your message voice', href: '/setup?step=5' });
+        if (status?.teamCredits === 0) next.push({ label: 'Add credits', href: '/billing' });
+        setBlockers(next);
       })
       .catch(() => undefined);
     return () => {
@@ -171,6 +179,7 @@ export default function DashboardPage() {
           {showBanner && setupPercent !== null && (
             <SetupBanner
               percent={setupPercent}
+              blockers={blockers}
               onDismiss={() => setBannerDismissed(true)}
             />
           )}

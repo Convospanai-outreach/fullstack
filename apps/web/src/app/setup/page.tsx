@@ -35,7 +35,7 @@ import {
 import { toast } from "sonner";
 import { PRODUCT_FLAGS } from "@/lib/productFlags";
 import { useLiveFeatureKeys } from "@/components/dashboard/SectionTabs";
-import { hasDataResponsibilityAck, nextStepId, previousStepId, readOutreachMode, visibleStepIds, type OutreachMode } from "@/lib/setupSteps";
+import { hasDataResponsibilityAck, nextStepId, previousStepId, readOutreachMode, visibleStepIds, type OutreachMode, type SetupFlow } from "@/lib/setupSteps";
 import NotificationSettings from "@/components/dashboard/settings/NotificationSettings";
 import { WabaSetupCard, type WabaSettings } from "@/components/whatsapp/WabaSetupCard";
 import { getBrowserApiBase, getBrowserApiUrl } from "@/lib/api/browserBase";
@@ -134,6 +134,8 @@ export default function SetupWizardPage() {
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
   const [activeStep, setActiveStep] = useState(1);
+  // Quick start (4 steps to a first draft) unless the page was opened on a specific step or with ?flow=full.
+  const [flow, setFlow] = useState<SetupFlow>("quick");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [mailboxLoading, setMailboxLoading] = useState(false);
@@ -146,7 +148,7 @@ export default function SetupWizardPage() {
   const completion = Math.max(0, Math.min(100, status?.completionPercent ?? 0));
   const connectedMailboxes = mailboxes.filter((mailbox) => mailbox.status === "CONNECTED").length;
   const outreachMode: OutreachMode | null = formData.step1?.outreachMode ?? null;
-  const visibleIds = visibleStepIds(STEPS.map((step) => step.id), outreachMode);
+  const visibleIds = visibleStepIds(STEPS.map((step) => step.id), outreachMode, flow);
   const visibleSteps = STEPS.filter((step) => visibleIds.includes(step.id));
 
   const stepComplete = useMemo(() => {
@@ -250,6 +252,8 @@ export default function SetupWizardPage() {
     const requestedStep = Number(params.get("step"));
     if (requestedStep >= 1 && requestedStep <= STEPS.length) setActiveStep(requestedStep);
     if (params.get("googleMailbox") === "connected") setActiveStep(3);
+    // A deep link to a step (or coming back from connecting a mailbox) needs the full list.
+    if (params.get("flow") === "full" || requestedStep >= 1 || params.get("googleMailbox")) setFlow("full");
 
     // The Google signIn callback creates the user/team row synchronously
     // before any session is issued (see syncGoogleUserToApp), so unlike the
@@ -363,7 +367,12 @@ export default function SetupWizardPage() {
       await loadMailboxes();
       const next = nextStepId(visibleIds, stepId);
       if (next) setActiveStep(next);
-      else router.push("/dashboard");
+      else if (flow === "quick") {
+        // Quick start gets a first campaign in place; sending still needs a mailbox and a voice, so carry on to them.
+        setFlow("full");
+        setActiveStep(3);
+        toast.success("Quick start done. Next: connect a mailbox and set your voice so messages can be sent.");
+      } else router.push("/dashboard");
     } catch (error) {
       setActionMessage(error instanceof Error ? error.message : "Unable to save setup step.");
     } finally {
@@ -531,6 +540,18 @@ export default function SetupWizardPage() {
                     <ActiveIcon className="h-5 w-5" />
                   </span>
                   <p className="text-sm font-medium text-primary">Step {visibleIds.indexOf(active.id) + 1} of {visibleIds.length}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: SetupFlow = flow === "quick" ? "full" : "quick";
+                      setFlow(next);
+                      // Keep the step the user sees: a step the quick flow hides would resurface on toggling back.
+                      if (next === "quick") setActiveStep(active.id);
+                    }}
+                    className="text-xs font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                  >
+                    {flow === "quick" ? "Show all setup steps" : "Back to quick start"}
+                  </button>
                 </div>
                 <h2 className="mt-5 text-3xl font-semibold tracking-tight text-foreground">{active.title}</h2>
                 <p className="mt-2 max-w-2xl text-base text-muted-foreground">{active.description}</p>

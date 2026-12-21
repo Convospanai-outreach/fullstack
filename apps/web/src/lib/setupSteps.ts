@@ -22,8 +22,14 @@ export function hasDataResponsibilityAck(aiConfig: unknown): boolean {
     return record?.version === DATA_RESPONSIBILITY_VERSION;
 }
 
-export function visibleStepIds(stepIds: readonly number[], mode: OutreachMode | null): number[] {
-    return mode === "personal" ? stepIds.filter((id) => !PERSONAL_HIDDEN_STEPS.has(id)) : [...stepIds];
+export type SetupFlow = "quick" | "full";
+
+/** Launch Brief, Scan Your Website, Lead Inputs, Campaign Plan: what a first draft needs. Sending (mailbox, voice) comes after. */
+export const QUICK_START_STEPS: ReadonlySet<number> = new Set([1, 15, 7, 8]);
+
+export function visibleStepIds(stepIds: readonly number[], mode: OutreachMode | null, flow: SetupFlow = "full"): number[] {
+    const byMode = mode === "personal" ? stepIds.filter((id) => !PERSONAL_HIDDEN_STEPS.has(id)) : [...stepIds];
+    return flow === "quick" ? byMode.filter((id) => QUICK_START_STEPS.has(id)) : byMode;
 }
 
 /** The visible step after `current`, or null when it is the last one. */

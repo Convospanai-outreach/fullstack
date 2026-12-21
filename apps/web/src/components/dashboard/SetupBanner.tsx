@@ -8,12 +8,19 @@
 import Link from "next/link";
 import { X } from "lucide-react";
 
+export interface SendBlocker {
+  label: string;
+  href: string;
+}
+
 interface SetupBannerProps {
   percent: number;
+  /** What still blocks the first send; empty or omitted hides the list. */
+  blockers?: SendBlocker[];
   onDismiss?: () => void;
 }
 
-export function SetupBanner({ percent, onDismiss }: SetupBannerProps) {
+export function SetupBanner({ percent, blockers = [], onDismiss }: SetupBannerProps) {
   return (
     <div className="bg-primary/6 border border-primary/18 rounded-lg p-3 mb-4">
       <div className="flex items-start justify-between gap-3">
@@ -31,6 +38,22 @@ export function SetupBanner({ percent, onDismiss }: SetupBannerProps) {
           <p className="text-muted-foreground text-[11px] mt-1.5">
             Complete your setup to unlock the full workflow.
           </p>
+          {blockers.length > 0 && (
+            <div className="mt-2">
+              <p className="text-[10px] uppercase tracking-[0.07em] font-medium text-muted-foreground">
+                Before your first send
+              </p>
+              <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                {blockers.map((b) => (
+                  <li key={b.href}>
+                    <Link href={b.href} className="text-[11px] font-medium text-primary hover:underline">
+                      {b.label} →
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">

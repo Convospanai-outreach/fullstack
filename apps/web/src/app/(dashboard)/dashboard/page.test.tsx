@@ -84,4 +84,29 @@ describe("Dashboard launch readiness", () => {
         expect(container.textContent).not.toContain("Launch readiness");
         expect(container.querySelector('[data-testid="workflow"]')).toBeNull();
     });
+
+    it("lists what blocks the first send, each linking to its fix", async () => {
+        mockFetch({ ok: true, body: { completionPercent: 40, canSendEmail: false, emailVoiceComplete: false, teamCredits: 0 } });
+        await render();
+        const hrefs = Array.from(container.querySelectorAll("a")).map((a) => a.getAttribute("href"));
+        expect(container.textContent).toContain("Before your first send");
+        expect(hrefs).toContain("/setup?step=3");
+        expect(hrefs).toContain("/setup?step=5");
+        expect(hrefs).toContain("/billing");
+    });
+
+    it("lists only the blockers that remain", async () => {
+        mockFetch({ ok: true, body: { completionPercent: 80, canSendEmail: true, emailVoiceComplete: false, teamCredits: 50 } });
+        await render();
+        const hrefs = Array.from(container.querySelectorAll("a")).map((a) => a.getAttribute("href"));
+        expect(hrefs).toContain("/setup?step=5");
+        expect(hrefs).not.toContain("/setup?step=3");
+        expect(hrefs).not.toContain("/billing");
+    });
+
+    it("shows no blocker list when status omits the fields", async () => {
+        mockFetch({ ok: true, body: { completionPercent: 36 } });
+        await render();
+        expect(container.textContent).not.toContain("Before your first send");
+    });
 });
