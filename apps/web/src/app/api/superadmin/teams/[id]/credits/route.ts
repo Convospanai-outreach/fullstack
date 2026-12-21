@@ -39,7 +39,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 meta: { superAdminUserId: actor.id, reason },
             },
         });
-        return { ok: true, credits: updated.credits, before: team.credits } as const;
+        return { ok: true, credits: updated.credits, before: updated.credits - amount } as const;
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
 

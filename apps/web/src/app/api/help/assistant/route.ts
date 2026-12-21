@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { HELP_PROMPTS, HELP_QUICK_ACTIONS, searchHelpArticles } from "@/modules/help/content";
 
+const MAX_QUERY_LENGTH = 500;
+
 type AssistantRequest = {
     query?: string;
 };
@@ -99,9 +101,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
     }
 
-    const query = body.query?.trim();
+    const query = typeof body.query === "string" ? body.query.trim() : "";
     if (!query) {
         return NextResponse.json({ error: "Query is required" }, { status: 400 });
+    }
+    if (query.length > MAX_QUERY_LENGTH) {
+        return NextResponse.json({ error: `Query must be at most ${MAX_QUERY_LENGTH} characters` }, { status: 400 });
     }
 
     const apiAnswer = await getApiAnswer(req, query);

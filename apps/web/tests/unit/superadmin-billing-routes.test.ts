@@ -69,6 +69,18 @@ describe("superadmin billing controls", () => {
         expect((await adjustCredits(req("POST", { amount: 5, reason: "x" }), params("t-404"))).status).toBe(404);
     });
 
+    it("audits the balance the update really started from, even if it changed after the first read", async () => {
+        tx.team.findUnique.mockResolvedValue({ credits: 100 });
+        tx.team.updateMany.mockImplementation(async () => {
+            tx.team.findUniqueOrThrow.mockResolvedValue({ credits: 480 }); // someone added 200 in between
+            return { count: 1 };
+        });
+        await adjustCredits(req("POST", { amount: 180, reason: "goodwill" }), params("t-1"));
+        const meta = prisma.superAdminAuditLog.create.mock.calls[0][0].data;
+        expect(JSON.stringify(meta)).toContain('"before":300');
+        expect(JSON.stringify(meta)).toContain('"after":480');
+    });
+
     it("puts a user on a plan as a manual subscription", async () => {
         const res = await setPlan(req("PUT", { planId: "plan-pro", days: 30, reason: "partner deal" }), params("u-1"));
         expect(res.status).toBe(200);
