@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { ApprovalService } from "@/modules/governance/ApprovalService";
 import { internalErrorMessage } from "@/lib/internalError";
-import { canRetryMessage } from "@/modules/governance/messageApproval";
+import { canResendMessage, canRetryMessage } from "@/modules/governance/messageApproval";
 
 export const dynamic = "force-dynamic";
 
@@ -105,6 +105,8 @@ export async function GET() {
                 createdAt: a.createdAt,
                 // Only a failed draft keeps its job (and has no body); a failed send can only be skipped.
                 canRetry: canRetryMessage(a.payload),
+                // Blocked before anything was sent, so sending the same text again cannot double-send.
+                canResend: canResendMessage(a.payload),
             };
         });
 

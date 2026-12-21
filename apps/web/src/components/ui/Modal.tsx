@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -12,6 +12,7 @@ interface ModalProps {
 }
 
 export function Modal({ open, onClose, title, children, footer }: ModalProps) {
+    const titleId = useId();
     useEffect(() => {
         if (open) {
             document.body.style.overflow = 'hidden';
@@ -28,13 +29,17 @@ export function Modal({ open, onClose, title, children, footer }: ModalProps) {
     return (
         <div className="fixed inset-0 bg-[rgba(26,20,20,.6)] backdrop-blur-[4px] flex items-center justify-center z-50 p-4">
             <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
                 className="glass-strong rounded-[4px] overflow-hidden w-full max-w-md animate-in fade-in zoom-in duration-200"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="flex items-center justify-between p-6 border-b border-border bg-foreground/5">
-                    <h3 className="text-xl font-semibold text-foreground">{title}</h3>
+                    <h3 id={titleId} className="text-xl font-semibold text-foreground">{title}</h3>
                     <button
                         onClick={onClose}
+                        aria-label="Close"
                         className="text-muted-foreground hover:text-foreground transition p-1 rounded-lg hover:bg-foreground/5"
                     >
                         <X className="w-5 h-5" />

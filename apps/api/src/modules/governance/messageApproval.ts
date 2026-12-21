@@ -292,9 +292,17 @@ export async function resolveApprovedMessage(approvalId: string, teamId: string)
     return { state: "ready", body: held.body, ...(held.subject ? { subject: held.subject } : {}), ...(copyProvenance ? { copyProvenance } : {}) };
 }
 
-export async function settleMessageApproval(approvalId: string, teamId: string, outcome: "SENT" | "NEEDS_ATTENTION", note?: string) {
+// resendable: the send was refused before anything left (postal address, warm-up, holds), so the
+// approvals page may offer "Send again". Leave it off whenever the message may have gone out.
+export async function settleMessageApproval(approvalId: string, teamId: string, outcome: "SENT" | "NEEDS_ATTENTION", note?: string, opts?: { resendable?: boolean }) {
+    let payload: Record<string, unknown> | undefined;
+    if (outcome === "NEEDS_ATTENTION" && opts?.resendable) {
+        const row = await prisma.approvalRequest.findFirst({ where: { id: approvalId, teamId, actionType: MESSAGE_ACTION_TYPE }, select: { payload: true } });
+        const stored = row?.payload;
+        if (stored && typeof stored === "object" && !Array.isArray(stored)) payload = { ...(stored as Record<string, unknown>), resendable: true };
+    }
     await prisma.approvalRequest.updateMany({
         where: { id: approvalId, teamId, actionType: MESSAGE_ACTION_TYPE },
-        data: { status: outcome === "SENT" ? SENT : NEEDS_ATTENTION, ...(note ? { reviewNote: note } : {}) },
+        data: { status: outcome === "SENT" ? SENT : NEEDS_ATTENTION, ...(note ? { reviewNote: note } : {}), ...(payload ? { payload: payload as any } : {}) },
     });
 }

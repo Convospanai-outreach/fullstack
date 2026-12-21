@@ -78,6 +78,17 @@ export async function POST(_req: NextRequest) {
             }
         });
 
+        // A booked meeting moves its lead forward (forward-only, so a repeat is a no-op). The meeting is
+        // already saved, so a failed stage move must not turn the booking into an error.
+        if (leadId) {
+            try {
+                const { advanceLeadAfterMeetingScheduled } = await import("@/lib/crm/leadStageTransitions");
+                await advanceLeadAfterMeetingScheduled(prisma, { leadId, teamId });
+            } catch (error) {
+                console.error("Meeting created but lead stage was not advanced:", error);
+            }
+        }
+
         const { onMeetingCreated } = await import("@/modules/inbox/inboundReplyNotifier");
         void onMeetingCreated(meeting, userId);
         const { trackMeetingBooked } = await import("@/lib/analytics/productEvents");

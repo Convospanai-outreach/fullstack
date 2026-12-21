@@ -20,6 +20,7 @@ interface NeedsAttentionItem {
     reason: string;
     createdAt: string;
     canRetry: boolean;
+    canResend: boolean;
 }
 
 interface ApprovalRequest {
@@ -163,7 +164,7 @@ export default function ApprovalsPage() {
     const [writing, setWriting] = useState<string | null>(null);
     const [drafts, setDrafts] = useState<Record<string, { subject: string; body: string }>>({});
 
-    const handleAttention = async (item: NeedsAttentionItem, action: "RETRY" | "WRITE" | "SKIP") => {
+    const handleAttention = async (item: NeedsAttentionItem, action: "RETRY" | "WRITE" | "SKIP" | "RESEND") => {
         setProcessing(item.id);
         try {
             const draft = action === "WRITE" ? drafts[item.id] : undefined;
@@ -176,7 +177,7 @@ export default function ApprovalsPage() {
                 const data = await res.json().catch(() => ({}));
                 throw new Error(data?.error || "Action failed");
             }
-            toast.success(action === "RETRY" ? "Retrying: a new draft will be written" : action === "WRITE" ? "Your message is on its way" : "Step skipped");
+            toast.success(action === "RETRY" ? "Retrying: a new draft will be written" : action === "WRITE" ? "Your message is on its way" : action === "RESEND" ? "Sending again" : "Step skipped");
             setNeedsAttention(current => current.filter(n => n.id !== item.id));
             setWriting(null);
         } catch (err) {
@@ -554,6 +555,15 @@ export default function ApprovalsPage() {
                                                     Write manually
                                                 </button>
                                             </>
+                                        )}
+                                        {item.canResend && (
+                                            <button
+                                                disabled={!!processing}
+                                                onClick={() => handleAttention(item, "RESEND")}
+                                                className="px-3 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors disabled:opacity-50 text-xs font-medium"
+                                            >
+                                                Send again
+                                            </button>
                                         )}
                                         <button
                                             disabled={!!processing}

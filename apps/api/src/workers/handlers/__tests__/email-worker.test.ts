@@ -350,7 +350,7 @@ describe("email-worker", () => {
             const result = await handleEmailSend({ ...job, approvedMessageId: "appr-1" }, "job-2");
 
             expect(result).toMatchObject({ sent: false, held: "postal_address_missing" });
-            expect(settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-a", "NEEDS_ATTENTION", expect.stringContaining("postal address"));
+            expect(settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-a", "NEEDS_ATTENTION", expect.stringContaining("postal address"), { resendable: true });
         });
 
         it("defers a non-approved send while the team has no postal address", async () => {
@@ -436,7 +436,8 @@ describe("email-worker", () => {
 
             expect(result).toMatchObject({ sent: false, held: "send_failed" });
             expect(result).not.toHaveProperty("deferredSendingReason");
-            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
+            // Refused before anything left, so the person may send it again without a double-send risk.
+            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String), { resendable: true });
             nothingRecordedAsSent();
         });
 

@@ -107,7 +107,7 @@ export default function AuditLogPage() {
                                     </td>
                                     <td className="px-6 py-4">
                                         {log.entity === 'WorkflowRun' && (
-                                            <button className="p-1 hover:bg-muted rounded">
+                                            <button className="p-1 hover:bg-muted rounded" aria-label={expandedRows[log.id] ? "Hide run details" : "Show run details"}>
                                                 {expandedRows[log.id] ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <Brain className="w-4 h-4 text-primary" />}
                                             </button>
                                         )}

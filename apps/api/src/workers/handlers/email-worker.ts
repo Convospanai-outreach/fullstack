@@ -167,17 +167,17 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
     );
     // An approved message was claimed for this send, so a deferred retry would skip it: hand it back to a person.
     if (result?.error === "POSTAL_ADDRESS_NOT_SET" && approvedMessageId && resolvedTeamId) {
-        await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Add your business postal address in Settings > General, then send again.");
+        await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Add your business postal address in Settings > General, then send again.", { resendable: true });
         return { leadId, campaignId, sent: false, held: "postal_address_missing" };
     }
     // Same for a domain still warming up: hand the claimed approval back instead of deferring it into a silent skip.
     if ((result as { warmupHold?: boolean } | undefined)?.warmupHold && approvedMessageId && resolvedTeamId) {
-        await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "This sending domain is still warming up. Send again once warm-up is done.");
+        await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "This sending domain is still warming up. Send again once warm-up is done.", { resendable: true });
         return { leadId, campaignId, sent: false, held: "domain_warming_up" };
     }
     const onHold = result?.error === "MAILBOX_REPUTATION_HOLD" || result?.error === "TEAM_SENDING_HOLD" || result?.error === "GROWTH_CAP" || result?.error === "POSTAL_ADDRESS_NOT_SET";
     if (onHold && approvedMessageId && resolvedTeamId) {
-        await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", `The email was not sent (${result.error}). Send it again once the hold clears.`);
+        await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", `The email was not sent (${result.error}). Send it again once the hold clears.`, { resendable: true });
         return { leadId, campaignId, sent: false, held: "send_failed" };
     }
     if (onHold) {
@@ -191,7 +191,7 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
     }
     if (result?.error === "ACCOUNT_REPLY_COOLDOWN" && result.retryAt) {
         if (approvedMessageId && resolvedTeamId) {
-            await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Another contact at this account replied recently. Review after the account cooldown.");
+            await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Another contact at this account replied recently. Review after the account cooldown.", { resendable: true });
         } else if (resolvedTeamId) {
             const { JobQueue } = await import("@/lib/queue");
             await JobQueue.enqueue("email_sending", { ...payload, savedDraft: { ...emailContent, copyProvenance } }, { teamId: resolvedTeamId, processAt: result.retryAt,
