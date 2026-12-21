@@ -387,7 +387,7 @@ export default function BillingPage() {
                                 <h4 className="text-2xl font-bold text-foreground">Need custom quotas?</h4>
                                 <p className="text-sm text-muted-foreground max-w-md">Scale to millions of monthly leads with custom RAG persistence and dedicated infrastructure.</p>
                             </div>
-                            <Button asChild className="bg-card text-foreground hover:bg-foreground/90 font-bold px-8"><a href={`${SITE_URL}/contact`}>Talk to Sales</a></Button>
+                            <Button asChild className="bg-card text-foreground hover:bg-foreground/90 hover:text-background font-bold px-8"><a href={`${SITE_URL}/contact`}>Talk to Sales</a></Button>
                         </div>
                         {/* Decorative Gradient Blob */}
                         <div className="absolute top-[-50%] right-[-10%] w-64 h-64 bg-primary/30 rounded-full blur-[80px] pointer-events-none" />
