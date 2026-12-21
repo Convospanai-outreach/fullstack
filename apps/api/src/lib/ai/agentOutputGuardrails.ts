@@ -1,7 +1,7 @@
 export type GuardrailSeverity = "warning" | "block";
 
 export interface GuardrailIssue {
-    code: "APPEASEMENT" | "ABSOLUTE_CLAIM" | "UNGROUNDED_NUMERIC" | "UNGROUNDED_REFERENCE";
+    code: "APPEASEMENT" | "ABSOLUTE_CLAIM" | "UNGROUNDED_NUMERIC" | "UNGROUNDED_REFERENCE" | "UNGROUNDED_ENTITY";
     severity: GuardrailSeverity;
     detail: string;
 }
@@ -43,6 +43,19 @@ function normalizeNumberToken(value: string): string {
     return value.replace(/[$,%\s,]/g, "").trim().toLowerCase();
 }
 
+// URLs and email addresses are concrete claims a model can invent. Names are not checked: a
+// capitalised word is too often a greeting or product name for the check to be precise.
+const ENTITY_PATTERN = /https?:\/\/[^\s)<>"']+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
+
+function normalizeEntityToken(value: string): string {
+    return value.replace(/[.,;:!?]+$/, "").toLowerCase();
+}
+
+function getContextEntitySet(sourceContext: string): Set<string> {
+    const matches = sourceContext.match(ENTITY_PATTERN) || [];
+    return new Set(matches.map(normalizeEntityToken));
+}
+
 function getContextNumberSet(sourceContext: string): Set<string> {
     const matches = sourceContext.match(NUMBER_PATTERN) || [];
     return new Set(matches.map(normalizeNumberToken));
@@ -59,6 +72,7 @@ function sanitizeSentence(
     sentence: string,
     options: GuardrailOptions,
     contextNumbers: Set<string>,
+    contextEntities: Set<string>,
     issues: GuardrailIssue[]
 ): string {
     let next = sentence;
@@ -108,6 +122,18 @@ function sanitizeSentence(
         }
     }
 
+    if (options.strictGrounding && next) {
+        const entities = (next.match(ENTITY_PATTERN) || []).map(normalizeEntityToken);
+        if (entities.some((token) => !contextEntities.has(token))) {
+            issues.push({
+                code: "UNGROUNDED_ENTITY",
+                severity: "block",
+                detail: "Removed URL or email address not present in the provided context."
+            });
+            next = "";
+        }
+    }
+
     return next.trim();
 }
 
@@ -115,10 +141,11 @@ function sanitizeText(rawText: string, options: GuardrailOptions, issues: Guardr
     const sourceContext = options.sourceContext || "";
     const strictGrounding = options.strictGrounding ?? true;
     const contextNumbers = getContextNumberSet(sourceContext);
+    const contextEntities = getContextEntitySet(sourceContext);
 
     const sentences = rawText
         .split(/(?<=[.!?])\s+/)
-        .map((sentence) => sanitizeSentence(sentence, { sourceContext, strictGrounding }, contextNumbers, issues))
+        .map((sentence) => sanitizeSentence(sentence, { sourceContext, strictGrounding }, contextNumbers, contextEntities, issues))
         .filter((sentence) => sentence.length > 0);
 
     return sentences.join(" ").trim();
