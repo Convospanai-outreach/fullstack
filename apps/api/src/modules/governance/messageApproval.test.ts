@@ -115,6 +115,12 @@ describe("gateAiMessage", () => {
             expect(prismaMock.approvalRequest.create.mock.calls[0][0].data.reason).toContain("instructions");
         });
 
+        it("holds a clean-looking draft that the caller asks to have reviewed, and says why", async () => {
+            const result = await gateAiMessage({ ...gateInput, body: "Hi Ann", holdForReview: "States a number that is not in the lead data." });
+            expect(result).toMatchObject({ send: false, held: "approval" });
+            expect(prismaMock.approvalRequest.create.mock.calls[0][0].data.reason).toBe("States a number that is not in the lead data.");
+        });
+
         it("holds the draft when the checks themselves cannot run", async () => {
             loadHoldbackContext.mockRejectedValue(new Error("db down"));
             const result = await gateAiMessage(gateInput);

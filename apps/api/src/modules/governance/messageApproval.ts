@@ -37,6 +37,9 @@ type GateInput = HeldMessage & {
     requesterHint?: string | null | undefined;
     // Prompt text the draft must not repeat. The leak check only runs when this is given.
     protectedTexts?: string[];
+    // Why a person must read this draft even when approvals and autopilot checks would let it go
+    // (e.g. it states a fact the writer was never given). Held as a pending approval.
+    holdForReview?: string;
 };
 
 export type GateResult =
@@ -155,7 +158,9 @@ export async function gateAiMessage(input: GateInput): Promise<GateResult> {
         return { send: false, held: "needs_attention" };
     }
     let reason = `AI-written ${channel.toLowerCase()} message waiting for review`;
-    if (!(await messageApprovalRequired(teamId))) {
+    if (input.holdForReview) {
+        reason = input.holdForReview;
+    } else if (!(await messageApprovalRequired(teamId))) {
         const holdReason = await autopilotHoldReason(input, teamId);
         if (!holdReason) return { send: true };
         reason = holdReason;

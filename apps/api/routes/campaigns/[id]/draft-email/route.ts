@@ -78,7 +78,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             teamId,
         );
 
-        return NextResponse.json({ ok: true, subject: draft.subject, body: draft.body, reviewed: !draft.unreviewed });
+        return NextResponse.json({ ok: true, subject: draft.subject, body: draft.body, reviewed: !draft.unreviewed && !draft.ungrounded?.length });
     } catch (error) {
         const message = error instanceof Error ? error.message : "";
         if (message.includes("Insufficient credits")) {
