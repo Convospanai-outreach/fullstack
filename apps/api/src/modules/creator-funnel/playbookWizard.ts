@@ -13,6 +13,7 @@ import { assertAccounts, ContentPostError, deletePost, getStageMix, INSTAGRAM_LI
 import type { PlaybookWizardInput } from "./contentRoutes";
 import { createPlanTrigger, DEFAULT_KEYWORD, deleteBundle, ensurePage, triggerAccount, type BundleRun } from "./playbookBundle";
 import { deleteSequences, ensureSequence, planSequences, sequenceSpecs, type SequenceRun } from "./playbookSequences";
+import { enforceMultilineGuardrails } from "@/lib/ai/agentOutputGuardrails";
 
 // Creator funnel playbook wizard (spec phase 5a). One run turns an offer, an audience, a lead
 // magnet, a tone and a start date into 4 weeks of DRAFT posts spread over the team's stage mix,
@@ -279,14 +280,20 @@ const AI_OPTIONS = {
 } as const;
 
 async function writePost(ai: Writer, ctx: RunContext, index: number, total: number, slot: Slot): Promise<Draft> {
-    const raw = await ai.askAI(buildPostPrompt(ctx, index, total, slot), ctx.teamId, AI_OPTIONS);
+    const prompt = buildPostPrompt(ctx, index, total, slot);
+    const raw = await ai.askAI(prompt, ctx.teamId, AI_OPTIONS);
     const p = draftSchema.parse(JSON.parse(ai.extractJson(raw)));
-    return {
-        facebook: clamp(stripEmDashes(p.facebook.trim()), 3000),
-        instagram: clamp(stripEmDashes(p.instagram.trim()), INSTAGRAM_LIMITS.caption),
-        linkedin: clamp(stripEmDashes(p.linkedin.trim()), 3000),
-        visualBrief: clamp(stripEmDashes(p.visualBrief.trim()), 1000),
+    // JSON replies skip askAI's guardrails, so each text is checked here: a line with a number that isn't in the
+    // prompt (an invented price, statistic or testimonial) is dropped. A post with nothing left fails the run.
+    const grounded = (text: string) => enforceMultilineGuardrails(text, { sourceContext: prompt, strictGrounding: true }).text;
+    const draft = {
+        facebook: clamp(stripEmDashes(grounded(p.facebook).trim()), 3000),
+        instagram: clamp(stripEmDashes(grounded(p.instagram).trim()), INSTAGRAM_LIMITS.caption),
+        linkedin: clamp(stripEmDashes(grounded(p.linkedin).trim()), 3000),
+        visualBrief: clamp(stripEmDashes(grounded(p.visualBrief).trim()), 1000),
     };
+    if (!draft.facebook || !draft.instagram || !draft.linkedin) throw new Error("A post had only claims that are not in the plan inputs.");
+    return draft;
 }
 
 /** Runs the calls PARALLEL_CALLS at a time; the first failure stops new calls and is thrown. */

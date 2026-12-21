@@ -369,6 +369,8 @@ def generate_offline(request: OfflineRequest):
         raise HTTPException(status_code=503, detail="Edge features disabled")
     enforce_text_limit(request.prompt)
     output = local_intelligence.generate_offline(request.prompt)
+    if output is None:
+        raise HTTPException(status_code=503, detail="Offline model is not available")
     capture_event(
         "offline_response_generated",
         {"output_length": len(output)},
@@ -407,6 +409,8 @@ def score_intent(request: ScoreRequest):
         raise HTTPException(status_code=503, detail="Edge features disabled")
     enforce_text_limit(request.text)
     score = local_intelligence.score_intent(request.text)
+    if score is None:
+        raise HTTPException(status_code=503, detail="Offline model is not available")
     posthog_log_logger.info("intent_score_completed", extra={"score": score})
     capture_event("intent_scored", {"score": score})
     return {"score": score}
@@ -450,8 +454,9 @@ def search_golden_records(request: SearchRequest, db: Session = Depends(get_db))
         return {"results": results}
         
     except Exception as e:
+        # An empty list reads as "no matches"; a failed search must not.
         logger.error(f"Search failed: {e}")
-        return {"results": []}
+        raise HTTPException(status_code=503, detail="Search failed")
 
 @app.post("/workflows/save", dependencies=[Depends(require_edge_api_key)])
 def save_workflow(request: WorkflowSaveRequest, db: Session = Depends(get_db)):
@@ -543,23 +548,15 @@ def set_compliance_mode(request: ComplianceModeRequest, db: Session = Depends(ge
 
 @app.post("/execute", dependencies=[Depends(require_edge_api_key)])
 def execute_browser_action(request: ExecuteRequest):
-    """STUB: does not yet drive the Browser Node (Puppeteer). Logs and
-    acknowledges the request only - no browser action is actually performed.
-    See OPEN_ITEMS.md for tracking."""
+    """Not implemented: the Browser Node (Puppeteer) is not wired up, so nothing can be executed.
+    Answers 501 rather than a success the caller would trust. See OPEN_ITEMS.md for tracking."""
     if not EDGE_EXECUTE_ENABLED:
         raise HTTPException(status_code=403, detail="Edge execution is disabled")
 
-    logger.info(f"PHYSICAL ACTUATOR (STUB, NOT WIRED): Would execute {request.action} with {request.payload}")
-    capture_event(
-        "browser_action_stub_acknowledged",
-        {"action": request.action.value},
-    )
-
-    return {
-        "status": "SUCCESS",
-        "message": f"Stub-executed {request.action} (no real browser action performed)",
-        "hardware_ack": str(uuid.uuid4())
-    }
+    # The payload can hold typed text, so only the action is logged.
+    logger.warning("Refused %s: browser actions are not implemented on this node", request.action.value)
+    capture_event("browser_action_not_implemented", {"action": request.action.value})
+    raise HTTPException(status_code=501, detail="Browser actions are not implemented on this node")
 
 if __name__ == "__main__":
     import uvicorn
