@@ -429,7 +429,7 @@ describe("email-worker", () => {
             nothingRecordedAsSent();
         });
 
-        it.each(["GROWTH_CAP", "MAILBOX_REPUTATION_HOLD", "TEAM_SENDING_HOLD"])("hands an approved email back to a person on %s, since a retry would skip it", async (error) => {
+        it.each(["MAILBOX_REPUTATION_HOLD", "TEAM_SENDING_HOLD"])("hands an approved email back to a person on %s, since a retry would skip it", async (error) => {
             (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
             (emailService.sendEmail as any).mockResolvedValue({ success: false, error, preDispatch: true });
 
@@ -465,6 +465,17 @@ describe("email-worker", () => {
             expect(settleMessageApproval).not.toHaveBeenCalled();
             expect(result).toMatchObject({ sent: false });
             nothingRecordedAsSent();
+        });
+
+        it("requeues an approved email refused by the growth cap before sending, instead of stranding it", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (requeueApprovedMessage as any).mockResolvedValue(true);
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "GROWTH_CAP", preDispatch: true });
+
+            const result = await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(requeueApprovedMessage).toHaveBeenCalled();
+            expect(result).toMatchObject({ held: "send_rescheduled" });
         });
 
         it("does not requeue a held (non-throttle) refusal: a hold must not loop forever", async () => {

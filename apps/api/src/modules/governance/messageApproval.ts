@@ -196,6 +196,11 @@ async function holdMessage(input: GateInput, teamId: string, reason: string, reu
         : (await prisma.approvalRequest.findMany({ where: pendingWhere, select: { id: true, payload: true }, take: 20 }))
             .find((row) => readHeld(row.payload)?.body === input.body) ?? null;
     if (pending) {
+        // A flagged draft reusing a routine hold must make that hold flagged, or bulk approve could send it unread.
+        const stored = pending.payload as Record<string, unknown> | null;
+        if (flagged && stored && typeof stored === "object" && stored.flagged !== true) {
+            await prisma.approvalRequest.updateMany({ where: { id: pending.id, status: "PENDING" }, data: { payload: { ...stored, flagged: true } as any } });
+        }
         return { send: false, held: "approval", approvalId: pending.id };
     }
 

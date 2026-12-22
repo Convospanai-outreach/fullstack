@@ -716,7 +716,7 @@ export async function reserveMailboxSend(teamId: string, mailboxId: string, purp
     const now = new Date();
     const { limit: warmupLimit, growthLimited } = await mailboxSendLimit((where) => prisma.email.count({ where }), { ...mailbox, id: mailboxId }, today, mailboxReputationIncidentOpen(mailbox.metadata));
     const sentToday = mailbox.sentTodayDate && mailbox.sentTodayDate >= today ? mailbox.sentToday : 0;
-    if (growthLimited && sentToday >= warmupLimit) return { ok: false as const, reason: "GROWTH_CAP" };
+    if (growthLimited && sentToday >= warmupLimit) return { ok: false as const, code: "DAILY_LIMIT" as const, until: null, reason: "GROWTH_CAP" };
 
     const currentMailbox = {
         id: mailboxId, teamId, status: "CONNECTED", updatedAt: mailbox.updatedAt,

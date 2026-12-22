@@ -181,6 +181,18 @@ describe("gateAiMessage", () => {
         expect(prismaMock.approvalRequest.create).not.toHaveBeenCalled();
     });
 
+    it("marks a reused routine hold as flagged when the new draft is flagged, so bulk approve cannot send it unread", async () => {
+        prismaMock.organizationPolicy.findUnique.mockResolvedValue(null);
+        prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-existing", payload: { body: "old", flagged: false } });
+
+        await gateAiMessage({ ...gateInput, holdForReview: "Check this draft." } as any);
+
+        expect(prismaMock.approvalRequest.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+            where: { id: "appr-existing", status: "PENDING" },
+            data: { payload: expect.objectContaining({ flagged: true }) },
+        }));
+    });
+
     it("blocks the send and flags needs-attention when the lead has no team", async () => {
         const result = await gateAiMessage({ ...gateInput, teamId: undefined });
         expect(result).toEqual({ send: false, held: "needs_attention" });

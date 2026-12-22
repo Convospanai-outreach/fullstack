@@ -2048,7 +2048,7 @@ describe("GoogleMailboxService - Phase 2C leases, recovery, and transactions", (
             isWarmingUp: false, dailyLimit: 200, warmupDay: 4, sentToday: 30, sentTodayDate: today,
             metadata: { reputation: { state: "OPEN" } },
         });
-        await expect(reserveMailboxSend("team-1", "mailbox-1")).resolves.toEqual({ ok: false, reason: "GROWTH_CAP" });
+        await expect(reserveMailboxSend("team-1", "mailbox-1")).resolves.toEqual({ ok: false, code: "DAILY_LIMIT", until: null, reason: "GROWTH_CAP" });
         expect(prisma.connectedMailbox.updateMany).not.toHaveBeenCalled();
     });
 
