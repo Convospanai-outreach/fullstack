@@ -146,6 +146,9 @@ describe("jev", () => {
             expect(request.state).toMatchObject({ prospect: state.prospect, draft: state.draft });
             expect(Object.keys(request.questions)).toEqual(["inventsFact", "readsAsPitch", "hardAsk"]);
             expect(mockSystemOne.mock.calls[0][1]).toEqual({ retry: { maxRetries: 0 } });
+
+            await judgeOutreachDraft(state, "team-1", { timeout: 5000, retry: { maxRetries: 2 } });
+            expect(mockSystemOne.mock.calls[1][1]).toEqual({ timeout: 5000, retry: { maxRetries: 2 } });
         });
 
         it("throws, rather than answering no, when Jev has no key", async () => {

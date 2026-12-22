@@ -377,7 +377,8 @@ export type OutreachDraftJudgment = { inventsFact: number; readsAsPitch: number;
  */
 export async function judgeOutreachDraft(
     state: { prospect: Record<string, string>; draft: { subject?: string; body: string } },
-    teamId: string
+    teamId: string,
+    options: RequestOptions = { retry: { maxRetries: 0 } }
 ): Promise<OutreachDraftJudgment> {
     const answers = await ask(
         "OUTREACH_DRAFT_SCREEN",
@@ -401,7 +402,7 @@ export async function judgeOutreachDraft(
                 false: "It asks nothing, or asks a light question that can be answered in a few words."
             })
         },
-        { retry: { maxRetries: 0 } }
+        options
     );
     return { inventsFact: answers.inventsFact.noul, readsAsPitch: answers.readsAsPitch.noul, hardAsk: answers.hardAsk.noul };
 }

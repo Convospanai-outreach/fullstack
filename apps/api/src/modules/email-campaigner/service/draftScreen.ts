@@ -38,6 +38,14 @@ function codeChecksPass(prospect: Record<string, string | undefined>, draft: Scr
     return enforceMultilineGuardrails(draft.body, options).issues.length === 0 && enforceMultilineGuardrails(subject, options).issues.length === 0;
 }
 
+// Asks Jev about a draft. Throws when it can't answer: no key, error, timeout.
+export async function judgeDraft(prospect: Record<string, string | undefined>, draft: ScreenDraft, teamId: string, options?: Parameters<typeof judgeOutreachDraft>[2]) {
+    const facts = Object.fromEntries(Object.entries(prospect).filter(([, v]) => typeof v === "string" && v.trim()) as [string, string][]);
+    // Masked as one document so the same value gets the same token in the facts and the draft.
+    const masked = await SovereignFirewall.mask(JSON.stringify({ prospect: facts, draft: draft.subject === undefined ? { body: draft.body } : { subject: draft.subject, body: draft.body } }), "GLOBAL", { alwaysMask: true, teamId });
+    return judgeOutreachDraft(JSON.parse(masked.safeContext), teamId, options);
+}
+
 // True only when the draft is judged clean. Never throws.
 export async function screenDraft(
     prospect: Record<string, string | undefined>,
@@ -46,11 +54,7 @@ export async function screenDraft(
 ): Promise<boolean> {
     if (!codeChecksPass(prospect, draft)) return false;
     try {
-        const facts = Object.fromEntries(Object.entries(prospect).filter(([, v]) => typeof v === "string" && v.trim()) as [string, string][]);
-        // Masked as one document so the same value gets the same token in the facts and the draft.
-        const masked = await SovereignFirewall.mask(JSON.stringify({ prospect: facts, draft: draft.subject === undefined ? { body: draft.body } : { subject: draft.subject, body: draft.body } }), "GLOBAL", { alwaysMask: true, teamId });
-        const state = JSON.parse(masked.safeContext);
-        const judgment = await judgeOutreachDraft(state, teamId);
+        const judgment = await judgeDraft(prospect, draft, teamId);
         return Math.max(judgment.inventsFact, judgment.readsAsPitch, judgment.hardAsk) <= NOUL_NO;
     } catch (error) {
         console.warn("[Screen] Jev could not screen the draft; the critic will run", { error: error instanceof Error ? error.message : String(error) });

@@ -67,7 +67,7 @@ describe("PUT /settings/governance", () => {
         expect(mockPrisma.organizationPolicy.update.mock.calls[1]![0].data).toEqual({});
     });
 
-    it.each(["requiresLeadCheck", "usesStageRules"])("switches %s for the signed-in workspace only, records who did it, and accepts only true or false", async (field) => {
+    it.each(["requiresLeadCheck", "usesStageRules", "checksMessages"])("switches %s for the signed-in workspace only, records who did it, and accepts only true or false", async (field) => {
         const put = (value: unknown) => PUT(new Request("http://localhost/settings/governance", { method: "PUT", body: JSON.stringify({ [field]: value, organizationId: "team-b" }) }));
         await put(true);
         expect(mockPrisma.organizationPolicy.update.mock.calls[0]![0]).toEqual({ where: { organizationId: "team-a" }, data: { [field]: true } });

@@ -76,6 +76,18 @@ describe("reviewLegacyDraft", () => {
         expect(await reviewLegacyDraft(lead, null, draft, "team")).toMatchObject({ draft, critique: "unreviewed" });
     });
 
+    it("when the critic must read it: no screen, and a second try when the first answer cannot be used or the call fails", async () => {
+        mockScreenOn.mockReturnValue(true);
+        mockAskAI.mockRejectedValueOnce(new Error("provider down")).mockResolvedValueOnce(JSON.stringify({ status: "PASS", critique: "ok" }));
+        expect(await reviewLegacyDraft(lead, null, draft, "team", true)).toMatchObject({ critique: "passed" });
+        expect(mockScreen).not.toHaveBeenCalled();
+        mockScreenOn.mockReturnValue(false);
+
+        mockAskAI.mockReset().mockResolvedValue("not json");
+        expect(await reviewLegacyDraft(lead, null, draft, "team", true)).toMatchObject({ draft, critique: "unreviewed" });
+        expect(mockAskAI).toHaveBeenCalledTimes(2);
+    });
+
     it("does not let a rewrite introduce a number the draft and the lead facts lack", async () => {
         mockAskAI.mockResolvedValue(JSON.stringify({ status: "FAIL", critique: "x", correction: { subject: "S", body: "We lifted revenue 87% for peers." } }));
         const out = await reviewLegacyDraft(lead, null, draft, "team");

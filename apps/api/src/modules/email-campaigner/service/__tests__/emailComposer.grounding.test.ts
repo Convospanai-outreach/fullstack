@@ -8,7 +8,8 @@ vi.mock("../rubricCritic", async (importOriginal) => ({
     loadCriticRubric: vi.fn().mockReturnValue(null),
 }));
 
-import { composeNodeA, findUngroundedClaims, type NodeAInput } from "../emailComposer";
+import { composeNodeA, type NodeAInput } from "../emailComposer";
+import { findUngroundedClaims } from "../groundedClaims";
 
 const input: NodeAInput = {
     prospect_name: "Jane Doe", prospect_title: "VP Sales", prospect_company: "Acme Corp",

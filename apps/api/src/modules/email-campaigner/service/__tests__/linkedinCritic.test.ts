@@ -53,6 +53,18 @@ describe("reviewLinkedinDraft with the Jev screen", () => {
         expect(mockScreen).toHaveBeenCalledWith({ profile: context }, { body: text }, "team");
     });
 
+    it("runs the critic anyway when it must read every message, and asks again when an answer cannot be used", async () => {
+        mockScreen.mockResolvedValue(true);
+        mockAskAI.mockResolvedValueOnce("not json");
+        verdict({ status: "PASS", critique: "ok" });
+        expect(await reviewLinkedinDraft("connect", context, text, "team", true)).toEqual({ text, critique: "passed" });
+        expect(mockScreen).not.toHaveBeenCalled();
+
+        mockAskAI.mockReset().mockRejectedValue(new Error("down"));
+        expect(await reviewLinkedinDraft("connect", context, text, "team", true)).toEqual({ text, critique: "unreviewed" });
+        expect(mockAskAI).toHaveBeenCalledTimes(2);
+    });
+
     it("runs the critic when the screen is not sure", async () => {
         mockScreen.mockResolvedValueOnce(false);
         verdict({ status: "PASS", critique: "ok" });

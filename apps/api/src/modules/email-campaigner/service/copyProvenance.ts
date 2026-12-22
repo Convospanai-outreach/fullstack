@@ -8,6 +8,21 @@ import { promptRef } from "@/lib/promptRegistry";
 // thresholds change.
 export const JEV_SCREEN_REF = "jev.screen@v1";
 
+export type CheckReason = "MADE_UP_NUMBER" | "PLACEHOLDER" | "LENGTH" | "NO_EDITOR" | "INVENTS_FACT" | "READS_AS_PITCH" | "ASKS_TOO_MUCH" | "NO_ANSWER";
+
+// What the last check said about the text as written (messageCheck.ts). The verdict is saved whether or not the
+// team lets it hold messages (OrganizationPolicy.checksMessages).
+export interface MessageCheck {
+    v: 1;
+    // NO_ANSWER: nothing was wrong as far as we could see, but Jev did not answer.
+    verdict: "SEND" | "HOLD" | "NO_ANSWER";
+    reasons: CheckReason[];
+    // Percentages from Jev; missing when it did not answer.
+    sure?: { inventsFact: number; readsAsPitch: number; hardAsk: number };
+    // A person approved the message after the check.
+    approved?: true;
+}
+
 export interface CopyProvenance {
     v: 1;
     // "A" is the composer; "legacy" is the older single-prompt email draft path; "linkedin" is a LinkedIn
@@ -20,6 +35,7 @@ export interface CopyProvenance {
     // passed: the critic accepted it. corrected: the critic's rewrite was used. unreviewed: no usable verdict.
     // screened: Jev judged it clean and the critic call was skipped (draftScreen.ts).
     critique: "passed" | "corrected" | "unreviewed" | "screened";
+    check?: MessageCheck;
 }
 
 export function buildProvenance(input: {

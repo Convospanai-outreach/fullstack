@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { MessageCheckReport, REPORT_URL } from "./MessageCheckReport";
 import { PREVIEW_URL, StageRulesPreview } from "./StageRulesPreview";
 
 export default function GovernancePage() {
@@ -66,6 +67,7 @@ export default function GovernancePage() {
             if (res.ok) {
                 setChanges({});
                 if ("usesStageRules" in changes) void mutate(PREVIEW_URL);
+                if ("checksMessages" in changes) void mutate(REPORT_URL);
                 toast.success("Governance policy updated successfully");
             } else {
                 const data = await res.json();
@@ -235,6 +237,24 @@ export default function GovernancePage() {
                             onChange={(val) => handleUpdate("requiresLeadCheck", val)}
                         />
                     </div>
+
+                    <div className="flex items-center justify-between p-4 bg-success/20 rounded-xl border border-success/10">
+                        <div className="flex items-center gap-4">
+                            <div className="bg-success/10 p-2 rounded-lg text-success">
+                                <ClipboardCheck className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-foreground font-medium">Check every AI message before it goes out</div>
+                                <div className="text-xs text-muted-foreground">An AI editor reads every AI-written email and LinkedIn message and may rewrite it once. A second AI check then looks at the final text for made-up facts, sales pitch and big asks. A message that fails, or that can not be checked, waits in Approvals. Uses one more AI call for each launch email, bulk email and LinkedIn message. Off by default: messages are checked, but none are held.</div>
+                            </div>
+                        </div>
+                        <Toggle
+                            label="Check every AI message before it goes out"
+                            checked={policy.checksMessages === true}
+                            onChange={(val) => handleUpdate("checksMessages", val)}
+                        />
+                    </div>
+                    <MessageCheckReport />
 
                     <div className="flex items-center justify-between p-4 bg-success/20 rounded-xl border border-success/10">
                         <div className="flex items-center gap-4">

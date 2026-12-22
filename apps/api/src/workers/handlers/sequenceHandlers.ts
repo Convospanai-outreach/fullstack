@@ -11,6 +11,7 @@ import { buildFollowUpPrompt } from "@/lib/ai/linkedinDraftPrompt";
 import { loadLeadConversation } from "@/lib/ai/leadConversation";
 import { fitLinkedinText } from "@/lib/ai/linkedinLength";
 import { linkedinCriticEnabled, reviewLinkedinDraft } from "@/modules/email-campaigner/service/linkedinCritic";
+import { hasPlaceholder, holdReason, leadFacts, messageChecksOn, nodeAFacts, type Facts } from "@/modules/email-campaigner/service/messageCheck";
 import { emailService } from "@/modules/email-campaigner";
 import { planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 import { isBlockedOnChannel, optedOutStatuses } from "@/lib/leadOptOut";
@@ -76,7 +77,7 @@ export async function handleSequenceAction(payload: JobPayload) {
     // outcome can be written back to it.
     const approvedMessageId = typeof payload["approvedMessageId"] === "string" ? payload["approvedMessageId"] : undefined;
     let approvedClaim: { id: string; teamId: string } | undefined;
-    const savedDraft = payload["savedDraft"] as { subject?: string; body?: string; copyProvenance?: CopyProvenance } | undefined;
+    const savedDraft = payload["savedDraft"] as { subject?: string; body?: string; copyProvenance?: CopyProvenance; facts?: Facts } | undefined;
     // The LinkedIn text this run sent, kept so it can be recorded once the send succeeds.
     let linkedinSent: { content: string; provenance?: CopyProvenance } | undefined;
 
@@ -109,7 +110,7 @@ export async function handleSequenceAction(payload: JobPayload) {
             // Generate smart message based on lead context
             const connectLead = leadId ? await prisma.lead.findUnique({
                 where: { id: leadId },
-                select: { enrichedData: true, teamId: true, status: true, campaign: { select: { teamId: true, ownerId: true } } }
+                select: { enrichedData: true, jobTitle: true, company: true, location: true, teamId: true, status: true, campaign: { select: { teamId: true, ownerId: true } } }
             }) : null;
             // The step may have waited in the queue since the person opted out.
             if (connectLead && isBlockedOnChannel(connectLead.status, "SOCIAL")) return { ok: false, skipped: "do_not_contact" };
@@ -141,8 +142,9 @@ export async function handleSequenceAction(payload: JobPayload) {
                 let connectProvenance = linkedinProvenance("connect");
                 // Trimmed before the critic too, so a "passed" review covers the text that is sent.
                 message = fitLinkedinText(message, "connect");
-                if (linkedinCriticEnabled()) {
-                    const review = await reviewLinkedinDraft("connect", connectContext, message, connectTeamId || "");
+                const connectChecksOn = await messageChecksOn(connectTeamId || "");
+                if (connectChecksOn || linkedinCriticEnabled()) {
+                    const review = await reviewLinkedinDraft("connect", connectContext, message, connectTeamId || "", connectChecksOn);
                     message = review.text;
                     connectProvenance = linkedinProvenance("connect", review);
                 }
@@ -150,9 +152,10 @@ export async function handleSequenceAction(payload: JobPayload) {
                 const gate = await gateAiMessage({
                     teamId: connectTeamId, leadId, channel: "CONNECT", jobType: "SEQUENCE_ACTION", jobPayload: payload,
                     body: message, requesterHint: connectLead?.campaign?.ownerId, copyProvenance: connectProvenance,
+                    check: { prospect: leadFacts(connectLead ?? {}), given: connectContext },
                 });
                 if (!gate.send) return { ok: false, held: gate.held };
-                linkedinSent = { content: message, provenance: connectProvenance };
+                linkedinSent = { content: message, provenance: gate.copyProvenance ?? connectProvenance };
             }
 
             if (await optedOutBeforeSend(leadId, approvedClaim)) return { ok: false, skipped: "do_not_contact" };
@@ -168,7 +171,7 @@ export async function handleSequenceAction(payload: JobPayload) {
             // Follow up message - Personalized via lead context
             const followUpLead = leadId ? await prisma.lead.findUnique({
                 where: { id: leadId },
-                select: { enrichedData: true, teamId: true, status: true, campaign: { select: { teamId: true, ownerId: true } } }
+                select: { enrichedData: true, jobTitle: true, company: true, location: true, teamId: true, status: true, campaign: { select: { teamId: true, ownerId: true } } }
             }) : null;
             if (followUpLead && isBlockedOnChannel(followUpLead.status, "SOCIAL")) return { ok: false, skipped: "do_not_contact" };
             const followUpLeadTeamId = followUpLead?.teamId ?? followUpLead?.campaign?.teamId;
@@ -200,8 +203,11 @@ export async function handleSequenceAction(payload: JobPayload) {
                 let followUpProvenance = linkedinProvenance("followUp");
                 // Trimmed before the critic too, so a "passed" review covers the text that is sent.
                 followUpMessage = fitLinkedinText(followUpMessage, "followUp");
-                if (linkedinCriticEnabled()) {
-                    const review = await reviewLinkedinDraft("followUp", followUpContext, followUpMessage, followUpTeamId || "");
+                // What the writer was given: the earlier messages first, because a long profile is clipped for the critic.
+                const followUpGiven = [followUpHistory, followUpContext].filter(Boolean).join("\n");
+                const followUpChecksOn = await messageChecksOn(followUpTeamId || "");
+                if (followUpChecksOn || linkedinCriticEnabled()) {
+                    const review = await reviewLinkedinDraft("followUp", followUpGiven, followUpMessage, followUpTeamId || "", followUpChecksOn);
                     followUpMessage = review.text;
                     followUpProvenance = linkedinProvenance("followUp", review);
                 }
@@ -209,9 +215,10 @@ export async function handleSequenceAction(payload: JobPayload) {
                 const gate = await gateAiMessage({
                     teamId: followUpTeamId, leadId, channel: "MESSAGE", jobType: "SEQUENCE_ACTION", jobPayload: payload,
                     body: followUpMessage, requesterHint: followUpLead?.campaign?.ownerId, copyProvenance: followUpProvenance,
+                    check: { prospect: { ...leadFacts(followUpLead ?? {}), conversation: followUpHistory }, given: followUpGiven },
                 });
                 if (!gate.send) return { ok: false, held: gate.held };
-                linkedinSent = { content: followUpMessage, provenance: followUpProvenance };
+                linkedinSent = { content: followUpMessage, provenance: gate.copyProvenance ?? followUpProvenance };
             }
 
             if (await optedOutBeforeSend(leadId, approvedClaim)) return { ok: false, skipped: "do_not_contact" };
@@ -254,19 +261,16 @@ export async function handleSequenceAction(payload: JobPayload) {
                 let sentVariantId: string | undefined;
                 // Set only for copy the AI wrote; an operator's variant text carries none.
                 let copyProvenance: CopyProvenance | undefined;
+                // What that copy was written from, for the check; kept with a draft that has to wait.
+                let facts = savedDraft?.facts;
                 const emailApprovalTeamId = emailLeadTeamId || campaign.teamId || undefined;
 
                 const variant = variantId
                     ? await prisma.campaignVariant.findFirst({ where: { id: variantId, campaignId: campaign.id } })
                     : null;
+                sentVariantId = variant?.id;
 
-                if (variant) {
-                    // The selected A/B variant's own template IS the drafted content -
-                    // composeNodeA would silently overwrite the operator's chosen copy.
-                    emailSubject = variant.subject;
-                    emailBody = variant.body;
-                    sentVariantId = variant.id;
-                } else if (approvedMessageId) {
+                if (approvedMessageId) {
                     // A person approved this exact text; send it as approved, once.
                     const approved = await resolveApprovedMessage(approvedMessageId, emailApprovalTeamId || "");
                     if (approved.state !== "ready" || !approved.subject) return { ok: false, skipped: approved.state };
@@ -274,17 +278,32 @@ export async function handleSequenceAction(payload: JobPayload) {
                     emailSubject = approved.subject;
                     emailBody = approved.body;
                     copyProvenance = approved.copyProvenance;
+                } else if (variant) {
+                    // The selected A/B variant's own template IS the drafted content -
+                    // composeNodeA would silently overwrite the operator's chosen copy.
+                    emailSubject = variant.subject;
+                    emailBody = variant.body;
+                    // A person wrote it, so the AI checks do not apply; versions are sent as written, so a placeholder would show.
+                    if (hasPlaceholder(`${emailSubject}\n${emailBody}`) && await messageChecksOn(emailApprovalTeamId || "")) {
+                        const gate = await gateAiMessage({
+                            teamId: emailApprovalTeamId, leadId, channel: "EMAIL", jobType: "SEQUENCE_ACTION", jobPayload: payload,
+                            subject: emailSubject, body: emailBody, requesterHint: campaign.ownerId,
+                            holdForReview: `Held before sending: ${holdReason({ v: 1, verdict: "HOLD", reasons: ["PLACEHOLDER"] })}`,
+                        });
+                        if (!gate.send) return { ok: false, held: gate.held };
+                    }
                 } else if (savedDraft?.subject && savedDraft.body) {
                     // Written by an earlier attempt that had to wait to send. Gated again: approval may be on by now.
                     const gate = await gateAiMessage({
                         teamId: emailApprovalTeamId, leadId, channel: "EMAIL", jobType: "SEQUENCE_ACTION", jobPayload: payload,
                         subject: savedDraft.subject, body: savedDraft.body, requesterHint: campaign.ownerId,
                         ...(savedDraft.copyProvenance ? { copyProvenance: savedDraft.copyProvenance } : {}),
+                        check: { prospect: { ...leadFacts(lead), ...facts } },
                     });
                     if (!gate.send) return { ok: false, held: gate.held };
                     emailSubject = savedDraft.subject;
                     emailBody = savedDraft.body;
-                    copyProvenance = savedDraft.copyProvenance;
+                    copyProvenance = gate.copyProvenance ?? savedDraft.copyProvenance;
                 } else {
                     const style = resolveEmailStyle(campaign);
                     // 1. Prepare Node A Input
@@ -312,12 +331,13 @@ export async function handleSequenceAction(payload: JobPayload) {
                     };
 
                     // 2. Compose via Autonomous Knowledge Engine
-                    const compose = (input: NodeAInput) => generateWithRetry(() => composeNodeA(
-                        input,
-                        campaign.teamId || "",
-                        campaign.id,
-                        lead.id
-                    ));
+                    const checksOn = await messageChecksOn(emailApprovalTeamId || "");
+                    // The input the draft was written from: research changes it, and the composer adds to it.
+                    let written: NodeAInput = nodeAInput;
+                    const compose = (input: NodeAInput) => {
+                        written = input;
+                        return generateWithRetry(() => composeNodeA(input, campaign.teamId || "", campaign.id, lead.id, checksOn));
+                    };
                     // Optional company research (campaign switch + COMPANY_RESEARCH=on); null means off.
                     const researched = await composeWithResearch({ campaign, lead, teamId: emailApprovalTeamId || "", input: nodeAInput, compose });
                     if (researched?.hold) {
@@ -331,18 +351,20 @@ export async function handleSequenceAction(payload: JobPayload) {
                         return { ok: false, held: "needs_attention" };
                     }
 
+                    facts = nodeAFacts(written);
                     const gate = await gateAiMessage({
                         teamId: emailApprovalTeamId, leadId, channel: "EMAIL", jobType: "SEQUENCE_ACTION", jobPayload: payload,
                         subject: draft.subject, body: draft.body, requesterHint: campaign.ownerId,
                         protectedTexts: [buildNodeASystemPrompt(nodeAInput)],
                         ...(draft.ungrounded?.length ? { holdForReview: "AI-written email states a number, link or address that is not in the lead or campaign data. Check it before sending." } : {}),
                         ...(draft.provenance ? { copyProvenance: draft.provenance } : {}),
+                        check: { prospect: { ...leadFacts(lead), ...facts }, given: written },
                     });
                     if (!gate.send) return { ok: false, held: gate.held };
 
                     emailSubject = draft.subject;
                     emailBody = draft.body;
-                    copyProvenance = draft.provenance;
+                    copyProvenance = gate.copyProvenance ?? draft.provenance;
                 }
 
                 result = await emailService.sendEmail(lead.email, emailSubject, emailBody, {
@@ -356,7 +378,7 @@ export async function handleSequenceAction(payload: JobPayload) {
 
                 // No postal address yet (team flag on): wait and retry instead of failing. An approved message
                 // stays with its approval (NEEDS_ATTENTION below) because a retry would skip the claimed approval.
-                if ((result as any)?.error === "POSTAL_ADDRESS_NOT_SET" && !approvedClaim) return { deferredSendingReason: "POSTAL_ADDRESS_NOT_SET", deferPayload: { ...payload, savedDraft: sentVariantId ? undefined : { subject: emailSubject, body: emailBody, copyProvenance } } };
+                if ((result as any)?.error === "POSTAL_ADDRESS_NOT_SET" && !approvedClaim) return { deferredSendingReason: "POSTAL_ADDRESS_NOT_SET", deferPayload: { ...payload, savedDraft: sentVariantId ? undefined : { subject: emailSubject, body: emailBody, copyProvenance, facts } } };
 
                 // Refused: wait and send later, or ask a person. An approved message stays with its approval
                 // (NEEDS_ATTENTION below).
@@ -364,7 +386,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                     const refused = result as { error?: string; retryAt?: Date };
                     const plan = planRefusedSend(refused.error, refused.retryAt);
                     if (plan.kind === "wait") {
-                        return { deferredSendingReason: "SEND_WAIT", deferUntil: plan.until, deferPayload: { ...payload, savedDraft: sentVariantId ? undefined : { subject: emailSubject, body: emailBody, copyProvenance } } };
+                        return { deferredSendingReason: "SEND_WAIT", deferUntil: plan.until, deferPayload: { ...payload, savedDraft: sentVariantId ? undefined : { subject: emailSubject, body: emailBody, copyProvenance, facts } } };
                     }
                     if (plan.kind === "review") {
                         await flagNeedsAttention({ teamId: emailApprovalTeamId, leadId, channel: "EMAIL", reason: `The email was not confirmed as sent (${refused.error}). Check before sending it again.`, requesterHint: campaign.ownerId, job: { jobType: "SEQUENCE_ACTION", jobPayload: payload } });

@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockAskAI, mockGetMemories, mockLoadRubric } = vi.hoisted(() => ({
+const { mockAskAI, mockGetMemories, mockLoadRubric, mockScreen, mockBrief } = vi.hoisted(() => ({
+    mockScreen: vi.fn(),
+    mockBrief: vi.fn(),
     mockAskAI: vi.fn(),
     mockGetMemories: vi.fn().mockResolvedValue([]),
     mockLoadRubric: vi.fn(),
@@ -12,6 +14,9 @@ vi.mock("@/lib/aiService", () => ({
 vi.mock("@/modules/learning/learningService", () => ({
     LearningService: { getMemories: mockGetMemories },
 }));
+
+vi.mock("../draftScreen", () => ({ jevScreenEnabled: () => process.env["JEV_SCREEN"] === "on", screenDraft: mockScreen }));
+vi.mock("../copyBrief", () => ({ briefEnabled: () => true, loadCampaignBrief: mockBrief }));
 
 // The rubric is read from a private folder; the tests hand the composers a placeholder one.
 vi.mock("../rubricCritic", async (importOriginal) => ({
@@ -70,6 +75,7 @@ beforeEach(() => {
     mockAskAI.mockReset();
     mockGetMemories.mockResolvedValue([]);
     mockLoadRubric.mockReturnValue(null);
+    mockBrief.mockResolvedValue("");
 });
 
 describe("composeNodeA critique", () => {
@@ -110,6 +116,58 @@ describe("composeNodeA critique", () => {
         expect(out.unreviewed).toBe(true);
         expect(out.subject).toBe("Draft subject");
         warn.mockRestore();
+    });
+});
+
+describe("composeNodeA when the critic must read every email", () => {
+    const mustReview = () => composeNodeA({ ...inputA }, "team-1", undefined, undefined, true);
+    beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => {}));
+    afterEach(() => { delete process.env["JEV_SCREEN"]; });
+
+    it("does not let the screen skip the critic", async () => {
+        process.env["JEV_SCREEN"] = "on";
+        mockScreen.mockResolvedValue(true);
+        critic(JSON.stringify({ status: "PASS" }), draftA);
+        expect((await mustReview()).provenance?.critique).toBe("passed");
+        expect(mockScreen).not.toHaveBeenCalled();
+    });
+
+    it("asks the critic a second time when its answer cannot be used", async () => {
+        critic("not json", draftA);
+        mockAskAI.mockResolvedValueOnce(JSON.stringify({ status: "PASS" }));
+        const out = await mustReview();
+        expect(out.provenance?.critique).toBe("passed");
+        expect(out.unreviewed).toBeUndefined();
+        expect(mockAskAI).toHaveBeenCalledTimes(3);
+    });
+
+    it("asks only twice, and says so when nobody read it", async () => {
+        critic("not json", draftA);
+        mockAskAI.mockResolvedValue("still not json");
+        expect((await mustReview()).provenance?.critique).toBe("unreviewed");
+        expect(mockAskAI).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe("composeNodeA with a brief from company research", () => {
+    const brief = "## RESEARCHED ANGLE\nFresh fact: new plant in Pune";
+
+    it("shows it to the writer and to the critic", async () => {
+        critic(JSON.stringify({ status: "PASS" }), draftA);
+        await composeNodeA({ ...inputA, campaign_brief: brief }, "team-1");
+        expect(mockAskAI.mock.calls[0]![0]).toContain("new plant in Pune");
+        expect(mockAskAI.mock.calls[1]![0]).toContain("RESEARCH:");
+        expect(mockAskAI.mock.calls[1]![0]).toContain("new plant in Pune");
+    });
+
+    it("adds the campaign's own brief once, also when the same input is written from again", async () => {
+        mockBrief.mockResolvedValue("Promise: fewer lost calls");
+        const input = { ...inputA, campaign_brief: brief };
+        critic(JSON.stringify({ status: "PASS" }), draftA);
+        await composeNodeA(input, "team-1", "campaign-1");
+        critic(JSON.stringify({ status: "PASS" }), draftA);
+        await composeNodeA(input, "team-1", "campaign-1");
+        expect(input.campaign_brief).toBe(`${brief}\n\nPromise: fewer lost calls`);
     });
 });
 

@@ -1260,13 +1260,14 @@ export class AIService {
         }
     }
 
-    async generateEmailDraft(lead: any, icp: any, teamId?: string): Promise<{ subject: string; body: string }> {
+    // knowledge: the buyer signals to write from, when the caller has already read them.
+    async generateEmailDraft(lead: any, icp: any, teamId?: string, knowledge?: string): Promise<{ subject: string; body: string }> {
         // Dynamic import (not a static one) deliberately: vectorStore.ts imports this same
         // aiService module, so a static import of KnowledgeOrchestrator here would create an
         // aiService -> knowledgeOrchestrator -> vectorStore -> aiService cycle. Deferring to
         // call time resolves both modules after they've finished initializing.
-        let knowledgeContext = "";
-        try {
+        let knowledgeContext = knowledge ?? "";
+        if (knowledge === undefined) try {
             const { KnowledgeOrchestrator } = await import("@/modules/knowledge/services/knowledgeOrchestrator");
             knowledgeContext = await new KnowledgeOrchestrator().getCampaignContext(lead?.campaignId || "", lead?.id || "");
         } catch {
