@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { mockPrisma } = vi.hoisted(() => ({
     mockPrisma: {
         $executeRaw: vi.fn(),
+        lead: { findMany: vi.fn().mockResolvedValue([]) },
         iCP: {
             findFirst: vi.fn(),
             updateMany: vi.fn(),
@@ -38,6 +39,19 @@ describe("icpService - cross-tenant scoping (OPEN-227)", () => {
 
             expect(result).toBeNull();
             expect(mockPrisma.iCP.findFirst).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ["keeps the ticked must-haves when the save does not name them", { role: "CFO" }, { role: "CFO", mustHaves: ["industry"] }],
+            ["takes the must-haves the save names, an empty list too", { role: "CFO", mustHaves: [] }, { role: "CFO", mustHaves: [] }],
+        ])("%s", async (_name, criteria, stored) => {
+            mockPrisma.iCP.updateMany.mockResolvedValue({ count: 1 });
+            mockPrisma.iCP.findFirst.mockResolvedValue({ id: "icp-1", teamId: "team-a", criteria: { role: "CEO", mustHaves: ["industry"] } });
+
+            await icpService.update("team-a", "icp-1", { criteria });
+
+            expect(mockPrisma.iCP.findFirst).toHaveBeenCalledWith({ where: { id: "icp-1", teamId: "team-a" } });
+            expect(mockPrisma.iCP.updateMany.mock.calls[0]![0].data).toEqual({ criteria: stored });
         });
     });
 

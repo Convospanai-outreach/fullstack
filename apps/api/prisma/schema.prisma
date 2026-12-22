@@ -670,6 +670,9 @@ model ICP {
   name        String
   description String?
   criteria    Json
+  // Lead check labels a person decided for later leads too: { [label]: { decision: "PASS" | "REJECT", byId, at } }.
+  // Never in a prompt. Written without touching updatedAt: a new updatedAt sends the whole audience back to be checked.
+  leadDecisions Json   @default("{}")
   status      String   @default("active")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -685,7 +688,8 @@ model ICP {
 }
 
 // Is this lead the right person for this audience? One row per lead and audience, written by the sweep in
-// apps/api/src/modules/lead-check. Test run: nothing reads it to block a send.
+// apps/api/src/modules/lead-check. With OrganizationPolicy.requiresLeadCheck on, a first message waits until the lead is
+// Pass (leadGate.ts there).
 model LeadCheck {
   id            String    @id @default(uuid())
   teamId        String
@@ -703,6 +707,10 @@ model LeadCheck {
   leadUpdatedAt DateTime
   icpUpdatedAt  DateTime
   waitingSince  DateTime? // when Jev was first asked without an answer; null unless WAITING
+  decision      String? // PASS | REJECT: a person decided. Wins over the verdict
+  decidedLabel  String? // the label a whole group was decided for: the decision counts only while the lead still has it. Null when a person decided this one lead
+  decidedById   String?
+  decidedAt     DateTime?
   checkedAt     DateTime
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -2704,6 +2712,7 @@ model OrganizationPolicy {
   requiresApprovalForCampaign Boolean @default(false)
   requiresMessageApproval     Boolean @default(true) // AI-written outreach is held for approval before it is sent; teams may opt out
   requiresWhatsAppApproval    Boolean @default(false) // Manual WhatsApp sends and Inbox replies wait for approval before they go out; off by default
+  requiresLeadCheck           Boolean @default(false) // A lead that is not Pass in the lead check gets no first message until a person says yes; off by default
   mcpShareLeadDetails         Boolean @default(false) // Connected AI apps (MCP) get real lead details and message text; hidden unless an admin allows it
   aiMaskingPurchased          Boolean @default(false) // Paid add-on, granted from the superadmin panel: the team may switch masking on
   edgeNodePurchased           Boolean @default(false) // Paid add-on, granted from the superadmin panel: the team may connect its own edge node

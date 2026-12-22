@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLeadRules } from "../../../../../packages/db/leadCheck";
+import { checkLeadRules, namesTitle, namesValue } from "../../../../../packages/db/leadCheck";
 
 // Role 15, geography 10, industry 15, employees 10, revenue 10 (FIT_DIMENSIONS weights).
 const audience = { buyerTitles: ["Facility Head"], geographies: ["India"] };
@@ -103,5 +103,25 @@ describe("checkLeadRules", () => {
     it("clips a very long title in the label and never throws on odd criteria", () => {
         expect(check(audience, { ...right, jobTitle: `Software Engineer ${"x".repeat(500)}` }).label.length).toBeLessThan(120);
         for (const odd of [null, undefined, "text", 4, [], { buyerTitles: 5, mustHaves: "role" }]) expect(checkLeadRules(odd, right).verdict).toBe("NOT_READY");
+    });
+});
+
+describe("namesValue", () => {
+    it("is true for a label that quotes the title or place, so a decision on it can stand for later leads", () => {
+        expect(namesValue(check(audience, { ...right, jobTitle: "Sr. Manager" }).label)).toBe(true);
+        expect(namesValue(check(audience, { ...right, jobTitle: `Software Engineer ${"x".repeat(500)}` }).label)).toBe(true);
+        expect(namesValue('Jev: this title has no say in buying: "Intern"')).toBe(true);
+    });
+
+    it("is false for a label that covers all kinds of leads", () => {
+        for (const label of ["Too little known about the lead", "No job title", "Fit score 40 to 69", "Wrong company size", "Jev: may be a seller, supplier or competitor", ""]) expect(namesValue(label)).toBe(false);
+    });
+});
+
+describe("namesTitle", () => {
+    it("says whether the audience names a job title, the buyer's or the budget owner's", () => {
+        expect(namesTitle(audience)).toBe(true);
+        expect(namesTitle({ budgetOwners: ["CFO"] })).toBe(true);
+        for (const criteria of [{ industries: ["SaaS"] }, { buyerTitles: [] }, {}, null, undefined]) expect(namesTitle(criteria)).toBe(false);
     });
 });

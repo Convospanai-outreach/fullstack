@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { db, judgeLeadFit } = vi.hoisted(() => ({
+const { db, judgeLeadFit, wakeHeldWork } = vi.hoisted(() => ({
     db: { $queryRaw: vi.fn(), leadCheck: { upsert: vi.fn(), updateMany: vi.fn() } },
     judgeLeadFit: vi.fn(),
+    wakeHeldWork: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
+vi.mock("./leadGate", () => ({ wakeHeldWork }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/ai/jev", () => ({ NOUL_YES: 0.7, judgeLeadFit }));
 
@@ -25,7 +27,7 @@ const row = (over: Record<string, unknown> = {}) => ({
     verdict: null, inputKey: null, waitingSince: null,
     ...over,
 });
-const due = (...rows: Record<string, unknown>[]) => db.$queryRaw.mockResolvedValue(rows);
+const due = (...rows: Record<string, unknown>[]) => db.$queryRaw.mockReset().mockResolvedValueOnce(rows).mockResolvedValue([]);
 const saved = (n = 0) => db.leadCheck.upsert.mock.calls[n]![0].create;
 
 /** The row as stored after a first sweep, to be swept again. */
@@ -140,6 +142,28 @@ describe("runLeadChecks", () => {
         due(row());
         await runLeadChecks(now);
         expect(saved().inputKey).toMatch(new RegExp(`^${LEAD_CHECK_VERSION}:offer-1:[0-9a-f]{64}$`));
+    });
+
+    it("makes the held messages of a lead due once it is Pass, and leaves those of other leads", async () => {
+        due(row(), row({ leadId: "lead-2", jobTitle: "Software Engineer" }), row({ leadId: "lead-3", jobTitle: null }));
+        await runLeadChecks(now);
+        expect(wakeHeldWork).toHaveBeenCalledExactlyOnceWith(["lead-1"]);
+    });
+
+    it("does the same for a lead whose label a person said yes to before, not for one they said no to", async () => {
+        due(row({ jobTitle: "Sr. Manager" }), row({ leadId: "lead-2", jobTitle: "Software Engineer" }));
+        db.$queryRaw.mockResolvedValueOnce([{ leadId: "lead-1", decision: "PASS" }, { leadId: "lead-2", decision: "REJECT" }]);
+        await runLeadChecks(now);
+        expect(db.$queryRaw.mock.calls[1]![0].values).toContainEqual(["lead-1", "lead-2"]);
+        expect(wakeHeldWork).toHaveBeenCalledExactlyOnceWith(["lead-1"]);
+    });
+
+    it("never writes a decision when it saves a verdict, so it cannot wipe one made meanwhile", async () => {
+        due(row());
+        await runLeadChecks(now);
+        for (const data of [db.leadCheck.upsert.mock.calls[0]![0].update, saved()]) {
+            for (const field of ["decision", "decidedById", "decidedAt"]) expect(data).not.toHaveProperty(field);
+        }
     });
 
     describe("when Jev does not answer", () => {

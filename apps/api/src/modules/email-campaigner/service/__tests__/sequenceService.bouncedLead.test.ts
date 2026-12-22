@@ -17,6 +17,7 @@ const sendEmail = vi.hoisted(() => vi.fn());
 
 vi.mock("@/modules/governance/messageApproval", () => ({ whatsAppApprovalRequired: vi.fn().mockResolvedValue(false), holdWhatsAppSend: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
+vi.mock("@/modules/lead-check/leadGate", () => ({ leadGate: async () => ({ go: true }) }));
 vi.mock("@/modules/email-campaigner", () => ({ emailService: { sendEmail } }));
 vi.mock("../googleMailboxService", () => ({ assertMailboxCanSend: vi.fn(), isSuppressed: vi.fn() }));
 vi.mock("@/lib/crm/leadStageTransitions", () => ({ advanceLeadAfterEmailSent: vi.fn().mockResolvedValue({ leadStageChanged: false }) }));

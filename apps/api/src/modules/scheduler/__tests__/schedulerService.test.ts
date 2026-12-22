@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi, Mock } from "vitest";
 
-const { mockPrisma, mockCheckCredits, mockDeductCredits, mockRefundCredits, mockEnqueue, mockNeedsApproval } = vi.hoisted(() => ({
+const { mockPrisma, mockCheckCredits, mockDeductCredits, mockRefundCredits, mockEnqueue, mockNeedsApproval, mockAudienceNotReady } = vi.hoisted(() => ({
     mockNeedsApproval: vi.fn(),
+    mockAudienceNotReady: vi.fn(),
     mockPrisma: {
         schedule: { findMany: vi.fn(), updateMany: vi.fn() },
         scheduleLog: { create: vi.fn() },
@@ -15,7 +16,7 @@ const { mockPrisma, mockCheckCredits, mockDeductCredits, mockRefundCredits, mock
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/credits", () => ({ checkCredits: mockCheckCredits, deductCredits: mockDeductCredits, refundCredits: mockRefundCredits }));
 vi.mock("@/lib/queue", () => ({ JobQueue: { enqueue: mockEnqueue } }));
-vi.mock("@/lib/governance/campaignStartApproval", () => ({ campaignStartNeedsApproval: mockNeedsApproval }));
+vi.mock("@/lib/governance/campaignStartApproval", () => ({ campaignStartNeedsApproval: mockNeedsApproval, campaignAudienceNotReady: mockAudienceNotReady }));
 
 import { schedulerService } from "../schedulerService";
 
@@ -50,6 +51,7 @@ describe("SchedulerService.processDueSchedules", () => {
         mockPrisma.scheduleLog.create.mockResolvedValue({});
         mockEnqueue.mockResolvedValue({ id: "job-1" });
         mockNeedsApproval.mockResolvedValue(false);
+        mockAudienceNotReady.mockResolvedValue(false);
     });
 
     it("claims the schedule's nextRunAt via CAS before enqueueing (B-03 regression: no double-dispatch)", async () => {
@@ -83,6 +85,19 @@ describe("SchedulerService.processDueSchedules", () => {
             data: expect.objectContaining({ scheduleId: "sched-1", status: "failed", message: expect.stringContaining("approval") }),
         });
         expect(results).toEqual([{ id: "sched-1", status: "skipped" }]);
+    });
+
+    it("does not start a campaign whose audience names no job title while the lead check is on, and says why", async () => {
+        mockPrisma.schedule.findMany.mockResolvedValue([dueSchedule()]);
+        mockPrisma.schedule.updateMany.mockResolvedValue({ count: 1 });
+        mockAudienceNotReady.mockResolvedValue(true);
+
+        await expect(schedulerService.processDueSchedules()).resolves.toEqual([{ id: "sched-1", status: "skipped" }]);
+
+        expect(mockAudienceNotReady).toHaveBeenCalledWith("team-1", "campaign-1");
+        expect(JSON.stringify(mockPrisma.scheduleLog.create.mock.calls[0])).toContain("This audience names no job title.");
+        expect(mockDeductCredits).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
     it("still advances nextRunAt for a skipped run, so it logs once per cron occurrence and not on every tick", async () => {

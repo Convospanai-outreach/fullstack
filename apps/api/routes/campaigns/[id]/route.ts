@@ -1,6 +1,6 @@
 import { hasSendingChannel, NO_SENDING_CHANNEL_BODY } from "@/lib/campaigns/sendingChannel";
 import { checkPlacementGate } from "@/lib/campaigns/placementGate";
-import { campaignStartNeedsApproval } from "@/lib/governance/campaignStartApproval";
+import { campaignAudienceNotReady, campaignStartNeedsApproval } from "@/lib/governance/campaignStartApproval";
 import { NextResponse } from "next/server";
 import { CampaignService } from "@/lib/campaignService";
 import { prisma } from "@/lib/db";
@@ -10,6 +10,7 @@ import { authorizeRole, TeamRole } from "@/lib/permissions";
 import { parseBody } from "@/lib/validation/parseBody";
 import { z } from "zod";
 import { clearOrphanedFit } from "@/modules/icp-builder/service/icpFit";
+import { AUDIENCE_NOT_READY } from "../../../../../packages/db/leadCheck";
 
 // Campaign.status is a free-form String column; these are the values the app
 // actually writes (campaignService, campaign-worker, orchestrator/run).
@@ -79,6 +80,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             }
             const placement = await checkPlacementGate(teamId, id);
             if (!placement.allowed) return NextResponse.json(placement.body, { status: placement.status });
+            if (await campaignAudienceNotReady(teamId, id)) return NextResponse.json(AUDIENCE_NOT_READY, { status: 409 });
             if (await campaignStartNeedsApproval(teamId, id)) {
                 return NextResponse.json({ error: "APPROVAL_REQUIRED" }, { status: 403 });
             }

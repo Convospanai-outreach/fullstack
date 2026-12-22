@@ -12,7 +12,14 @@ export async function handleEmailDraftBatchSubmit(payload: JobPayload) {
         throw new Error("EMAIL_DRAFT_BATCH_SUBMIT payload is missing campaignId/teamId");
     }
 
-    const { batchId } = await submitBatch(campaignId, teamId);
+    const { batchId, heldLeadIds } = await submitBatch(campaignId, teamId);
+
+    // A lead the lead check holds gets a normal send job: it waits at the gate and writes its draft once the lead is Pass.
+    // Before the poll, so a retry after an error here cannot leave two batches that both send.
+    for (const leadId of heldLeadIds) {
+        await JobQueue.enqueue("email_sending", { leadId, campaignId, teamId }, { teamId, idempotencyKey: `batch_held_${campaignId}_${leadId}` });
+    }
+    if (!batchId) return { batchId };
 
     await JobQueue.enqueue(
         "EMAIL_DRAFT_BATCH_POLL",

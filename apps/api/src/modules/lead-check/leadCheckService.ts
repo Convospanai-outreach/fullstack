@@ -5,10 +5,11 @@ import { logger } from "@/lib/logger";
 import { judgeLeadFit, NOUL_YES } from "@/lib/ai/jev";
 import { checkLeadRules, LEAD_CHECK_VERSION, mustHavesOf, wantedTitles, type LeadRuleCheck } from "../../../../../packages/db/leadCheck";
 import { leadFactsFrom, readIcpProfile } from "@/modules/icp-builder/service/icpFit";
-import { LEADS_WITH_AUDIENCE, OFFER_KEY, UP_TO_DATE } from "./leadCheckQuery";
+import { CURRENT, DECISION, LEADS_WITH_AUDIENCE, OFFER_KEY, UP_TO_DATE } from "./leadCheckQuery";
+import { wakeHeldWork } from "./leadGate";
 
-// The lead check, as a test run: works out Pass, Review or Reject for every lead whose campaign has an
-// audience and saves it in LeadCheck. Nothing reads the verdict to block or send anything.
+// The lead check: works out Pass, Review or Reject for every lead whose campaign has an audience and saves it in
+// LeadCheck. leadGate.ts reads it to hold a first message, for teams that have the switch on.
 //
 // One sweep finds the work itself, so the places that create or edit leads need no hook: a check records the
 // updatedAt of the lead and the audience it was made from, and is due again once either is different. Its key
@@ -55,8 +56,8 @@ function findDue(now: Date) {
         LEFT JOIN "LeadCheck" k ON k."leadId" = l."id" AND k."icpId" = i."id"
         WHERE k."id" IS NULL
            OR NOT ${UP_TO_DATE}
-           OR split_part(k."inputKey", ':', 2) <> ${OFFER_KEY}
-           OR (k."verdict" = 'WAITING' AND k."checkedAt" < ${new Date(now.getTime() - JEV_RETRY_MS)})
+           OR (${DECISION} IS NULL AND split_part(k."inputKey", ':', 2) <> ${OFFER_KEY})
+           OR (${DECISION} IS NULL AND k."verdict" = 'WAITING' AND k."checkedAt" < ${new Date(now.getTime() - JEV_RETRY_MS)})
         ORDER BY k."checkedAt" ASC NULLS FIRST, l."id"
         LIMIT ${LEADS_PER_SWEEP}`);
 }
@@ -129,9 +130,28 @@ async function save({ row, rules, facts, inputKey }: Read, outcome: Outcome, now
     }
 }
 
+/**
+ * For leads whose verdict was just saved. A label a person decided for this audience is decided for them too: read
+ * after the save, so a decision made during the sweep is not missed. Then the held messages of those that are Pass are due.
+ */
+async function settle(leads: { leadId: string; verdict: string | null }[], now: Date): Promise<void> {
+    if (!leads.length) return;
+    const decided = await prisma.$queryRaw<{ leadId: string; decision: string }[]>(Prisma.sql`
+        UPDATE "LeadCheck" k
+        SET "decision" = a."leadDecisions" -> k."label" ->> 'decision', "decidedLabel" = k."label", "decidedById" = a."leadDecisions" -> k."label" ->> 'byId',
+            "decidedAt" = (a."leadDecisions" -> k."label" ->> 'at')::timestamp, "updatedAt" = ${now}
+        FROM "ICP" a
+        WHERE k."leadId" = ANY(${leads.map((l) => l.leadId)}) AND a."id" = k."icpId" AND a."teamId" = k."teamId"
+          AND ${DECISION} IS NULL AND a."leadDecisions" -> k."label" IS NOT NULL AND ${CURRENT}
+        RETURNING k."leadId", k."decision"`);
+    const pass = [...leads.filter((l) => l.verdict === "PASS"), ...decided.filter((d) => d.decision === "PASS")].map((l) => l.leadId);
+    if (pass.length) await wakeHeldWork(pass);
+}
+
 /** Checks the leads that are due. `checked` counts verdicts saved, `waiting` those still without Jev's answer. */
 export async function runLeadChecks(now: Date = new Date()): Promise<{ checked: number; waiting: number }> {
     const passed: Read[] = [];
+    const settled: { leadId: string; verdict: string | null }[] = [];
     let checked = 0;
     let waiting = 0;
 
@@ -143,12 +163,17 @@ export async function runLeadChecks(now: Date = new Date()): Promise<{ checked: 
                 where: { leadId: row.leadId, icpId: row.icpId, teamId: row.teamId, inputKey: lead.inputKey },
                 data: { leadUpdatedAt: row.leadUpdatedAt, icpUpdatedAt: row.icpUpdatedAt, checkedAt: now },
             });
+            settled.push(row);
         } else if (lead.rules.verdict !== "PASS") {
-            if (await save(lead, { verdict: lead.rules.verdict, reason: lead.rules.reason, label: lead.rules.label, waitingSince: null }, now)) checked++;
+            if (await save(lead, { verdict: lead.rules.verdict, reason: lead.rules.reason, label: lead.rules.label, waitingSince: null }, now)) {
+                checked++;
+                settled.push({ leadId: row.leadId, verdict: lead.rules.verdict });
+            }
         } else {
             passed.push(lead);
         }
     }
+    await settle(settled, now);
 
     let answering = true;
     for (let from = 0; from < passed.length && (from < JEV_PER_SWEEP || !answering); from += JEV_AT_ONCE) {
@@ -156,6 +181,7 @@ export async function runLeadChecks(now: Date = new Date()): Promise<{ checked: 
         const answers: PromiseSettledResult<Awaited<ReturnType<typeof challenge>>>[] = answering ? await Promise.allSettled(group.map(challenge)) : [];
         // When a whole group fails Jev is down, so the rest wait without a call each.
         if (answering) answering = answers.some((a) => a.status === "fulfilled");
+        const answered: typeof settled = [];
         for (const [i, lead] of group.entries()) {
             const answer = answers[i];
             const outcome: Outcome = answer?.status === "fulfilled"
@@ -164,7 +190,9 @@ export async function runLeadChecks(now: Date = new Date()): Promise<{ checked: 
             if (!(await save(lead, outcome, now))) continue;
             checked++;
             if (outcome.verdict === "WAITING") waiting++;
+            answered.push({ leadId: lead.row.leadId, verdict: outcome.verdict });
         }
+        await settle(answered, now);
     }
     return { checked, waiting };
 }

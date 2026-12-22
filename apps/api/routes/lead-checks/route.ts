@@ -4,7 +4,7 @@ import { APIError, handleAPIError, successResponse } from "@/lib/apiResponse";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
 import { leadCheckReport } from "@/modules/lead-check/leadCheckReport";
 
-// GET /api/lead-checks?icpId= - what the lead check would do, for all audiences or one. Read only.
+// GET /api/lead-checks?icpId= - what the lead check says and what people decided, for all audiences or one. Read only.
 export async function GET(req: NextRequest) {
     try {
         const { teamId, userId } = await getCurrentContext();

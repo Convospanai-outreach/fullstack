@@ -51,6 +51,9 @@ class ICPService {
 
     async update(teamId: string, id: string, input: Partial<ICPInput>) {
         if (!id) return null;
+        // A save that does not name the must-haves (a tab opened before they were ticked) keeps the stored ones.
+        const stored = input.criteria ? ((await this.getById(teamId, id))?.criteria as { mustHaves?: Prisma.JsonValue } | null | undefined)?.mustHaves : undefined;
+        const criteria = stored === undefined ? input.criteria : { mustHaves: stored, ...input.criteria };
         // Scoped by teamId here too, not just via getById's pre-check - the
         // mutation's own safety must not depend solely on a separate
         // pre-check holding true (see OPEN-99/109/110/118/120/121/122/123/
@@ -62,7 +65,7 @@ class ICPService {
             data: {
                 ...(input.name && { name: input.name }),
                 ...(input.description !== undefined && { description: input.description }),
-                ...(input.criteria && { criteria: input.criteria as Prisma.InputJsonValue }),
+                ...(criteria && { criteria: criteria as Prisma.InputJsonValue }),
                 ...(input.status && { status: input.status }),
             },
         });

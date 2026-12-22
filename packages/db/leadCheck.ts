@@ -1,6 +1,6 @@
 // The lead check: is this the right person for the audience? Fixed rules give Pass, Review or Reject with
 // one reason, before any message is written. Pure: no database import. The Jev step, which can only make a
-// Pass stricter, is in apps/api/src/modules/lead-check. Nothing reads a verdict to block a send yet.
+// Pass stricter, is in apps/api/src/modules/lead-check, and so is the gate that holds a first message (leadGate.ts).
 
 import { leadFactsFrom, readIcpProfile, scoreIcpFit, type FitPart, type IcpProfile, type LeadFacts } from "./icpFit";
 import { titleFit } from "./titles";
@@ -40,8 +40,20 @@ const quoted = (value: string) => {
     return `"${text.length > 80 ? `${text.slice(0, 80)}…` : text}"`;
 };
 
+/** The label names the value it is about, so a decision on it can stand for later leads with the same one. */
+export const namesValue = (label: string): boolean => label.endsWith('"');
+
 /** The titles the audience wants: the buyer and whoever holds the budget are both right people. */
 export const wantedTitles = (profile: IcpProfile): string[] => [...profile.roles, ...profile.budgetOwners];
+
+/** Without a job title no lead of the audience can be checked. */
+export const namesTitle = (criteria: unknown): boolean => wantedTitles(readIcpProfile(criteria)).length > 0;
+
+/** What both apps answer when such an audience's campaign is started while the lead check holds first messages. */
+export const AUDIENCE_NOT_READY = {
+    error: "This audience names no job title. Add one in the ICP Builder, then start again.",
+    code: "AUDIENCE_NOT_READY",
+} as const;
 
 /** A band only: with exact counts in the label every company would be a group of its own. */
 const sizeBand = ({ employeesRange: band }: LeadFacts) =>

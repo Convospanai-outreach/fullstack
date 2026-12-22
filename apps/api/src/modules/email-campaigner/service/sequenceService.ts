@@ -14,6 +14,7 @@ import { ALWAYS_HOLD_CODES, preSendCheck, resolveSendSafety } from "@/lib/preSen
 import { isValidTimeZone, nextSendTime, resolveRecipientTimeZone, resolveSendWindow } from "@/lib/sendWindow";
 import { logger } from "@/lib/logger";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
+import { LEAD_CHECK_HOLD, leadGate } from "@/modules/lead-check/leadGate";
 
 const RUN_DUE_STATUSES = ["SCHEDULED", "RETRY_SCHEDULED"];
 // Email retries are spaced 1h apart (see failRun). Resend's send-level idempotency
@@ -32,6 +33,9 @@ export const TOKENS_APPROVED_CODE = "TOKENS_APPROVED";
 const TOKENS_APPROVED_MARKER = "[tokens-approved] ";
 export const SAFETY_APPROVED_CODE = "SAFETY_APPROVED";
 const SAFETY_APPROVED_MARKER = "[safety-approved] ";
+// A failed send overwrites errorCode, so a retry keeps the approval through the marker in the message.
+const approvedAs = (run: any, code: string, marker: string) => run.errorCode === code || Boolean(run.errorMessage?.startsWith(marker));
+const LEAD_GATE_RETRY_MS = 10 * 60_000;
 const RUN_SUCCESS_STATUSES = ["SENT", "COMPLETED", "AWAITING_MANUAL_REVIEW", "SKIPPED_CONDITION"];
 // "dnc" is what ComplianceGuard.enforceOptOut writes (for example after a STOP in an Instagram flow).
 const STOP_LEAD_STATUSES = new Set(["replied", "unsubscribed", "do_not_contact", "dnc", "opt_out", "meeting_booked"]);
@@ -374,6 +378,10 @@ export class SequenceService {
             return { runId: run.id, status: "COMPLETED" };
         }
 
+        // Every step from here on contacts the lead.
+        const retryAt = await this.leadCheckHold(run, now);
+        if (retryAt) return { runId: run.id, status: "SCHEDULED", reason: "lead_check", retryAt };
+
         if (type === "whatsapp") {
             return this.executeWhatsAppRun(run, lead, now);
         }
@@ -522,6 +530,25 @@ export class SequenceService {
         }
     }
 
+    // Puts the step back when the lead check does not let the lead have a first message yet, and says until when.
+    // An email a person approved always goes, and so does the retry of one Resend may have sent (failedAt, see
+    // executeEmailRun). Waiting is not a failed attempt.
+    private static async leadCheckHold(run: any, now: Date): Promise<Date | null> {
+        if (run.failedAt) return null;
+        if (approvedAs(run, SAFETY_APPROVED_CODE, SAFETY_APPROVED_MARKER) || approvedAs(run, TOKENS_APPROVED_CODE, TOKENS_APPROVED_MARKER)) return null;
+        // Nothing takes back a RUNNING step, so an error here holds the step instead of leaving it there.
+        const gate = await leadGate({ leadId: run.leadId }).catch((error: unknown) => {
+            logger.error("[SequenceService] Lead check not read, step put back", { runId: run.id, error: error instanceof Error ? error.message : String(error) });
+            return { go: false as const, retryAt: new Date(now.getTime() + LEAD_GATE_RETRY_MS) };
+        });
+        if (gate.go) return null;
+        await db().sequenceStepRun.update({
+            where: { id: run.id },
+            data: { status: "SCHEDULED", scheduledAt: gate.retryAt, startedAt: null, attemptCount: { decrement: 1 }, errorCode: LEAD_CHECK_HOLD, errorMessage: null },
+        });
+        return gate.retryAt;
+    }
+
     private static async executeEmailRun(run: any, lead: any, now: Date) {
         const client = db();
         if (!lead?.email) {
@@ -624,11 +651,10 @@ export class SequenceService {
             return { runId: run.id, status: "FAILED", errorCode: "MISSING_BODY" };
         }
 
-        // A failed send overwrites errorCode, so a retry keeps the approval through this marker in the message.
         // SAFETY_APPROVED means the sender saw the safety warnings and approved; TOKENS_APPROVED only covers
         // merge-field fallbacks, so the safety gate still runs for it.
-        const safetyReviewed = run.errorCode === SAFETY_APPROVED_CODE || Boolean(run.errorMessage?.startsWith(SAFETY_APPROVED_MARKER));
-        const approved = safetyReviewed || run.errorCode === TOKENS_APPROVED_CODE || Boolean(run.errorMessage?.startsWith(TOKENS_APPROVED_MARKER));
+        const safetyReviewed = approvedAs(run, SAFETY_APPROVED_CODE, SAFETY_APPROVED_MARKER);
+        const approved = safetyReviewed || approvedAs(run, TOKENS_APPROVED_CODE, TOKENS_APPROVED_MARKER);
         const resolvedSubject = resolveMessageTokens(subject, lead, { useSuggestedFallbacks: approved });
         const resolvedBody = resolveMessageTokens(body, lead, { useSuggestedFallbacks: approved, html: true });
         const problems = new Map<string, MissingToken>();

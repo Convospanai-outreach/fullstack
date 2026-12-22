@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { namesTitle } from "../../../../../packages/db/leadCheck";
 
 /**
  * The approved CAMPAIGN_START request for a campaign, if the latest request is approved. The
@@ -26,6 +27,20 @@ export async function campaignStartNeedsApproval(teamId: string, campaignId: unk
     if (!policy?.requiresApprovalForCampaign) return false;
     if (typeof campaignId !== "string" || !campaignId) return true;
     return (await findApprovedCampaignStartId(teamId, campaignId)) === null;
+}
+
+/**
+ * True when the team's lead check holds first messages and the campaign's audience names no job title: none of its
+ * leads could pass, so the campaign would start and send nothing.
+ */
+export async function campaignAudienceNotReady(teamId: string, campaignId: string): Promise<boolean> {
+    const policy = await prisma.organizationPolicy.findUnique({
+        where: { organizationId: teamId },
+        select: { requiresLeadCheck: true },
+    });
+    if (!policy?.requiresLeadCheck) return false;
+    const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, teamId }, select: { icp: { select: { criteria: true } } } });
+    return !!campaign?.icp && !namesTitle(campaign.icp.criteria);
 }
 
 // Team roles that hold Permission.RESOLVE_APPROVALS (see lib/permissions).

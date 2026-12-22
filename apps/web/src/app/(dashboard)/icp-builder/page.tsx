@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 import SavedProfileMarkets from "./SavedProfileMarkets";
+import { MUST_HAVES_HELP, MustHaveFields } from "@/components/icp/MustHaveFields";
 import { WhyTheyBuyFields } from "@/components/icp/WhyTheyBuyFields";
 import { EMPTY_WHY_THEY_BUY, whyTheyBuyCriteria, whyTheyBuyError, type WhyTheyBuyForm } from "@/modules/icp-builder/whyTheyBuy";
+import { mustHavesOf } from "../../../../../../packages/db/leadCheck";
 
 export default function ICPBuilderPage() {
     const [_step, setStep] = useState(1);
@@ -26,6 +28,8 @@ export default function ICPBuilderPage() {
         painPoints: ""
     });
     const [whyForm, setWhyForm] = useState<WhyTheyBuyForm>(EMPTY_WHY_THEY_BUY);
+    const [mustHaves, setMustHaves] = useState(() => mustHavesOf(null));
+    const criteria = { ...formData, geographies: formData.geographies.split(/[,;]/).map((g) => g.trim()).filter(Boolean), ...whyTheyBuyCriteria(whyForm) };
 
     const handleGenerate = async () => {
         setLoading(true);
@@ -71,7 +75,8 @@ export default function ICPBuilderPage() {
                 body: JSON.stringify({
                     name,
                     description: formData.painPoints || undefined,
-                    criteria: { ...formData, geographies: formData.geographies.split(/[,;]/).map((g) => g.trim()).filter(Boolean), ...whyTheyBuyCriteria(whyForm), ...result },
+                    // The ticks come last: the AI's answer must not change them.
+                    criteria: { ...criteria, ...result, mustHaves },
                 }),
             });
             const data = await res.json().catch(() => ({}));
@@ -161,6 +166,11 @@ export default function ICPBuilderPage() {
                                     onChange={(e) => setFormData({ ...formData, geographies: e.target.value })}
                                 />
                                 <p className="text-xs text-muted-foreground mt-1">Shapes spelling, formality and examples in drafts when a lead has no location of its own.</p>
+                            </div>
+
+                            <div>
+                                <MustHaveFields criteria={criteria} value={mustHaves} onChange={(v) => { setMustHaves(v); setSaved(false); }} />
+                                <p className="text-xs text-muted-foreground mt-1">{MUST_HAVES_HELP}</p>
                             </div>
 
                             <div>

@@ -29,7 +29,7 @@ describe("handleEmailDraftBatchSubmit", () => {
     });
 
     it("submits the batch and enqueues the first poll", async () => {
-        mockSubmitBatch.mockResolvedValue({ batchId: "db-batch-1", itemCount: 2 });
+        mockSubmitBatch.mockResolvedValue({ batchId: "db-batch-1", itemCount: 2, heldLeadIds: [] });
 
         const result = await handleEmailDraftBatchSubmit({ campaignId: "campaign-1", teamId: "team-1" } as any);
 
@@ -39,7 +39,26 @@ describe("handleEmailDraftBatchSubmit", () => {
             { campaignId: "campaign-1", teamId: "team-1", batchId: "db-batch-1" },
             expect.objectContaining({ teamId: "team-1" })
         );
+        expect(mockJobQueueEnqueue).toHaveBeenCalledOnce();
         expect(result).toEqual({ batchId: "db-batch-1" });
+    });
+
+    const heldJob = ["email_sending", { leadId: "lead-1", campaignId: "campaign-1", teamId: "team-1" }, { teamId: "team-1", idempotencyKey: "batch_held_campaign-1_lead-1" }];
+
+    it("gives a lead the lead check holds its own send job, which waits there, before the first poll", async () => {
+        mockSubmitBatch.mockResolvedValue({ batchId: "db-batch-1", itemCount: 1, heldLeadIds: ["lead-1"] });
+
+        await handleEmailDraftBatchSubmit({ campaignId: "campaign-1", teamId: "team-1" } as any);
+
+        expect(mockJobQueueEnqueue.mock.calls[0]).toEqual(heldJob);
+        expect(mockJobQueueEnqueue.mock.calls[1]![0]).toBe("EMAIL_DRAFT_BATCH_POLL");
+    });
+
+    it("polls nothing when every lead is held", async () => {
+        mockSubmitBatch.mockResolvedValue({ batchId: null, itemCount: 0, heldLeadIds: ["lead-1"] });
+
+        await expect(handleEmailDraftBatchSubmit({ campaignId: "campaign-1", teamId: "team-1" } as any)).resolves.toEqual({ batchId: null });
+        expect(mockJobQueueEnqueue.mock.calls).toEqual([heldJob]);
     });
 });
 

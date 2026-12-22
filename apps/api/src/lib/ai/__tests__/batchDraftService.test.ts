@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockPrisma, mockSubmit, mockIsDone, mockRead } = vi.hoisted(() => ({
+const { mockPrisma, mockSubmit, mockIsDone, mockRead, heldLeads } = vi.hoisted(() => ({
     mockPrisma: {
         lead: { findMany: vi.fn() },
         campaign: { findUnique: vi.fn() },
@@ -10,9 +10,11 @@ const { mockPrisma, mockSubmit, mockIsDone, mockRead } = vi.hoisted(() => ({
     mockSubmit: vi.fn(),
     mockIsDone: vi.fn(),
     mockRead: vi.fn(),
+    heldLeads: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
+vi.mock("@/modules/lead-check/leadGate", () => ({ heldLeads }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/aiService", () => ({
     aiService: { submitMessageBatch: mockSubmit, isMessageBatchDone: mockIsDone, readMessageBatchResults: mockRead },
@@ -25,6 +27,7 @@ describe("batchDraftService.submitBatch", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockSubmit.mockResolvedValue({ providerBatchId: "msgbatch_123", model: "m" });
+        heldLeads.mockResolvedValue(new Map());
         mockPrisma.campaign.findUnique.mockResolvedValue({ id: "campaign-1", icp: null });
     });
 
@@ -73,7 +76,27 @@ describe("batchDraftService.submitBatch", () => {
                 ],
             })
         );
-        expect(result).toEqual({ batchId: "db-batch-1", itemCount: 2 });
+        expect(result).toEqual({ batchId: "db-batch-1", itemCount: 2, heldLeadIds: [] });
+    });
+
+    it("pays for no draft for a lead the lead check holds, and names it", async () => {
+        mockPrisma.lead.findMany.mockResolvedValue([{ id: "lead-1", email: "a@b.com" }, { id: "lead-2", email: "b@b.com" }]);
+        mockPrisma.aiDraftBatch.create.mockResolvedValue({ id: "db-batch-1" });
+        heldLeads.mockResolvedValue(new Map([["lead-1", { go: false }]]));
+
+        await expect(submitBatch("campaign-1", "team-1")).resolves.toEqual({ batchId: "db-batch-1", itemCount: 1, heldLeadIds: ["lead-1"] });
+        expect(heldLeads).toHaveBeenCalledWith(["lead-1", "lead-2"]);
+        expect(mockSubmit.mock.calls[0][0].map((request: { customId: string }) => request.customId)).toEqual(["lead-2"]);
+        expect(mockPrisma.aiDraftBatchItem.createMany.mock.calls[0][0].data).toHaveLength(1);
+    });
+
+    it("starts no batch when every lead is held", async () => {
+        mockPrisma.lead.findMany.mockResolvedValue([{ id: "lead-1", email: "a@b.com" }]);
+        heldLeads.mockResolvedValue(new Map([["lead-1", { go: false }]]));
+
+        await expect(submitBatch("campaign-1", "team-1")).resolves.toEqual({ batchId: null, itemCount: 0, heldLeadIds: ["lead-1"] });
+        expect(mockSubmit).not.toHaveBeenCalled();
+        expect(mockPrisma.aiDraftBatch.create).not.toHaveBeenCalled();
     });
 
     it("saves nothing when aiService refuses the batch (no key, or not enough credits)", async () => {
