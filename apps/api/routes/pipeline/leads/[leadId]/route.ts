@@ -25,7 +25,7 @@ export async function PATCH(
         const parsed = await parseBody(req, moveLeadSchema);
         if (!parsed.ok) return parsed.response;
         const { status, dealValue } = parsed.data;
-        const updated = await PipelineService.moveLead(ctx.teamId, leadId, status, dealValue);
+        const updated = await PipelineService.moveLead(ctx.teamId, leadId, status, dealValue, ctx.userId);
         const { onLeadHumanAction } = await import("@/modules/inbox/replySubsequenceService");
         await onLeadHumanAction(ctx.teamId, leadId, ctx.userId ?? null, "manual_pipeline_change");
         return NextResponse.json({ success: true, data: updated });

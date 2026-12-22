@@ -14,6 +14,8 @@ import { resendFeedbackPayload } from "@/modules/email-campaigner/service/resend
 import type { EmailBouncedEvent, EmailFailedEvent } from "resend";
 import { captureException } from "@/lib/sentry";
 import { recordDetachedFeedback } from "@/modules/email-campaigner/service/detachedEmail";
+import { secondsAfterSend } from "@/modules/lead-stage/leadEvidence";
+import { MIN_CLICK_SECONDS } from "@/modules/lead-stage/leadPoints";
 
 // Moved here from apps/web (which sleeps on Render's free tier, delaying webhook
 // delivery/retries) so this always-on apps/api service receives Resend's webhooks
@@ -25,12 +27,13 @@ export const runtime = "nodejs";
 
 interface ResendWebhookEvent {
   type: string;
+  created_at?: string;
   data: {
     email_id?: string;
     to?: string[];
     from?: string;
     subject?: string;
-    click?: { link?: string };
+    click?: { link?: string; timestamp?: string };
     bounce?: Partial<EmailBouncedEvent["data"]["bounce"]>;
     failed?: Partial<EmailFailedEvent["data"]["failed"]>;
   };
@@ -60,6 +63,23 @@ async function rescoreLead(leadId: string | null): Promise<void> {
   } catch {
     // best-effort
   }
+}
+
+// Resend's own time: a delivery can be late or retried.
+function clickTime(event: ResendWebhookEvent): Date {
+  const at = new Date(event.data.click?.timestamp ?? event.created_at ?? "");
+  return Number.isNaN(at.getTime()) ? new Date() : at;
+}
+
+// A mail scanner opens links seconds after sending. A person's later click takes its place as the email's first click,
+// because one that came that fast never counts for the lead.
+async function replaceScannerClick(email: { id: string; createdAt: Date; clickedAt: Date | null }, at: Date): Promise<boolean> {
+  if (!email.clickedAt) return false;
+  const { prisma } = await import("@/lib/db");
+  const sent = await prisma.emailEvent.findFirst({ where: { emailId: email.id, type: "SENT" }, select: { createdAt: true } });
+  if (secondsAfterSend(email.clickedAt, email, sent) >= MIN_CLICK_SECONDS || secondsAfterSend(at, email, sent) < MIN_CLICK_SECONDS) return false;
+  const replaced = await prisma.email.updateMany({ where: { id: email.id, clickedAt: email.clickedAt }, data: { clickedAt: at } });
+  return replaced.count > 0;
 }
 
 function stripHtml(html: string): string {
@@ -113,6 +133,7 @@ async function resolveCandidateMailbox(event: ResendWebhookEvent) {
     campaignId: true,
     mailboxId: true,
     trackingId: true,
+    createdAt: true,
     openedAt: true,
     clickedAt: true,
     repliedAt: true,
@@ -309,14 +330,15 @@ export async function POST(req: NextRequest) {
         break;
       }
       case "email.clicked": {
+        const clickedAt = clickTime(event);
         const claimed = await prisma.$transaction(async (tx) => {
-          const result = await tx.email.updateMany({ where: { id: email.id, clickedAt: null }, data: { clickedAt: new Date() } });
+          const result = await tx.email.updateMany({ where: { id: email.id, clickedAt: null }, data: { clickedAt } });
           if (result.count === 0) return false;
           await advanceLeadAfterEmailClicked(tx, advanceParams);
-          await tx.emailEvent.create({ data: emailEventData("CLICKED") });
+          await tx.emailEvent.create({ data: { ...emailEventData("CLICKED"), createdAt: clickedAt } });
           return true;
         });
-        if (claimed) await rescoreLead(email.leadId);
+        if (claimed || await replaceScannerClick(email, clickedAt)) await rescoreLead(email.leadId);
         break;
       }
       case "email.bounced": {

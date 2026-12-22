@@ -120,6 +120,29 @@ describe("getInbox", () => {
         expect(inbox.replies.items[1]!.suggestion).toBeNull();
     });
 
+    it("says which stage the lead is in and when it was lost, so the inbox can offer to reopen it", async () => {
+        const lostAt = new Date("2026-11-01T10:00:00Z");
+        const lead = { fullName: "A", company: null, email: "a@x.test", replyOutcome: null, pipelineState: "CLOSED_LOST", lostAt };
+        mockDb.message.findMany.mockResolvedValue([{
+            id: "msg-1", leadId: "lead-1", content: "Let's talk", platform: "EMAIL", isRead: false, sentimentScore: null,
+            createdAt: new Date("2026-12-01T10:00:01Z"), lead, emailEvent: null,
+        }]);
+        mockDb.whatsAppMessage.findMany.mockResolvedValueOnce([{
+            id: "w1", leadId: "lead-1", body: "Let's talk", isRead: false, createdAt: new Date("2026-12-01T10:00:00Z"),
+            lead: { ...lead, phone: null, whatsappMessages: [] },
+        }]);
+
+        const inbox = await getInbox("team-a", { page: 1, limit: 20 });
+
+        expect(inbox.replies.items).toMatchObject([
+            { id: "msg-1", pipelineState: "CLOSED_LOST", lostAt },
+            { id: "wa_w1", pipelineState: "CLOSED_LOST", lostAt },
+        ]);
+        for (const { findMany } of [mockDb.message, mockDb.whatsAppMessage]) {
+            expect(findMany.mock.calls[0]![0].select.lead.select).toMatchObject({ pipelineState: true, lostAt: true });
+        }
+    });
+
     it("only loads older linked replies through the caller's inbound team scope", async () => {
         mockDb.message.findFirst.mockResolvedValueOnce(null);
         await expect(getInboxReply("team-a", "foreign-reply")).resolves.toBeNull();
@@ -592,7 +615,7 @@ describe("markReplyDoNotContact", () => {
             createdBy: "user-1",
         });
         expect(mockDb.lead.update).toHaveBeenCalledWith({ where: { id: "lead-1" }, data: { replyOutcome: "not_interested" } });
-        expect(advanceLeadToLost).toHaveBeenCalledWith(mockDb, { leadId: "lead-1", teamId: "team-a" });
+        expect(advanceLeadToLost).toHaveBeenCalledWith(mockDb, { leadId: "lead-1", teamId: "team-a", userId: "user-1" });
         expect(SequenceService.stopEnrollmentsForLead).toHaveBeenCalledWith("team-a", "lead-1", "EXIT_REPLY_NOT_INTERESTED");
         expect(result).toEqual({ leadId: "lead-1", outcome: "not_interested", stoppedEnrollments: 2, suppressed: true });
     });

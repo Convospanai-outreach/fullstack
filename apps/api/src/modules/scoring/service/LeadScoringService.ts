@@ -1,4 +1,10 @@
 
+import type { Prisma } from "@prisma/client";
+import type { EngagementFacts } from "@/lib/ai/jev";
+import { isBlockedOnChannel } from "@/lib/leadOptOut";
+import { evidenceFor } from "@/modules/lead-stage/leadEvidence";
+import { HOT_POINTS, WARM_POINTS, decideStage, intentOf, type StageDecision } from "@/modules/lead-stage/leadPoints";
+import { moveLeadStage, usesStageRules } from "@/modules/lead-stage/leadStage";
 import type { BatchScoreResult, LeadIntentScore, ScoreExplanation, ScoringConfig } from "../types";
 
 type ScoringInput = {
@@ -7,6 +13,46 @@ type ScoringInput = {
     socialMentions: number;
     initialProfileFit?: number;
 };
+
+const SCORED_LEAD = {
+    id: true,
+    teamId: true,
+    status: true,
+    consentObtained: true,
+    dwellTimeMinutes: true,
+    emailClicks: true,
+    socialMentions: true,
+    intentScore: true,
+    pipelineState: true,
+    hotAt: true,
+    pipelineStateChangedAt: true,
+    fullName: true,
+    email: true,
+    company: true,
+    jobTitle: true,
+    isEnriched: true,
+    value: true,
+    updatedAt: true,
+} satisfies Prisma.LeadSelect;
+const SCORED_EMAIL = { openedAt: true, clickedAt: true, createdAt: true } satisfies Prisma.EmailSelect;
+
+type Tier = "HOT" | "WARM" | "COLD";
+type ScoredLead = Prisma.LeadGetPayload<{ select: typeof SCORED_LEAD }>;
+type ScoredEmail = Prisma.EmailGetPayload<{ select: typeof SCORED_EMAIL }>;
+type Scored = {
+    /** 0 to 1, for Lead.intentScore. */
+    score: number;
+    /** For Lead.leadScore. */
+    points: number;
+    tier: Tier;
+    step: { to: Tier; cause: "POINTS" | "FORM"; why: string } | null;
+    /** What Jev is asked about before a move up. */
+    facts: EngagementFacts;
+    explanation: ScoreExplanation;
+};
+
+const TIERS = ["COLD", "WARM", "HOT"];
+const isUp = (from: string, to: string) => TIERS.indexOf(to) > TIERS.indexOf(from);
 
 const defaultConfig: ScoringConfig = {
     weights: {
@@ -74,19 +120,15 @@ export function callerQueueTier(
     return null;
 }
 
-function deriveEmailEngagement(emails: Array<{ openedAt: Date | null; clickedAt: Date | null }>) {
-    const realEmailClicks = emails.filter(e => e.clickedAt).length;
-    let optimalSendHour = 10;
-    const openedEmails = emails.filter(e => e.openedAt);
-    if (openedEmails.length > 0) {
-        const hours = openedEmails.map(e => new Date(e.openedAt!).getHours());
-        const counts = hours.reduce((acc, h) => {
-            acc[h] = (acc[h] || 0) + 1;
-            return acc;
-        }, {} as Record<number, number>);
-        optimalSendHour = Number(Object.keys(counts).reduce((a, b) => counts[Number(a)] > counts[Number(b)] ? a : b));
-    }
-    return { realEmailClicks, optimalSendHour, hasOpenData: openedEmails.length > 0 };
+/** The hour the lead opens most of our emails, or null when none was opened. */
+function mostCommonOpenHour(emails: ScoredEmail[]): number | null {
+    const hours = emails.filter(e => e.openedAt).map(e => new Date(e.openedAt!).getHours());
+    if (!hours.length) return null;
+    const counts = hours.reduce((acc, h) => {
+        acc[h] = (acc[h] || 0) + 1;
+        return acc;
+    }, {} as Record<number, number>);
+    return Number(Object.keys(counts).reduce((a, b) => counts[Number(a)] > counts[Number(b)] ? a : b));
 }
 
 function sanitizeScoringInput(input: ScoringInput) {
@@ -195,6 +237,25 @@ function buildExplanation(leadId: string, rawInput: ScoringInput, config: Scorin
     };
 }
 
+function explainPoints(leadId: string, { points, parts }: StageDecision): ScoreExplanation {
+    return {
+        leadId,
+        finalScore: intentOf(points),
+        tier: points >= HOT_POINTS ? "HOT" : points >= WARM_POINTS ? "WARM" : "COLD",
+        summary: `${points} points. ${WARM_POINTS} are Warm, ${HOT_POINTS} are Hot. Points halve every 30 days.`,
+        factors: parts.map((part) => ({
+            name: part.name,
+            rawValue: part.points,
+            normalizedValue: part.points / 100,
+            weight: 1,
+            contribution: part.points / 100,
+            explanation: part.text,
+        })),
+        dataQuality: { completeness: 1, recency: 1, confidenceLevel: "HIGH" },
+        scoredAt: new Date(),
+    };
+}
+
 export class LeadScoringService {
     private config: ScoringConfig = cloneConfig(defaultConfig);
 
@@ -218,108 +279,147 @@ export class LeadScoringService {
 
     async scoreAndPersist(leadId: string) {
         const { prisma } = await import("@/lib/db");
-        const lead = await prisma.lead.findUnique({
-            where: { id: leadId },
-            select: {
-                id: true,
-                teamId: true,
-                consentObtained: true,
-                dwellTimeMinutes: true,
-                emailClicks: true,
-                socialMentions: true,
-                intentScore: true,
-                pipelineState: true,
-                hotAt: true,
-                pipelineStateChangedAt: true,
-                fullName: true,
-                email: true,
-                company: true,
-                jobTitle: true,
-                isEnriched: true,
-                value: true,
-            }
-        });
+        const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: SCORED_LEAD });
         if (!lead) throw new Error("Lead not found");
-        if (!lead.consentObtained) {
+        return (await this.persistScore(lead, await usesStageRules(lead.teamId))).explanation;
+    }
+
+    async batchScoreLeads(teamId: string) {
+        const { prisma } = await import("@/lib/db");
+        const leads = await prisma.lead.findMany({ where: { teamId }, select: SCORED_LEAD });
+        const rulesOn = await usesStageRules(teamId);
+
+        const errors: Array<{ leadId: string; error: string }> = [];
+        let totalScore = 0;
+        let successful = 0;
+        const tiers = { HOT: 0, WARM: 0, COLD: 0 };
+
+        for (const lead of leads) {
+            try {
+                const { score, tier } = await this.persistScore(lead, rulesOn);
+                totalScore += score;
+                successful++;
+                tiers[tier]++;
+            } catch (error: any) {
+                errors.push({ leadId: lead.id, error: error?.message ?? "Failed" });
+            }
+        }
+
+        const result: BatchScoreResult = {
+            totalProcessed: leads.length,
+            successful,
+            failed: leads.length - successful,
+            averageScore: successful ? totalScore / successful : 0,
+            tierDistribution: { hot: tiers.HOT, warm: tiers.WARM, cold: tiers.COLD },
+            errors
+        };
+
+        return result;
+    }
+
+    /** Why the lead has the score it has. Null when the team has no such lead. Reads only. */
+    async explainLead(leadId: string, teamId: string): Promise<ScoreExplanation | null> {
+        const { prisma } = await import("@/lib/db");
+        const lead = await prisma.lead.findFirst({ where: { id: leadId, teamId }, select: SCORED_LEAD });
+        if (!lead) return null;
+        const emails = await prisma.email.findMany({ where: { leadId }, select: SCORED_EMAIL });
+        return ((await usesStageRules(teamId)) ? await this.scoreByPoints(lead, emails) : await this.scoreByEngagement(lead, emails)).explanation;
+    }
+
+    /** Before the stage rules: weighted counts propose a stage. */
+    private async scoreByEngagement(lead: ScoredLead, emails: ScoredEmail[]): Promise<Scored> {
+        const { buildEngagementFacts } = await import("./engagementGate");
+        // Real engagement source of truth: the tracking pixel/click-redirect writes Email.openedAt/clickedAt.
+        // Lead.emailClicks has no real writer in production, so take whichever is higher.
+        const input = {
+            dwellTimeMinutes: lead.dwellTimeMinutes ?? 0,
+            emailClicks: Math.max(lead.emailClicks ?? 0, emails.filter((email) => email.clickedAt).length),
+            socialMentions: lead.socialMentions ?? 0,
+            initialProfileFit: calculateInitialProfileFit(lead)
+        };
+        // intentScore is also written by netjanaIntelService via monotonic-max — mirror that here so an
+        // ordinary re-score (e.g. on campaign enrollment) can never silently downgrade a signal-qualified lead.
+        const score = Math.max(computeScore(input, this.config).score, lead.intentScore ?? 0);
+        const tier = tierForScore(score, this.config);
+        const goesUp = tier === "HOT" ? ["COLD", "WARM"].includes(lead.pipelineState) : tier === "WARM" && lead.pipelineState === "COLD";
+        return {
+            score,
+            points: Math.round(score * 100),
+            tier,
+            step: goesUp ? { to: tier, cause: "POINTS", why: `engagement score ${Math.round(score * 100)} of 100` } : null,
+            facts: buildEngagementFacts(lead, emails, input.emailClicks),
+            explanation: buildExplanation(lead.id, input, this.config),
+        };
+    }
+
+    /** With the stage rules: what the lead did, in points that fade (lead-stage/leadPoints.ts). */
+    private async scoreByPoints(lead: ScoredLead, emails: ScoredEmail[]): Promise<Scored> {
+        const { buildPointsFacts } = await import("./engagementGate");
+        const evidence = (await evidenceFor([lead.id])).get(lead.id)!;
+        const decision = decideStage(lead, evidence, new Date());
+        return {
+            score: intentOf(decision.points),
+            points: decision.points,
+            tier: decision.points >= HOT_POINTS ? "HOT" : decision.points >= WARM_POINTS ? "WARM" : "COLD",
+            step: decision.step,
+            facts: buildPointsFacts(lead, emails, evidence),
+            explanation: explainPoints(lead.id, decision),
+        };
+    }
+
+    private async persistScore(lead: ScoredLead, rulesOn: boolean): Promise<Scored> {
+        const { prisma } = await import("@/lib/db");
+        const leadId = lead.id;
+        if (!rulesOn && !lead.consentObtained) {
             // Soft fail: score with available data, don't block
             console.warn(`[LeadScoring] Lead ${leadId} has no consent — scoring with defaults.`);
         }
 
-        // Real engagement source of truth: the tracking pixel/click-redirect writes Email.openedAt/clickedAt.
-        // Lead.emailClicks has no real writer in production, so take whichever is higher.
-        const emails = await prisma.email.findMany({
-            where: { leadId },
-            select: { openedAt: true, clickedAt: true, createdAt: true }
-        });
-        const { realEmailClicks, optimalSendHour: openBasedSendHour, hasOpenData } = deriveEmailEngagement(emails);
+        const emails = await prisma.email.findMany({ where: { leadId }, select: SCORED_EMAIL });
+        const scored = rulesOn ? await this.scoreByPoints(lead, emails) : await this.scoreByEngagement(lead, emails);
+        const currentState = lead.pipelineState;
 
-        const input = {
-            dwellTimeMinutes: lead.dwellTimeMinutes ?? 0,
-            emailClicks: Math.max(lead.emailClicks ?? 0, realEmailClicks),
-            socialMentions: lead.socialMentions ?? 0,
-            initialProfileFit: calculateInitialProfileFit(lead)
-        };
-        const score = computeScore(input, this.config);
-        const explanation = buildExplanation(leadId, input, this.config);
-
-        // intentScore is also written by netjanaIntelService via monotonic-max — mirror that here so an
-        // ordinary re-score (e.g. on campaign enrollment) can never silently downgrade a signal-qualified lead.
-        const priorIntentScore = lead.intentScore ?? 0;
-        const finalIntentScore = Math.max(score.score, priorIntentScore);
-        const finalTier = tierForScore(finalIntentScore, this.config);
-
-        // Derive new pipeline state from the persisted (monotonic-max) score, not just this run's raw engagement score
-        let newPipelineState: string | null = null;
-        const currentState = lead.pipelineState ?? "COLD";
-        // Only advance state, never go backwards automatically
-        if (finalTier === "HOT" && currentState !== "HOT" && currentState !== "COORDINATING" && currentState !== "MEETING_CONFIRMED" && currentState !== "COMPLETED") {
-            newPipelineState = "HOT";
-        } else if (finalTier === "WARM" && currentState === "COLD") {
-            newPipelineState = "WARM";
-        }
-
-        // The score only proposes a move. Jev decides whether the behaviour is real interest, and the lead
+        // The score only proposes a move up. Jev decides whether the behaviour is real interest, and the lead
         // moves one stage at a time (see engagementGate). A blocked lead is not queued for a caller either.
-        const proposedState = newPipelineState;
-        if (proposedState) {
-            const { gateStagePromotion, buildEngagementFacts } = await import("./engagementGate");
-            newPipelineState = lead.teamId
-                ? await gateStagePromotion({ leadId, teamId: lead.teamId, currentState, candidate: proposedState, facts: buildEngagementFacts(lead, emails, input.emailClicks) })
+        // A form is an act of the lead, not a guess, and cooling down needs no judge.
+        let step = scored.step;
+        if (step?.cause === "POINTS" && isUp(currentState, step.to)) {
+            const { gateStagePromotion } = await import("./engagementGate");
+            const allowed = lead.teamId
+                ? await gateStagePromotion({ leadId, teamId: lead.teamId, currentState, candidate: step.to, facts: scored.facts })
                 : null;
+            step = allowed ? { ...step, to: allowed as Tier } : null;
         }
-        const promotionBlocked = Boolean(proposedState) && !newPipelineState;
+        const promotionBlocked = Boolean(scored.step) && !step;
 
         // 1. Churn risk — a rule-based heuristic on score + staleness, not a trained model.
         // Uses pipelineStateChangedAt (not updatedAt), which resets on every prisma write.
         let churnRisk = 0.12;
         const staleRef = lead.pipelineStateChangedAt || lead.hotAt;
         const daysSinceStateChange = staleRef ? (Date.now() - new Date(staleRef).getTime()) / (1000 * 60 * 60 * 24) : 0;
-        if ((newPipelineState || currentState) === "WARM" && daysSinceStateChange > 14) {
+        if ((step?.to ?? currentState) === "WARM" && daysSinceStateChange > 14) {
             churnRisk = 0.65 + Math.min(0.3, (daysSinceStateChange - 14) * 0.02);
-        } else if (finalIntentScore < 0.2) {
+        } else if (scored.score < 0.2) {
             churnRisk = 0.85;
-        } else if (finalIntentScore >= 0.7) {
+        } else if (scored.tier === "HOT") {
             churnRisk = 0.08;
         } else {
             churnRisk = Math.min(0.95, 0.12 + (daysSinceStateChange * 0.03));
         }
 
-        // 2. Cohort label — a rule-based bucket on score/value/staleness, not literal K-means clustering.
+        // 2. Cohort label — a rule-based bucket on score/staleness, not literal K-means clustering.
         let clusterLabel = "NEW";
-        const dealValue = lead.value ?? 0;
-        if (finalIntentScore >= 0.7 && dealValue >= 5000) {
+        if (scored.tier === "HOT") {
             clusterLabel = "HIGH_VALUE";
-        } else if (finalIntentScore < 0.3 && daysSinceStateChange > 30) {
+        } else if (scored.score < 0.3 && daysSinceStateChange > 30) {
             clusterLabel = "DORMANT";
-        } else if (finalIntentScore >= 0.3 && finalIntentScore < 0.7 && churnRisk > 0.5) {
+        } else if (scored.score >= 0.3 && churnRisk > 0.5) {
             clusterLabel = "AT_RISK";
-        } else if (finalIntentScore >= 0.7) {
-            clusterLabel = "HIGH_VALUE"; // Default high-intent to high value
         }
 
-        const updateData: any = {
-            intentScore: finalIntentScore,
-            leadScore: Math.round(finalIntentScore * 100),
+        const data: Prisma.LeadUpdateInput = {
+            intentScore: scored.score,
+            leadScore: scored.points,
             lastScoredAt: new Date(),
             churnRisk,
             clusterLabel,
@@ -329,189 +429,37 @@ export class LeadScoringService {
         // A fabricated fallback here would be shown to reps as a confident recommendation (see
         // LeadDetail.tsx/caller/page.tsx), so leaving it unset until real data exists is safer
         // than guessing — OPEN-72.
-        if (hasOpenData) {
-            updateData.optimalSendHour = openBasedSendHour;
+        const sendHour = mostCommonOpenHour(emails);
+        if (sendHour !== null) data.optimalSendHour = sendHour;
+
+        // Only from the stage the score was made for: a stage saved while Jev was answering is kept.
+        // Cooling also needs a lead nobody saved since: an interested reply on a Hot lead does not change the stage.
+        const coolsDown = step && !isUp(currentState, step.to);
+        const moved = step && lead.teamId
+            ? (await moveLeadStage(prisma, { leadId, teamId: lead.teamId, ...step, from: currentState, data, ...(coolsDown ? { where: { updatedAt: lead.updatedAt } } : {}) })).moved
+            : false;
+        if (!moved && rulesOn) {
+            // A faded point is no edit of the lead: it keeps its place in the lists, and its audience check stays valid.
+            await prisma.lead.updateMany({ where: { id: leadId, updatedAt: lead.updatedAt }, data: { ...data, updatedAt: lead.updatedAt } as Prisma.LeadUpdateManyMutationInput });
+        } else if (!moved) {
+            await prisma.lead.update({ where: { id: leadId }, data });
         }
 
-        if (newPipelineState) {
-            updateData.pipelineState = newPipelineState;
-            updateData.pipelineStateChangedAt = new Date();
-            if (newPipelineState === "HOT" && !lead.hotAt) {
-                updateData.hotAt = new Date();
-            }
-        }
-
-        await prisma.lead.update({ where: { id: leadId }, data: updateData });
-
-        // Auto-enqueue HOT and WARM leads to the caller coordination queue
-        const queueTier = promotionBlocked ? null : callerQueueTier(finalTier, currentState, newPipelineState);
-        if (queueTier) {
-            try {
+        // Auto-enqueue HOT and WARM leads to the caller coordination queue. One that cooled down waits behind the hot ones.
+        // Nobody calls a lead that asked us not to.
+        const queueTier = promotionBlocked || isBlockedOnChannel(lead.status, "PHONE") ? null : callerQueueTier(scored.tier, currentState, moved ? step!.to : null);
+        try {
+            if (queueTier) {
                 const { CallerService } = await import("@/modules/caller/CallerService");
                 await CallerService.ensureQueueEntry(leadId, queueTier);
-            } catch (qErr) {
-                console.warn(`[LeadScoring] Failed to enqueue ${queueTier} lead ${leadId}:`, qErr);
+            } else if (moved && coolsDown) {
+                await prisma.meetingCoordinationQueue.updateMany({ where: { leadId, status: "PENDING", priority: { gt: 0 } }, data: { priority: 0 } });
             }
+        } catch (qErr) {
+            console.warn(`[LeadScoring] Failed to update the caller queue for lead ${leadId}:`, qErr);
         }
 
-        return explanation;
-    }
-
-    async batchScoreLeads(teamId: string) {
-        const { prisma } = await import("@/lib/db");
-        const leads = await prisma.lead.findMany({
-            where: { teamId },
-            select: {
-                id: true,
-                consentObtained: true,
-                dwellTimeMinutes: true,
-                emailClicks: true,
-                socialMentions: true,
-                intentScore: true,
-                pipelineState: true,
-                hotAt: true,
-                pipelineStateChangedAt: true,
-                fullName: true,
-                email: true,
-                company: true,
-                jobTitle: true,
-                isEnriched: true,
-                value: true,
-            }
-        });
-
-        const errors: Array<{ leadId: string; error: string }> = [];
-        let totalScore = 0;
-        let successful = 0;
-        let hot = 0;
-        let warm = 0;
-        let cold = 0;
-        const queueLeads: Array<{ id: string; tier: "HOT" | "WARM" }> = [];
-
-        for (const lead of leads) {
-            try {
-                if (!lead.consentObtained) {
-                    console.warn(`[BatchScoring] Lead ${lead.id} has no consent — scoring with defaults.`);
-                }
-
-                const emails = await prisma.email.findMany({
-                    where: { leadId: lead.id },
-                    select: { openedAt: true, clickedAt: true, createdAt: true }
-                });
-                const { realEmailClicks, optimalSendHour: openBasedSendHour, hasOpenData } = deriveEmailEngagement(emails);
-
-                const input = {
-                    dwellTimeMinutes: lead.dwellTimeMinutes ?? 0,
-                    emailClicks: Math.max(lead.emailClicks ?? 0, realEmailClicks),
-                    socialMentions: lead.socialMentions ?? 0,
-                    initialProfileFit: calculateInitialProfileFit(lead)
-                };
-                const score = computeScore(input, this.config);
-
-                const priorIntentScore = lead.intentScore ?? 0;
-                const finalIntentScore = Math.max(score.score, priorIntentScore);
-                const finalTier = tierForScore(finalIntentScore, this.config);
-
-                totalScore += finalIntentScore;
-                successful++;
-                if (finalTier === "HOT") hot++;
-                else if (finalTier === "WARM") warm++;
-                else cold++;
-
-                // Determine pipeline state advancement
-                const currentState = lead.pipelineState ?? "COLD";
-                let newPipelineState: string | null = null;
-                if (finalTier === "HOT" && currentState !== "HOT" && currentState !== "COORDINATING" && currentState !== "MEETING_CONFIRMED" && currentState !== "COMPLETED") {
-                    newPipelineState = "HOT";
-                } else if (finalTier === "WARM" && currentState === "COLD") {
-                    newPipelineState = "WARM";
-                }
-
-                // Score proposes, Jev decides, one stage at a time (see engagementGate).
-                const proposedState = newPipelineState;
-                if (proposedState) {
-                    const { gateStagePromotion, buildEngagementFacts } = await import("./engagementGate");
-                    newPipelineState = await gateStagePromotion({ leadId: lead.id, teamId, currentState, candidate: proposedState, facts: buildEngagementFacts(lead, emails, input.emailClicks) });
-                }
-                const promotionBlocked = Boolean(proposedState) && !newPipelineState;
-
-                // 1. Churn risk — a rule-based heuristic on score + staleness, not a trained model.
-                // Uses pipelineStateChangedAt (not updatedAt), which resets on every prisma write.
-                let churnRisk = 0.12;
-                const staleRef = lead.pipelineStateChangedAt || lead.hotAt;
-                const daysSinceStateChange = staleRef ? (Date.now() - new Date(staleRef).getTime()) / (1000 * 60 * 60 * 24) : 0;
-                if ((newPipelineState || currentState) === "WARM" && daysSinceStateChange > 14) {
-                    churnRisk = 0.65 + Math.min(0.3, (daysSinceStateChange - 14) * 0.02);
-                } else if (finalIntentScore < 0.2) {
-                    churnRisk = 0.85;
-                } else if (finalIntentScore >= 0.7) {
-                    churnRisk = 0.08;
-                } else {
-                    churnRisk = Math.min(0.95, 0.12 + (daysSinceStateChange * 0.03));
-                }
-
-                // 2. Cohort label — a rule-based bucket on score/value/staleness, not literal K-means clustering.
-                let clusterLabel = "NEW";
-                const dealValue = lead.value ?? 0;
-                if (finalIntentScore >= 0.7 && dealValue >= 5000) {
-                    clusterLabel = "HIGH_VALUE";
-                } else if (finalIntentScore < 0.3 && daysSinceStateChange > 30) {
-                    clusterLabel = "DORMANT";
-                } else if (finalIntentScore >= 0.3 && finalIntentScore < 0.7 && churnRisk > 0.5) {
-                    clusterLabel = "AT_RISK";
-                } else if (finalIntentScore >= 0.7) {
-                    clusterLabel = "HIGH_VALUE";
-                }
-
-                const updateData: any = {
-                    intentScore: finalIntentScore,
-                    leadScore: Math.round(finalIntentScore * 100),
-                    lastScoredAt: new Date(),
-                    churnRisk,
-                    clusterLabel,
-                };
-
-                // Optimal Reach Hour: only set when there's real email-open data to derive it from — see OPEN-72.
-                if (hasOpenData) {
-                    updateData.optimalSendHour = openBasedSendHour;
-                }
-
-                if (newPipelineState) {
-                    updateData.pipelineState = newPipelineState;
-                    updateData.pipelineStateChangedAt = new Date();
-                    if (newPipelineState === "HOT" && !lead.hotAt) updateData.hotAt = new Date();
-                }
-
-                await prisma.lead.update({ where: { id: lead.id }, data: updateData });
-                const queueTier = promotionBlocked ? null : callerQueueTier(finalTier, currentState, newPipelineState);
-                if (queueTier) queueLeads.push({ id: lead.id, tier: queueTier });
-            } catch (error: any) {
-                errors.push({ leadId: lead.id, error: error?.message ?? "Failed" });
-            }
-        }
-
-        // Auto-enqueue newly HOT leads and WARM-scored leads
-        if (queueLeads.length > 0) {
-            const { CallerService } = await import("@/modules/caller/CallerService");
-            for (const { id: queueLeadId, tier } of queueLeads) {
-                try {
-                    await CallerService.ensureQueueEntry(queueLeadId, tier);
-                } catch (qErr) {
-                    console.warn(`[BatchScoring] Failed to enqueue ${tier} lead ${queueLeadId}:`, qErr);
-                }
-            }
-        }
-
-        const result: BatchScoreResult = {
-            totalProcessed: leads.length,
-            successful,
-            failed: leads.length - successful,
-            averageScore: successful ? totalScore / successful : 0,
-            tierDistribution: { hot, warm, cold },
-            errors
-        };
-
-        return result;
+        return scored;
     }
 
     getConfig() {

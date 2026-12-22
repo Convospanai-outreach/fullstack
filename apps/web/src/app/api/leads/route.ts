@@ -2,17 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { createLeadSchema } from "@/lib/validation/schemas";
 import { tryNormalizeDomain } from "@/lib/crm/domain";
-import { PIPELINE_PRIORITY } from "@/lib/crm/leadStageTransitions";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
 import { isOptedOutStatus } from "@/lib/leadOptOut";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
+import { stagePatch } from "../../../../../../packages/db/leadStage";
 
 export const dynamic = "force-dynamic";
 
-/** Adding a lead again never moves it back. A closed lead stays as it was closed. */
-function movesForward(saved: string, sent: string): boolean {
-    if (saved === "CLOSED_WON" || saved === "CLOSED_LOST") return false;
-    return (PIPELINE_PRIORITY[sent] ?? 0) > (PIPELINE_PRIORITY[saved] ?? 0);
+/** Adding a lead again never moves it back. A closed lead stays as it was closed: adding it again does not reopen it. */
+function stageSent(saved: { pipelineState: string; hotAt: Date | null } | null, sent: string, userId: string) {
+    if (saved?.pipelineState === "CLOSED_LOST") return null;
+    return stagePatch(saved ?? {}, sent, { cause: "PERSON", why: "set when the lead was added", userId });
 }
 
 function jsonError(message: string, status: number, code: string) {
@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
         // again changes only what the caller sent, and never replaces a do-not-contact status.
         const sent = (field: string) => body[field] !== undefined;
         const keepStatus = existing && (!sent("status") || isOptedOutStatus(existing.status));
-        const movesStage = !!existing && sent("pipelineState") && movesForward(existing.pipelineState, data.pipelineState);
+        const move = existing && !sent("pipelineState") ? null : stageSent(existing, data.pipelineState, userId);
 
         const leadData: any = {
             fullName: data.fullName || existing?.fullName || null,
@@ -132,7 +132,8 @@ export async function POST(req: NextRequest) {
             location: data.location || existing?.location || null,
             status: keepStatus ? existing.status : data.status,
             // Left out when the stage does not change, so a move made since the read is not undone.
-            ...(!existing || movesStage ? { pipelineState: data.pipelineState } : {}),
+            ...(existing ? {} : { pipelineState: "COLD" }),
+            ...move,
             tags: data.tags?.length ? data.tags : existing?.tags || [],
             crmId: data.crmId || existing?.crmId || null,
             value: existing && !sent("value") ? existing.value : data.value,
@@ -145,7 +146,7 @@ export async function POST(req: NextRequest) {
         // The same for the stage, when this write moves it.
         const lead = existing
             ? await prisma.lead.update({
-                where: { id: existing.id, status: existing.status, ...(movesStage ? { pipelineState: existing.pipelineState } : {}) },
+                where: { id: existing.id, status: existing.status, ...(move ? { pipelineState: existing.pipelineState } : {}) },
                 data: leadData,
             })
             : await prisma.lead.create({ data: leadData });

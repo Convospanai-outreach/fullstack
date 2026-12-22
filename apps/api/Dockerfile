@@ -60,6 +60,7 @@ COPY --from=builder /repo/packages/db/places.ts ./packages/db/places.ts
 COPY --from=builder /repo/packages/db/industries.ts ./packages/db/industries.ts
 COPY --from=builder /repo/packages/db/leadCheck.ts ./packages/db/leadCheck.ts
 COPY --from=builder /repo/packages/db/csvCompanyColumns.ts ./packages/db/csvCompanyColumns.ts
+COPY --from=builder /repo/packages/db/leadStage.ts ./packages/db/leadStage.ts
 
 WORKDIR /app/apps/api
 

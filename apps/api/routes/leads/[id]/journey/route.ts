@@ -6,6 +6,7 @@ import { APIError, handleAPIError } from "@/lib/apiResponse";
 import { journeyLeadPatch, resolveOverallState } from "@/lib/crm/journeyState";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
 import { isWon } from "@/modules/analytics/service/analyticsService";
+import { moveLeadStage, type StageMove } from "@/modules/lead-stage/leadStage";
 
 const CHANNELS = ["EMAIL", "LINKEDIN", "WHATSAPP", "CALL"] as const;
 const CHANNEL_STATUSES = ["NOT_STARTED", "CAPTURED", "DRAFTED", "CONTACTED", "REPLIED", "FOLLOW_UP", "CLOSED"] as const;
@@ -92,9 +93,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         if (payload.dealValue !== undefined && payload.status === "CLOSED" && payload.outcome === "WON" && isWon(next)) {
             leadPatch.value = payload.dealValue;
         }
-        if (Object.keys(leadPatch).length) {
-            // A status is only written over the value it was read as, so an opt-out saved in between is kept.
-            const unchanged = leadPatch.status ? { status: lead.status } : {};
+        // A status is only written over the value it was read as, so an opt-out saved in between is kept.
+        const unchanged = leadPatch.status ? { status: lead.status } : {};
+        if (next.pipelineState !== (lead.pipelineState || "COLD")) {
+            await moveLeadStage(prisma, {
+                leadId: lead.id, teamId, to: next.pipelineState as StageMove["to"], cause: "PERSON", why: "closed by the team", userId,
+                where: unchanged, data: leadPatch,
+            });
+        } else if (Object.keys(leadPatch).length) {
             await (prisma as any).lead.updateMany({ where: { id: lead.id, teamId, ...unchanged }, data: leadPatch });
         }
 

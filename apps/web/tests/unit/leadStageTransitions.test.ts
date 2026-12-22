@@ -230,6 +230,19 @@ describe("lead stage transitions", () => {
         expect(secondUpdate.args.data.hotAt).toBeUndefined();
     });
 
+    it("logs why the stage changed, in the same write, and only over the stage it read", async () => {
+        const lead = { id: "lead-1", status: "REPLIED", pipelineState: "WARM", hotAt: null };
+        const { prisma, calls } = createPrismaLeadMock(lead);
+        await advanceLeadAfterMeetingScheduled(prisma, { leadId: lead.id, userId: "user-1" });
+        const { where, data } = calls.find((call) => call.method === "update").args;
+
+        expect(where).toEqual({ id: "lead-1", status: "REPLIED", pipelineState: "WARM" });
+        expect(data.leadActivities.create).toMatchObject({
+            type: "STAGE_CHANGED", title: "Warm to Meeting Confirmed: booked a meeting", createdBy: "user-1",
+            metadata: { from: "WARM", to: "MEETING_CONFIRMED", cause: "BOOKING" },
+        });
+    });
+
     it("advances meetings without reopening closed pipeline states", async () => {
         const lead = { id: "lead-1", status: "REPLIED", pipelineState: "HOT" };
         const { prisma, calls } = createPrismaLeadMock(lead);

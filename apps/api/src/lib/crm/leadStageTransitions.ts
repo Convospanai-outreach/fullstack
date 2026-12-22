@@ -3,6 +3,8 @@
 // this logic, so this is a deliberate, exact-copy duplication rather than a
 // cross-app import - keep the two files in sync if the state machine changes.
 
+import { mayMove, stageKept, stagePatch, type StageCause } from "../../../../../packages/db/leadStage";
+
 type PrismaLike = {
     lead: {
         findFirst: (args: any) => Promise<any>;
@@ -44,11 +46,6 @@ export const LEAD_STATUS_PRIORITY: Record<string, number> = {
     LOST: 7
 };
 
-export const PIPELINE_PRIORITY = PIPELINE_STAGES.reduce<Record<string, number>>((acc, stage, index) => {
-    acc[stage] = index;
-    return acc;
-}, {});
-
 type LeadState = {
     id: string;
     status?: string | null;
@@ -61,6 +58,8 @@ type AdvanceParams = {
     teamId?: string | null;
     campaignId?: string | null;
     emailId?: string | null;
+    /** The team member who did this, for the log. */
+    userId?: string | null | undefined;
 };
 
 type TransitionResult = {
@@ -80,7 +79,6 @@ type TransitionPatch = {
 
 const CLOSED_STATUSES = new Set(["WON", "LOST"]);
 const ADVANCED_EMAIL_STATUSES = new Set(["REPLIED", "QUALIFIED", "MEETING_SCHEDULED", "PROPOSAL_SENT", "WON", "LOST"]);
-const CLOSED_PIPELINE_STATES = new Set(["CLOSED_WON", "CLOSED_LOST"]);
 // Compared upper-cased. Automatic transitions never replace these.
 const DO_NOT_CONTACT_STATUSES = new Set(["DNC", "DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED"]);
 
@@ -91,11 +89,6 @@ function priority(map: Record<string, number>, value?: string | null) {
 function forwardStatus(current: string, next?: string) {
     if (!next || DO_NOT_CONTACT_STATUSES.has(current.toUpperCase())) return current;
     return priority(LEAD_STATUS_PRIORITY, next) >= priority(LEAD_STATUS_PRIORITY, current) ? next : current;
-}
-
-function forwardPipeline(current: string, next?: string) {
-    if (!next) return current;
-    return priority(PIPELINE_PRIORITY, next) >= priority(PIPELINE_PRIORITY, current) ? next : current;
 }
 
 // The pipeline stage (COLD / WARM / HOT ...) records buyer intent, so it does not move on our own actions or on
@@ -146,7 +139,7 @@ export function calculateLeadTransition(lead: LeadState, action: "EMAIL_SENT" | 
     }
 
     if (action === "INTERESTED_REPLY") {
-        const becomesHot = ["COLD", "WARM"].includes(pipelineState);
+        const becomesHot = mayMove("REPLY", pipelineState, "HOT");
         return {
             status: CLOSED_STATUSES.has(status) ? status : forwardStatus(status, "REPLIED"),
             pipelineState: becomesHot ? "HOT" : pipelineState,
@@ -157,12 +150,20 @@ export function calculateLeadTransition(lead: LeadState, action: "EMAIL_SENT" | 
     if (action === "MEETING_SCHEDULED") {
         return {
             status: CLOSED_STATUSES.has(status) ? status : forwardStatus(status, "MEETING_SCHEDULED"),
-            pipelineState: CLOSED_PIPELINE_STATES.has(pipelineState) ? pipelineState : forwardPipeline(pipelineState, "MEETING_CONFIRMED")
+            pipelineState: mayMove("BOOKING", pipelineState, "MEETING_CONFIRMED") ? "MEETING_CONFIRMED" : pipelineState
         };
     }
 
     return { status, pipelineState };
 }
+
+// Who moves the stage on each action, and the reason people read in the timeline. The other actions never move it.
+const STAGE_REASONS: Partial<Record<Parameters<typeof calculateLeadTransition>[1], { cause: StageCause; why: string }>> = {
+    INTERESTED_REPLY: { cause: "REPLY", why: "replied with interest" },
+    MEETING_SCHEDULED: { cause: "BOOKING", why: "booked a meeting" },
+    WON: { cause: "PERSON", why: "marked as won" },
+    LOST: { cause: "PERSON", why: "marked as not interested" },
+};
 
 async function advanceLead(prisma: PrismaLike, params: AdvanceParams, action: Parameters<typeof calculateLeadTransition>[1], retries = 2): Promise<TransitionResult> {
     const lead = await prisma.lead.findFirst({
@@ -176,25 +177,28 @@ async function advanceLead(prisma: PrismaLike, params: AdvanceParams, action: Pa
         return { leadStageChanged: false, leadStatus: "", pipelineState: "", lead: null };
     }
 
-    const next = calculateLeadTransition(lead, action);
+    const now = new Date();
+    const next = calculateLeadTransition(lead, action, now);
     const statusChanged = next.status !== (lead.status || "NEW");
-    const pipelineChanged = next.pipelineState !== (lead.pipelineState || "COLD");
+    const reason = STAGE_REASONS[action];
+    const move = reason && next.pipelineState ? stagePatch(lead, next.pipelineState, { ...reason, userId: params.userId }, now) : null;
     const data: any = {};
 
     if (statusChanged) data.status = next.status;
-    if (pipelineChanged) {
-        data.pipelineState = next.pipelineState;
-        data.pipelineStateChangedAt = new Date();
-    }
-    if (next.hotAt && !lead.hotAt && next.pipelineState === "HOT") data.hotAt = next.hotAt;
     if (next.wonAt) data.wonAt = next.wonAt;
     if (next.lostAt) data.lostAt = next.lostAt;
+    // A lead that points made Hot could cool down again. After an interested reply it may not, so the reply is logged too.
+    const kept = action === "INTERESTED_REPLY" && lead.pipelineState === "HOT" && reason ? stageKept("HOT", reason) : null;
+    Object.assign(data, move ?? kept);
 
     let updated = lead;
     if (Object.keys(data).length) {
         try {
-            // A status is only written over the value it was read as, so an opt-out saved in between is kept.
-            updated = await prisma.lead.update({ where: { id: lead.id, ...(data.status ? { status: lead.status } : {}) }, data });
+            // Status and stage are only written over the value they were read as, so an opt-out or a move saved in between is kept.
+            updated = await prisma.lead.update({
+                where: { id: lead.id, ...(data.status ? { status: lead.status } : {}), ...(move || kept ? { pipelineState: lead.pipelineState } : {}) },
+                data
+            });
         } catch (error: any) {
             if (error?.code !== "P2025" || retries <= 0) throw error;
             return advanceLead(prisma, params, action, retries - 1);
@@ -202,7 +206,7 @@ async function advanceLead(prisma: PrismaLike, params: AdvanceParams, action: Pa
     }
 
     return {
-        leadStageChanged: statusChanged || pipelineChanged,
+        leadStageChanged: statusChanged || !!move,
         leadStatus: updated.status,
         pipelineState: updated.pipelineState,
         lead: updated

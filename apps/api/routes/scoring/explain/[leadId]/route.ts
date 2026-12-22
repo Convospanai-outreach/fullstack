@@ -7,6 +7,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContextFromRequest } from "@/lib/auth";
+import { stageReason } from "@/modules/lead-stage/leadStageRules";
 import { leadScoringService, caseStudyService } from "@/modules/scoring";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
@@ -39,9 +40,7 @@ export async function GET(
                 company: true,
                 jobTitle: true,
                 teamId: true,
-                dwellTimeMinutes: true,
-                emailClicks: true,
-                socialMentions: true,
+                pipelineState: true,
                 intentScore: true,
                 lastScoredAt: true,
                 clusterLabel: true,
@@ -55,11 +54,10 @@ export async function GET(
         }
 
         // Generate score explanation
-        const explanation = leadScoringService.generateExplanation(leadId, {
-            dwellTimeMinutes: lead.dwellTimeMinutes ?? 0,
-            emailClicks: lead.emailClicks ?? 0,
-            socialMentions: lead.socialMentions ?? 0
-        });
+        const [explanation, stage] = await Promise.all([
+            leadScoringService.explainLead(leadId, teamId),
+            stageReason(leadId, lead.pipelineState)
+        ]);
 
         // Try to find matching case study if team exists
         let caseStudyMatch = null;
@@ -93,6 +91,7 @@ export async function GET(
         // Build complete explanation response
         const response = {
             ...explanation,
+            stage,
             caseStudyMatch,
             predictiveInsights: {
                 clusterLabel: lead.clusterLabel,

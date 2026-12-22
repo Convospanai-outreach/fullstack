@@ -108,6 +108,10 @@ vi.mock("@/modules/lead-check/leadCheckService", () => ({
     runLeadChecks: vi.fn().mockResolvedValue({ checked: 0, waiting: 0 }),
 }));
 
+vi.mock("@/modules/lead-stage/leadStageRules", () => ({
+    runStageRules: vi.fn().mockResolvedValue({ scored: 0 }),
+}));
+
 vi.mock("@/lib/serviceHeartbeat", () => ({
     recordHeartbeat: vi.fn().mockResolvedValue(undefined),
     processStats: () => ({ uptimeSec: 1, rssMb: 100, heapUsedMb: 50 }),
@@ -360,5 +364,19 @@ describe("WorkerManager maintenance tick", () => {
         manager.lastLeadCheckTick = 0;
         await manager.handleMaintenanceTick();
         await vi.waitFor(() => expect(runLeadChecks).toHaveBeenCalledTimes(2));
+    });
+
+    it("applies the stage rules every 5 minutes, and a failing pass stops nothing", async () => {
+        const { runStageRules } = await import("@/modules/lead-stage/leadStageRules");
+        (runStageRules as Mock).mockRejectedValueOnce(new Error("db down"));
+        const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+        const manager = new WorkerManager();
+
+        await expect((manager as any).handleMaintenanceTick()).resolves.toBeUndefined();
+        await (manager as any).handleMaintenanceTick();
+
+        expect(runStageRules).toHaveBeenCalledTimes(1);
+        expect((manager as any).stageRulesInterval).toBe(5 * 60 * 1000);
+        errorLog.mockRestore();
     });
 });

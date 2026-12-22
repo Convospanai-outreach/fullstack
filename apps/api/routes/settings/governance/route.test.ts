@@ -67,11 +67,11 @@ describe("PUT /settings/governance", () => {
         expect(mockPrisma.organizationPolicy.update.mock.calls[1]![0].data).toEqual({});
     });
 
-    it("switches the lead check for the signed-in workspace only, records who did it, and accepts only true or false", async () => {
-        const put = (value: unknown) => PUT(new Request("http://localhost/settings/governance", { method: "PUT", body: JSON.stringify({ requiresLeadCheck: value, organizationId: "team-b" }) }));
+    it.each(["requiresLeadCheck", "usesStageRules"])("switches %s for the signed-in workspace only, records who did it, and accepts only true or false", async (field) => {
+        const put = (value: unknown) => PUT(new Request("http://localhost/settings/governance", { method: "PUT", body: JSON.stringify({ [field]: value, organizationId: "team-b" }) }));
         await put(true);
-        expect(mockPrisma.organizationPolicy.update.mock.calls[0]![0]).toEqual({ where: { organizationId: "team-a" }, data: { requiresLeadCheck: true } });
-        expect(mockAudit.mock.calls[0]![0]).toMatchObject({ actorId: "user-1", orgId: "team-a", metadata: { requiresLeadCheck: true } });
+        expect(mockPrisma.organizationPolicy.update.mock.calls[0]![0]).toEqual({ where: { organizationId: "team-a" }, data: { [field]: true } });
+        expect(mockAudit.mock.calls[0]![0]).toMatchObject({ actorId: "user-1", orgId: "team-a", metadata: { [field]: true } });
         await put("true");
         expect(mockPrisma.organizationPolicy.update.mock.calls[1]![0].data).toEqual({});
     });

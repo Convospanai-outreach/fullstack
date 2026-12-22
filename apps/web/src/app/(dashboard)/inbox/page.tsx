@@ -27,6 +27,8 @@ interface InboxReply {
     company: string | null;
     email: string | null;
     outcome: string | null;
+    pipelineState: string;
+    lostAt: string | null;
     platform: string;
     subject: string | null;
     campaignName: string | null;
@@ -227,10 +229,31 @@ function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; on
         }
     };
 
+    const reopenAsHot = async () => {
+        setMarking("reopen");
+        try {
+            const res = await fetch(getBrowserApiUrl(`/pipeline/leads/${reply.leadId}`), {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status: "HOT" }),
+            });
+            if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "Failed to reopen the lead");
+            toast.success("Reopened as Hot.");
+            onChanged();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Failed to reopen the lead");
+        } finally {
+            setMarking(null);
+        }
+    };
+
     const lead = thread?.lead;
     const currentOutcome = outcomeLabel(lead?.replyOutcome ?? reply.outcome);
     // Once the rep has set an outcome the suggestion is spent: don't keep offering its stale draft.
     const suggestion = lead?.replyOutcome || reply.outcome ? null : reply.suggestion;
+    // The outcome that closed the lead stays on it, so a reply written after that goes by what the AI read in it.
+    const wroteBackInterested = reply.suggestion?.suggestedOutcome === "interested" && reply.lostAt !== null && new Date(reply.createdAt) > new Date(reply.lostAt);
+    const canReopen = reply.pipelineState === "CLOSED_LOST" && (reply.outcome === "interested" || wroteBackInterested);
 
     return (
         <GlassCard className="p-0 flex flex-col min-h-[520px]">
@@ -269,6 +292,12 @@ function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; on
             </div>
 
             <div className="border-t border-border p-5 space-y-3">
+                {canReopen && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm text-foreground">
+                        This lead was closed as lost.
+                        <Button size="sm" disabled={!!marking} onClick={reopenAsHot}>{marking === "reopen" ? "Saving..." : "Reopen as Hot"}</Button>
+                    </div>
+                )}
                 {suggestion && (
                     <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">

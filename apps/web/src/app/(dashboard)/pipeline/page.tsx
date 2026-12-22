@@ -33,12 +33,18 @@ export default function PipelinePage() {
     const [aiSuggestionsLeadId, setAiSuggestionsLeadId] = useState<string | null>(null);
     const [acceptingIndex, setAcceptingIndex] = useState<number | null>(null);
     const [movingLeadId, setMovingLeadId] = useState<string | null>(null);
+    const [quietDays, setQuietDays] = useState<Record<string, number>>({});
 
     useEffect(() => {
         loadData();
     }, []);
 
     const loadData = async () => {
+        // An extra: when it fails, the board only misses the "Quiet" badges.
+        fetch(getBrowserApiUrl("/lead-stages/quiet"))
+            .then((res) => (res.ok ? res.json() : { leads: [] }))
+            .then(({ leads }) => setQuietDays(Object.fromEntries(leads.map((l: any) => [l.leadId, l.quietDays]))))
+            .catch(() => setQuietDays({}));
         try {
             const [leadsRes, statsRes] = await Promise.all([
                 fetch(getBrowserApiUrl("/leads")),
@@ -178,6 +184,11 @@ export default function PipelinePage() {
                                             {lead.fullName?.[0] || 'L'}
                                         </div>
                                         <div className="flex items-center gap-2">
+                                            {tier === "HOT" && quietDays[lead.id] && (
+                                                <span className="text-[10px] font-bold text-warning bg-warning/10 px-2 py-0.5 rounded" title="Nothing from this lead since then">
+                                                    Quiet {quietDays[lead.id]} days
+                                                </span>
+                                            )}
                                             {scorePct > 0 && (
                                                 <span className={`text-[10px] font-bold ${tierCfg.color} bg-muted px-2 py-0.5 rounded`}>
                                                     {scorePct}% intent
@@ -196,9 +207,7 @@ export default function PipelinePage() {
                                     {scorePct > 0 && (
                                         <div className="w-full bg-muted rounded-full h-1 mb-3">
                                             <div
-                                                className={`h-1 rounded-full transition-all ${
-                                                    scorePct >= 70 ? 'bg-destructive' : scorePct >= 40 ? 'bg-warning' : 'bg-primary'
-                                                }`}
+                                                className={`h-1 rounded-full transition-all ${tierCfg.dot}`}
                                                 style={{ width: `${scorePct}%` }}
                                             />
                                         </div>

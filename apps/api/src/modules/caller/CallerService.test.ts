@@ -3,7 +3,7 @@ import { ConversationState } from "@prisma/client";
 
 vi.mock("@/lib/db", () => ({
     prisma: {
-        lead: { findFirst: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
+        lead: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
         teamMember: { findMany: vi.fn() },
         meetingCoordinationQueue: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
         conversationThread: { findFirst: vi.fn(), findUnique: vi.fn() },
@@ -59,24 +59,36 @@ describe("CallerService", () => {
                 where: { id: "lead-from-team-b", teamId: "team-a" },
                 select: { id: true },
             });
-            expect(prisma.lead.updateMany).not.toHaveBeenCalled();
+            expect(prisma.lead.update).not.toHaveBeenCalled();
         });
 
-        it("claims a lead belonging to the caller's own team", async () => {
-            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1" });
+        it("claims a lead belonging to the caller's own team, and logs who claimed it", async () => {
+            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1", pipelineState: "HOT" });
             (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ id: "queue-1" });
             (prisma.conversationThread.findFirst as any).mockResolvedValue(null);
             (ConversationService.startThread as any).mockResolvedValue({ id: "thread-1" });
-            (prisma.lead.updateMany as any).mockResolvedValue({ count: 1 });
             (prisma.meetingCoordinationQueue.update as any).mockResolvedValue({ id: "queue-1" });
 
             await CallerService.claimLead("lead-1", "user-1", "team-a");
 
-            // A lead with a meeting, or a closed one, is not moved back.
-            expect(prisma.lead.updateMany).toHaveBeenCalledWith({
-                where: { id: "lead-1", teamId: "team-a", pipelineState: { in: ["COLD", "WARM", "HOT"] } },
-                data: expect.objectContaining({ pipelineState: "COORDINATING" }),
+            expect(prisma.lead.update).toHaveBeenCalledExactlyOnceWith({
+                where: { id: "lead-1", teamId: "team-a", pipelineState: "HOT" },
+                data: expect.objectContaining({
+                    pipelineState: "COORDINATING",
+                    leadActivities: { create: expect.objectContaining({ title: "Hot to Meeting Coordination: claimed by a caller", createdBy: "user-1" }) },
+                }),
             });
+        });
+
+        it.each(["COORDINATING", "MEETING_CONFIRMED", "COMPLETED", "CLOSED_WON", "CLOSED_LOST"])("does not move a %s lead back when it is claimed", async (pipelineState) => {
+            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1", pipelineState });
+            (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ id: "queue-1" });
+            (prisma.conversationThread.findFirst as any).mockResolvedValue({ id: "thread-1", state: ConversationState.COORDINATING });
+            (prisma.meetingCoordinationQueue.update as any).mockResolvedValue({ id: "queue-1" });
+
+            await CallerService.claimLead("lead-1", "user-1", "team-a");
+
+            expect(prisma.lead.update).not.toHaveBeenCalled();
         });
 
         it("changes nothing on the lead or its conversation when someone else already claimed it", async () => {
@@ -87,14 +99,14 @@ describe("CallerService", () => {
 
             await expect(CallerService.claimLead("lead-1", "user-2", "team-a")).rejects.toThrow("LEAD_ALREADY_CLAIMED");
 
-            expect(prisma.lead.updateMany).not.toHaveBeenCalled();
+            expect(prisma.lead.update).not.toHaveBeenCalled();
             expect(ConversationService.transitionState).not.toHaveBeenCalled();
             expect(prisma.meetingCoordinationQueue.updateMany).not.toHaveBeenCalled();
         });
 
         it.each([
             ["the conversation", () => (ConversationService.transitionState as any).mockRejectedValueOnce(new Error("db down"))],
-            ["the lead", () => (prisma.lead.updateMany as any).mockRejectedValueOnce(new Error("db down"))],
+            ["the lead", () => (prisma.lead.update as any).mockRejectedValueOnce(new Error("db down"))],
         ])("puts the lead back in the pool when moving %s fails, so it can be claimed again", async (_what, fail) => {
             (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1" });
             (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ id: "queue-1", status: "PENDING", priority: 1 });
@@ -221,75 +233,103 @@ describe("CallerService", () => {
             expect(prisma.meetingCoordinationQueue.findUnique).not.toHaveBeenCalled();
         });
 
-        it("scopes the Lead.pipelineState mutation to the caller's team on completion", async () => {
-            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1" });
+        /** A lead as saved, with the filters of the caller's writes applied to it like the database does. */
+        function savedLead(lead: { status: string; pipelineState: string }) {
+            const stored = { id: "lead-1", teamId: "team-a", ...lead };
+            const matches = ({ status, pipelineState, NOT }: any) =>
+                (pipelineState === undefined || pipelineState === stored.pipelineState)
+                && (status?.not === undefined || stored.status !== status.not)
+                && !(NOT?.status.in.includes(stored.status.toLowerCase()));
+            (prisma.lead.findFirst as any).mockImplementation(async () => ({ ...stored }));
+            (prisma.lead.update as any).mockImplementation(async ({ where, data }: any) => {
+                if (!matches(where)) throw Object.assign(new Error("not found"), { code: "P2025" });
+                return Object.assign(stored, data);
+            });
+            (prisma.lead.updateMany as any).mockImplementation(async ({ where, data }: any) => {
+                if (!matches(where)) return { count: 0 };
+                Object.assign(stored, data);
+                return { count: 1 };
+            });
             (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ assignedUserId: "user-1" });
             (prisma.conversationThread.findFirst as any).mockResolvedValue(null);
             (prisma.meetingCoordinationQueue.update as any).mockResolvedValue({});
-            (prisma.lead.updateMany as any).mockResolvedValue({ count: 1 });
+            return stored as typeof stored & Record<string, unknown>;
+        }
+        const complete = (outcome: ConversationState) => CallerService.completeTask("lead-1", "user-1", "team-a", outcome);
 
-            await CallerService.completeTask("lead-1", "user-1", "team-a", ConversationState.CLOSED);
+        it("closes the lead as lost in the caller's team, and logs who reported it", async () => {
+            const lead = savedLead({ status: "REPLIED", pipelineState: "COORDINATING" });
 
-            expect(prisma.lead.updateMany).toHaveBeenCalledWith({
-                where: expect.objectContaining({ id: "lead-1", teamId: "team-a" }),
-                data: expect.objectContaining({ status: "LOST", pipelineState: "CLOSED_LOST", lostAt: expect.any(Date) }),
-            });
-            expect((prisma.lead.updateMany as any).mock.calls[0][0].data).not.toHaveProperty("wonAt");
+            await complete(ConversationState.CLOSED);
+
+            expect(lead).toMatchObject({ status: "LOST", pipelineState: "CLOSED_LOST", lostAt: expect.any(Date) });
+            expect(lead).not.toHaveProperty("wonAt");
+            expect(lead["leadActivities"]).toEqual({ create: expect.objectContaining({ title: "Meeting Coordination to Lost: caller marked it lost", createdBy: "user-1" }) });
+            expect(prisma.lead.update).toHaveBeenCalledTimes(1);
+            expect((prisma.lead.update as any).mock.calls[0][0].where).toMatchObject({ id: "lead-1", teamId: "team-a" });
         });
 
         // "Not Interested" must not turn an opted-out lead into a plain LOST one, which email would then send to again.
         // The status is checked inside the write, not from an earlier read, so an opt-out saved a moment ago still holds.
         it("only writes LOST where the lead is not opted out, bounced or stopped (checked in the write itself)", async () => {
-            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1" });
-            (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ assignedUserId: "user-1" });
-            (prisma.conversationThread.findFirst as any).mockResolvedValue(null);
-            (prisma.meetingCoordinationQueue.update as any).mockResolvedValue({});
-            (prisma.lead.updateMany as any).mockResolvedValue({ count: 1 });
+            savedLead({ status: "REPLIED", pipelineState: "HOT" });
 
-            await CallerService.completeTask("lead-1", "user-1", "team-a", ConversationState.CLOSED);
+            await complete(ConversationState.CLOSED);
 
-            const first = (prisma.lead.updateMany as any).mock.calls[0][0];
-            expect(first.where).toEqual({
+            expect((prisma.lead.update as any).mock.calls[0][0].where).toEqual({
                 id: "lead-1",
                 teamId: "team-a",
                 status: { not: "WON" },
-                pipelineState: { not: "CLOSED_WON" },
+                pipelineState: "HOT",
                 NOT: { status: { in: expect.arrayContaining(["dnc", "do_not_contact", "opt_out", "unsubscribed", "bounced", "stopped"]), mode: "insensitive" } },
             });
-            expect(first.data).toMatchObject({ status: "LOST", pipelineState: "CLOSED_LOST" });
-            expect(prisma.lead.updateMany).toHaveBeenCalledTimes(1);
         });
 
         it("when the lead is opted out, still closes the pipeline but writes no status", async () => {
-            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1" });
-            (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ assignedUserId: "user-1" });
-            (prisma.conversationThread.findFirst as any).mockResolvedValue(null);
-            (prisma.meetingCoordinationQueue.update as any).mockResolvedValue({});
-            (prisma.lead.updateMany as any).mockResolvedValueOnce({ count: 0 }).mockResolvedValue({ count: 1 });
+            const lead = savedLead({ status: "DNC", pipelineState: "HOT" });
 
-            await CallerService.completeTask("lead-1", "user-1", "team-a", ConversationState.CLOSED);
+            await complete(ConversationState.CLOSED);
 
-            expect(prisma.lead.updateMany).toHaveBeenCalledTimes(2);
-            const second = (prisma.lead.updateMany as any).mock.calls[1][0];
-            // A won deal stays won here too, also when only its status says so.
-            expect(second.where).toEqual({ id: "lead-1", teamId: "team-a", status: { not: "WON" }, pipelineState: { not: "CLOSED_WON" } });
-            expect(second.data).not.toHaveProperty("status");
-            expect(second.data).toMatchObject({ pipelineState: "CLOSED_LOST", lostAt: expect.any(Date) });
+            expect(lead).toMatchObject({ status: "DNC", pipelineState: "CLOSED_LOST", lostAt: expect.any(Date) });
         });
 
-        it("does not move a completed or closed lead back to MEETING_CONFIRMED", async () => {
-            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1" });
-            (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ assignedUserId: "user-1" });
-            (prisma.conversationThread.findFirst as any).mockResolvedValue(null);
-            (prisma.meetingCoordinationQueue.update as any).mockResolvedValue({});
-            (prisma.lead.updateMany as any).mockResolvedValue({ count: 1 });
+        it.each([
+            { status: "WON", pipelineState: "CLOSED_WON" },
+            { status: "WON", pipelineState: "HOT" },
+            { status: "REPLIED", pipelineState: "CLOSED_WON" },
+        ])("a won deal stays won, also when only its status or its stage says so: %o", async (won) => {
+            const lead = savedLead(won);
 
-            await CallerService.completeTask("lead-1", "user-1", "team-a", ConversationState.MEETING_CONFIRMED);
+            await complete(ConversationState.CLOSED);
 
-            expect(prisma.lead.updateMany).toHaveBeenCalledWith({
-                where: { id: "lead-1", teamId: "team-a", pipelineState: { notIn: ["COMPLETED", "CLOSED_WON", "CLOSED_LOST"] } },
-                data: expect.objectContaining({ pipelineState: "MEETING_CONFIRMED" }),
-            });
+            expect(lead).toEqual({ id: "lead-1", teamId: "team-a", ...won });
+        });
+
+        it("still marks a lead that is already in Lost as LOST, without logging a move", async () => {
+            const lead = savedLead({ status: "REPLIED", pipelineState: "CLOSED_LOST" });
+
+            await complete(ConversationState.CLOSED);
+
+            expect(lead).toMatchObject({ status: "LOST", lostAt: expect.any(Date) });
+            expect(lead).not.toHaveProperty("leadActivities");
+        });
+
+        it("moves the lead to MEETING_CONFIRMED and logs it", async () => {
+            const lead = savedLead({ status: "REPLIED", pipelineState: "COORDINATING" });
+
+            await complete(ConversationState.MEETING_CONFIRMED);
+
+            expect(lead.pipelineState).toBe("MEETING_CONFIRMED");
+            expect(lead["leadActivities"]).toEqual({ create: expect.objectContaining({ title: "Meeting Coordination to Meeting Confirmed: caller confirmed a meeting", createdBy: "user-1" }) });
+        });
+
+        it.each(["COMPLETED", "CLOSED_WON", "CLOSED_LOST"])("does not move a %s lead back to MEETING_CONFIRMED", async (pipelineState) => {
+            const lead = savedLead({ status: "REPLIED", pipelineState });
+
+            await complete(ConversationState.MEETING_CONFIRMED);
+
+            expect(lead.pipelineState).toBe(pipelineState);
+            expect(prisma.lead.update).not.toHaveBeenCalled();
         });
 
         it("records the call as a timestamped CALL activity on the lead, by the caller", async () => {
@@ -332,23 +372,18 @@ describe("CallerService", () => {
             ).rejects.toThrow("NOT_ASSIGNED_TO_CALLER");
 
             expect(prisma.meetingCoordinationQueue.update).not.toHaveBeenCalled();
+            expect(prisma.lead.update).not.toHaveBeenCalled();
             expect(prisma.lead.updateMany).not.toHaveBeenCalled();
         });
 
         it("allows completing an unclaimed (unassigned) task", async () => {
-            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1" });
+            const lead = savedLead({ status: "REPLIED", pipelineState: "HOT" });
             (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ assignedUserId: null });
-            (prisma.conversationThread.findFirst as any).mockResolvedValue(null);
-            (prisma.meetingCoordinationQueue.update as any).mockResolvedValue({});
-            (prisma.lead.updateMany as any).mockResolvedValue({ count: 1 });
 
-            await CallerService.completeTask("lead-1", "user-1", "team-a", ConversationState.CLOSED);
+            await complete(ConversationState.CLOSED);
 
-            expect(prisma.lead.updateMany).toHaveBeenCalledWith({
-                where: expect.objectContaining({ id: "lead-1", teamId: "team-a" }),
-                data: expect.objectContaining({ status: "LOST", pipelineState: "CLOSED_LOST", lostAt: expect.any(Date) }),
-            });
-            expect((prisma.lead.updateMany as any).mock.calls[0][0].data).not.toHaveProperty("wonAt");
+            expect(lead).toMatchObject({ status: "LOST", pipelineState: "CLOSED_LOST", lostAt: expect.any(Date) });
+            expect(lead).not.toHaveProperty("wonAt");
         });
     });
 });

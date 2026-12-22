@@ -3,7 +3,7 @@ import { isOptedOutStatus } from "@/lib/leadOptOut";
 import { AuditService } from "@/modules/audit/auditService";
 import { MarketContext } from "@/lib/middleware/MarketRoutingMiddleware";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
-import { PIPELINE_PRIORITY } from "@/lib/crm/leadStageTransitions";
+import { stagePatch } from "../../../../packages/db/leadStage";
 
 export interface UpsertLeadOptions {
     fullName?: string | null;
@@ -23,10 +23,10 @@ export interface UpsertLeadOptions {
     marketContext?: MarketContext;
 }
 
-/** Adding a lead again never moves it back. A closed lead stays as it was closed. */
-function movesForward(saved: string, sent?: string | null): boolean {
-    if (!sent || saved === "CLOSED_WON" || saved === "CLOSED_LOST") return false;
-    return (PIPELINE_PRIORITY[sent] ?? 0) > (PIPELINE_PRIORITY[saved] ?? 0);
+/** Adding a lead again never moves it back. A closed lead stays as it was closed: adding it again does not reopen it. */
+function stageSent(saved: { pipelineState: string; hotAt: Date | null } | null, sent: string | null | undefined, userId: string | null) {
+    if (!sent || saved?.pipelineState === "CLOSED_LOST") return null;
+    return stagePatch(saved ?? {}, sent, { cause: "PERSON", why: "set when the lead was added", userId });
 }
 
 export class LeadService {
@@ -71,7 +71,7 @@ export class LeadService {
             }
         }
 
-        const movesStage = !!existing && movesForward(existing.pipelineState, data.pipelineState);
+        const move = stageSent(existing, data.pipelineState, userId);
         const leadData: any = {
             fullName: data.fullName ?? (existing ? existing.fullName : null),
             email: data.email ?? (existing ? existing.email : null),
@@ -85,7 +85,8 @@ export class LeadService {
                 ? existing.status
                 : data.status || (existing ? existing.status : "NEW"),
             // Left out when the stage does not change, so a move made since the read is not undone.
-            ...(!existing ? { pipelineState: data.pipelineState || "COLD" } : movesStage ? { pipelineState: data.pipelineState } : {}),
+            ...(existing ? {} : { pipelineState: "COLD" }),
+            ...move,
             tags: data.tags?.length ? data.tags : existing ? existing.tags : [],
             crmId: data.crmId ?? (existing ? existing.crmId : null),
             value: data.value ?? (existing ? existing.value : 0.0),
@@ -117,7 +118,7 @@ export class LeadService {
             // Fails if the status changed since it was read, so an opt-out arriving in between is not overwritten.
             // The same for the stage, when this write moves it.
             const updated = await db.lead.update({
-                where: { id: existing.id, status: existing.status, ...(movesStage ? { pipelineState: existing.pipelineState } : {}) },
+                where: { id: existing.id, status: existing.status, ...(move ? { pipelineState: existing.pipelineState } : {}) },
                 data: leadData,
             });
             await AuditService.log(teamId, userId, "LEAD_UPDATED", "Lead", updated.id, { email: updated.email, region });

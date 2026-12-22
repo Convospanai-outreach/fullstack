@@ -2713,6 +2713,7 @@ model OrganizationPolicy {
   requiresMessageApproval     Boolean @default(true) // AI-written outreach is held for approval before it is sent; teams may opt out
   requiresWhatsAppApproval    Boolean @default(false) // Manual WhatsApp sends and Inbox replies wait for approval before they go out; off by default
   requiresLeadCheck           Boolean @default(false) // A lead that is not Pass in the lead check gets no first message until a person says yes; off by default
+  usesStageRules              Boolean @default(false) // Cold, Warm and Hot follow points for what the lead did, and cool down; off by default (the older score decides)
   mcpShareLeadDetails         Boolean @default(false) // Connected AI apps (MCP) get real lead details and message text; hidden unless an admin allows it
   aiMaskingPurchased          Boolean @default(false) // Paid add-on, granted from the superadmin panel: the team may switch masking on
   edgeNodePurchased           Boolean @default(false) // Paid add-on, granted from the superadmin panel: the team may connect its own edge node
