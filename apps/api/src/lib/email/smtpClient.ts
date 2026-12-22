@@ -1,4 +1,5 @@
 import type { Transporter } from "nodemailer";
+import { classifySmtpFailure, type SendFailureKind } from "./sendFailure";
 
 export interface SmtpConfig {
     host: string;
@@ -23,6 +24,8 @@ export interface SendMailResult {
     success: boolean;
     messageId?: string;
     error?: string;
+    // Set on failure: whether another sender may take over (see sendFailure.ts).
+    failure?: SendFailureKind;
 }
 
 // nodemailer loads on first send rather than at boot, to keep the api container's boot memory down.
@@ -76,7 +79,7 @@ export async function sendViaSMTP(
         });
         return { success: true, messageId: info.messageId };
     } catch (err: any) {
-        return { success: false, error: err?.message ?? String(err) };
+        return { success: false, error: err?.message ?? String(err), failure: classifySmtpFailure(err) };
     }
 }
 
