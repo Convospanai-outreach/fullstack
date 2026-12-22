@@ -132,4 +132,46 @@ describe("SequenceService.executeRun - email step sends through the run's assign
             expect.objectContaining({ data: expect.objectContaining({ status: "FAILED", errorCode: "EMAIL_RETRY_LIMIT_EXCEEDED" }) }),
         );
     });
+
+    describe("an email Resend did not confirm", () => {
+        const now = new Date("2026-12-22T10:00:00Z");
+        const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000);
+        const execute = () => SequenceService.executeRun({ runId: "run-1", teamId: "team-1", now });
+        const saved = () => mockDb.sequenceStepRun.update.mock.calls.at(-1)[0].data;
+
+        it("is retried from the mailbox that may have sent it, not from the next one in the rotation", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "temporary, try again", unconfirmedMailboxId: "resend-mailbox-9" });
+            mockDb.sequenceStepRun.findUnique.mockResolvedValue(baseRun({ mailboxId: null, attemptCount: 1 }));
+
+            expect((await execute()).status).toBe("RETRY_SCHEDULED");
+            expect(saved()).toMatchObject({ mailboxId: "resend-mailbox-9", failedAt: now });
+        });
+
+        it("goes out through Resend only, with the same tracking id, and keeps the time of the first try", async () => {
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "temporary, try again", unconfirmedMailboxId: "resend-mailbox-1" });
+            mockDb.sequenceStepRun.findUnique.mockResolvedValue(baseRun({ attemptCount: 2, failedAt: hoursAgo(3) }));
+
+            await execute();
+
+            expect(emailService.sendEmail).toHaveBeenCalledWith("lead@example.test", "Hi", "Following up",
+                expect.objectContaining({ resendOnly: true, trackingId: "run-1", mailboxId: "resend-mailbox-1" }));
+            expect(saved()).toMatchObject({ status: "RETRY_SCHEDULED", failedAt: hoursAgo(3) });
+        });
+
+        it.each([
+            ["Resend may have forgotten its key", { failedAt: hoursAgo(21) }],
+            ["the mailbox that tried is gone", { failedAt: hoursAgo(1), mailboxId: null }],
+        ])("is not sent again once %s", async (_name, run) => {
+            mockDb.sequenceStepRun.findUnique.mockResolvedValue(baseRun(run));
+
+            expect(await execute()).toMatchObject({ status: "FAILED", errorCode: "EMAIL_UNCONFIRMED" });
+            expect(emailService.sendEmail).not.toHaveBeenCalled();
+        });
+
+        it("does not limit the first try to Resend", async () => {
+            mockDb.sequenceStepRun.findUnique.mockResolvedValue(baseRun({ failedAt: null }));
+            await execute();
+            expect(emailService.sendEmail).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.any(String), expect.objectContaining({ resendOnly: false }));
+        });
+    });
 });
