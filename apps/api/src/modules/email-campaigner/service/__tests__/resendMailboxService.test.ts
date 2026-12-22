@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, Mock, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, Mock, vi } from "vitest";
 import { Resend } from "resend";
 import { sendViaResendMailbox } from "../resendMailboxService";
 import { prisma } from "@/lib/db";
@@ -31,10 +31,16 @@ const mailbox = {
     encryptedAccessToken: { encrypted: true },
     metadata: { inboundDomain: "reply.team.test" },
 };
+// A send without a caller's key gets one of its own, so that an unclear answer can be asked again.
+const ownKey = { idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/) };
 
 describe("sendViaResendMailbox", () => {
+    afterEach(() => { vi.useRealTimers(); });
     beforeEach(() => {
         vi.clearAllMocks();
+        mockResendSend.mockReset();
+        // The wait before a repeat passes at once; send() below runs it.
+        vi.useFakeTimers();
         (prisma.connectedMailbox.findFirst as Mock).mockResolvedValue(mailbox);
         (decryptCredential as Mock).mockResolvedValue("re_test_api_key");
         (reserveMailboxSend as Mock).mockResolvedValue({ ok: true, mailbox });
@@ -61,7 +67,7 @@ describe("sendViaResendMailbox", () => {
             from: "Team Outreach <outreach@team.test>",
             to: "lead@example.test",
             replyTo: "reply+track-1@reply.team.test",
-        }), undefined);
+        }), ownKey);
     });
 
     it("omits reply-to when the mailbox has no inbound domain configured", async () => {
@@ -76,7 +82,7 @@ describe("sendViaResendMailbox", () => {
             trackingId: "track-1",
         });
 
-        expect(mockResendSend).toHaveBeenCalledWith(expect.not.objectContaining({ replyTo: expect.anything() }), undefined);
+        expect(mockResendSend).toHaveBeenCalledWith(expect.not.objectContaining({ replyTo: expect.anything() }), ownKey);
     });
 
     it("releases the reserved send slot and reports a fallback-allowed failure when Resend rejects the send", async () => {
@@ -129,10 +135,10 @@ describe("sendViaResendMailbox", () => {
                 "List-Unsubscribe": "<https://app.test/api/proxy/email/unsubscribe/track-1>",
                 "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
             },
-        }), undefined);
+        }), ownKey);
     });
 
-    it("passes idempotencyKey through to Resend when provided, and omits it otherwise", async () => {
+    it("passes the caller's idempotencyKey through to Resend", async () => {
         await sendViaResendMailbox({
             teamId: "team-1",
             mailboxId: "resend-mailbox-1",
@@ -170,14 +176,7 @@ describe("sendViaResendMailbox", () => {
         async (errorName) => {
             mockResendSend.mockResolvedValue({ data: null, error: { name: errorName, statusCode: 500, message: "x" } });
 
-            const result = await sendViaResendMailbox({
-                teamId: "team-1",
-                mailboxId: "resend-mailbox-1",
-                to: "lead@example.test",
-                subject: "Subject",
-                html: "<p>Body</p>",
-                trackingId: "track-1",
-            });
+            const result = await send();
 
             expect(result.success).toBe(false);
             expect((result as any).error).toMatch(/try again/i);
@@ -200,9 +199,13 @@ describe("sendViaResendMailbox", () => {
         expect((result as any).error).not.toMatch(/try again|rate limit|temporar/i);
     });
 
-    const send = () => sendViaResendMailbox({
-        teamId: "team-1", mailboxId: "resend-mailbox-1", to: "lead@example.test", subject: "Subject", html: "<p>Body</p>", trackingId: "track-1",
-    });
+    const send = async (extra = {}) => {
+        const result = sendViaResendMailbox({
+            teamId: "team-1", mailboxId: "resend-mailbox-1", to: "lead@example.test", subject: "Subject", html: "<p>Body</p>", trackingId: "track-1", ...extra,
+        });
+        await vi.runAllTimersAsync();
+        return result;
+    };
 
     it.each(["application_error", "internal_server_error", "invalid_idempotent_request", "concurrent_idempotent_requests"])(
         "forbids a fallback on %s, because Resend may have accepted the message",
@@ -235,20 +238,61 @@ describe("sendViaResendMailbox", () => {
     it("marks a thrown network/transport error as retryable but NOT fallback-allowed (Resend may have already sent it)", async () => {
         mockResendSend.mockRejectedValue(new Error("ETIMEDOUT"));
 
-        const result = await sendViaResendMailbox({
-            teamId: "team-1",
-            mailboxId: "resend-mailbox-1",
-            to: "lead@example.test",
-            subject: "Subject",
-            html: "<p>Body</p>",
-            trackingId: "track-1",
-        });
+        const result = await send();
 
         expect(result.success).toBe(false);
         expect((result as any).error).toMatch(/try again/i);
         // Must be false: an SMTP fallback in the same call has no idempotency
         // protection and would risk a real duplicate send.
         expect((result as any).fallbackAllowed).toBe(false);
+    });
+
+    describe("after an unclear answer", () => {
+        const lost = { data: null, error: { name: "application_error", statusCode: null, message: "Unable to fetch data." } };
+        const refused = (name: string) => ({ data: null, error: { name, statusCode: 400, message: "x" } });
+
+        it("asks once more with the identical request, and takes the first result Resend returns for its key", async () => {
+            mockResendSend.mockResolvedValueOnce(lost).mockResolvedValueOnce({ data: { id: "first-message" }, error: null });
+
+            expect(await send({ idempotencyKey: "run-1" })).toEqual({ success: true, deliveryProvider: "RESEND", messageId: "first-message", mailboxId: "resend-mailbox-1" });
+
+            expect(mockResendSend).toHaveBeenCalledTimes(2);
+            expect(mockResendSend.mock.calls[1]).toEqual(mockResendSend.mock.calls[0]);
+            expect(releaseMailboxSend).not.toHaveBeenCalled();
+        });
+
+        it("repeats with the same key when the caller gave none", async () => {
+            mockResendSend.mockResolvedValue(lost);
+            await send();
+            const keys = mockResendSend.mock.calls.map(([, options]) => options.idempotencyKey);
+            expect(keys).toEqual([keys[0], keys[0]]);
+            await send();
+            expect(mockResendSend.mock.calls[2]![1].idempotencyKey).not.toBe(keys[0]);
+        });
+
+        it("names the mailbox that may have sent it, also when the repeat is refused", async () => {
+            mockResendSend.mockResolvedValueOnce(lost).mockResolvedValueOnce(refused("rate_limit_exceeded"));
+
+            expect(await send()).toEqual({
+                success: false, error: expect.stringContaining("try again"), fallbackAllowed: false, unconfirmedMailboxId: "resend-mailbox-1",
+            });
+            expect(releaseMailboxSend).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ["a clear refusal", refused("validation_error"), true],
+            ["a key Resend knows with other content", refused("invalid_idempotent_request"), false],
+        ])("does not repeat after %s", async (_name, answer, fallbackAllowed) => {
+            mockResendSend.mockResolvedValue(answer);
+            expect(await send()).toMatchObject({ success: false, fallbackAllowed });
+            expect(mockResendSend).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not start another request after one that hung", async () => {
+            mockResendSend.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(lost), 31_000)));
+            expect(await send()).toMatchObject({ success: false, fallbackAllowed: false, unconfirmedMailboxId: "resend-mailbox-1" });
+            expect(mockResendSend).toHaveBeenCalledTimes(1);
+        });
     });
 
     it("propagates the throttle code and time without contacting Resend", async () => {

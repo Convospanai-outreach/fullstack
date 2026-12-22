@@ -37,6 +37,9 @@ export type EmailSendResult = {
     warmupHold?: boolean;
     // Set only on a refusal raised before any provider was called, so nothing can have been delivered.
     preDispatch?: boolean;
+    // Resend gave no clear answer, so this mailbox may have sent the message. Only the identical request from the
+    // same mailbox may follow, and only while Resend knows its key (24 hours).
+    unconfirmedMailboxId?: string;
 };
 
 // Every send needs a signed-off closing line - a team's own custom text if they've
@@ -247,6 +250,11 @@ class EmailService {
             mailboxId?: string;
             // Stable across retries of the same logical send (see resendMailboxService.ts).
             idempotencyKey?: string;
+            // For a caller that retries with the same idempotencyKey. The links carry this id, and Resend refuses a
+            // key it knows when the content differs.
+            trackingId?: string;
+            // Resend may have sent this one already (an earlier try got no clear answer), so no other sender may.
+            resendOnly?: boolean;
             // Which prompt versions wrote an AI-drafted email (see copyProvenance.ts); omitted for copy a person wrote.
             copyProvenance?: unknown;
             transactional?: boolean;
@@ -288,7 +296,7 @@ class EmailService {
             }
         }
 
-        const trackingId = crypto.randomUUID();
+        const trackingId = metadata?.trackingId ?? crypto.randomUUID();
         const publicBaseUrl = process.env["NEXT_PUBLIC_APP_URL"] || process.env["WEB_BASE_URL"] || process.env["NEXTAUTH_URL"] || (process.env.NODE_ENV === "production" ? "https://craftmyfunnel.live" : undefined);
         const teamComms = teamId
             ? await prisma.team.findUnique({ where: { id: teamId }, select: { name: true, mailingAddress: true, branding: true, sendSafety: true } })
@@ -346,7 +354,8 @@ class EmailService {
                 // which would silently ignore the sender the operator chose (including Resend).
                 const mailbox = metadata?.mailboxId
                     ? await prisma.connectedMailbox.findFirst({
-                          where: { id: metadata.mailboxId, teamId, status: "CONNECTED" },
+                          // Connecting the same address with another provider keeps the mailbox id.
+                          where: { id: metadata.mailboxId, teamId, status: "CONNECTED", ...(metadata.resendOnly ? { provider: "RESEND" } : {}) },
                       })
                     : await selectMailboxForSend(teamId, metadata?.userId);
                 noMailboxSelected = !mailbox;
@@ -424,7 +433,12 @@ class EmailService {
         if (resendOutcome && !resendOutcome.fallbackAllowed) {
             // A throttle or daily-limit refusal comes from the slot reservation, before the provider is called.
             const reserved = !resendOutcome.success && (resendOutcome.code === "THROTTLED" || resendOutcome.code === "DAILY_LIMIT");
-            return { success: false, error: resendOutcome.error, ...(reserved ? { preDispatch: true } : {}) };
+            return {
+                success: false,
+                error: resendOutcome.error,
+                ...(reserved ? { preDispatch: true } : {}),
+                ...(resendOutcome.unconfirmedMailboxId ? { unconfirmedMailboxId: resendOutcome.unconfirmedMailboxId } : {}),
+            };
         }
 
         if (gmailOutcome?.success) {
@@ -471,6 +485,8 @@ class EmailService {
         if (smtpMailboxOutcome && !smtpMailboxOutcome.fallbackAllowed) {
             return { success: false, error: smtpMailboxOutcome.error, ...(smtpMailboxOutcome.preDispatch ? { preDispatch: true } : {}) };
         }
+
+        if (metadata?.resendOnly) return { success: false, error: resendOutcome?.error ?? "Mailbox is not connected." };
 
         const legacy = await this.sendViaSmtpAndPersist({
             teamId,
