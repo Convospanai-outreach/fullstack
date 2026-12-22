@@ -5,7 +5,7 @@ vi.mock("@/lib/db", () => ({
     prisma: {
         lead: { findFirst: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
         teamMember: { findMany: vi.fn() },
-        meetingCoordinationQueue: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
+        meetingCoordinationQueue: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
         conversationThread: { findFirst: vi.fn(), findUnique: vi.fn() },
         leadActivity: { create: vi.fn() },
     },
@@ -89,6 +89,25 @@ describe("CallerService", () => {
 
             expect(prisma.lead.updateMany).not.toHaveBeenCalled();
             expect(ConversationService.transitionState).not.toHaveBeenCalled();
+            expect(prisma.meetingCoordinationQueue.updateMany).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ["the conversation", () => (ConversationService.transitionState as any).mockRejectedValueOnce(new Error("db down"))],
+            ["the lead", () => (prisma.lead.updateMany as any).mockRejectedValueOnce(new Error("db down"))],
+        ])("puts the lead back in the pool when moving %s fails, so it can be claimed again", async (_what, fail) => {
+            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1" });
+            (prisma.meetingCoordinationQueue.findUnique as any).mockResolvedValue({ id: "queue-1", status: "PENDING", priority: 1 });
+            (prisma.conversationThread.findFirst as any).mockResolvedValue({ id: "thread-1", state: ConversationState.HANDOFF_REQUIRED });
+            (prisma.meetingCoordinationQueue.update as any).mockResolvedValue({ id: "queue-1" });
+            fail();
+
+            await expect(CallerService.claimLead("lead-1", "user-1", "team-a")).rejects.toThrow("db down");
+
+            expect(prisma.meetingCoordinationQueue.updateMany).toHaveBeenCalledWith({
+                where: { leadId: "lead-1", assignedUserId: "user-1", status: "IN_PROGRESS" },
+                data: { assignedUserId: null, status: "PENDING" },
+            });
         });
     });
 
@@ -233,6 +252,7 @@ describe("CallerService", () => {
             expect(first.where).toEqual({
                 id: "lead-1",
                 teamId: "team-a",
+                status: { not: "WON" },
                 pipelineState: { not: "CLOSED_WON" },
                 NOT: { status: { in: expect.arrayContaining(["dnc", "do_not_contact", "opt_out", "unsubscribed", "bounced", "stopped"]), mode: "insensitive" } },
             });
@@ -251,8 +271,8 @@ describe("CallerService", () => {
 
             expect(prisma.lead.updateMany).toHaveBeenCalledTimes(2);
             const second = (prisma.lead.updateMany as any).mock.calls[1][0];
-            // A won deal stays won here too.
-            expect(second.where).toEqual({ id: "lead-1", teamId: "team-a", pipelineState: { not: "CLOSED_WON" } });
+            // A won deal stays won here too, also when only its status says so.
+            expect(second.where).toEqual({ id: "lead-1", teamId: "team-a", status: { not: "WON" }, pipelineState: { not: "CLOSED_WON" } });
             expect(second.data).not.toHaveProperty("status");
             expect(second.data).toMatchObject({ pipelineState: "CLOSED_LOST", lostAt: expect.any(Date) });
         });

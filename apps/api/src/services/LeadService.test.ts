@@ -82,25 +82,36 @@ describe("LeadService.upsert - an existing lead keeps its do-not-contact status"
     });
 
     it.each([
-        ["HOT", "COLD", "HOT"],
-        ["MEETING_CONFIRMED", "WARM", "MEETING_CONFIRMED"],
-        ["CLOSED_WON", "CLOSED_LOST", "CLOSED_WON"],
-        ["CLOSED_LOST", "HOT", "CLOSED_LOST"],
-        ["COLD", "HOT", "HOT"],
-        ["HOT", "CLOSED_WON", "CLOSED_WON"],
-    ])("adding a %s lead again with stage %s saves %s: the stage only moves forward", async (saved, sent, stored) => {
+        ["COLD", "HOT"],
+        ["HOT", "CLOSED_WON"],
+    ])("adding a %s lead again with the later stage %s moves it, only while the stage is still the one it read", async (saved, sent) => {
         mockDb.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "a@b.com", status: "NEW", pipelineState: saved });
 
         await LeadService.upsert("team-1", "user-1", { email: "a@b.com", pipelineState: sent });
 
-        expect(written().pipelineState).toBe(stored);
+        expect(written().pipelineState).toBe(sent);
+        expect(mockDb.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-old", status: "NEW", pipelineState: saved });
     });
 
-    it("keeps status, stage and value that are not supplied", async () => {
+    it.each([
+        ["HOT", "COLD"],
+        ["MEETING_CONFIRMED", "WARM"],
+        ["CLOSED_WON", "CLOSED_LOST"],
+        ["CLOSED_LOST", "HOT"],
+        ["HOT", undefined],
+    ])("adding a %s lead again with stage %s does not write the stage, so a move made meanwhile stays", async (saved, sent) => {
+        mockDb.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "a@b.com", status: "NEW", pipelineState: saved });
+
+        await LeadService.upsert("team-1", "user-1", { email: "a@b.com", pipelineState: sent });
+
+        expect(written()).not.toHaveProperty("pipelineState");
+    });
+
+    it("keeps status and value that are not supplied", async () => {
         mockDb.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "a@b.com", status: "REPLIED", pipelineState: "HOT", value: 5000 });
 
         await LeadService.upsert("team-1", "user-1", { email: "a@b.com" });
 
-        expect(written()).toMatchObject({ status: "REPLIED", pipelineState: "HOT", value: 5000 });
+        expect(written()).toMatchObject({ status: "REPLIED", value: 5000 });
     });
 });
