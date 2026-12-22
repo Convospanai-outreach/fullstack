@@ -162,11 +162,8 @@ class CSVIngestionService {
                         ? (tryNormalizeDomain(row[domainKey]) ?? (email ? extractDomainFromEmail(email) : null))
                         : email ? extractDomainFromEmail(email) : null;
 
-                    // Kept beside whatever the lead already has there, such as website signals.
                     const companyFacts = companyDetails(industryKey && row[industryKey], companySizeKey && row[companySizeKey]);
-                    const enrichedData = Object.keys(companyFacts).length
-                        ? { ...((existing?.enrichedData as object | null) ?? {}), ...companyFacts }
-                        : undefined;
+                    const hasCompanyFacts = Object.keys(companyFacts).length > 0;
 
                     // A consent column that plainly says yes is the person's consent on record; no column or any other
                     // value records nothing. The proof is the row's own proof cell when it has one.
@@ -191,9 +188,19 @@ class CSVIngestionService {
                         }
                     }
 
+                    if (existing && hasCompanyFacts && (addsEmail || campaignId)) {
+                        // Merged in the database, so what others saved there since the read above stays, such as a sequence
+                        // chosen in the extension. The update below moves updatedAt, which the lead check looks at.
+                        await prisma.$executeRaw`
+                            UPDATE "Lead"
+                            SET "enrichedData" = CASE WHEN jsonb_typeof("enrichedData"::jsonb) = 'object' THEN "enrichedData"::jsonb ELSE '{}'::jsonb END
+                                || ${JSON.stringify(companyFacts)}::jsonb
+                            WHERE "id" = ${existing.id}`;
+                    }
+
                     if (existing && email && !existing.email) {
                         const filledDomain = existing.domain || domain || undefined;
-                        await prisma.lead.update({ where: { id: existing.id }, data: { email, domain: filledDomain, ...(enrichedData ? { enrichedData } : {}) } });
+                        await prisma.lead.update({ where: { id: existing.id }, data: { email, domain: filledDomain } });
                         await recordRowConsent(existing.id);
                         await recordLeadDataSources([
                             { leadId: existing.id, field: "email", source: "CSV_IMPORT", value: email },
@@ -216,7 +223,6 @@ class CSVIngestionService {
                                     fullName: fullNameKey ? row[fullNameKey]?.trim() || existing.fullName || undefined : undefined,
                                     company: updatedCompany,
                                     domain: updatedDomain,
-                                    ...(enrichedData ? { enrichedData } : {}),
                                 },
                             });
                             const provenance: Parameters<typeof recordLeadDataSources>[0] = [];
@@ -247,7 +253,7 @@ class CSVIngestionService {
                             teamId: teamId || undefined,
                             campaignId: campaignId || undefined,
                             status: "NEW",
-                            ...(enrichedData ? { enrichedData } : {}),
+                            ...(hasCompanyFacts ? { enrichedData: companyFacts } : {}),
                             // Marks the lead as waiting for an email lookup.
                             ...(email ? {} : { source: "csv_import" }),
                         }
