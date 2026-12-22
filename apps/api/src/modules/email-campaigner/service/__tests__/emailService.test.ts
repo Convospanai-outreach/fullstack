@@ -27,7 +27,7 @@ vi.mock("../smtpConfigService", () => ({ ensureLegacySmtpMailbox: vi.fn(), getSm
 vi.mock("../googleMailboxService", () => ({
     isSuppressed: vi.fn(),
     selectMailboxForSend: vi.fn(),
-    mailboxQuotaWaitReason: vi.fn(),
+    mailboxQuotaWaitReason: vi.fn().mockResolvedValue(null),
     reserveMailboxSend: vi.fn().mockResolvedValue({ ok: true }),
     releaseMailboxSend: vi.fn(),
     sendViaGmailMailbox: vi.fn(),
@@ -438,7 +438,7 @@ describe("emailService Resend routing", () => {
     it.each([
         ["Gmail failed before dispatch", "GMAIL", gmailFailure("GMAIL_SEND_PRE_DISPATCH_FAILED", "PRE_DISPATCH_NO_SEND", true)],
         ["Gmail rejected the message", "GMAIL", gmailFailure("GMAIL_SEND_REJECTED", "EXPLICIT_REJECTION", true)],
-        ["Resend rejected the message", "RESEND", { success: false, error: "RESEND_SEND_REJECTED", fallbackAllowed: true }],
+        ["Resend rejected the message", "RESEND", { success: false, error: "RESEND_SEND_FAILED: validation_error", fallbackAllowed: true }],
         ["the SMTP mailbox failed before dispatch", "SMTP", { success: false, error: "SMTP_MAILBOX_PRE_DISPATCH_FAILED", fallbackAllowed: true }],
     ])("keeps that refusal marked as before-send when %s", async (_name, provider, outcome) => {
         (selectMailboxForSend as Mock).mockResolvedValue({ id: "mailbox-1", provider });
@@ -479,6 +479,42 @@ describe("emailService Resend routing", () => {
 
         await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
             .resolves.toEqual({ success: false, error: throttled, preDispatch: true });
+    });
+
+    const dailyLimit = "Daily send limit reached for sender@example.test.";
+
+    it.each([
+        ["disconnected", { id: "legacy-smtp", status: "DISCONNECTED", config: smtpConfig }],
+        ["on hold", { id: "legacy-smtp", status: "CONNECTED", config: smtpConfig, metadata: { reputation: { sendingHold: { reason: "bounces" } } } }],
+    ])("reports the mailbox wait when selection skipped every mailbox and legacy SMTP is %s", async (_name, legacy) => {
+        (selectMailboxForSend as Mock).mockResolvedValue(null); // real selection never returns a throttled mailbox
+        (ensureLegacySmtpMailbox as Mock).mockResolvedValue(legacy);
+        (mailboxQuotaWaitReason as Mock).mockResolvedValueOnce(throttled);
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: throttled, preDispatch: true });
+    });
+
+    it("reports the soonest mailbox wait, not legacy SMTP's daily limit, when selection skipped every mailbox", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue(null); // real selection never returns a throttled mailbox
+        (reserveMailboxSend as Mock).mockResolvedValueOnce({ ok: false, code: "DAILY_LIMIT", reason: dailyLimit });
+        (mailboxQuotaWaitReason as Mock).mockResolvedValueOnce(throttled);
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: throttled, preDispatch: true });
+    });
+
+    it.each([
+        ["Gmail is free sooner", throttled, dailyLimit, throttled],
+        ["legacy SMTP is free sooner", dailyLimit, throttled, throttled],
+        ["both are throttled and legacy SMTP is first", "Mailbox throttle active until 2026-12-22T12:00:00.000Z.", throttled, throttled],
+    ])("reports the sooner of the two waits when %s", async (_name, gmailReason, legacyReason, expected) => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "gmail-mailbox-1" });
+        (sendViaGmailMailbox as Mock).mockResolvedValue({ ...gmailWaiting, error: gmailReason });
+        (reserveMailboxSend as Mock).mockResolvedValueOnce({ ok: false, reason: legacyReason });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: expected, preDispatch: true });
     });
 
     it("does not report a Gmail wait once the legacy SMTP dispatch itself failed", async () => {
