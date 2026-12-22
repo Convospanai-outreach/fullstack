@@ -984,8 +984,10 @@ export async function sendViaGmailMailbox(input: {
     const reservation = await reserveMailboxSend(input.teamId, mailbox.id, input.purpose);
     if (!reservation.ok) {
         const quotaWait = "code" in reservation && (reservation.code === "THROTTLED" || reservation.code === "DAILY_LIMIT");
-        if (quotaWait || reservation.reason === "MAILBOX_REPUTATION_HOLD" || reservation.reason === "TEAM_SENDING_HOLD" || reservation.reason === "GROWTH_CAP") {
-            return { success: false, error: reservation.reason as GmailSendFailure["error"], outcome: "PRE_DISPATCH_NO_SEND", fallbackAllowed: false };
+        const held = reservation.reason === "MAILBOX_REPUTATION_HOLD" || reservation.reason === "TEAM_SENDING_HOLD" || reservation.reason === "GROWTH_CAP";
+        if (held || quotaWait) {
+            // A throttle or daily limit may still fall back to legacy SMTP; a hold may not.
+            return { success: false, error: reservation.reason as GmailSendFailure["error"], outcome: "PRE_DISPATCH_NO_SEND", fallbackAllowed: !held };
         }
         return gmailPreDispatchFailure();
     }

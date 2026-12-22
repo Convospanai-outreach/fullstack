@@ -459,6 +459,37 @@ describe("emailService Resend routing", () => {
             .resolves.toEqual({ success: false, error: throttled });
     });
 
+    const gmailWaiting = { success: false, error: throttled, outcome: "PRE_DISPATCH_NO_SEND", fallbackAllowed: true };
+
+    it("still sends a throttled Gmail mailbox's email through the legacy SMTP sender", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "gmail-mailbox-1" });
+        (sendViaGmailMailbox as Mock).mockResolvedValue(gmailWaiting);
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toMatchObject({ success: true, deliveryProvider: "SMTP" });
+    });
+
+    it.each([
+        ["there is no legacy SMTP sender", null],
+        ["the legacy SMTP sender is disconnected", { id: "legacy-smtp", status: "DISCONNECTED", config: smtpConfig }],
+    ])("reports the Gmail wait, as before-send, when %s", async (_name, legacy) => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "gmail-mailbox-1" });
+        (sendViaGmailMailbox as Mock).mockResolvedValue(gmailWaiting);
+        (ensureLegacySmtpMailbox as Mock).mockResolvedValue(legacy);
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: throttled, preDispatch: true });
+    });
+
+    it("does not report a Gmail wait once the legacy SMTP dispatch itself failed", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "gmail-mailbox-1" });
+        (sendViaGmailMailbox as Mock).mockResolvedValue(gmailWaiting);
+        (sendViaSMTP as Mock).mockResolvedValue({ success: false, error: "boom" });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "SMTP_SEND_FAILED" });
+    });
+
     it("marks a throttle refusal as raised before any provider was called", async () => {
         (selectMailboxForSend as Mock).mockResolvedValue({ id: "resend-mailbox-1", provider: "RESEND" });
         (sendViaResendMailbox as Mock).mockResolvedValue({

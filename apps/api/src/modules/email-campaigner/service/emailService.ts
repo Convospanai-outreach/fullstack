@@ -21,6 +21,7 @@ import { sendViaResendMailbox, type ResendSendOutcome } from "./resendMailboxSer
 import { warmupHoldForMailbox } from "@/modules/instantly-warmup/service";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
 import type { EmailAttachment } from "./emailAttachment";
+import { isMailboxQuotaWait } from "./refusedSend";
 import { firstTouchNoticeEnabled, needsFirstTouchNotice, resolveFirstTouchNotice, type FirstTouchNotice } from "@/modules/governance/firstTouchNotice";
 import { missingRequiredPostalAddress } from "@/modules/governance/postalAddressGate";
 import * as crypto from "crypto";
@@ -486,6 +487,11 @@ class EmailService {
             // so the caller can wait for the mailbox instead of treating this as a missing configuration.
             const reason = await mailboxQuotaWaitReason(teamId).catch(() => null);
             if (reason) return { success: false, error: reason, preDispatch: true };
+        }
+        // Gmail was only waiting for its quota and legacy SMTP could not take over: report the wait so the send is retried.
+        const gmailWait = gmailOutcome && isMailboxQuotaWait(gmailOutcome.error) ? gmailOutcome.error : null;
+        if (!legacy.success && gmailWait && legacy.error !== "SMTP_SEND_FAILED" && !isMailboxQuotaWait(legacy.error)) {
+            return { success: false, error: gmailWait, preDispatch: true };
         }
         // Gmail and Resend allow this fallback only when the message never left or was rejected. A failed SMTP
         // dispatch may still have delivered, so then this path's refusal does not prove nothing went out.

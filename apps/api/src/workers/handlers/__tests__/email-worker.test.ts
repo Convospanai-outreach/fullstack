@@ -467,6 +467,17 @@ describe("email-worker", () => {
             nothingRecordedAsSent();
         });
 
+        it("says the email was not sent when the mailbox wait runs past the approval deadline", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (requeueApprovedMessage as any).mockResolvedValue(false);
+            const reason = `Mailbox throttle active until ${new Date(Date.now() + 3 * 60_000).toISOString()}.`;
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: reason, preDispatch: true });
+
+            await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", `The email was not sent (${reason}). Send it again when ready.`, { resendable: true });
+        });
+
         it("requeues an approved email refused by the growth cap before sending, instead of stranding it", async () => {
             (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
             (requeueApprovedMessage as any).mockResolvedValue(true);

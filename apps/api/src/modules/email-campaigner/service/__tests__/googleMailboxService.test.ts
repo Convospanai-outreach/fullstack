@@ -1876,7 +1876,7 @@ describe("GoogleMailboxService - Phase 2C leases, recovery, and transactions", (
             success: false,
             error: expect.stringMatching(/^(Daily send limit reached|Mailbox throttle active until)/),
             outcome: "PRE_DISPATCH_NO_SEND",
-            fallbackAllowed: false, // a wait is reported as it is, not hidden behind a fallback to another sender
+            fallbackAllowed: true, // the legacy sender may still take it; the reason is kept in case there is none
         });
         expect(mockFetch).not.toHaveBeenCalled();
     });
