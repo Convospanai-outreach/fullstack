@@ -1872,11 +1872,11 @@ describe("GoogleMailboxService - Phase 2C leases, recovery, and transactions", (
             to: "recipient@example.com",
             subject: "Hello",
             html: "<p>content</p>",
-        })).resolves.toEqual({
+        })).resolves.toMatchObject({
             success: false,
-            error: "GMAIL_SEND_PRE_DISPATCH_FAILED",
+            error: expect.stringMatching(/^(Daily send limit reached|Mailbox throttle active until)/),
             outcome: "PRE_DISPATCH_NO_SEND",
-            fallbackAllowed: true,
+            fallbackAllowed: false, // a wait is reported as it is, not hidden behind a fallback to another sender
         });
         expect(mockFetch).not.toHaveBeenCalled();
     });

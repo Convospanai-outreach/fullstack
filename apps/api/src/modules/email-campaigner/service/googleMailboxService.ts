@@ -894,7 +894,7 @@ export type GmailSendSuccess = {
 
 export type GmailSendFailure = {
     success: false;
-    error: "GROWTH_CAP" | "MAILBOX_REPUTATION_HOLD" | "TEAM_SENDING_HOLD" | "GMAIL_SEND_PRE_DISPATCH_FAILED" | "GMAIL_SEND_REJECTED" | "GMAIL_SEND_TIMEOUT" | "GMAIL_SEND_FAILED" | "GMAIL_SEND_RESPONSE_INVALID";
+    error: "GROWTH_CAP" | "MAILBOX_REPUTATION_HOLD" | "TEAM_SENDING_HOLD" | "GMAIL_SEND_PRE_DISPATCH_FAILED" | "GMAIL_SEND_REJECTED" | "GMAIL_SEND_TIMEOUT" | "GMAIL_SEND_FAILED" | "GMAIL_SEND_RESPONSE_INVALID" | `Mailbox throttle active until ${string}.` | `Daily send limit reached for ${string}.`;
     outcome: "PRE_DISPATCH_NO_SEND" | "EXPLICIT_REJECTION" | "AMBIGUOUS";
     fallbackAllowed: boolean;
 };
@@ -983,8 +983,9 @@ export async function sendViaGmailMailbox(input: {
     // capacity check (see OPEN-105). Released below on any failure path.
     const reservation = await reserveMailboxSend(input.teamId, mailbox.id, input.purpose);
     if (!reservation.ok) {
-        if (reservation.reason === "MAILBOX_REPUTATION_HOLD" || reservation.reason === "TEAM_SENDING_HOLD" || reservation.reason === "GROWTH_CAP") {
-            return { success: false, error: reservation.reason, outcome: "PRE_DISPATCH_NO_SEND", fallbackAllowed: false };
+        const quotaWait = "code" in reservation && (reservation.code === "THROTTLED" || reservation.code === "DAILY_LIMIT");
+        if (quotaWait || reservation.reason === "MAILBOX_REPUTATION_HOLD" || reservation.reason === "TEAM_SENDING_HOLD" || reservation.reason === "GROWTH_CAP") {
+            return { success: false, error: reservation.reason as GmailSendFailure["error"], outcome: "PRE_DISPATCH_NO_SEND", fallbackAllowed: false };
         }
         return gmailPreDispatchFailure();
     }

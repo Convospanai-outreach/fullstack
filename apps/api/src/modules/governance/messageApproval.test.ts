@@ -427,12 +427,11 @@ describe("requeueApprovedMessage", () => {
         expect(ok).toBe(true);
         expect(prismaMock.approvalRequest.updateMany).toHaveBeenCalledWith(
             expect.objectContaining({
-                where: expect.objectContaining({ id: "ap-1", teamId: "team-1", status: "EXECUTING" }),
-                data: expect.objectContaining({ status: "APPROVED", autoDenyAt: expect.any(Date) }),
+                // Only while the original approval deadline is still ahead of the retry; the deadline itself is not extended.
+                where: expect.objectContaining({ id: "ap-1", teamId: "team-1", status: "EXECUTING", autoDenyAt: { gt: until } }),
+                data: { status: "APPROVED" },
             }),
         );
-        const data = prismaMock.approvalRequest.updateMany.mock.calls[0]![0].data;
-        expect(data.autoDenyAt.getTime()).toBeGreaterThan(until.getTime());
         expect(enqueue).toHaveBeenCalledWith("email_sending", { leadId: "l1", approvedMessageId: "ap-1" }, expect.objectContaining({ teamId: "team-1", processAt: until }));
     });
 

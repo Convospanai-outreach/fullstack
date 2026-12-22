@@ -313,10 +313,12 @@ export async function resolveApprovedMessage(approvalId: string, teamId: string)
 // An approved message whose send was refused before any provider was called, for a wait that
 // passes by itself (throttle, daily limit): reopen it and queue the same job for when the wait
 // ends, instead of handing it to a person. The row is reopened first, so the job can claim it.
+// The original approval deadline stands: a wait that runs past it returns false, and the caller hands the
+// message to a person, so old approved text is never sent days later without a new decision.
 export async function requeueApprovedMessage(approvalId: string, teamId: string, until: Date, jobType: string, jobPayload: Record<string, unknown>) {
     const reopened = await prisma.approvalRequest.updateMany({
-        where: { id: approvalId, teamId, actionType: MESSAGE_ACTION_TYPE, status: EXECUTING },
-        data: { status: APPROVED, autoDenyAt: new Date(until.getTime() + MESSAGE_APPROVAL_TTL_MS) },
+        where: { id: approvalId, teamId, actionType: MESSAGE_ACTION_TYPE, status: EXECUTING, autoDenyAt: { gt: until } },
+        data: { status: APPROVED },
     });
     if (reopened.count === 0) return false;
     try {
