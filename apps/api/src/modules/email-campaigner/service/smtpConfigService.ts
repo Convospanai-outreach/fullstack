@@ -4,6 +4,7 @@ import { decryptCredential, encryptCredential, type EncryptedCredential } from "
 import type { SmtpConfig } from "@/lib/email/smtpClient";
 import { jsonObject, mailboxReputationGuardEnabled } from "@/modules/overseer/mailboxReputationHold";
 import { sameEmail } from "@/lib/crm/emailMatch";
+import { canFallback } from "@/lib/email/sendFailure";
 
 const API_URL = process.env['NEXT_PUBLIC_API_URL'] || '';
 const ENCRYPTION_KEY = process.env["ENCRYPTION_KEY"] || "";
@@ -281,7 +282,9 @@ export async function sendViaSmtpMailbox(input: {
 
     if (!result.success) {
         if (guarded) await releaseMailboxSend(input.teamId, mailbox.id);
-        return { success: false, error: "SMTP_MAILBOX_SEND_FAILED", fallbackAllowed: true };
+        // Only a failure that provably sent nothing may fall back to the legacy sender; a timeout after the
+        // data may still have been delivered, so a second send would duplicate it.
+        return { success: false, error: "SMTP_MAILBOX_SEND_FAILED", fallbackAllowed: canFallback(result.failure ?? "UNKNOWN") };
     }
 
     return {

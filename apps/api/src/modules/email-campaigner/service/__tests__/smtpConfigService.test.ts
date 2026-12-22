@@ -233,7 +233,7 @@ describe("smtpConfigService", () => {
             expect(sendViaSMTP).not.toHaveBeenCalled();
         });
 
-        it("returns a fallback-allowed failure when the mailbox's own SMTP send fails", async () => {
+        it("falls back only when the SMTP send provably sent nothing", async () => {
             (prisma.connectedMailbox.findFirst as any).mockResolvedValue({
                 id: "mailbox-1",
                 email: "sender@example.com",
@@ -242,7 +242,7 @@ describe("smtpConfigService", () => {
                 encryptedAccessToken: { v: 1, cipher: "x", iv: "y", tag: "z" },
             });
             (decryptCredential as any).mockResolvedValue("decrypted-password");
-            (sendViaSMTP as any).mockResolvedValue({ success: false, error: "auth failed" });
+            (sendViaSMTP as any).mockResolvedValue({ success: false, error: "auth failed", failure: "NOT_SENT" });
             const { sendViaSmtpMailbox } = await import("../smtpConfigService");
 
             const result = await sendViaSmtpMailbox({
@@ -254,6 +254,29 @@ describe("smtpConfigService", () => {
             });
 
             expect(result).toEqual({ success: false, error: "SMTP_MAILBOX_SEND_FAILED", fallbackAllowed: true });
+        });
+
+        it("does not fall back when the SMTP send may have been delivered (timeout after data)", async () => {
+            (prisma.connectedMailbox.findFirst as any).mockResolvedValue({
+                id: "mailbox-1",
+                email: "sender@example.com",
+                displayName: "Sender",
+                metadata: { host: "smtp.example.com", port: 587, secure: false },
+                encryptedAccessToken: { v: 1, cipher: "x", iv: "y", tag: "z" },
+            });
+            (decryptCredential as any).mockResolvedValue("decrypted-password");
+            (sendViaSMTP as any).mockResolvedValue({ success: false, error: "read ETIMEDOUT", failure: "UNKNOWN" });
+            const { sendViaSmtpMailbox } = await import("../smtpConfigService");
+
+            const result = await sendViaSmtpMailbox({
+                teamId: "team-1",
+                mailboxId: "mailbox-1",
+                to: "lead@example.com",
+                subject: "Hi",
+                html: "<p>Hi</p>",
+            });
+
+            expect(result).toEqual({ success: false, error: "SMTP_MAILBOX_SEND_FAILED", fallbackAllowed: false });
         });
     });
 
