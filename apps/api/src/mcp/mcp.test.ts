@@ -299,7 +299,7 @@ describe('remote MCP protocol and authorization', () => {
     }
     expect(tools.find(t => t.name === 'create_task')!.annotations).toMatchObject({ destructiveHint: false, idempotentHint: false });
     expect(tools.find(t => t.name === 'list_icps')!.title).toBe('List ICPs');
-    expect(tools.find(t => t.name === 'record_meeting')!.annotations.openWorldHint).toBe(false);
+    expect(tools.find(t => t.name === 'record_meeting')!.annotations.openWorldHint).toBe(true);
     expect(tools.find(t => t.name === 'generate_message_preview')!.annotations.openWorldHint).toBe(true);
   });
 });
