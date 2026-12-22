@@ -66,3 +66,29 @@ describe("Setup quick start finish", () => {
         expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("Quick start done"));
     });
 });
+
+describe("Setup quick start / all steps toggle", () => {
+    afterEach(() => { vi.unstubAllGlobals(); window.history.pushState({}, "", "/"); });
+
+    it("keeps the step on screen when switching back to all steps", async () => {
+        window.history.pushState({}, "", "/setup?step=3");
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
+            ok: true, status: 200,
+            json: async () => (url.endsWith("/setup/status") ? status({ leadCount: 0, campaignCount: 0 }) : { mailboxes: [] }),
+        })));
+        const container = document.body.appendChild(document.createElement("div"));
+        const root = createRoot(container);
+        await act(async () => root.render(<SetupWizardPage />));
+        const title = () => container.querySelector("h2")?.textContent;
+        const toggle = (label: string) => act(async () => [...container.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
+        expect(title()).toBe("Sending Mailbox");
+
+        await toggle("Back to quick start");
+        expect(title()).toBe("Launch Brief"); // quick start has no mailbox step
+        await toggle("Show all setup steps");
+        expect(title()).toBe("Launch Brief");
+
+        act(() => root.unmount());
+        container.remove();
+    });
+});
