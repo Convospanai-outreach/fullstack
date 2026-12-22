@@ -476,6 +476,18 @@ async function ensureIntelKnowledgeBase(teamId: string) {
 
 export type NetjanaSignalWithExtras = NormalizedNetjanaSignal & { nonce?: string | null; externalTimestamp?: string | null };
 
+/**
+ * A strong buying signal about the lead's company. It lifts only a COLD or WARM lead to HOT: one that is already
+ * HOT, has a meeting or is closed stays. The stage is checked in the write, so one saved just before it holds.
+ */
+export async function markHotFromCompanySignal(lead: { id: string; hotAt?: Date | null }) {
+    const now = new Date();
+    await prisma.lead.updateMany({
+        where: { id: lead.id, pipelineState: { in: ["COLD", "WARM"] } },
+        data: { pipelineState: "HOT", pipelineStateChangedAt: now, hotAt: lead.hotAt ?? now },
+    });
+}
+
 // Extracted from ingestNetjanaSignal's inline lead-update so the reconciliation worker
 // (shadowSignalReconciliationWorker.ts) can re-run the exact same enrichment write when a
 // previously-orphaned signal matches a lead on a later pass, instead of duplicating it.
@@ -500,9 +512,6 @@ export async function applyNetjanaEnrichmentToLead(
         data: {
             intentScore: Math.max(existingIntentScore, signal.intentScore / 100),
             lastScoredAt: new Date(),
-            pipelineState: isHotSignal ? "HOT" : lead.pipelineState,
-            pipelineStateChangedAt: isHotSignal ? new Date() : lead.pipelineStateChangedAt,
-            hotAt: isHotSignal && !lead.hotAt ? new Date() : lead.hotAt,
             marketContext: {
                 ...currentMarketContext,
                 netjana: marketContext,
@@ -540,6 +549,8 @@ export async function applyNetjanaEnrichmentToLead(
             },
         },
     });
+
+    if (isHotSignal) await markHotFromCompanySignal(lead);
 
     await recordLeadDataSource({
         leadId: lead.id,

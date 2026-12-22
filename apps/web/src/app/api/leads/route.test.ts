@@ -195,9 +195,21 @@ describe("POST /api/leads - adding a lead that already exists keeps its saved da
     it("applies values the caller does send", async () => {
         mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status: "NEW" });
 
-        await POST(postRequest({ email: "a@acme.example", status: "CONTACTED", pipelineState: "WARM", value: 10 }));
+        await POST(postRequest({ email: "a@acme.example", status: "CONTACTED", pipelineState: "COORDINATING", value: 10 }));
 
-        expect(written()).toMatchObject({ status: "CONTACTED", pipelineState: "WARM", value: 10 });
+        expect(written()).toMatchObject({ status: "CONTACTED", pipelineState: "COORDINATING", value: 10 });
+    });
+
+    it.each([
+        ["HOT", "WARM", "HOT"],
+        ["CLOSED_WON", "COORDINATING", "CLOSED_WON"],
+        ["CLOSED_LOST", "HOT", "CLOSED_LOST"],
+    ])("a %s lead sent with stage %s is saved as %s: the stage only moves forward", async (stage, sent, stored) => {
+        mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status: "NEW", pipelineState: stage });
+
+        await POST(postRequest({ email: "a@acme.example", pipelineState: sent }));
+
+        expect(written().pipelineState).toBe(stored);
     });
 
     it("does not blank saved details with empty form fields", async () => {

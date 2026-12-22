@@ -9,6 +9,7 @@ import { loadAudienceContext } from "@/modules/email-campaigner/service/audience
 import {
     NormalizedNetjanaSignal,
     findLeadForSignal,
+    markHotFromCompanySignal,
     shouldQueueNetjanaFollowup,
 } from "@/modules/intel/service/netjanaIntelService";
 
@@ -387,12 +388,10 @@ export async function handleIntelFollowupRefresh(payload: IntelFollowupJobPayloa
         const currentEnrichedData = toRecord(lead.enrichedData);
         const currentNetjana = toRecord(currentEnrichedData.netjana);
 
+        if (isHot) await markHotFromCompanySignal(lead);
         await prisma.lead.update({
             where: { id: lead.id },
             data: {
-                pipelineState: "HOT",
-                pipelineStateChangedAt: new Date(),
-                hotAt: lead.hotAt || new Date(),
                 enrichedData: {
                     ...currentEnrichedData,
                     netjana: {

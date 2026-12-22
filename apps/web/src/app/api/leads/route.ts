@@ -2,11 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { createLeadSchema } from "@/lib/validation/schemas";
 import { tryNormalizeDomain } from "@/lib/crm/domain";
+import { PIPELINE_PRIORITY } from "@/lib/crm/leadStageTransitions";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
 import { isOptedOutStatus } from "@/lib/leadOptOut";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
 
 export const dynamic = "force-dynamic";
+
+/** Adding a lead again never moves it back. A closed lead stays as it was closed. */
+function forwardStage(saved: string, sent: string): string {
+    if (saved === "CLOSED_WON" || saved === "CLOSED_LOST") return saved;
+    return (PIPELINE_PRIORITY[sent] ?? 0) > (PIPELINE_PRIORITY[saved] ?? 0) ? sent : saved;
+}
 
 function jsonError(message: string, status: number, code: string) {
     return NextResponse.json({ error: message, code }, { status });
@@ -123,7 +130,7 @@ export async function POST(req: NextRequest) {
             jobTitle: data.jobTitle || existing?.jobTitle || null,
             location: data.location || existing?.location || null,
             status: keepStatus ? existing.status : data.status,
-            pipelineState: existing && !sent("pipelineState") ? existing.pipelineState : data.pipelineState,
+            pipelineState: !existing ? data.pipelineState : sent("pipelineState") ? forwardStage(existing.pipelineState, data.pipelineState) : existing.pipelineState,
             tags: data.tags?.length ? data.tags : existing?.tags || [],
             crmId: data.crmId || existing?.crmId || null,
             value: existing && !sent("value") ? existing.value : data.value,

@@ -3,6 +3,7 @@ import { isOptedOutStatus } from "@/lib/leadOptOut";
 import { AuditService } from "@/modules/audit/auditService";
 import { MarketContext } from "@/lib/middleware/MarketRoutingMiddleware";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
+import { PIPELINE_PRIORITY } from "@/lib/crm/leadStageTransitions";
 
 export interface UpsertLeadOptions {
     fullName?: string | null;
@@ -20,6 +21,12 @@ export interface UpsertLeadOptions {
     campaignId?: string | null;
     enrichedData?: any;
     marketContext?: MarketContext;
+}
+
+/** Adding a lead again never moves it back. A closed lead stays as it was closed. */
+function forwardStage(saved: string, sent?: string | null): string {
+    if (!sent || saved === "CLOSED_WON" || saved === "CLOSED_LOST") return saved;
+    return (PIPELINE_PRIORITY[sent] ?? 0) > (PIPELINE_PRIORITY[saved] ?? 0) ? sent : saved;
 }
 
 export class LeadService {
@@ -76,7 +83,7 @@ export class LeadService {
             status: existing && isOptedOutStatus(existing.status)
                 ? existing.status
                 : data.status || (existing ? existing.status : "NEW"),
-            pipelineState: data.pipelineState || (existing ? existing.pipelineState : "COLD"),
+            pipelineState: existing ? forwardStage(existing.pipelineState, data.pipelineState) : data.pipelineState || "COLD",
             tags: data.tags?.length ? data.tags : existing ? existing.tags : [],
             crmId: data.crmId ?? (existing ? existing.crmId : null),
             value: data.value ?? (existing ? existing.value : 0.0),
