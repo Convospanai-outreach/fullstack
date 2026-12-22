@@ -252,3 +252,40 @@ describe("csvIngestionService.processCSV - rows with a LinkedIn profile but no e
         expect(mockPrisma.lead.create).not.toHaveBeenCalled();
     });
 });
+
+describe("csvIngestionService.processCSV - company, industry and size columns", () => {
+    const csv = "Full Name,Company Name,Industry,Company Size,Email\nJane Doe,Acme,Facility Services,51-200,jane@acme.example\n";
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockPrisma.lead.create.mockResolvedValue({ id: "lead-1" });
+    });
+
+    it("keeps the person's name, the company, its industry and its size", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue(null);
+
+        await csvIngestionService.processCSV(csv, "team-a");
+
+        expect(mockPrisma.lead.create.mock.calls[0]![0].data).toMatchObject({
+            fullName: "Jane Doe", company: "Acme", enrichedData: { industry: "Facility Services", company_size: "51-200" },
+        });
+    });
+
+    it("writes no company details when the file has none", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue(null);
+
+        await csvIngestionService.processCSV("email,fullName\njane@acme.example,Jane\n", "team-a");
+
+        expect(mockPrisma.lead.create.mock.calls[0]![0].data).not.toHaveProperty("enrichedData");
+    });
+
+    it("adds them to what a saved lead already has, when the file adds it to a campaign", async () => {
+        mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1" });
+        mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "jane@acme.example", enrichedData: { industry: "Old", websiteSignals: { domain: "acme.example" } } });
+
+        await csvIngestionService.processCSV(csv, "team-a", undefined, "campaign-1");
+
+        expect(mockPrisma.lead.update.mock.calls[0]![0].data.enrichedData).toEqual({
+            industry: "Facility Services", company_size: "51-200", websiteSignals: { domain: "acme.example" },
+        });
+    });
+});

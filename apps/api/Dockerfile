@@ -58,6 +58,7 @@ COPY --from=builder /repo/packages/db/icpFit.ts ./packages/db/icpFit.ts
 COPY --from=builder /repo/packages/db/titles.ts ./packages/db/titles.ts
 COPY --from=builder /repo/packages/db/places.ts ./packages/db/places.ts
 COPY --from=builder /repo/packages/db/leadCheck.ts ./packages/db/leadCheck.ts
+COPY --from=builder /repo/packages/db/csvCompanyColumns.ts ./packages/db/csvCompanyColumns.ts
 
 WORKDIR /app/apps/api
 

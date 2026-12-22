@@ -5,6 +5,7 @@ import { isAffirmative } from "@/modules/governance/consentCell";
 import { tryNormalizeDomain, extractDomainFromEmail } from "@/lib/crm/domain";
 import { recordLeadDataSources } from "@/lib/crm/leadDataSource";
 import { canonicalLinkedInProfileUrl, linkedInForStorage } from "@/lib/crm/linkedin";
+import { companyColumn, companyDetails } from "../../../../../../packages/db/csvCompanyColumns";
 
 export interface ConsentAttestation {
     userId: string;
@@ -40,7 +41,10 @@ class CSVIngestionService {
         const mapping: Record<string, string> = {};
         headers.forEach(h => {
             const nh = h.toLowerCase().replace(/[\s_]+/g, '');
+            const companyField = companyColumn(h);
             if (nh.includes('email') || nh === 'mail') mapping[h] = 'email';
+            // Before 'name', or "Company Name" becomes the person's name.
+            else if (companyField) mapping[h] = companyField;
             else if (nh.includes('name') || nh === 'fullname' || nh === 'contactname') mapping[h] = 'fullName';
             else if (nh.includes('linkedin') || nh.includes('profile')) mapping[h] = 'linkedIn';
             else if (nh.includes('company') || nh === 'org') mapping[h] = 'company';
@@ -106,6 +110,8 @@ class CSVIngestionService {
             const jobTitleKey = Object.keys(activeMapping).find(k => activeMapping[k] === 'jobTitle');
             const linkedInKey = Object.keys(activeMapping).find(k => activeMapping[k] === 'linkedIn');
             const locationKey = Object.keys(activeMapping).find(k => activeMapping[k] === 'location');
+            const industryKey = Object.keys(activeMapping).find(k => activeMapping[k] === 'industry');
+            const companySizeKey = Object.keys(activeMapping).find(k => activeMapping[k] === 'companySize');
             const consentKey = Object.keys(activeMapping).find(k => activeMapping[k] === 'consent');
             const consentProofKey = Object.keys(activeMapping).find(k => activeMapping[k] === 'consentProof');
 
@@ -156,6 +162,12 @@ class CSVIngestionService {
                         ? (tryNormalizeDomain(row[domainKey]) ?? (email ? extractDomainFromEmail(email) : null))
                         : email ? extractDomainFromEmail(email) : null;
 
+                    // Kept beside whatever the lead already has there, such as website signals.
+                    const companyFacts = companyDetails(industryKey && row[industryKey], companySizeKey && row[companySizeKey]);
+                    const enrichedData = Object.keys(companyFacts).length
+                        ? { ...((existing?.enrichedData as object | null) ?? {}), ...companyFacts }
+                        : undefined;
+
                     // A consent column that plainly says yes is the person's consent on record; no column or any other
                     // value records nothing. The proof is the row's own proof cell when it has one.
                     const rowConsent = email && consentKey && isAffirmative(row[consentKey])
@@ -204,6 +216,7 @@ class CSVIngestionService {
                                     fullName: fullNameKey ? row[fullNameKey]?.trim() || existing.fullName || undefined : undefined,
                                     company: updatedCompany,
                                     domain: updatedDomain,
+                                    ...(enrichedData ? { enrichedData } : {}),
                                 },
                             });
                             const provenance: Parameters<typeof recordLeadDataSources>[0] = [];
@@ -234,6 +247,7 @@ class CSVIngestionService {
                             teamId: teamId || undefined,
                             campaignId: campaignId || undefined,
                             status: "NEW",
+                            ...(enrichedData ? { enrichedData } : {}),
                             // Marks the lead as waiting for an email lookup.
                             ...(email ? {} : { source: "csv_import" }),
                         }
