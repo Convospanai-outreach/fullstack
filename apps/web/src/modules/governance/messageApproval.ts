@@ -7,6 +7,8 @@ import { SequenceService, type SequenceStep } from "@/lib/sequenceService";
 // original job with the approved text, once.
 
 export const MESSAGE_ACTION_TYPE = "MESSAGE_SEND";
+// Matches MESSAGE_APPROVAL_TTL_MS in apps/api/src/modules/governance/messageApproval.ts.
+const RESEND_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 type Held = { jobType: JobType; jobPayload: JobPayload; channel: string; subject?: string; body: string };
 
@@ -127,7 +129,9 @@ export async function resolveNeedsAttention(
 
     const claimed = await prisma.approvalRequest.updateMany({
         where: { id: request.id, teamId, status: "NEEDS_ATTENTION" },
-        data: { status, reviewerId, reviewedAt: new Date(), payload: payload as any },
+        // The send job refuses an approval past autoDenyAt (and a null one), so a message sent by hand
+        // or sent again gets a fresh window instead of the stale or missing original.
+        data: { status, reviewerId, reviewedAt: new Date(), payload: payload as any, ...(action === "WRITE" || action === "RESEND" ? { autoDenyAt: new Date(Date.now() + RESEND_WINDOW_MS) } : {}) },
     });
     if (claimed.count === 0) throw new Error("This message was already handled.");
 

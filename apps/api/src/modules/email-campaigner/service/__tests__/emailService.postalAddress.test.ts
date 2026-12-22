@@ -63,7 +63,7 @@ describe("emailService - postal address required (team flag REQUIRE_POSTAL_ADDRE
 
         const res = await send();
 
-        expect(res).toMatchObject({ success: false, error: "POSTAL_ADDRESS_NOT_SET" });
+        expect(res).toMatchObject({ success: false, error: "POSTAL_ADDRESS_NOT_SET", preDispatch: true });
         expect(sendViaSMTP).not.toHaveBeenCalled();
     });
 
