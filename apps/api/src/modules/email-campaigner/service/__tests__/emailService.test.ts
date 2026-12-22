@@ -141,7 +141,7 @@ describe("emailService Gmail fallback policy", () => {
     it("applies the connected mailbox limit before sending through a converted legacy SMTP config", async () => {
         vi.mocked(reserveMailboxSend).mockResolvedValueOnce({ ok: false, reason: "GROWTH_CAP" });
         await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
-            .resolves.toEqual({ success: false, error: "GROWTH_CAP" });
+            .resolves.toEqual({ success: false, error: "GROWTH_CAP", preDispatch: true });
         expect(reserveMailboxSend).toHaveBeenCalledWith("team-1", "legacy-smtp");
         expect(sendViaSMTP).not.toHaveBeenCalled();
     });
@@ -421,6 +421,25 @@ describe("emailService Resend routing", () => {
 
         await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
             .resolves.toEqual({ success: false, error: "SMTP_CONFIG_UNAVAILABLE" });
+    });
+
+    it("marks the legacy SMTP slot refusal as before-send, so a throttled approved email waits instead of stranding", async () => {
+        // selectMailboxForSend skips the throttled mailbox, and the legacy path reserves that same mailbox.
+        (selectMailboxForSend as Mock).mockResolvedValue(null);
+        (reserveMailboxSend as Mock).mockResolvedValueOnce({ ok: false, code: "THROTTLED", reason: "Mailbox throttle active until 2026-12-22T10:00:00.000Z." });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "Mailbox throttle active until 2026-12-22T10:00:00.000Z.", preDispatch: true });
+        expect(sendViaSMTP).not.toHaveBeenCalled();
+    });
+
+    it("does not mark that refusal as before-send when a provider was already tried", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "resend-mailbox-1", provider: "RESEND" });
+        (sendViaResendMailbox as Mock).mockResolvedValue({ success: false, error: "RESEND_SEND_FAILED", fallbackAllowed: true });
+        (reserveMailboxSend as Mock).mockResolvedValueOnce({ ok: false, code: "THROTTLED", reason: "Mailbox throttle active until 2026-12-22T10:00:00.000Z." });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "Mailbox throttle active until 2026-12-22T10:00:00.000Z." });
     });
 
     it("marks a throttle refusal as raised before any provider was called", async () => {

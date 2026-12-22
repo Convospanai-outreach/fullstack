@@ -197,7 +197,7 @@ class EmailService {
             if (mailbox.status !== "CONNECTED") return { success: false, error: "SMTP_MAILBOX_DISCONNECTED" };
             const { reserveMailboxSend } = await import("./googleMailboxService");
             const slot = await reserveMailboxSend(input.teamId, mailbox.id);
-            if (!slot.ok) return { success: false, error: slot.reason };
+            if (!slot.ok) return { success: false, error: slot.reason, preDispatch: true };
         }
         const result = await sendViaSMTP(config, {
             to: input.to,
@@ -486,6 +486,10 @@ class EmailService {
             // so the caller can wait for the mailbox instead of treating this as a missing configuration.
             const reason = await mailboxQuotaWaitReason(teamId).catch(() => null);
             if (reason) return { success: false, error: reason, preDispatch: true };
+        }
+        // A provider tried earlier may have delivered, so this path's own refusal no longer proves nothing went out.
+        if (!legacy.success && legacy.preDispatch && (resendOutcome || gmailOutcome || smtpMailboxOutcome)) {
+            return { success: false, error: legacy.error };
         }
         return legacy;
     }
