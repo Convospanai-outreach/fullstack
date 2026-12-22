@@ -418,7 +418,9 @@ class EmailService {
         }
 
         if (resendOutcome && !resendOutcome.fallbackAllowed) {
-            return { success: false, error: resendOutcome.error };
+            // A throttle or daily-limit refusal comes from the slot reservation, before the provider is called.
+            const reserved = !resendOutcome.success && (resendOutcome.code === "THROTTLED" || resendOutcome.code === "DAILY_LIMIT");
+            return { success: false, error: resendOutcome.error, ...(reserved ? { preDispatch: true } : {}) };
         }
 
         if (gmailOutcome?.success) {
@@ -441,7 +443,7 @@ class EmailService {
         }
 
         if (gmailOutcome && !gmailOutcome.fallbackAllowed) {
-            return { success: false, error: gmailOutcome.error };
+            return { success: false, error: gmailOutcome.error, ...(gmailOutcome.outcome === "PRE_DISPATCH_NO_SEND" ? { preDispatch: true } : {}) };
         }
 
         if (smtpMailboxOutcome?.success) {
@@ -463,7 +465,7 @@ class EmailService {
         }
 
         if (smtpMailboxOutcome && !smtpMailboxOutcome.fallbackAllowed) {
-            return { success: false, error: smtpMailboxOutcome.error };
+            return { success: false, error: smtpMailboxOutcome.error, ...(smtpMailboxOutcome.preDispatch ? { preDispatch: true } : {}) };
         }
 
         return this.sendViaSmtpAndPersist({

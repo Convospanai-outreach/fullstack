@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
                 results.push({ id, ok: false, error: "Not a message waiting for approval." });
                 continue;
             }
-            if (action === "APPROVE" && isFlaggedHold(row.reason)) {
+            if (action === "APPROVE" && isFlaggedHold(row.reason, row.payload)) {
                 results.push({ id, ok: false, error: "A check flagged this draft. Open it and approve it on its own." });
                 continue;
             }

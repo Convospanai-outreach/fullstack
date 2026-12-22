@@ -190,7 +190,7 @@ export default function ApprovalsPage() {
     // Bulk decisions cover held messages only; a message with an open edit is decided on its own.
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [bulkBusy, setBulkBusy] = useState(false);
-    const selectable = requests.filter(r => r.actionType === "MESSAGE_SEND" && r.payload?.body && !edits[r.id] && !isFlaggedHold(r.reason));
+    const selectable = requests.filter(r => r.actionType === "MESSAGE_SEND" && r.payload?.body && !edits[r.id] && !isFlaggedHold(r.reason, r.payload));
     const picked = selectable.filter(r => selected.has(r.id));
 
     const toggleSelected = (id: string) =>
@@ -268,20 +268,24 @@ export default function ApprovalsPage() {
             const el = e.target as HTMLElement | null;
             if (e.metaKey || e.ctrlKey || e.altKey) return;
             if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(el.tagName))) return;
-            if (document.querySelector('[role="dialog"]')) return;
+            // The cookie banner is a non-modal dialog; only a real one (confirm, edit) blocks the keys.
+            if (document.querySelector('[role="dialog"]:not([data-nonmodal])')) return;
             const { requests: list, focusedId: current, processing: busy, edits: open } = keyRef.current;
             const key = e.key.toLowerCase();
             const index = list.findIndex(r => r.id === current);
             if (key === "j" || key === "k") {
                 if (list.length === 0) return;
                 const next = key === "j" ? Math.min(index + 1, list.length - 1) : Math.max(index - 1, 0);
-                setFocusedId(list[next]!.id);
+                const target = list[next]!.id;
+                setFocusedId(target);
+                Array.from(document.querySelectorAll<HTMLElement>("[data-approval-id]")).find(n => n.dataset["approvalId"] === target)?.scrollIntoView?.({ block: "nearest" });
                 return;
             }
             const req = list[index];
             if (!req || busy) return;
             if (key === "r") {
-                actRef.current(req.id, "REJECT");
+                // Rejecting is final, and the focused message may be scrolled off screen: ask first.
+                confirmAction("Reject this request?", "Reject").then(ok => { if (ok) actRef.current(req.id, "REJECT"); });
             } else if (key === "a") {
                 const what = req.actionType === "MESSAGE_SEND" ? "Approve and send this message?" : "Approve this request?";
                 confirmAction(what, "Approve").then(ok => { if (ok) actRef.current(req.id, "APPROVE"); });
@@ -354,7 +358,7 @@ export default function ApprovalsPage() {
                         </div>
                     )}
                     {requests.map((req) => (
-                        <GlassCard key={req.id} aria-current={focusedId === req.id ? "true" : undefined} className={`p-6 flex flex-col md:flex-row gap-6 items-start md:items-center justify-between group hover:border-primary/30 transition-all ${focusedId === req.id ? "ring-2 ring-primary/60" : ""}`}>
+                        <GlassCard key={req.id} data-approval-id={req.id} aria-current={focusedId === req.id ? "true" : undefined} className={`p-6 flex flex-col md:flex-row gap-6 items-start md:items-center justify-between group hover:border-primary/30 transition-all ${focusedId === req.id ? "ring-2 ring-primary/60" : ""}`}>
                             <div className="flex gap-4 items-start">
                                 {selectable.length > 1 && (
                                     <input
@@ -453,13 +457,13 @@ export default function ApprovalsPage() {
                                             )}
                                         </div>
                                     )}
-                                    {isFlaggedHold(req.reason) && (
+                                    {isFlaggedHold(req.reason, req.payload) && (
                                         <div role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-foreground flex gap-2 mt-2">
                                             <AlertCircle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
                                             <span><span className="font-semibold">Held for a check.</span> {req.reason} It is left out of bulk approve; open it and decide on its own.</span>
                                         </div>
                                     )}
-                                    {req.reason && !req.payload?.subject && !isFlaggedHold(req.reason) && (
+                                    {req.reason && !req.payload?.subject && !isFlaggedHold(req.reason, req.payload) && (
                                         <div className="bg-muted p-3 rounded-lg border border-border text-sm text-foreground flex gap-2 mt-2">
                                             <AlertCircle className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
                                             "{req.reason}"

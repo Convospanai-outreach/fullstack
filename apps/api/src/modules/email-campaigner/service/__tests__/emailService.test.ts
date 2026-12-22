@@ -401,6 +401,19 @@ describe("emailService Resend routing", () => {
         expect(sendViaSMTP).not.toHaveBeenCalled();
         expect(prisma.email.create).not.toHaveBeenCalled();
     });
+
+    it("marks a throttle refusal as raised before any provider was called", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "resend-mailbox-1", provider: "RESEND" });
+        (sendViaResendMailbox as Mock).mockResolvedValue({
+            success: false,
+            error: "Mailbox throttle active until 2026-12-22T10:00:00.000Z.",
+            code: "THROTTLED",
+            fallbackAllowed: false,
+        });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "Mailbox throttle active until 2026-12-22T10:00:00.000Z.", preDispatch: true });
+    });
 });
 
 describe("emailService explicit mailboxId (drip-sequence sender assignment)", () => {

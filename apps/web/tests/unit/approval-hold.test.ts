@@ -11,4 +11,10 @@ describe("isFlaggedHold", () => {
         expect(isFlaggedHold(undefined)).toBe(false);
         expect(isFlaggedHold("")).toBe(false);
     });
+    it("trusts the flag the API stored with the draft, whatever the reason text says", () => {
+        expect(isFlaggedHold("Reworded reason", { flagged: true })).toBe(true);
+        expect(isFlaggedHold("Held before sending: x", { flagged: false })).toBe(true);
+        expect(isFlaggedHold("AI-written email message waiting for review", { flagged: false })).toBe(false);
+        expect(isFlaggedHold("AI-written email message waiting for review", null)).toBe(false);
+    });
 });

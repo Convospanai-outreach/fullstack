@@ -7,7 +7,7 @@ import { JobPayload } from "@/lib/queue";
 import { advanceLeadAfterEmailSent } from "@/lib/crm/leadStageTransitions";
 import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaigner/service/emailComposer";
 import { legacyProvenance, type CopyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
-import { flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
+import { flagNeedsAttention, gateAiMessage, generateWithRetry, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
 import { planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 
@@ -207,7 +207,13 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
     // Any other refusal: nothing was sent, so none of the bookkeeping below may run.
     if (result?.success === false) {
         if (approvedMessageId && resolvedTeamId) {
-            await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "The provider did not accept the email.");
+            // A throttle or daily limit passes by itself: queue the approved message for then, so a bulk
+            // approval through one mailbox does not strand every message after the first.
+            const wait = resendOpts(result).length ? planRefusedSend(result.error) : null;
+            if (wait?.kind === "wait" && await requeueApprovedMessage(approvedMessageId, resolvedTeamId, wait.until, "email_sending", { ...payload, approvedMessageId })) {
+                return { leadId, campaignId, sent: false, held: "send_rescheduled", retryAt: wait.until };
+            }
+            await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "The provider did not accept the email.", ...resendOpts(result));
             return { leadId, campaignId, sent: false, held: "send_failed" };
         }
         const plan = planRefusedSend(result.error);

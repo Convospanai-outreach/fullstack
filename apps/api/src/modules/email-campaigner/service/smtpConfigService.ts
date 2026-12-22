@@ -219,7 +219,7 @@ export async function deleteSmtpConfig(teamId: string): Promise<void> {
 
 export type SmtpMailboxSendOutcome =
     | { success: true; deliveryProvider: "SMTP"; messageId?: string; mailboxId: string }
-    | { success: false; error: string; fallbackAllowed: boolean };
+    | { success: false; error: string; fallbackAllowed: boolean; preDispatch?: boolean };
 
 // Sends via a specific ConnectedMailbox's own credentials (metadata.host/port/secure +
 // encryptedAccessToken, set by apps/web's /api/integrations/smtp/connect route) rather
@@ -256,7 +256,7 @@ export async function sendViaSmtpMailbox(input: {
     const { reserveMailboxSend, releaseMailboxSend } = await import("./googleMailboxService");
     if (guarded) {
         const gate = await reserveMailboxSend(input.teamId, mailbox.id, input.purpose);
-        if (!gate.ok) return { success: false, error: gate.reason, fallbackAllowed: false };
+        if (!gate.ok) return { success: false, error: gate.reason, fallbackAllowed: false, preDispatch: true };
     }
 
     const { sendViaSMTP } = await import("@/lib/email/smtpClient");

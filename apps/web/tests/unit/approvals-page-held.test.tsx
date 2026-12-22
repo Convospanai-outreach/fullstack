@@ -72,6 +72,7 @@ describe("approvals page keyboard", () => {
         document.body.appendChild(box);
         await press("r", box);
         expect(posts()).toHaveLength(0);
+        vi.stubGlobal("confirm", vi.fn(() => true));
         await press("r");
         expect(posts()).toHaveLength(1);
         expect(posts()[0][0]).toContain("/api/approvals/b");
@@ -107,5 +108,38 @@ describe("approvals page keyboard", () => {
         await press("a");
         expect(posts()).toHaveLength(1);
         expect(JSON.parse(posts()[0][1].body)).toMatchObject({ action: "APPROVE", body: "Edited body" });
+    });
+
+    it("R asks before rejecting, and rejects nothing when you say no", async () => {
+        vi.stubGlobal("confirm", vi.fn(() => false));
+        await act(async () => { root.render(<ApprovalsPage />); });
+        await act(async () => { await Promise.resolve(); });
+        await press("j");
+        await press("r");
+        expect(posts()).toHaveLength(0);
+    });
+
+    it("J scrolls the focused message into view", async () => {
+        const scrollIntoView = vi.fn();
+        (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView = scrollIntoView;
+        await act(async () => { root.render(<ApprovalsPage />); });
+        await act(async () => { await Promise.resolve(); });
+        await press("j");
+        expect(scrollIntoView).toHaveBeenCalled();
+    });
+
+    it("keys still work under the non-modal cookie banner, but not under a real dialog", async () => {
+        await act(async () => { root.render(<ApprovalsPage />); });
+        await act(async () => { await Promise.resolve(); });
+        const banner = document.createElement("div");
+        banner.setAttribute("role", "dialog");
+        banner.setAttribute("data-nonmodal", "true");
+        document.body.appendChild(banner);
+        await press("j");
+        expect(container.querySelector('[aria-current="true"]')?.textContent).toContain("Hi a");
+        banner.removeAttribute("data-nonmodal");
+        await press("j");
+        expect(container.querySelector('[aria-current="true"]')?.textContent).toContain("Hi a");
+        banner.remove();
     });
 });

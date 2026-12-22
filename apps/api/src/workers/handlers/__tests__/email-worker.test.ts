@@ -37,6 +37,7 @@ vi.mock("@/modules/governance/messageApproval", async (importActual) => ({
     flagNeedsAttention: vi.fn().mockResolvedValue(undefined),
     resolveApprovedMessage: vi.fn(),
     settleMessageApproval: vi.fn().mockResolvedValue(undefined),
+    requeueApprovedMessage: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock("@/modules/governance/lawfulBasis", () => ({
@@ -48,7 +49,7 @@ import { checkSendGate } from "@/modules/governance/lawfulBasis";
 import { prisma } from "@/lib/db";
 import { emailService } from "@/modules/email-campaigner";
 import { aiService } from "@/lib/aiService";
-import { flagNeedsAttention, gateAiMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
+import { flagNeedsAttention, gateAiMessage, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaigner/service/emailComposer";
 import { logger } from "@/lib/logger";
 import { advanceLeadAfterEmailSent } from "@/lib/crm/leadStageTransitions";
@@ -450,6 +451,31 @@ describe("email-worker", () => {
 
             expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
             expect(settleMessageApproval).not.toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String), expect.anything());
+        });
+
+        it("puts a throttled approved email back on the queue for when the mailbox allows it, instead of stranding it", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (requeueApprovedMessage as any).mockResolvedValue(true);
+            const until = new Date(Date.now() + 3 * 60_000);
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: `Mailbox throttle active until ${until.toISOString()}.`, preDispatch: true });
+
+            const result = await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(requeueApprovedMessage).toHaveBeenCalledWith("ap-1", "team-a", expect.any(Date), "email_sending", expect.objectContaining({ approvedMessageId: "ap-1" }));
+            expect(settleMessageApproval).not.toHaveBeenCalled();
+            expect(result).toMatchObject({ sent: false });
+            nothingRecordedAsSent();
+        });
+
+        it("does not requeue an approved email whose refusal may have followed a provider attempt", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            const until = new Date(Date.now() + 3 * 60_000);
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: `Mailbox throttle active until ${until.toISOString()}.` });
+
+            await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(requeueApprovedMessage).not.toHaveBeenCalled();
+            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
         });
 
         it("skips a suppressed recipient without retrying", async () => {
