@@ -29,7 +29,7 @@ export default function SavedProfileMarkets() {
     const [openId, setOpenId] = useState<string | null>(null);
     // Only a profile whose "Why they buy" was changed has those keys written.
     const [edited, setEdited] = useState<Set<string>>(new Set());
-    // Only the profiles whose must-haves were ticked or unticked here.
+    // Only the profiles whose must-haves were ticked or unticked here and not saved yet.
     const [ticks, setTicks] = useState<Record<string, MustHave[]>>({});
     // Only for a profile that names no job title: its leads cannot be checked until it does.
     const [titles, setTitles] = useState<Record<string, string>>({});
@@ -74,6 +74,8 @@ export default function SavedProfileMarkets() {
             const data = await res.json().catch(() => ({}));
             if (!res.ok || data?.ok === false) throw new Error(data?.error || "Failed to save profile");
             setIcps((list) => list.map((i) => (i.id === icp.id ? { ...i, criteria } : i)));
+            // Written: a later save leaves them out again, unless they were ticked anew meanwhile.
+            setTicks(({ [icp.id]: now, ...others }) => (now && now !== mustHaves ? { ...others, [icp.id]: now } : others));
             toast.success("Profile saved; its leads are being re-scored");
         } catch (error) {
             toast.error(error instanceof Error ? error.message : "Failed to save profile");

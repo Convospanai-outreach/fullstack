@@ -28,6 +28,12 @@ describe("GET /api/lead-checks/leads", () => {
         expect(db.$queryRaw.mock.calls[0]![0].values).toEqual(expect.arrayContaining(["team-a", "icp-1", "REVIEW", label]));
     });
 
+    it("returns more leads when asked", async () => {
+        await get({ icpId: "icp-1", verdict: "REVIEW", label });
+        await get({ icpId: "icp-1", verdict: "REVIEW", label, limit: "200" });
+        expect(db.$queryRaw.mock.calls.map(([sql]) => sql.values.at(-1))).toEqual([100, 200]);
+    });
+
     it("answers an empty group with zero", async () => {
         db.$queryRaw.mockResolvedValue([]);
         await expect((await get({ icpId: "icp-1", verdict: "REJECT", label })).json()).resolves.toEqual({ total: 0, leads: [] });

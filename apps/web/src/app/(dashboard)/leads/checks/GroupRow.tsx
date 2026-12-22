@@ -14,11 +14,19 @@ export type Decide = (group: { icpId: string; audience: string; label: string; c
 export const META = "break-words text-xs text-muted-foreground";
 export const leadCount = (n: number) => `${n.toLocaleString()} ${n === 1 ? "lead" : "leads"}`;
 
+/** The API lists this many groups, and leads of a group, unless asked for more (listLimit in leadCheckReport.ts). */
+export const LISTED = 100;
+export const listUrl = (path: string, query: Record<string, string>, limit: number) => {
+    const params = new URLSearchParams(limit > LISTED ? { ...query, limit: String(limit) } : query).toString();
+    return getBrowserApiUrl(params ? `${path}?${params}` : path);
+};
+
 type Props = { group: Group; saving: boolean; decide: Decide };
 
 function GroupLeads({ group, saving, decide }: Props) {
+    const [limit, setLimit] = useState(LISTED);
     const { data, error, mutate } = useSWR<{ total: number; leads: GroupLead[] }>(
-        getBrowserApiUrl(`/lead-checks/leads?${new URLSearchParams({ icpId: group.icpId, verdict: group.verdict, label: group.label })}`), fetcher);
+        listUrl("/lead-checks/leads", { icpId: group.icpId, verdict: group.verdict, label: group.label }, limit), fetcher, { keepPreviousData: true });
     if (error) return <p role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">The leads did not load.<Button variant="outline" size="sm" onClick={() => mutate()}>Try again</Button></p>;
     if (!data) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
     return (
@@ -42,6 +50,7 @@ function GroupLeads({ group, saving, decide }: Props) {
                     );
                 })}
             </ul>
+            {data.total > data.leads.length ? <div className="border-t border-border p-1"><Button variant="ghost" size="sm" onClick={() => setLimit(limit + LISTED)}>Show more leads</Button></div> : null}
         </div>
     );
 }

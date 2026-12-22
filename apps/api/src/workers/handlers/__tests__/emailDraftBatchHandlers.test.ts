@@ -43,7 +43,7 @@ describe("handleEmailDraftBatchSubmit", () => {
         expect(result).toEqual({ batchId: "db-batch-1" });
     });
 
-    const heldJob = ["email_sending", { leadId: "lead-1", campaignId: "campaign-1", teamId: "team-1" }, { teamId: "team-1", idempotencyKey: "batch_held_campaign-1_lead-1" }];
+    const heldJob = ["email_sending", { leadId: "lead-1", campaignId: "campaign-1", teamId: "team-1" }, { teamId: "team-1", idempotencyKey: "batch_email_campaign-1_lead-1" }];
 
     it("gives a lead the lead check holds its own send job, which waits there, before the first poll", async () => {
         mockSubmitBatch.mockResolvedValue({ batchId: "db-batch-1", itemCount: 1, heldLeadIds: ["lead-1"] });
@@ -52,6 +52,24 @@ describe("handleEmailDraftBatchSubmit", () => {
 
         expect(mockJobQueueEnqueue.mock.calls[0]).toEqual(heldJob);
         expect(mockJobQueueEnqueue.mock.calls[1]![0]).toBe("EMAIL_DRAFT_BATCH_POLL");
+    });
+
+    it("queues one email for a lead that was held at first and is in the batch after a retry", async () => {
+        const keys = () => mockJobQueueEnqueue.mock.calls.filter(([type]) => type === "email_sending").map(([, , options]) => options.idempotencyKey);
+        mockSubmitBatch.mockResolvedValueOnce({ batchId: "db-batch-1", itemCount: 1, heldLeadIds: ["lead-1", "lead-2"] });
+        mockJobQueueEnqueue.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("database is down"));
+        await expect(handleEmailDraftBatchSubmit({ campaignId: "campaign-1", teamId: "team-1" } as any)).rejects.toThrow("database is down");
+        const [held] = keys();
+
+        // The job is tried again after lead-1 became Pass.
+        mockSubmitBatch.mockResolvedValueOnce({ batchId: "db-batch-2", itemCount: 2, heldLeadIds: ["lead-2"] });
+        await handleEmailDraftBatchSubmit({ campaignId: "campaign-1", teamId: "team-1" } as any);
+        mockJobQueueEnqueue.mockClear();
+        mockPollBatch.mockResolvedValue({ ready: true });
+        mockPrisma.aiDraftBatchItem.findMany.mockResolvedValue([{ leadId: "lead-1", status: "succeeded", subject: "Hi", body: "Hello" }]);
+        await handleEmailDraftBatchPoll({ campaignId: "campaign-1", teamId: "team-1", batchId: "db-batch-2" } as any);
+        // The queue keeps one job per key.
+        expect(keys()).toEqual([held]);
     });
 
     it("polls nothing when every lead is held", async () => {
@@ -110,12 +128,12 @@ describe("handleEmailDraftBatchPoll", () => {
         expect(mockJobQueueEnqueue).toHaveBeenCalledWith(
             "email_sending",
             expect.objectContaining({ leadId: "lead-1", precomputedDraft: { subject: "Hi", body: "Hello" } }),
-            expect.objectContaining({ idempotencyKey: "batch_send_db-batch-1_lead-1" })
+            expect.objectContaining({ idempotencyKey: "batch_email_campaign-1_lead-1" })
         );
         expect(mockJobQueueEnqueue).toHaveBeenCalledWith(
             "email_sending",
             expect.not.objectContaining({ precomputedDraft: expect.anything() }),
-            expect.objectContaining({ idempotencyKey: "batch_send_db-batch-1_lead-2" })
+            expect.objectContaining({ idempotencyKey: "batch_email_campaign-1_lead-2" })
         );
         expect(result).toEqual({ batchId: "db-batch-1", itemsProcessed: 2 });
     });

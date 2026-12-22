@@ -79,6 +79,18 @@ describe("must-haves of an audience", () => {
         expect(ticked()).toEqual(["Role"]);
     });
 
+    it("sends a changed tick once, so a later save of something else does not write it again", async () => {
+        icps = [{ id: "i1", name: "Clinics", criteria: { role: "CFO", geographies: ["India"], mustHaves: ["role"] } }];
+        await render(<SavedProfileMarkets />);
+        await click(boxes()["Industry"]!);
+        await press("Save");
+        expect(saved().mustHaves).toEqual(["role", "industry"]);
+        await type(container.querySelector('input[placeholder^="e.g. India"]')!, "India, UAE");
+        await press("Save");
+        expect(saved()).toEqual({ role: "CFO", geographies: ["India", "UAE"] });
+        expect(ticked()).toEqual(["Role", "Industry (not set, no effect yet)"]);
+    });
+
     it("asks for a job title only where an audience names none, because its leads cannot be checked without one", async () => {
         icps = [{ id: "i1", name: "Default audience", criteria: { description: "x" } }, { id: "i2", name: "Clinics", criteria: { role: "CFO" } }];
         await render(<SavedProfileMarkets />);

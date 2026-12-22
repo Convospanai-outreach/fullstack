@@ -64,6 +64,11 @@ describe("GET /api/lead-checks", () => {
         }
     });
 
+    it.each([["", 100], ["?limit=300", 300], ["?limit=1", 100], ["?limit=abc", 100], ["?limit=9999999", 5000]])("lists the first groups, more when asked: %s", async (query, most) => {
+        await get(query);
+        expect(db.$queryRaw.mock.calls[3]![0].values.at(-1)).toBe(most);
+    });
+
     it("says whether the team's switch is on", async () => {
         db.organizationPolicy.findUnique.mockResolvedValue({ requiresLeadCheck: true });
         await expect((await get()).json()).resolves.toMatchObject({ gateOn: true });

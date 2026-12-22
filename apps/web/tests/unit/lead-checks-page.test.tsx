@@ -159,12 +159,24 @@ describe("lead check page", () => {
         expect(container.textContent).toContain("Ravi Kumar");
         expect(container.textContent).toContain("Sr. Manager, Acme, Pune");
         expect(container.textContent).toContain("First 1 of 12 leads");
+        await click("Show more leads");
+        expect(new URL(fetchMock.mock.calls.at(-1)![0], "http://x").searchParams.get("limit")).toBe("200");
+        fetchMock.mockClear();
 
         answer = () => json(200, { changed: 1, remembered: false });
         await click("Right person: Ravi Kumar");
         expect(posts()[0]![1]).toEqual({ icpId: "icp-1", label: review.label, verdict: "REVIEW", decision: "PASS", leadIds: ["lead-1"] });
         expect(toast.success).toHaveBeenCalledWith("1 lead marked as the right person.");
-        expect(fetchMock.mock.calls.filter(([u]) => u.includes("/lead-checks/leads"))).toHaveLength(2);
+        expect(fetchMock.mock.calls.filter(([u]) => u.includes("/lead-checks/leads"))).toHaveLength(1);
+    });
+
+    it("says a decision is saved and loads the report again when the server's answer cannot be read", async () => {
+        answer = () => Promise.resolve(new Response("", { status: 200 }));
+        await render();
+        const before = reportReads();
+        await click('Undo: Wrong title: "Nurse", Hospitals');
+        expect(toast.success).toHaveBeenCalledWith("Saved.");
+        expect(reportReads()).toBe(before + 1);
     });
 
     it("undoes a decision", async () => {
@@ -185,9 +197,12 @@ describe("lead check page", () => {
         expect(posts()).toEqual([]);
     });
 
-    it("says that more groups follow when the list is full", async () => {
+    it("brings up more groups when the list is full, and stops offering when that is all", async () => {
         page = { ...report, groups: Array.from({ length: 100 }, (_, i) => ({ ...review, label: `Reason ${i + 1}` })) };
-        expect(await render()).toContain("These are the first 100 groups. More follow as you decide.");
+        expect(await render()).toContain("These are the first 100 groups.");
+        await click("Show more groups");
+        expect(fetchMock.mock.calls.at(-1)![0]).toMatch(/\/lead-checks\?limit=200$/);
+        expect(button("Show more groups")).toBeUndefined();
     });
 
     it("shows a failed save and leaves the page as it was", async () => {

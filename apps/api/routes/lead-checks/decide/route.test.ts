@@ -22,7 +22,7 @@ beforeEach(() => {
     vi.resetAllMocks();
     getCurrentContext.mockResolvedValue({ userId: "u1", teamId: "team-a" });
     db.$executeRaw.mockResolvedValue(1);
-    db.$queryRaw.mockResolvedValue([{ leadId: "lead-1" }, { leadId: "lead-2" }]);
+    db.$queryRaw.mockResolvedValue([{ leadId: "lead-1", label }, { leadId: "lead-2", label }]);
 });
 
 describe("POST /api/lead-checks/decide", () => {

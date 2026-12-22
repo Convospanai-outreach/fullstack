@@ -6,6 +6,9 @@ import { submitBatch, pollBatch } from "@/lib/ai/batchDraftService";
 const POLL_BACKOFF_MS = [5, 15, 30, 60].map((minutes) => minutes * 60 * 1000);
 const MAX_POLL_ATTEMPTS = POLL_BACKOFF_MS.length;
 
+/** One email per lead and campaign: a retry of the submit can find a lead Pass that got its own job the first time. */
+const sendKey = (campaignId: string, leadId: string) => `batch_email_${campaignId}_${leadId}`;
+
 export async function handleEmailDraftBatchSubmit(payload: JobPayload) {
     const { campaignId, teamId } = payload;
     if (!campaignId || !teamId) {
@@ -17,7 +20,7 @@ export async function handleEmailDraftBatchSubmit(payload: JobPayload) {
     // A lead the lead check holds gets a normal send job: it waits at the gate and writes its draft once the lead is Pass.
     // Before the poll, so a retry after an error here cannot leave two batches that both send.
     for (const leadId of heldLeadIds) {
-        await JobQueue.enqueue("email_sending", { leadId, campaignId, teamId }, { teamId, idempotencyKey: `batch_held_${campaignId}_${leadId}` });
+        await JobQueue.enqueue("email_sending", { leadId, campaignId, teamId }, { teamId, idempotencyKey: sendKey(campaignId, leadId) });
     }
     if (!batchId) return { batchId };
 
@@ -65,7 +68,7 @@ export async function handleEmailDraftBatchPoll(payload: JobPayload) {
         };
         await JobQueue.enqueue("email_sending", jobPayload, {
             teamId,
-            idempotencyKey: `batch_send_${batchId}_${item.leadId}`,
+            idempotencyKey: sendKey(campaignId, item.leadId),
         });
     }
 

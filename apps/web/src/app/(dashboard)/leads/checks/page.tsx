@@ -11,7 +11,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { fetcher } from "@/lib/fetcher";
-import { GroupRow, leadCount, META, type Decide, type Group } from "./GroupRow";
+import { GroupRow, leadCount, LISTED, listUrl, META, type Decide, type Group } from "./GroupRow";
 
 // What the lead check says about the team's leads (apps/api modules/lead-check), and where a person decides
 // the ones the rules did not pass. Whether a lead that is not Pass is held is the switch in Settings > Governance.
@@ -45,8 +45,6 @@ const TH = "px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider t
 const TD = "px-4 py-3 text-sm text-foreground";
 const LINK = "font-medium text-primary hover:underline";
 const FIRST = 10;
-/** The report holds at most this many groups (REASONS in leadCheckReport.ts). */
-const MOST_GROUPS = 100;
 
 /** The first ten rows: deciding one brings up the next, so a long list does not push the rest of the page away. */
 function Rows({ what, children }: { what: string; children: ReactNode[] }) {
@@ -61,9 +59,10 @@ function Rows({ what, children }: { what: string; children: ReactNode[] }) {
 
 export default function LeadChecksPage() {
     const [icpId, setIcpId] = useState("");
+    const [limit, setLimit] = useState(LISTED);
     const [saving, setSaving] = useState(false);
     const { mutate: refresh } = useSWRConfig();
-    const { data, error, isLoading, mutate } = useSWR<Report>(getBrowserApiUrl(`/lead-checks${icpId ? `?icpId=${encodeURIComponent(icpId)}` : ""}`), fetcher, { keepPreviousData: true });
+    const { data, error, isLoading, mutate } = useSWR<Report>(listUrl("/lead-checks", icpId ? { icpId } : {}, limit), fetcher, { keepPreviousData: true });
 
     const decide: Decide = async (group, decision, lead) => {
         // With the switch on, a yes lets messages out, and those cannot be called back.
@@ -88,10 +87,10 @@ export default function LeadChecksPage() {
                 toast.error(`Not saved. ${answer?.error ?? "Try again."}`);
                 return;
             }
-            const done = decision
+            const done = !answer ? "Saved." : decision
                 ? `${leadCount(answer.changed)} marked as the ${decision === "PASS" ? "right" : "wrong"} ${answer.changed === 1 ? "person" : "people"}.`
                 : `Undone for ${leadCount(answer.changed)}. The rules decide again.`;
-            toast.success(answer.remembered ? `${done} Later leads with the same reason get the same answer.` : done);
+            toast.success(answer?.remembered ? `${done} Later leads with the same reason get the same answer.` : done);
             // The report and the leads of every open group.
             await refresh((key) => typeof key === "string" && key.startsWith(getBrowserApiUrl("/lead-checks")));
         } finally {
@@ -163,7 +162,7 @@ export default function LeadChecksPage() {
 
                             <section className="glass" aria-labelledby="to-decide">
                                 <h2 id="to-decide" className="px-4 pt-4 text-lg font-semibold">To decide</h2>
-                                <p className="px-4 pb-4 text-sm text-muted-foreground">{data.groups.length ? "One answer covers every lead with the same reason." : "Nothing to decide right now."}{data.groups.length >= MOST_GROUPS ? ` These are the first ${MOST_GROUPS} groups. More follow as you decide.` : null}</p>
+                                <p className="px-4 pb-4 text-sm text-muted-foreground">{data.groups.length ? "One answer covers every lead with the same reason." : "Nothing to decide right now."}{data.groups.length >= limit ? ` These are the first ${limit} groups.` : null}</p>
                                 {review.length ? (
                                     <div className="border-t border-border">
                                         <h3 className="px-4 pt-4 text-sm font-semibold">Review: the rules could not tell</h3>
@@ -177,6 +176,7 @@ export default function LeadChecksPage() {
                                         <Rows what="groups">{reject}</Rows>
                                     </div>
                                 ) : null}
+                                {data.groups.length >= limit ? <div className="border-t border-border p-2"><Button variant="ghost" size="sm" onClick={() => setLimit(limit + LISTED)}>Show more groups</Button></div> : null}
                             </section>
 
                             {data.decided.length ? (
@@ -190,7 +190,7 @@ export default function LeadChecksPage() {
                                                     <p className="break-words text-sm font-medium text-foreground">{d.label}</p>
                                                     <p className={META}>{[showAudience ? d.audience : null, leadCount(d.count), d.by ? `by ${d.by}` : null].filter(Boolean).join(" · ")}</p>
                                                     <div className="flex flex-wrap gap-2">
-                                                        <Badge variant={d.decision === "PASS" ? "success" : "danger"}>{d.decision === "PASS" ? "Right people" : "Wrong people"}</Badge>
+                                                        <Badge variant={d.decision === "PASS" ? "success" : "danger"} className="text-foreground">{d.decision === "PASS" ? "Right people" : "Wrong people"}</Badge>
                                                         {d.remembered ? <Badge variant="outline">Remembered</Badge> : null}
                                                     </div>
                                                 </div>

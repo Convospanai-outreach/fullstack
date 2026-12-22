@@ -49,22 +49,27 @@ export async function decideLeads(input: LeadDecision): Promise<{ changed: numbe
         && await remember(input, decision && { decision, byId: userId, at: now.toISOString() });
     const remembered = audienceChanged && decision !== null;
 
+    const given = Prisma.sql`k."label" = ${label} AND ${DECISION} IS DISTINCT FROM ${decision}`;
     const which = [
-        Prisma.sql`k."teamId" = ${teamId} AND k."icpId" = ${icpId} AND k."label" = ${label} AND ${DECISION} IS DISTINCT FROM ${decision}`,
+        Prisma.sql`k."teamId" = ${teamId} AND k."icpId" = ${icpId}`,
+        // Undoing a group's answer also takes it off leads that have another reason meanwhile: it would count again
+        // once their old reason is back.
+        decision || leadIds ? given : Prisma.sql`((${given}) OR k."decidedLabel" = ${label})`,
         ...(leadIds ? [Prisma.sql`k."leadId" = ANY(${leadIds})`] : []),
         ...(decision ? [verdict ? Prisma.sql`k."verdict" = ${verdict}` : Prisma.sql`k."verdict" IN ('REVIEW', 'REJECT')`] : []),
         // A group is what the page showed: leads nobody decided, with a reason that still holds.
         ...(decision && !leadIds ? [Prisma.sql`${DECISION} IS NULL AND ${CURRENT}`] : []),
     ];
-    const leads = await prisma.$queryRaw<{ leadId: string }[]>(Prisma.sql`
+    const leads = await prisma.$queryRaw<{ leadId: string; label: string }[]>(Prisma.sql`
         UPDATE "LeadCheck" k
         SET "decision" = ${decision}, "decidedLabel" = ${decision && !leadIds ? label : null}, "decidedById" = ${decision && userId}, "decidedAt" = ${decision && now}, "updatedAt" = ${now}
         WHERE ${Prisma.join(which, " AND ")}
-        RETURNING k."leadId"`);
+        RETURNING k."leadId", k."label"`);
+    const changed = leads.filter((l) => l.label === label).length;
 
     if (decision === "PASS") await wakeHeldWork(leads.map((l) => l.leadId));
     if (leads.length || audienceChanged) {
-        await AuditService.log(teamId, userId, "LEAD_CHECK_DECISION", "ICP", icpId, { label, decision, changed: leads.length, remembered, ...(leadIds ? { leadIds } : {}) });
+        await AuditService.log(teamId, userId, "LEAD_CHECK_DECISION", "ICP", icpId, { label, decision, changed, remembered, ...(leadIds ? { leadIds } : {}) });
     }
-    return { changed: leads.length, remembered };
+    return { changed, remembered };
 }

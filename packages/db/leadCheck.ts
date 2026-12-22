@@ -35,13 +35,13 @@ export interface LeadRuleCheck {
 export type CheckableLead = { jobTitle?: string | null; location?: string | null; domain?: string | null; enrichedData?: unknown };
 
 /** The value as it appears in a label: one spacing, so the same title typed twice is one group. */
-const quoted = (value: string) => {
+export const quoted = (value: string) => {
     const text = value.replace(/\s+/g, " ").trim();
     return `"${text.length > 80 ? `${text.slice(0, 80)}…` : text}"`;
 };
 
-/** The label names the value it is about, so a decision on it can stand for later leads with the same one. */
-export const namesValue = (label: string): boolean => label.endsWith('"');
+/** The label names the whole value it is about, so a decision on it can stand for later leads with the same one. */
+export const namesValue = (label: string): boolean => label.endsWith('"') && !label.endsWith('…"');
 
 /** The titles the audience wants: the buyer and whoever holds the budget are both right people. */
 export const wantedTitles = (profile: IcpProfile): string[] => [...profile.roles, ...profile.budgetOwners];

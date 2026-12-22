@@ -279,6 +279,32 @@ describe.skipIf(!disposable)("the lead gate with a real database", () => {
         expect(await goes(other)).toBe("go");
     }, 60_000);
 
+    it("forgets an undone answer for a lead that has another reason meanwhile, so it cannot come back with the old reason", async () => {
+        const team = await newTeam();
+        const [stays, moves] = [await team.lead("Sr. Manager"), await team.lead("Sr. Manager")];
+        await runLeadChecks();
+        await team.decide({});
+        await prisma.lead.update({ where: { id: moves }, data: { jobTitle: "Software Engineer" } });
+        await runLeadChecks();
+
+        // One lead is shown with this answer, so one is reported.
+        await expect(team.decide({ decision: null })).resolves.toMatchObject({ changed: 1 });
+        await prisma.lead.update({ where: { id: moves }, data: { jobTitle: "Sr. Manager" } });
+        await runLeadChecks();
+        expect(await Promise.all([stays, moves].map(goes))).toEqual(["LEAD_CHECK_HELD", "LEAD_CHECK_HELD"]);
+    }, 60_000);
+
+    it("lists as many groups and leads as asked for", async () => {
+        const team = await newTeam();
+        for (const title of ["Sr. Manager", "Sr. Manager", "Software Engineer"]) await team.lead(title);
+        await runLeadChecks();
+        expect((await report.leadCheckReport(team.id, undefined, 1)).groups).toHaveLength(1);
+        expect((await report.leadCheckReport(team.id, undefined, 2)).groups).toHaveLength(2);
+        const group = { icpId: team.icpId, verdict: "REVIEW", label: MANAGER } as const;
+        await expect(report.leadCheckGroupLeads(team.id, group, 1)).resolves.toMatchObject({ total: 2, leads: [{ jobTitle: "Sr. Manager" }] });
+        expect((await report.leadCheckGroupLeads(team.id, group, 2)).leads).toHaveLength(2);
+    }, 60_000);
+
     it("decides single leads without remembering, and a group decision leaves those alone", async () => {
         const team = await newTeam();
         const [one, two, three] = [await team.lead("Sr. Manager"), await team.lead("Sr. Manager"), await team.lead("Sr. Manager")];

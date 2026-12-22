@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { judgeLeadFit, NOUL_YES } from "@/lib/ai/jev";
-import { checkLeadRules, LEAD_CHECK_VERSION, mustHavesOf, wantedTitles, type LeadRuleCheck } from "../../../../../packages/db/leadCheck";
+import { checkLeadRules, LEAD_CHECK_VERSION, mustHavesOf, quoted, wantedTitles, type LeadRuleCheck } from "../../../../../packages/db/leadCheck";
 import { leadFactsFrom, readIcpProfile } from "@/modules/icp-builder/service/icpFit";
 import { CURRENT, DECISION, LEADS_WITH_AUDIENCE, OFFER_KEY, UP_TO_DATE } from "./leadCheckQuery";
 import { wakeHeldWork } from "./leadGate";
@@ -94,7 +94,7 @@ async function challenge({ row, profile, facts }: Read): Promise<Pick<Outcome, "
         audience: { titles: wantedTitles(profile), industries: profile.industries },
         ...(weSell ? { weSell } : {}),
     }, row.teamId);
-    if (judged.noSay >= NOUL_YES) return { reason: "jev_no_say", label: `Jev: this title has no say in buying${title ? `: "${clip(title.replace(/\s+/g, " "), 80)}"` : ""}` };
+    if (judged.noSay >= NOUL_YES) return { reason: "jev_no_say", label: `Jev: this title has no say in buying${title ? `: ${quoted(title)}` : ""}` };
     if (profile.industries.length && judged.outsideIndustry >= NOUL_YES) return { reason: "jev_outside_industry", label: "Jev: the company is outside your target industry" };
     if (judged.sellerOrCompetitor >= NOUL_YES) return { reason: "jev_seller", label: "Jev: may be a seller, supplier or competitor" };
     return null;

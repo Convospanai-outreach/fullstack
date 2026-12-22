@@ -8,7 +8,11 @@ import { DECISION, LEADS_WITH_AUDIENCE, UP_TO_DATE, VERDICT } from "./leadCheckQ
 
 const REASONS = 100;
 const SAMPLE = 50;
-const LEADS = 100;
+/** How many groups, and leads of one group, are listed at first. */
+const LISTED = 100;
+
+/** How many to list: the first hundred, or what "Show more" on the page asks for. */
+export const listLimit = (asked: string | null) => Math.min(Math.max(Math.trunc(Number(asked)) || 0, LISTED), 5000);
 
 /** A person's answer for a label, on ICP.leadDecisions. */
 export type RememberedDecision = { decision: "PASS" | "REJECT"; byId: string; at: string };
@@ -45,7 +49,7 @@ const teamLeads = (teamId: string, icpId?: string) => Prisma.sql`
         LEFT JOIN "LeadCheck" k ON k."leadId" = l."id" AND k."icpId" = i."id" AND k."teamId" = l."teamId" AND ${UP_TO_DATE}
         WHERE l."teamId" = ${teamId} ${icpId ? Prisma.sql`AND i."id" = ${icpId}` : Prisma.empty}`;
 
-export async function leadCheckReport(teamId: string, icpId?: string): Promise<LeadCheckReport> {
+export async function leadCheckReport(teamId: string, icpId?: string, groupLimit = LISTED): Promise<LeadCheckReport> {
     const leads = teamLeads(teamId, icpId);
     const [policy, icps, verdicts, reasons, sample, groups, decidedLeads] = await Promise.all([
         prisma.organizationPolicy.findUnique({ where: { organizationId: teamId }, select: { requiresLeadCheck: true } }),
@@ -64,7 +68,7 @@ export async function leadCheckReport(teamId: string, icpId?: string): Promise<L
             SELECT i."id" AS "icpId", i."name" AS "audience", k."verdict", k."label", COUNT(*)::int AS "count", COUNT(*) FILTER (WHERE ${ENGAGED})::int AS "engaged"
             ${leads} AND ${UNDECIDED}
             GROUP BY i."id", k."verdict", k."label"
-            ORDER BY COUNT(*) FILTER (WHERE ${ENGAGED}) > 0 DESC, k."verdict" = 'REVIEW' DESC, COUNT(*) DESC, k."label", i."id" LIMIT ${REASONS}`),
+            ORDER BY COUNT(*) FILTER (WHERE ${ENGAGED}) > 0 DESC, k."verdict" = 'REVIEW' DESC, COUNT(*) DESC, k."label", i."id" LIMIT ${groupLimit}`),
         prisma.$queryRaw<{ icpId: string; label: string; decision: "PASS" | "REJECT"; byId: string | null; count: number }[]>(Prisma.sql`
             SELECT i."id" AS "icpId", k."label", k."decision", (array_agg(k."decidedById" ORDER BY k."decidedAt" DESC))[1] AS "byId", COUNT(*)::int AS "count"
             ${leads} AND ${DECISION} IS NOT NULL
@@ -90,11 +94,11 @@ export async function leadCheckReport(teamId: string, icpId?: string): Promise<L
     };
 }
 
-/** The leads of one group nobody decided yet: how many, and the first hundred, those that show interest first. */
-export async function leadCheckGroupLeads(teamId: string, group: { icpId: string; verdict: "REVIEW" | "REJECT"; label: string }): Promise<LeadCheckGroupLeads> {
+/** The leads of one group nobody decided yet: how many, and the first of them, those that show interest first. */
+export async function leadCheckGroupLeads(teamId: string, group: { icpId: string; verdict: "REVIEW" | "REJECT"; label: string }, limit = LISTED): Promise<LeadCheckGroupLeads> {
     const rows = await prisma.$queryRaw<(LeadCheckGroupLeads["leads"][number] & { total: number })[]>(Prisma.sql`
         SELECT l."id" AS "leadId", l."fullName", l."jobTitle", l."company", l."location", l."pipelineState" AS "stage", COUNT(*) OVER ()::int AS "total"
         ${teamLeads(teamId, group.icpId)} AND ${UNDECIDED} AND k."verdict" = ${group.verdict} AND k."label" = ${group.label}
-        ORDER BY ${ENGAGED} DESC, l."createdAt" DESC, l."id" LIMIT ${LEADS}`);
+        ORDER BY ${ENGAGED} DESC, l."createdAt" DESC, l."id" LIMIT ${limit}`);
     return { total: rows[0]?.total ?? 0, leads: rows.map(({ total: _total, ...lead }) => lead) };
 }

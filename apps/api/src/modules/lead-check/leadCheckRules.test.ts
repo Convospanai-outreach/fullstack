@@ -109,8 +109,13 @@ describe("checkLeadRules", () => {
 describe("namesValue", () => {
     it("is true for a label that quotes the title or place, so a decision on it can stand for later leads", () => {
         expect(namesValue(check(audience, { ...right, jobTitle: "Sr. Manager" }).label)).toBe(true);
-        expect(namesValue(check(audience, { ...right, jobTitle: `Software Engineer ${"x".repeat(500)}` }).label)).toBe(true);
         expect(namesValue('Jev: this title has no say in buying: "Intern"')).toBe(true);
+    });
+
+    it("is false for a title that is cut off, because another long title can start the same way", () => {
+        const [one, two] = ["Pune", "Delhi"].map((city) => check(audience, { ...right, jobTitle: `Software Engineer ${"x".repeat(80)} ${city}` }).label);
+        expect(one).toBe(two);
+        expect(namesValue(one!)).toBe(false);
     });
 
     it("is false for a label that covers all kinds of leads", () => {
