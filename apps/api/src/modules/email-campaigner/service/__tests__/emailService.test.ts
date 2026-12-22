@@ -403,6 +403,15 @@ describe("emailService Resend routing", () => {
         expect(prisma.email.create).not.toHaveBeenCalled();
     });
 
+    it("reports the mailbox whose send Resend did not confirm, so that a retry can use the same one", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "resend-mailbox-1", provider: "RESEND" });
+        (sendViaResendMailbox as Mock).mockResolvedValue({ success: false, error: "try again", fallbackAllowed: false, unconfirmedMailboxId: "resend-mailbox-1" });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "try again", unconfirmedMailboxId: "resend-mailbox-1" });
+        expect(sendViaSMTP).not.toHaveBeenCalled();
+    });
+
     it("reports a throttle, not a missing SMTP config, when every mailbox is throttled and there is no legacy SMTP", async () => {
         (selectMailboxForSend as Mock).mockResolvedValue(null);
         (mailboxQuotaWaitReason as Mock).mockResolvedValue("Mailbox throttle active until 2026-12-22T10:00:00.000Z.");
@@ -601,6 +610,44 @@ describe("emailService explicit mailboxId (drip-sequence sender assignment)", ()
         expect(sendViaGmailMailbox).not.toHaveBeenCalled();
         expect(sendViaResendMailbox).not.toHaveBeenCalled();
         expect(sendViaSMTP).toHaveBeenCalledTimes(1);
+    });
+
+    describe("a retry of an email Resend may have sent (resendOnly)", () => {
+        const retry = () => emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", {
+            ...metadata, mailboxId: "resend-mailbox-1", trackingId: "run-1", resendOnly: true,
+        });
+
+        it("does not go out over SMTP when Resend refuses the retry", async () => {
+            (prisma.connectedMailbox.findFirst as Mock).mockResolvedValue({ id: "resend-mailbox-1", provider: "RESEND" });
+            (sendViaResendMailbox as Mock).mockResolvedValue({ success: false, error: "temporary Resend error (rate_limit_exceeded), try again", fallbackAllowed: true });
+
+            await expect(retry()).resolves.toEqual({ success: false, error: "temporary Resend error (rate_limit_exceeded), try again" });
+            expect(sendViaSMTP).not.toHaveBeenCalled();
+        });
+
+        it("does not go out at all when the mailbox is gone or now uses another provider", async () => {
+            (prisma.connectedMailbox.findFirst as Mock).mockResolvedValue(null);
+
+            await expect(retry()).resolves.toEqual({ success: false, error: "Mailbox is not connected." });
+            expect(prisma.connectedMailbox.findFirst).toHaveBeenCalledWith({
+                where: { id: "resend-mailbox-1", teamId: "team-1", status: "CONNECTED", provider: "RESEND" },
+            });
+            expect(sendViaResendMailbox).not.toHaveBeenCalled();
+            expect(sendViaSMTP).not.toHaveBeenCalled();
+        });
+
+        it("sends the same content each time, because Resend refuses a known key with other content", async () => {
+            vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.test");
+            (prisma.connectedMailbox.findFirst as Mock).mockResolvedValue({ id: "resend-mailbox-1", provider: "RESEND" });
+            (sendViaResendMailbox as Mock).mockResolvedValue({ success: false, error: "try again", fallbackAllowed: false });
+
+            await retry();
+            await retry();
+
+            const [[first], [second]] = (sendViaResendMailbox as Mock).mock.calls as [[any], [any]];
+            expect(first.unsubscribeUrl).toBe("https://app.test/api/email/unsubscribe/run-1");
+            expect(second).toEqual(first);
+        });
     });
 });
 

@@ -3,6 +3,7 @@
  * Reuses its mailbox-quota reservation so a team's daily/warmup limits are
  * enforced the same way regardless of which provider a mailbox uses.
  */
+import { randomUUID } from "crypto";
 import { prisma } from "@/lib/db";
 import { Resend } from "resend";
 import { decryptCredential } from "@/lib/security/credentialVault";
@@ -12,7 +13,8 @@ import type { SendPurpose } from "@/modules/overseer/mailboxReputationHold";
 
 export type ResendSendOutcome =
     | { success: true; deliveryProvider: "RESEND"; messageId: string; mailboxId: string }
-    | { success: false; error: string; fallbackAllowed: boolean; code?: string; until?: Date | null };
+    // unconfirmedMailboxId: Resend gave no clear answer, so this mailbox may have sent the message.
+    | { success: false; error: string; fallbackAllowed: boolean; code?: string; until?: Date | null; unconfirmedMailboxId?: string };
 
 // Resend's own retry guidance (https://resend.com/docs/knowledge-base/what-if-my-email-fails-to-send):
 // 429 (rate_limit_exceeded) and 500 (internal_server_error) are transient - retry with
@@ -21,11 +23,13 @@ export type ResendSendOutcome =
 // isRetryableEmailError() pattern-matches this exact wording on the returned error string.
 // Matches apps/web's ResendProvider.ts classification exactly (RATE_LIMITED:
 // rate_limit_exceeded/daily_quota_exceeded, TRANSIENT: application_error/internal_server_error).
+// concurrent_idempotent_requests is only here, because apps/web sends no idempotency key.
 const RETRYABLE_RESEND_ERROR_CODES = new Set([
     "rate_limit_exceeded",
     "daily_quota_exceeded",
     "application_error",
     "internal_server_error",
+    "concurrent_idempotent_requests",
 ]);
 
 // Errors after which Resend may still have accepted the message. The SDK returns these, a lost connection
@@ -36,6 +40,11 @@ const AMBIGUOUS_RESEND_ERROR_CODES = new Set([
     "invalid_idempotent_request",
     "concurrent_idempotent_requests",
 ]);
+
+// The wait before asking once more after an unclear answer. Short, because sequence emails are sent one after another.
+const REPEAT_AFTER_MS = 2_000;
+// A lost request can hang for minutes. After one that did, do not start another.
+const REPEAT_WITHIN_MS = 30_000;
 
 function resendErrorToMessage(errorName: string | undefined): string {
     if (errorName && RETRYABLE_RESEND_ERROR_CODES.has(errorName)) {
@@ -92,9 +101,12 @@ export async function sendViaResendMailbox(input: {
     // resolve replies to this email regardless of which app sent it.
     const replyTo = inboundDomain ? `reply+${input.trackingId}@${inboundDomain}` : undefined;
 
-    try {
-        const resend = new Resend(apiKey);
-        const { data, error } = await resend.emails.send(
+    const resend = new Resend(apiKey);
+    // The caller's key, or one for this send only, so that the request can be repeated below.
+    const idempotencyKey = input.idempotencyKey ?? randomUUID();
+    // The SDK returns a lost connection as "application_error". A throw means the same: no answer.
+    const send = () =>
+        resend.emails.send(
             {
                 from: `${fromName} <${mailbox.email}>`,
                 to: input.to,
@@ -121,24 +133,26 @@ export async function sendViaResendMailbox(input: {
                       }
                     : {}),
             },
-            input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined
-        );
-        if (error || !data?.id) {
-            await releaseMailboxSend(input.teamId, mailbox.id);
-            const rejected = !!error && !AMBIGUOUS_RESEND_ERROR_CODES.has(error.name);
-            return { success: false, error: resendErrorToMessage(error?.name), fallbackAllowed: rejected };
-        }
-        return { success: true, deliveryProvider: "RESEND", messageId: data.id, mailboxId: mailbox.id };
-    } catch {
-        // A thrown exception here is a network/transport failure (timeout, DNS, TLS)
-        // during the actual HTTP call to Resend - unlike a Resend-returned `error`
-        // (whose API contract guarantees the send was rejected, never dispatched),
-        // we genuinely don't know whether Resend received and processed the request
-        // before the response was lost. fallbackAllowed MUST be false here: falling
-        // through to an immediate SMTP send would risk a real duplicate with zero
-        // idempotency protection (that only covers retries against Resend itself).
-        // The caller's own retry (same idempotencyKey) is the safe way to recover.
-        await releaseMailboxSend(input.teamId, mailbox.id);
-        return { success: false, error: "RESEND_SEND_FAILED: network error, try again", fallbackAllowed: false };
+            { idempotencyKey }
+        ).catch(() => ({ data: null, error: { name: "application_error" } }));
+
+    const startedAt = Date.now();
+    let { data, error } = await send();
+    const unconfirmed = !data?.id && (!error || AMBIGUOUS_RESEND_ERROR_CODES.has(error.name));
+    // After an unclear answer Resend may or may not have the message. Repeating the identical request settles it: for a
+    // key it knows, Resend returns the first result instead of sending twice. (It refuses a known key with other content.)
+    if (unconfirmed && error?.name !== "invalid_idempotent_request" && Date.now() - startedAt < REPEAT_WITHIN_MS) {
+        await new Promise((resolve) => setTimeout(resolve, REPEAT_AFTER_MS));
+        ({ data, error } = await send());
     }
+    if (data?.id) return { success: true, deliveryProvider: "RESEND", messageId: data.id, mailboxId: mailbox.id };
+
+    await releaseMailboxSend(input.teamId, mailbox.id);
+    // A refused repeat does not prove that the first request sent nothing, so another sender stays forbidden.
+    return {
+        success: false,
+        error: resendErrorToMessage(error?.name),
+        fallbackAllowed: !unconfirmed,
+        ...(unconfirmed ? { unconfirmedMailboxId: mailbox.id } : {}),
+    };
 }

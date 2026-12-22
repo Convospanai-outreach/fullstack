@@ -215,7 +215,7 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
             if (wait?.kind === "wait" && await requeueApprovedMessage(approvedMessageId, resolvedTeamId, wait.until, "email_sending", { ...payload, approvedMessageId })) {
                 return { leadId, campaignId, sent: false, held: "send_rescheduled", retryAt: wait.until };
             }
-            const why = resendOpts(result).length ? `The email was not sent (${result.error}). Send it again when ready.` : "The provider did not accept the email.";
+            const why = resendOpts(result).length ? `The email was not sent (${result.error}). Send it again when ready.` : "The provider did not confirm this email. It may have been sent, so check before you send another.";
             await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", why, ...resendOpts(result));
             return { leadId, campaignId, sent: false, held: "send_failed" };
         }
