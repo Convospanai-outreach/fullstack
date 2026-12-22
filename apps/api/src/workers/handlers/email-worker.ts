@@ -20,6 +20,10 @@ import { isMailboxQuotaWait, planRefusedSend } from "@/modules/email-campaigner/
 const resendOpts = (result: unknown): [{ resendable: true }] | [] =>
     (result as { preDispatch?: boolean } | undefined)?.preDispatch === true ? [{ resendable: true }] : [];
 
+const MAX_REPLAYS = 5;
+const REPLAY_DELAY_MS = 10 * 60_000;
+const REPLAY_WINDOW_MS = 20 * 60 * 60_000;
+
 export async function handleEmailSend(payload: JobPayload, jobId?: string) {
     const { leadId, campaignId, teamId } = payload;
 
@@ -214,6 +218,20 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
             const wait = resendOpts(result).length && isMailboxQuotaWait(result.error) ? planRefusedSend(result.error) : null;
             if (wait?.kind === "wait" && await requeueApprovedMessage(approvedMessageId, resolvedTeamId, wait.until, "email_sending", { ...payload, approvedMessageId })) {
                 return { leadId, campaignId, sent: false, held: "send_rescheduled", retryAt: wait.until };
+            }
+            // Resend may have accepted it. Run the same job again with the same idempotency key: Resend answers with the
+            // first result instead of sending twice. The key lasts 24 hours, so stop well before that.
+            if (result.replaySameKey) {
+                const firstAttemptAt = typeof payload["firstAttemptAt"] === "number" ? payload["firstAttemptAt"] : Date.now();
+                const attempts = typeof payload["replayAttempts"] === "number" ? payload["replayAttempts"] : 0;
+                if (attempts < MAX_REPLAYS && Date.now() - firstAttemptAt < REPLAY_WINDOW_MS) {
+                    const until = new Date(Date.now() + REPLAY_DELAY_MS);
+                    if (await requeueApprovedMessage(approvedMessageId, resolvedTeamId, until, "email_sending", { ...payload, approvedMessageId, firstAttemptAt, replayAttempts: attempts + 1 })) {
+                        return { leadId, campaignId, sent: false, held: "send_replay", retryAt: until };
+                    }
+                }
+                await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Resend did not confirm this email, so it may have been sent. Check Resend before sending it again.");
+                return { leadId, campaignId, sent: false, held: "send_unconfirmed" };
             }
             const why = resendOpts(result).length ? `The email was not sent (${result.error}). Send it again when ready.` : "The provider did not accept the email.";
             await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", why, ...resendOpts(result));

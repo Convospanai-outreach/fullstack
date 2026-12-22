@@ -12,7 +12,7 @@ import type { SendPurpose } from "@/modules/overseer/mailboxReputationHold";
 
 export type ResendSendOutcome =
     | { success: true; deliveryProvider: "RESEND"; messageId: string; mailboxId: string }
-    | { success: false; error: string; fallbackAllowed: boolean; code?: string; until?: Date | null };
+    | { success: false; error: string; fallbackAllowed: boolean; code?: string; until?: Date | null; ambiguous?: boolean };
 
 // Resend's own retry guidance (https://resend.com/docs/knowledge-base/what-if-my-email-fails-to-send):
 // 429 (rate_limit_exceeded) and 500 (internal_server_error) are transient - retry with
@@ -126,7 +126,7 @@ export async function sendViaResendMailbox(input: {
         if (error || !data?.id) {
             await releaseMailboxSend(input.teamId, mailbox.id);
             const rejected = !!error && !AMBIGUOUS_RESEND_ERROR_CODES.has(error.name);
-            return { success: false, error: resendErrorToMessage(error?.name), fallbackAllowed: rejected };
+            return { success: false, error: resendErrorToMessage(error?.name), fallbackAllowed: rejected, ...(rejected ? {} : { ambiguous: true }) };
         }
         return { success: true, deliveryProvider: "RESEND", messageId: data.id, mailboxId: mailbox.id };
     } catch {
@@ -139,6 +139,6 @@ export async function sendViaResendMailbox(input: {
         // idempotency protection (that only covers retries against Resend itself).
         // The caller's own retry (same idempotencyKey) is the safe way to recover.
         await releaseMailboxSend(input.teamId, mailbox.id);
-        return { success: false, error: "RESEND_SEND_FAILED: network error, try again", fallbackAllowed: false };
+        return { success: false, error: "RESEND_SEND_FAILED: network error, try again", fallbackAllowed: false, ambiguous: true };
     }
 }

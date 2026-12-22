@@ -37,6 +37,9 @@ export type EmailSendResult = {
     warmupHold?: boolean;
     // Set only on a refusal raised before any provider was called, so nothing can have been delivered.
     preDispatch?: boolean;
+    // Resend may have accepted the message. Sending again with the same idempotency key is safe: within 24 hours
+    // Resend returns the first result instead of sending twice.
+    replaySameKey?: boolean;
 };
 
 // Every send needs a signed-off closing line - a team's own custom text if they've
@@ -424,7 +427,7 @@ class EmailService {
         if (resendOutcome && !resendOutcome.fallbackAllowed) {
             // A throttle or daily-limit refusal comes from the slot reservation, before the provider is called.
             const reserved = !resendOutcome.success && (resendOutcome.code === "THROTTLED" || resendOutcome.code === "DAILY_LIMIT");
-            return { success: false, error: resendOutcome.error, ...(reserved ? { preDispatch: true } : {}) };
+            return { success: false, error: resendOutcome.error, ...(reserved ? { preDispatch: true } : {}), ...(!resendOutcome.success && resendOutcome.ambiguous && metadata?.idempotencyKey ? { replaySameKey: true } : {}) };
         }
 
         if (gmailOutcome?.success) {

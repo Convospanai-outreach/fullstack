@@ -453,6 +453,41 @@ describe("email-worker", () => {
             expect(settleMessageApproval).not.toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String), expect.anything());
         });
 
+        it("replays an approved email Resend did not confirm, with the same payload, instead of asking a person", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (requeueApprovedMessage as any).mockResolvedValue(true);
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "RESEND_SEND_FAILED: network error, try again", replaySameKey: true });
+
+            const result = await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(requeueApprovedMessage).toHaveBeenCalledWith("ap-1", "team-a", expect.any(Date), "email_sending", expect.objectContaining({ approvedMessageId: "ap-1", replayAttempts: 1, firstAttemptAt: expect.any(Number) }));
+            expect(settleMessageApproval).not.toHaveBeenCalled();
+            expect(result).toMatchObject({ sent: false, held: "send_replay" });
+            nothingRecordedAsSent();
+        });
+
+        it("hands an unconfirmed approved email to a person, without Send again, once the replays run out", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "RESEND_SEND_FAILED: network error, try again", replaySameKey: true });
+
+            const result = await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1", replayAttempts: 5, firstAttemptAt: Date.now() } as any, "job-1");
+
+            expect(requeueApprovedMessage).not.toHaveBeenCalled();
+            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.stringContaining("may have been sent"));
+            expect(settleMessageApproval).not.toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.any(String), expect.anything());
+            expect(result).toMatchObject({ sent: false, held: "send_unconfirmed" });
+        });
+
+        it("stops replaying once the Resend key is nearly 24 hours old", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "RESEND_SEND_FAILED: network error, try again", replaySameKey: true });
+
+            await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1", replayAttempts: 1, firstAttemptAt: Date.now() - 21 * 3600_000 } as any, "job-1");
+
+            expect(requeueApprovedMessage).not.toHaveBeenCalled();
+            expect(settleMessageApproval).toHaveBeenCalledWith("ap-1", "team-a", "NEEDS_ATTENTION", expect.stringContaining("may have been sent"));
+        });
+
         it("puts a throttled approved email back on the queue for when the mailbox allows it, instead of stranding it", async () => {
             (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
             (requeueApprovedMessage as any).mockResolvedValue(true);
