@@ -4,7 +4,7 @@ const { mockGetCurrentContext, mockAuthorizePermission, mockPrisma, mockHandleEm
     mockGetCurrentContext: vi.fn(),
     mockAuthorizePermission: vi.fn(),
     mockPrisma: {
-        approvalRequest: { findUnique: vi.fn(), update: vi.fn() },
+        approvalRequest: { findUnique: vi.fn(), updateMany: vi.fn() },
         email: { update: vi.fn(), findFirst: vi.fn() },
         lead: { update: vi.fn(), findFirst: vi.fn() },
         campaign: { findFirst: vi.fn() },
@@ -48,7 +48,7 @@ describe("POST /api/approvals/[id] - requires RESOLVE_APPROVALS permission", () 
 
         expect(response.status).toBe(403);
         expect(mockPrisma.approvalRequest.findUnique).not.toHaveBeenCalled();
-        expect(mockPrisma.approvalRequest.update).not.toHaveBeenCalled();
+        expect(mockPrisma.approvalRequest.updateMany).not.toHaveBeenCalled();
     });
 
     it("rejects with no session before checking permission", async () => {
@@ -64,7 +64,7 @@ describe("POST /api/approvals/[id] - requires RESOLVE_APPROVALS permission", () 
     it("allows an authorized reviewer to reject a request belonging to their team", async () => {
         mockAuthorizePermission.mockResolvedValue(undefined);
         mockPrisma.approvalRequest.findUnique.mockResolvedValue({ id: "req-1", teamId: "team-1", payload: {}, entityType: "lead" });
-        mockPrisma.approvalRequest.update.mockResolvedValue({ id: "req-1", status: "REJECTED" });
+        mockPrisma.approvalRequest.updateMany.mockResolvedValue({ count: 1 });
         const { POST } = await import("./route");
 
         const response = await POST(postRequest({ action: "REJECT" }), paramsFor("req-1"));
@@ -81,7 +81,7 @@ describe("POST /api/approvals/[id] - requires RESOLVE_APPROVALS permission", () 
         const response = await POST(postRequest({ action: "APPROVE" }), paramsFor("req-1"));
 
         expect(response.status).toBe(404);
-        expect(mockPrisma.approvalRequest.update).not.toHaveBeenCalled();
+        expect(mockPrisma.approvalRequest.updateMany).not.toHaveBeenCalled();
     });
 
     it("OPEN-203: ignores a leadId/campaignId in the payload that belongs to another team instead of mutating or emailing through it", async () => {
@@ -93,7 +93,7 @@ describe("POST /api/approvals/[id] - requires RESOLVE_APPROVALS permission", () 
             actionType: "SEND_EMAIL",
             payload: { leadId: "victim-lead", campaignId: "victim-campaign", emailId: "victim-email" },
         });
-        mockPrisma.approvalRequest.update.mockResolvedValue({ id: "req-1", status: "APPROVED" });
+        mockPrisma.approvalRequest.updateMany.mockResolvedValue({ count: 1 });
         // Every ownership lookup fails: none of these entities belong to team-1
         mockPrisma.campaign.findFirst.mockResolvedValue(null);
         mockPrisma.lead.findFirst.mockResolvedValue(null);
@@ -119,7 +119,7 @@ describe("POST /api/approvals/[id] - requires RESOLVE_APPROVALS permission", () 
             actionType: "SEND_EMAIL",
             payload: { leadId: "lead-1", campaignId: "campaign-1" },
         });
-        mockPrisma.approvalRequest.update.mockResolvedValue({ id: "req-1", status: "APPROVED" });
+        mockPrisma.approvalRequest.updateMany.mockResolvedValue({ count: 1 });
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1" });
         mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1" });
         mockPrisma.lead.update.mockResolvedValue({ id: "lead-1" });
@@ -143,7 +143,7 @@ describe("POST /api/approvals/[id] - requires RESOLVE_APPROVALS permission", () 
             actionType: "SEND_EMAIL",
             payload: { leadId: "lead-1", campaignId: "campaign-1" },
         });
-        mockPrisma.approvalRequest.update.mockResolvedValue({ id: "req-1", status: "APPROVED" });
+        mockPrisma.approvalRequest.updateMany.mockResolvedValue({ count: 1 });
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1" });
         mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1" });
         mockHandleEmailSending.mockRejectedValue(new Error("Mailbox daily sending limit reached"));
@@ -164,7 +164,7 @@ describe("POST /api/approvals/[id] - requires RESOLVE_APPROVALS permission", () 
             actionType: "SEND_EMAIL",
             payload: { leadId: "lead-1", campaignId: "campaign-1", mailboxId: "victim-mailbox" },
         });
-        mockPrisma.approvalRequest.update.mockResolvedValue({ id: "req-1", status: "APPROVED" });
+        mockPrisma.approvalRequest.updateMany.mockResolvedValue({ count: 1 });
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1" });
         mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1" });
         mockPrisma.lead.update.mockResolvedValue({ id: "lead-1" });
@@ -177,6 +177,54 @@ describe("POST /api/approvals/[id] - requires RESOLVE_APPROVALS permission", () 
         expect(response.status).toBe(200);
         expect(mockPrisma.connectedMailbox.findFirst).toHaveBeenCalledWith({ where: { id: "victim-mailbox", teamId: "team-1" }, select: { id: true } });
         expect(mockHandleEmailSending).toHaveBeenCalledWith(expect.objectContaining({ mailboxId: null }));
+    });
+});
+
+describe("POST /api/approvals/[id] - a request is decided only once", () => {
+    let status: string;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        status = "PENDING";
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-1" });
+        mockAuthorizePermission.mockResolvedValue(undefined);
+        mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1" });
+        mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1" });
+        mockHandleEmailSending.mockResolvedValue({ status: "sent" });
+        mockPrisma.approvalRequest.findUnique.mockImplementation(async () => ({
+            id: "req-1", teamId: "team-1", status, entityType: "Lead", entityId: "lead-1", actionType: "SEND_EMAIL_DRAFT", payload: { leadId: "lead-1", campaignId: "campaign-1" },
+        }));
+        mockPrisma.approvalRequest.updateMany.mockImplementation(async ({ where, data }: any) => {
+            if (where.id !== "req-1" || where.teamId !== "team-1" || (where.status && where.status !== status)) return { count: 0 };
+            status = data.status;
+            return { count: 1 };
+        });
+    });
+
+    it("sends one email when it is approved twice, also when both requests read it as pending", async () => {
+        const { POST } = await import("./route");
+        const approve = () => POST(postRequest({ action: "APPROVE" }), paramsFor("req-1"));
+        const pending = await mockPrisma.approvalRequest.findUnique();
+
+        const first = await approve();
+        expect(first.status).toBe(200);
+        expect((await first.json()).approval).toMatchObject({ id: "req-1", status: "APPROVED" });
+
+        expect((await approve()).status).toBe(409);
+        mockPrisma.approvalRequest.findUnique.mockResolvedValueOnce(pending);
+        expect((await approve()).status).toBe(409);
+        expect(mockHandleEmailSending).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not send a rejected request, and does not reject a sent one", async () => {
+        const { POST } = await import("./route");
+
+        status = "REJECTED";
+        expect((await POST(postRequest({ action: "APPROVE" }), paramsFor("req-1"))).status).toBe(409);
+        expect(mockHandleEmailSending).not.toHaveBeenCalled();
+
+        status = "APPROVED";
+        expect((await POST(postRequest({ action: "REJECT" }), paramsFor("req-1"))).status).toBe(409);
+        expect(status).toBe("APPROVED");
     });
 });
 
@@ -204,7 +252,7 @@ describe("POST /api/approvals/[id] - content posts", () => {
         await POST(postRequest({ action: "REJECT", reason: "Wrong link" }), paramsFor("req-1"));
         expect(mockDecideContentPost).toHaveBeenLastCalledWith("team-1", "req-1", "user-1", "REJECTED", "Wrong link");
 
-        expect(mockPrisma.approvalRequest.update).not.toHaveBeenCalled();
+        expect(mockPrisma.approvalRequest.updateMany).not.toHaveBeenCalled();
         expect(mockPrisma.email.update).not.toHaveBeenCalled();
         expect(mockHandleEmailSending).not.toHaveBeenCalled();
     });
@@ -231,7 +279,7 @@ describe("POST /api/approvals/[id] - campaign start self-approval", () => {
             id: "req-1", teamId: "team-1", actionType: "CAMPAIGN_START", entityType: "Campaign", entityId: "campaign-1",
             requesterId: "user-1", payload: { campaignId: "campaign-1" },
         });
-        mockPrisma.approvalRequest.update.mockResolvedValue({ id: "req-1", status: "APPROVED" });
+        mockPrisma.approvalRequest.updateMany.mockResolvedValue({ count: 1 });
     });
 
     it("refuses to let the requester approve while another admin could", async () => {
@@ -241,7 +289,7 @@ describe("POST /api/approvals/[id] - campaign start self-approval", () => {
         const response = await POST(postRequest({ action: "APPROVE" }), paramsFor("req-1"));
 
         expect(response.status).toBe(403);
-        expect(mockPrisma.approvalRequest.update).not.toHaveBeenCalled();
+        expect(mockPrisma.approvalRequest.updateMany).not.toHaveBeenCalled();
     });
 
     it("lets a sole approver approve their own request, and anyone reject it", async () => {
@@ -251,7 +299,7 @@ describe("POST /api/approvals/[id] - campaign start self-approval", () => {
 
         mockPrisma.teamMember.count.mockResolvedValue(1);
         expect((await POST(postRequest({ action: "REJECT" }), paramsFor("req-1"))).status).toBe(200);
-        expect(mockPrisma.approvalRequest.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "REJECTED" }) }));
+        expect(mockPrisma.approvalRequest.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "REJECTED" }) }));
     });
 });
 
@@ -281,7 +329,7 @@ describe("POST /api/approvals/[id] - held AI messages (MESSAGE_SEND)", () => {
 
         expect(response.status).toBe(200);
         expect(approve).toHaveBeenCalledWith(held, "team-1", "user-1", { body: "Edited" });
-        expect(mockPrisma.approvalRequest.update).not.toHaveBeenCalled();
+        expect(mockPrisma.approvalRequest.updateMany).not.toHaveBeenCalled();
         expect(mockHandleEmailSending).not.toHaveBeenCalled();
     });
 
