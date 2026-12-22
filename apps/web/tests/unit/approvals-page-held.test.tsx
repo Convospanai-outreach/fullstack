@@ -126,6 +126,7 @@ describe("approvals page keyboard", () => {
         await act(async () => { await Promise.resolve(); });
         await press("j");
         expect(scrollIntoView).toHaveBeenCalled();
+        expect(document.activeElement?.getAttribute("aria-current")).toBe("true");
     });
 
     it("keys still work under the non-modal cookie banner, but not under a real dialog", async () => {

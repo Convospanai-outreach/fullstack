@@ -604,6 +604,7 @@ export default function SetupWizardPage() {
             {active.id === 6 && <AiDrafting formData={formData} setFormData={setFormData} status={status} />}
             {active.id === 7 && <LeadInputs status={status} onOpenLeads={() => router.push("/leads/import")} />}
             {active.id === 8 && <CampaignPlan status={status} onOpenCampaigns={() => router.push("/campaigns")} />}
+            {(active.id === 7 || active.id === 8) && actionMessage ? <p role="alert" className="rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">{actionMessage}</p> : null}
             {active.id === 9 && <MeetingAssets formData={formData} setFormData={setFormData} status={status} />}
             {active.id === 10 && <CommercialReadiness status={status} />}
             {active.id === 11 && <Handoffs status={status} />}

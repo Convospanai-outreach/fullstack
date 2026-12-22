@@ -278,7 +278,9 @@ export default function ApprovalsPage() {
                 const next = key === "j" ? Math.min(index + 1, list.length - 1) : Math.max(index - 1, 0);
                 const target = list[next]!.id;
                 setFocusedId(target);
-                Array.from(document.querySelectorAll<HTMLElement>("[data-approval-id]")).find(n => n.dataset["approvalId"] === target)?.scrollIntoView?.({ block: "nearest" });
+                const card = Array.from(document.querySelectorAll<HTMLElement>("[data-approval-id]")).find(n => n.dataset["approvalId"] === target);
+                card?.scrollIntoView?.({ block: "nearest" });
+                card?.focus({ preventScroll: true }); // screen readers follow the highlighted message
                 return;
             }
             const req = list[index];
@@ -358,7 +360,7 @@ export default function ApprovalsPage() {
                         </div>
                     )}
                     {requests.map((req) => (
-                        <GlassCard key={req.id} data-approval-id={req.id} aria-current={focusedId === req.id ? "true" : undefined} className={`p-6 flex flex-col md:flex-row gap-6 items-start md:items-center justify-between group hover:border-primary/30 transition-all ${focusedId === req.id ? "ring-2 ring-primary/60" : ""}`}>
+                        <GlassCard key={req.id} data-approval-id={req.id} tabIndex={-1} aria-current={focusedId === req.id ? "true" : undefined} className={`focus:outline-none p-6 flex flex-col md:flex-row gap-6 items-start md:items-center justify-between group hover:border-primary/30 transition-all ${focusedId === req.id ? "ring-2 ring-primary/60" : ""}`}>
                             <div className="flex gap-4 items-start">
                                 {selectable.length > 1 && (
                                     <input
