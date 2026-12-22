@@ -487,8 +487,9 @@ class EmailService {
             const reason = await mailboxQuotaWaitReason(teamId).catch(() => null);
             if (reason) return { success: false, error: reason, preDispatch: true };
         }
-        // A provider tried earlier may have delivered, so this path's own refusal no longer proves nothing went out.
-        if (!legacy.success && legacy.preDispatch && (resendOutcome || gmailOutcome || smtpMailboxOutcome)) {
+        // Gmail and Resend allow this fallback only when the message never left or was rejected. A failed SMTP
+        // dispatch may still have delivered, so then this path's refusal does not prove nothing went out.
+        if (!legacy.success && legacy.preDispatch && smtpMailboxOutcome?.error === "SMTP_MAILBOX_SEND_FAILED") {
             return { success: false, error: legacy.error };
         }
         return legacy;

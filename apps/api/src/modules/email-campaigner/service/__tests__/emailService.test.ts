@@ -433,13 +433,30 @@ describe("emailService Resend routing", () => {
         expect(sendViaSMTP).not.toHaveBeenCalled();
     });
 
-    it("does not mark that refusal as before-send when a provider was already tried", async () => {
-        (selectMailboxForSend as Mock).mockResolvedValue({ id: "resend-mailbox-1", provider: "RESEND" });
-        (sendViaResendMailbox as Mock).mockResolvedValue({ success: false, error: "RESEND_SEND_FAILED", fallbackAllowed: true });
-        (reserveMailboxSend as Mock).mockResolvedValueOnce({ ok: false, code: "THROTTLED", reason: "Mailbox throttle active until 2026-12-22T10:00:00.000Z." });
+    const throttled = "Mailbox throttle active until 2026-12-22T10:00:00.000Z.";
+
+    it.each([
+        ["Gmail failed before dispatch", "GMAIL", gmailFailure("GMAIL_SEND_PRE_DISPATCH_FAILED", "PRE_DISPATCH_NO_SEND", true)],
+        ["Gmail rejected the message", "GMAIL", gmailFailure("GMAIL_SEND_REJECTED", "EXPLICIT_REJECTION", true)],
+        ["Resend rejected the message", "RESEND", { success: false, error: "RESEND_SEND_REJECTED", fallbackAllowed: true }],
+        ["the SMTP mailbox failed before dispatch", "SMTP", { success: false, error: "SMTP_MAILBOX_PRE_DISPATCH_FAILED", fallbackAllowed: true }],
+    ])("keeps that refusal marked as before-send when %s", async (_name, provider, outcome) => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "mailbox-1", provider });
+        const send = { GMAIL: sendViaGmailMailbox, RESEND: sendViaResendMailbox, SMTP: sendViaSmtpMailbox }[provider as "GMAIL"];
+        (send as Mock).mockResolvedValue(outcome);
+        (reserveMailboxSend as Mock).mockResolvedValueOnce({ ok: false, code: "THROTTLED", reason: throttled });
 
         await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
-            .resolves.toEqual({ success: false, error: "Mailbox throttle active until 2026-12-22T10:00:00.000Z." });
+            .resolves.toEqual({ success: false, error: throttled, preDispatch: true });
+    });
+
+    it("does not mark that refusal as before-send when an earlier SMTP dispatch may have delivered", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "smtp-mailbox-1", provider: "SMTP" });
+        (sendViaSmtpMailbox as Mock).mockResolvedValue({ success: false, error: "SMTP_MAILBOX_SEND_FAILED", fallbackAllowed: true });
+        (reserveMailboxSend as Mock).mockResolvedValueOnce({ ok: false, code: "THROTTLED", reason: throttled });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: throttled });
     });
 
     it("marks a throttle refusal as raised before any provider was called", async () => {
