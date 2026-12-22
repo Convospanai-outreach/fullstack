@@ -178,28 +178,10 @@ export class CallerService {
         // Ensure queue entry exists just in case
         await this.ensureQueueEntry(leadId);
 
-        // Transition Conversation to COORDINATING if not already
-        const thread = await prisma.conversationThread.findFirst({
-            where: { leadId },
-            orderBy: { updatedAt: 'desc' }
-        });
-
-        if (thread && thread.state === ConversationState.HANDOFF_REQUIRED) {
-            await ConversationService.transitionState(thread.id, ConversationState.COORDINATING, `Claimed by user ${userId}`);
-        }
-
-        // Advance Lead.pipelineState to COORDINATING (Fix #3)
-        await prisma.lead.updateMany({
-            where: { id: leadId, teamId },
-            data: {
-                pipelineState: "COORDINATING",
-                pipelineStateChangedAt: new Date()
-            }
-        });
-
-        // Assign Queue Item (ATOMIC CHECK)
+        // Assign Queue Item (ATOMIC CHECK). First, so a claim someone else already holds changes nothing on the lead.
+        let claimed;
         try {
-            return await prisma.meetingCoordinationQueue.update({
+            claimed = await prisma.meetingCoordinationQueue.update({
                 where: { 
                     leadId,
                     assignedUserId: null // ONLY claim if unassigned
@@ -214,6 +196,36 @@ export class CallerService {
             // Prisma will throw error if 'where' clause doesn't match
             throw new Error("LEAD_ALREADY_CLAIMED");
         }
+
+        try {
+            // Transition Conversation to COORDINATING if not already
+            const thread = await prisma.conversationThread.findFirst({
+                where: { leadId },
+                orderBy: { updatedAt: 'desc' }
+            });
+
+            if (thread && thread.state === ConversationState.HANDOFF_REQUIRED) {
+                await ConversationService.transitionState(thread.id, ConversationState.COORDINATING, `Claimed by user ${userId}`);
+            }
+
+            // Advance Lead.pipelineState to COORDINATING (Fix #3). A lead with a meeting, or a closed one, stays where it is.
+            await prisma.lead.updateMany({
+                where: { id: leadId, teamId, pipelineState: { in: ["COLD", "WARM", "HOT"] } },
+                data: {
+                    pipelineState: "COORDINATING",
+                    pipelineStateChangedAt: new Date()
+                }
+            });
+        } catch (error) {
+            // Back to the pool: a half-made claim could be neither finished nor claimed again.
+            await prisma.meetingCoordinationQueue.updateMany({
+                where: { leadId, assignedUserId: userId, status: "IN_PROGRESS" },
+                data: { assignedUserId: null, status: "PENDING" }
+            });
+            throw error;
+        }
+
+        return claimed;
     }
 
     /**
@@ -249,8 +261,9 @@ export class CallerService {
                 where: { leadId },
                 data: { status: "COMPLETED" }
             });
+            // Never backwards: a held meeting or a closed deal stays.
             await prisma.lead.updateMany({
-                where: { id: leadId, teamId },
+                where: { id: leadId, teamId, pipelineState: { notIn: ["COMPLETED", "CLOSED_WON", "CLOSED_LOST"] } },
                 data: {
                     pipelineState: "MEETING_CONFIRMED",
                     pipelineStateChangedAt: new Date()
@@ -269,13 +282,14 @@ export class CallerService {
                 lostAt: lost.lostAt
             };
             // An opted-out, bounced or stopped lead keeps that status: LOST would let email send to it again.
-            // The check is in the write itself, so an opt-out saved just before this still holds.
+            // The check is in the write itself, so an opt-out saved just before this still holds. A won deal stays won.
+            const notWon = { id: leadId, teamId, status: { not: "WON" }, pipelineState: { not: "CLOSED_WON" } };
             const marked = await prisma.lead.updateMany({
-                where: { id: leadId, teamId, NOT: { status: { in: optedOutStatuses(), mode: "insensitive" } } },
+                where: { ...notWon, NOT: { status: { in: optedOutStatuses(), mode: "insensitive" } } },
                 data: { status: lost.status, ...closed }
             });
             if (marked.count === 0) {
-                await prisma.lead.updateMany({ where: { id: leadId, teamId }, data: closed });
+                await prisma.lead.updateMany({ where: notWon, data: closed });
             }
         }
         // Other outcomes (COORDINATING for VM/callback) — keep queue assigned, no state change

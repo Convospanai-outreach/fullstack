@@ -176,12 +176,13 @@ describe("POST /api/leads - adding a lead that already exists keeps its saved da
         mockPrisma.lead.create.mockResolvedValue({ id: "lead-new" });
     });
 
-    it("keeps status, pipeline stage and value the caller did not send", async () => {
+    it("keeps status and value the caller did not send, and does not write the stage", async () => {
         mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status: "REPLIED" });
 
         await POST(postRequest({ email: "a@acme.example" }));
 
-        expect(written()).toMatchObject({ status: "REPLIED", pipelineState: "HOT", value: 5000 });
+        expect(written()).toMatchObject({ status: "REPLIED", value: 5000 });
+        expect(written()).not.toHaveProperty("pipelineState");
     });
 
     it.each(["DNC", "OPT_OUT", "STOPPED"])("keeps %s even when the caller sends another status", async (status) => {
@@ -195,9 +196,23 @@ describe("POST /api/leads - adding a lead that already exists keeps its saved da
     it("applies values the caller does send", async () => {
         mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status: "NEW" });
 
-        await POST(postRequest({ email: "a@acme.example", status: "CONTACTED", pipelineState: "WARM", value: 10 }));
+        await POST(postRequest({ email: "a@acme.example", status: "CONTACTED", pipelineState: "COORDINATING", value: 10 }));
 
-        expect(written()).toMatchObject({ status: "CONTACTED", pipelineState: "WARM", value: 10 });
+        expect(written()).toMatchObject({ status: "CONTACTED", pipelineState: "COORDINATING", value: 10 });
+        // Written only while status and stage are still the ones it read.
+        expect(mockPrisma.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-old", status: "NEW", pipelineState: "HOT" });
+    });
+
+    it.each([
+        ["HOT", "WARM"],
+        ["CLOSED_WON", "COORDINATING"],
+        ["CLOSED_LOST", "HOT"],
+    ])("a %s lead sent with stage %s does not write the stage, so a move made meanwhile stays", async (stage, sent) => {
+        mockPrisma.lead.findFirst.mockResolvedValue({ ...saved, status: "NEW", pipelineState: stage });
+
+        await POST(postRequest({ email: "a@acme.example", pipelineState: sent }));
+
+        expect(written()).not.toHaveProperty("pipelineState");
     });
 
     it("does not blank saved details with empty form fields", async () => {

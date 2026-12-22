@@ -4,23 +4,9 @@ import { isOptedOutStatus } from "@/lib/leadOptOut";
 
 const CLOSED_LEAD_STATUSES = new Set(["WON", "LOST", "CONVERTED"]);
 const CLOSED_PIPELINE_STATES = new Set(["CLOSED_WON", "CLOSED_LOST", "COMPLETED"]);
-const PIPELINE_RANK: Record<string, number> = {
-    COLD: 0,
-    WARM: 1,
-    HOT: 2,
-    COORDINATING: 3,
-    MEETING_CONFIRMED: 4,
-    COMPLETED: 5,
-    CLOSED_WON: 6,
-    CLOSED_LOST: 6,
-};
 
-function forwardPipeline(current: string | null | undefined, next: string) {
-    const currentState = current || "COLD";
-    if (CLOSED_PIPELINE_STATES.has(currentState)) return currentState;
-    return (PIPELINE_RANK[next] ?? 0) > (PIPELINE_RANK[currentState] ?? 0) ? next : currentState;
-}
-
+// The stage records buyer interest, so what we did (a call, a message, a reminder) and a reply nobody has judged
+// change only the status. Here only closing the lead with an outcome changes the stage.
 export function resolveOverallState(input: {
     currentStatus?: string | null;
     currentPipeline?: string | null;
@@ -47,19 +33,19 @@ export function resolveOverallState(input: {
     const contactedChannels = [...merged.values()].filter((status) => ["CONTACTED", "REPLIED", "FOLLOW_UP", "CLOSED"].includes(status));
 
     if (input.status === "FOLLOW_UP") {
-        return { status: "FOLLOW_UP_NEEDED", pipelineState: forwardPipeline(currentPipeline, "WARM") };
+        return { status: "FOLLOW_UP_NEEDED", pipelineState: currentPipeline };
     }
     if (input.status === "REPLIED") {
-        return { status: "REPLIED", pipelineState: forwardPipeline(currentPipeline, "HOT") };
+        return { status: "REPLIED", pipelineState: currentPipeline };
     }
     if (contactedChannels.length >= 2) {
-        return { status: "MULTI_CHANNEL_CONTACTED", pipelineState: forwardPipeline(currentPipeline, "WARM") };
+        return { status: "MULTI_CHANNEL_CONTACTED", pipelineState: currentPipeline };
     }
     if (touchedChannels.length >= 2) {
-        return { status: "MULTI_CHANNEL_ENGAGED", pipelineState: forwardPipeline(currentPipeline, "WARM") };
+        return { status: "MULTI_CHANNEL_ENGAGED", pipelineState: currentPipeline };
     }
     if (input.status === "CONTACTED") {
-        return { status: "CONTACTED", pipelineState: forwardPipeline(currentPipeline, input.channel === "CALL" ? "COORDINATING" : "WARM") };
+        return { status: "CONTACTED", pipelineState: currentPipeline };
     }
     if (input.status === "CAPTURED" && input.channel === "LINKEDIN") {
         return { status: "LINKEDIN_CAPTURED", pipelineState: currentPipeline };
