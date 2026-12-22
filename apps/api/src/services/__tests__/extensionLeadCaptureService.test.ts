@@ -249,20 +249,12 @@ describe("marking LinkedIn outreach done", () => {
         expect(db.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-1", status: "LINKEDIN_CAPTURED" });
     });
 
-    it("treats an ENGAGED lead as already reached by email, so a COLD one becomes WARM", async () => {
+    it("treats an ENGAGED lead as already reached by email, and leaves the stage alone: reaching out is not interest", async () => {
         db.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status: "ENGAGED", pipelineState: "COLD", channelStatuses: [], emails: [] });
 
         await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
 
-        expect(db.lead.update.mock.calls[0]![0].data).toEqual({ status: "MULTI_CHANNEL_CONTACTED", pipelineState: "WARM" });
-    });
-
-    it("writes only while the stage is still the one it read", async () => {
-        db.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status: "CONTACTED", pipelineState: "COLD", channelStatuses: [], emails: [{ id: "e1" }] });
-
-        await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
-
-        expect(db.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-1", status: "CONTACTED", pipelineState: "COLD" });
+        expect(db.lead.update.mock.calls[0]![0].data).toEqual({ status: "MULTI_CHANNEL_CONTACTED" });
     });
 
     it.each(["DNC", "QUALIFIED"])("keeps a %s status", async (status) => {
@@ -273,20 +265,13 @@ describe("marking LinkedIn outreach done", () => {
         expect(db.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status }) }));
     });
 
-    it.each(["HOT", "COORDINATING", "MEETING_CONFIRMED"])("does not move a %s lead back to WARM", async (pipelineState) => {
+    // Not writing it at all also keeps a stage saved after this lead was read.
+    it.each(["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED"])("never writes the stage of a %s lead", async (pipelineState) => {
         db.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status: "CONTACTED", pipelineState, channelStatuses: [], emails: [{ id: "e1" }] });
 
         await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
 
-        expect(db.lead.update.mock.calls[0]![0].data.pipelineState).toBe(pipelineState);
-    });
-
-    it.each(["COLD", null])("still moves a %s lead to WARM once both channels are touched", async (pipelineState) => {
-        db.lead.findFirst.mockResolvedValue({ id: "lead-1", teamId: "team-a", status: "CONTACTED", pipelineState, channelStatuses: [], emails: [{ id: "e1" }] });
-
-        await markLinkedInOutreachDone({ teamId: "team-a", userId: "user-1", leadId: "lead-1" });
-
-        expect(db.lead.update.mock.calls[0]![0].data.pipelineState).toBe("WARM");
+        expect(db.lead.update.mock.calls[0]![0].data).not.toHaveProperty("pipelineState");
     });
 });
 
@@ -446,13 +431,12 @@ describe("syncLinkedInExtensionCapture - capturing a saved lead again", () => {
         expect(written().status).toBe(status);
     });
 
-    it("treats an ENGAGED lead as already reached by email: two channels, so a COLD one becomes WARM", async () => {
+    it("treats an ENGAGED lead as already reached by email: two channels", async () => {
         saved({ status: "ENGAGED", pipelineState: "COLD" });
 
         await capture();
 
         expect(written().status).toBe("MULTI_CHANNEL_ENGAGED");
-        expect(written().pipelineState).toBe("WARM");
     });
 
     it("writes only while the status is still the one it read", async () => {
@@ -463,19 +447,12 @@ describe("syncLinkedInExtensionCapture - capturing a saved lead again", () => {
         expect(db.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-old", status: "CONTACTED" });
     });
 
-    it("does not move a HOT lead back to WARM", async () => {
-        saved({ status: "CONTACTED", pipelineState: "HOT", emails: [{ id: "e1" }] });
+    // Capturing a profile is our own action. Not writing the stage also keeps one saved after the lead was read.
+    it.each(["COLD", "WARM", "HOT", "CLOSED_WON"])("never writes the stage of a %s lead", async (pipelineState) => {
+        saved({ status: "CONTACTED", pipelineState, emails: [{ id: "e1" }] });
 
         await capture();
 
-        expect(written().pipelineState).toBe("HOT");
-    });
-
-    it("still moves a COLD lead to WARM once both channels are touched", async () => {
-        saved({ status: "CONTACTED", pipelineState: "COLD", emails: [{ id: "e1" }] });
-
-        await capture();
-
-        expect(written().pipelineState).toBe("WARM");
+        expect(written()).not.toHaveProperty("pipelineState");
     });
 });

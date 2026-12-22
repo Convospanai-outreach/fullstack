@@ -133,6 +133,43 @@ describe("lead journey route", () => {
         });
     });
 
+    // The stage says what the lead did. A logged reply has not been read, and the rest is what we did.
+    it.each([
+        ["our own call", { channel: "CALL", status: "CONTACTED" }, "CONTACTED"],
+        ["our own LinkedIn message", { channel: "LINKEDIN", status: "CONTACTED" }, "CONTACTED"],
+        ["a follow-up reminder", { channel: "CALL", status: "FOLLOW_UP" }, "FOLLOW_UP_NEEDED"],
+        ["a reply nobody has judged", { channel: "LINKEDIN", status: "REPLIED" }, "REPLIED"],
+    ])("changes the status but not the stage for %s", async (_what, activity, status) => {
+        mockPrisma.lead.findFirst
+            .mockReset()
+            .mockResolvedValueOnce({ id: "lead-1", teamId: "team-1", status: "NEW", pipelineState: "COLD", hotAt: null, channelStatuses: [] })
+            .mockResolvedValueOnce({ id: "lead-1", status, pipelineState: "COLD" });
+        const { POST } = await import("./route");
+
+        const response = await POST(request(activity), params());
+
+        expect(response.status).toBe(200);
+        expect(mockPrisma.lead.updateMany).toHaveBeenCalledWith({
+            where: { id: "lead-1", teamId: "team-1", status: "NEW" },
+            data: { status },
+        });
+    });
+
+    it.each([
+        ["contacted", "CONTACTED", "MULTI_CHANNEL_CONTACTED"],
+        ["drafted for", "DRAFTED", "MULTI_CHANNEL_ENGAGED"],
+    ])("leaves a COLD lead COLD when it is %s on a second channel", async (_what, status, next) => {
+        mockPrisma.lead.findFirst
+            .mockReset()
+            .mockResolvedValueOnce({ id: "lead-1", teamId: "team-1", status: "CONTACTED", pipelineState: "COLD", channelStatuses: [{ channel: "EMAIL", status: "CONTACTED" }] })
+            .mockResolvedValueOnce({ id: "lead-1", status: next, pipelineState: "COLD" });
+        const { POST } = await import("./route");
+
+        await POST(request({ channel: "LINKEDIN", status }), params());
+
+        expect(mockPrisma.lead.updateMany.mock.calls[0]![0].data).toEqual({ status: next });
+    });
+
     it("supports explicit won/lost closure outcomes", async () => {
         mockPrisma.lead.findFirst
             .mockReset()

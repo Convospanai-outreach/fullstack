@@ -23,7 +23,7 @@ export const PIPELINE_STAGES = [
 
 export const PIPELINE_LABELS: Record<string, string> = {
     COLD: "New Leads",
-    WARM: "Contacted",
+    WARM: "Showing interest",
     HOT: "High Intent",
     COORDINATING: "Meeting Coordination",
     MEETING_CONFIRMED: "Meeting Confirmed",
@@ -110,7 +110,11 @@ export function calculateLeadTransition(lead: LeadState, action: "EMAIL_SENT" | 
     const pipelineState = lead.pipelineState || "COLD";
 
     if (action === "WON") return { status: "WON", pipelineState: "CLOSED_WON", wonAt: now };
-    if (action === "LOST") return { status: "LOST", pipelineState: "CLOSED_LOST", lostAt: now };
+    if (action === "LOST") {
+        // A won deal stays won: a customer who later writes "not interested" did not undo it.
+        if (status === "WON" || pipelineState === "CLOSED_WON") return { status, pipelineState };
+        return { status: "LOST", pipelineState: "CLOSED_LOST", lostAt: now };
+    }
 
     if (action === "EMAIL_SENT") {
         if (!["COLD", "WARM"].includes(pipelineState)) {

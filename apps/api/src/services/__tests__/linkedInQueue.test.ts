@@ -83,12 +83,12 @@ describe("LinkedIn events logged from the extension", () => {
         expect(db.leadActivity.create.mock.calls[0]![0].data).toMatchObject({ type: "LINKEDIN_INVITE_ACCEPTED", createdBy: "user-1" });
     });
 
-    it("moves a lead who replied to HOT and stops their sequences", async () => {
+    it("marks a lead who replied REPLIED, keeps their stage (nobody has read the reply) and stops their sequences", async () => {
         await record("replied");
 
         expect(db.lead.updateMany).toHaveBeenCalledWith({
-            where: { id: "lead-1", teamId: "team-a", status: "CONTACTED", pipelineState: "WARM" },
-            data: expect.objectContaining({ status: "REPLIED", pipelineState: "HOT" }),
+            where: { id: "lead-1", teamId: "team-a", status: "CONTACTED" },
+            data: { status: "REPLIED" },
         });
         expect(stopEnrollmentsForLead).toHaveBeenCalledWith("team-a", "lead-1", "EXIT_REPLIED", expect.any(Date));
         expect(onLeadHumanAction).toHaveBeenCalledWith("team-a", "lead-1", "user-1", "buyer_signal");
@@ -107,12 +107,6 @@ describe("LinkedIn events logged from the extension", () => {
 
         await expect(record("stop")).rejects.toThrow("tasks not written");
         expect(stopEnrollmentsForLead).toHaveBeenCalledWith("team-a", "lead-1", "EXIT_DO_NOT_CONTACT", expect.any(Date));
-    });
-
-    it("leaves the stage alone when the lead moved on since it was read", async () => {
-        await record("replied");
-
-        expect(db.lead.updateMany.mock.calls[0]![0].where).toMatchObject({ pipelineState: "WARM" });
     });
 
     it("logs a retried reply once but still stops the sequences", async () => {
