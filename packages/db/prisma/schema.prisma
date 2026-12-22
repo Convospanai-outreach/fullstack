@@ -239,6 +239,7 @@ model Lead {
   channelStatuses     LeadChannelStatus[]
   leadActivities      LeadActivity[]
   leadDataSources     LeadDataSource[]
+  leadChecks          LeadCheck[]
 
   @@index([teamId, firstTouchPostId])
   @@index([teamId])
@@ -677,9 +678,41 @@ model ICP {
   campaigns        Campaign[]
   landingCampaigns LandingCampaign[]
   playbookRuns     PlaybookRun[]
+  leadChecks       LeadCheck[]
 
   @@index([teamId])
   @@index([status])
+}
+
+// Is this lead the right person for this audience? One row per lead and audience, written by the sweep in
+// apps/api/src/modules/lead-check. Test run: nothing reads it to block a send.
+model LeadCheck {
+  id            String    @id @default(uuid())
+  teamId        String
+  leadId        String
+  icpId         String
+  verdict       String // PASS | REVIEW | REJECT | NOT_READY (the audience names no title) | WAITING (Jev has not answered yet)
+  reason        String // code of the rule that decided
+  label         String // the reason in plain words; equal labels are one group
+  score         Int? // 0-100 over the criteria that could be checked; null when none could
+  known         Int
+  specified     Int
+  facts         Json // the lead facts the verdict was made from
+  inputKey      String // rules version and a hash of the criteria and facts; unchanged = same verdict, no new Jev call
+  // updatedAt of the lead and the audience when they were read. Different from theirs now = this verdict is out of date.
+  leadUpdatedAt DateTime
+  icpUpdatedAt  DateTime
+  waitingSince  DateTime? // when Jev was first asked without an answer; null unless WAITING
+  checkedAt     DateTime
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  icp  ICP  @relation(fields: [icpId], references: [id], onDelete: Cascade)
+
+  @@unique([leadId, icpId])
+  @@index([teamId, icpId, verdict])
+  @@index([icpId])
 }
 
 // A tenant's connected Stripe (Connect, Standard/OAuth) or Razorpay (Route,

@@ -104,6 +104,10 @@ vi.mock("../handlers/retentionSweep", () => ({
     runRetentionSweep: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock("@/modules/lead-check/leadCheckService", () => ({
+    runLeadChecks: vi.fn().mockResolvedValue({ checked: 0, waiting: 0 }),
+}));
+
 vi.mock("@/lib/serviceHeartbeat", () => ({
     recordHeartbeat: vi.fn().mockResolvedValue(undefined),
     processStats: () => ({ uptimeSec: 1, rssMb: 100, heapUsedMb: 50 }),
@@ -322,5 +326,19 @@ describe("WorkerManager maintenance tick", () => {
 
         expect(runRetentionSweep).toHaveBeenCalledTimes(1);
         expect((manager as any).retentionInterval).toBe(24 * 60 * 60 * 1000);
+    });
+
+    it("checks leads every 5 minutes, and a failing check stops nothing", async () => {
+        const { runLeadChecks } = await import("@/modules/lead-check/leadCheckService");
+        (runLeadChecks as Mock).mockRejectedValueOnce(new Error("db down"));
+        const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+        const manager = new WorkerManager();
+
+        await expect((manager as any).handleMaintenanceTick()).resolves.toBeUndefined();
+        await (manager as any).handleMaintenanceTick();
+
+        expect(runLeadChecks).toHaveBeenCalledTimes(1);
+        expect((manager as any).leadCheckInterval).toBe(5 * 60 * 1000);
+        errorLog.mockRestore();
     });
 });

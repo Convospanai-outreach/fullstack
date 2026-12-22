@@ -53,7 +53,23 @@ describe("readIcpProfile", () => {
 
     it("leaves an open-ended band without a maximum", () => {
         expect(parseSizeBands(["1000+"])).toEqual({ min: 1000 });
-        expect(parseSizeBands(["Enterprise"])).toBeUndefined();
+    });
+
+    it("reads size words as ranges", () => {
+        expect(parseSizeBands(["Enterprise"])).toEqual({ min: 1000 });
+        expect(parseSizeBands(["Large companies"])).toEqual({ min: 1000 });
+        expect(parseSizeBands(["Mid-market"])).toEqual({ min: 100, max: 999 });
+        expect(parseSizeBands(["Startup", "SMB"])).toEqual({ min: 1, max: 999 });
+        expect(parseSizeBands(["Small business"])).toEqual({ min: 1, max: 99 });
+        // A number says more than the word beside it.
+        expect(parseSizeBands(["Enterprise (5000+)"])).toEqual({ min: 5000 });
+        expect(parseSizeBands(["Agencies"])).toBeUndefined();
+    });
+
+    it("splits titles saved in one line", () => {
+        const p = readIcpProfile({ buyerTitles: ["Facility Head/Purchase Head"], budgetOwners: ["CFO / Finance Head"] });
+        expect(p.roles).toEqual(["Facility Head", "Purchase Head"]);
+        expect(p.budgetOwners).toEqual(["CFO", "Finance Head"]);
     });
 });
 
@@ -120,6 +136,43 @@ describe("scoreIcpFit", () => {
         const icp = readIcpProfile({ budgetOwners: ["Director"] });
         const facts = leadFactsFrom({ enrichedData: { netjanaData: { seniority: "Director" } } });
         expect(scoreIcpFit(icp, facts).fit).toBe(100);
+    });
+});
+
+describe("facts as leads carry them", () => {
+    const facility = { industries: ["Global Capability Centres"], buyerTitles: ["GCC Operations Director / Facility Head/Purchase Head/Purchase Manager"], companySizes: ["Enterprise"] };
+    const status = (criteria: unknown, lead: Parameters<typeof scoreLeadAgainstCriteria>[1], dimension: string) =>
+        scoreLeadAgainstCriteria(criteria, lead).parts.find((p) => p.dimension === dimension)?.status;
+
+    it("tells a facility head from an engineer on a real saved audience", () => {
+        const lead = (jobTitle: string) => ({ jobTitle, enrichedData: { employees: 20000 } });
+        expect(scoreLeadAgainstCriteria(facility, lead("Head of Facilities"))).toMatchObject({ fit: 100, known: 2, specified: 3 });
+        expect(scoreLeadAgainstCriteria(facility, lead("Software Engineer")).fit).toBe(40);
+    });
+
+    it("calls a title without a function unknown, and one it cannot read a miss", () => {
+        expect(status(facility, { jobTitle: "Sr. Manager" }, "role")).toBe("unknown");
+        expect(status(facility, { jobTitle: "test" }, "role")).toBe("miss");
+        expect(status(facility, { jobTitle: "Facility Manager" }, "role")).toBe("miss");
+    });
+
+    it("reads the department NetJana gives when the title has no function", () => {
+        expect(status(facility, { jobTitle: "Director", enrichedData: { netjanaData: { department: "Facilities" } } }, "role")).toBe("match");
+    });
+
+    it("compares a size band with the bands asked for", () => {
+        const size = (wanted: string[], company_size: string) => status({ companySizes: wanted }, { enrichedData: { company_size } }, "employees");
+        expect(leadFactsFrom({ enrichedData: { company_size: "10,001+ employees" } }).employeesRange).toEqual({ min: 10001 });
+        expect(size(["Enterprise"], "10,001+ employees")).toBe("match");
+        expect(size(["11-50"], "11-50")).toBe("match");
+        expect(size(["51-200"], "11-50")).toBe("miss");
+        expect(size(["Enterprise"], "501-1000")).toBe("unknown");
+        expect(size(["51-200"], "unknown")).toBe("unknown");
+    });
+
+    it("does not rule out a place it cannot read", () => {
+        expect(status({ geographies: ["India"] }, { location: "Bengaluru" }, "geography")).toBe("match");
+        expect(status({ geographies: ["India"] }, { location: "Satara" }, "geography")).toBe("unknown");
     });
 });
 

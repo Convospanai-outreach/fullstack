@@ -71,6 +71,8 @@ export class WorkerManager {
     private customDomainInterval: number = parseInt(process.env['CUSTOM_DOMAIN_POLL_INTERVAL_MS'] || '300000'); // 5 minutes
     private lastShadowSignalReconcileTick: number = 0;
     private shadowSignalReconcileInterval: number = parseInt(process.env['SHADOW_SIGNAL_RECONCILE_INTERVAL_MS'] || '1800000'); // 30 minutes
+    private lastLeadCheckTick: number = 0;
+    private leadCheckInterval: number = 5 * 60 * 1000;
     private lastRetentionTick: number = 0;
     private retentionInterval: number = 24 * 60 * 60 * 1000; // daily
     private lastRenewalReminderTick: number = 0;
@@ -526,6 +528,17 @@ export class WorkerManager {
                 const { refreshInrPlanPrices } = await import("@/modules/billing/service/inrPricing");
                 const { rate, prices } = await refreshInrPlanPrices();
                 console.log(`[Worker] INR plan prices set at USD/INR ${rate}: ${JSON.stringify(prices)}`);
+            });
+        }
+
+        // Works out Pass, Review or Reject for leads that are new or changed (leadCheckService.ts).
+        // A test run: it only saves the verdict. Nothing is blocked or sent because of it.
+        if (now - this.lastLeadCheckTick >= this.leadCheckInterval) {
+            this.lastLeadCheckTick = now;
+            await this.runSweep("LeadCheck", async () => {
+                const { runLeadChecks } = await import("@/modules/lead-check/leadCheckService");
+                const { checked, waiting } = await runLeadChecks(new Date(now));
+                if (checked > 0) console.log(`[Worker] Lead check: ${checked} checked, ${waiting} waiting for Jev.`);
             });
         }
 
