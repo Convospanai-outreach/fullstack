@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, Mock, vi } from "vitest";
+import { Resend } from "resend";
 import { sendViaResendMailbox } from "../resendMailboxService";
 import { prisma } from "@/lib/db";
 import { decryptCredential } from "@/lib/security/credentialVault";
@@ -197,6 +198,38 @@ describe("sendViaResendMailbox", () => {
 
         expect(result.success).toBe(false);
         expect((result as any).error).not.toMatch(/try again|rate limit|temporar/i);
+    });
+
+    const send = () => sendViaResendMailbox({
+        teamId: "team-1", mailboxId: "resend-mailbox-1", to: "lead@example.test", subject: "Subject", html: "<p>Body</p>", trackingId: "track-1",
+    });
+
+    it.each(["application_error", "internal_server_error", "invalid_idempotent_request", "concurrent_idempotent_requests"])(
+        "forbids a fallback on %s, because Resend may have accepted the message",
+        async (errorName) => {
+            mockResendSend.mockResolvedValue({ data: null, error: { name: errorName, statusCode: null, message: "x" } });
+
+            expect(await send()).toMatchObject({ success: false, fallbackAllowed: false });
+        }
+    );
+
+    it("forbids a fallback when Resend answers with neither an id nor an error", async () => {
+        mockResendSend.mockResolvedValue({ data: null, error: null });
+
+        expect(await send()).toMatchObject({ success: false, fallbackAllowed: false });
+    });
+
+    it("forbids a fallback when the real Resend library loses the connection, which it returns instead of throwing", async () => {
+        const actual = await vi.importActual<typeof import("resend")>("resend");
+        vi.mocked(Resend).mockImplementationOnce(function () { return new actual.Resend("re_test_key"); } as any);
+        vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+
+        const result = await send();
+        vi.unstubAllGlobals();
+        vi.mocked(console.error).mockRestore();
+
+        expect(result).toMatchObject({ success: false, fallbackAllowed: false });
     });
 
     it("marks a thrown network/transport error as retryable but NOT fallback-allowed (Resend may have already sent it)", async () => {

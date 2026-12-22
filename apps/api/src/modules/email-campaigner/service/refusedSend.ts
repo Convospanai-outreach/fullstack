@@ -22,6 +22,11 @@ export function isMailboxQuotaWait(error = ""): boolean {
     return /^Mailbox throttle active until .+\.$/.test(error) || error === "GROWTH_CAP" || error.startsWith("Daily send limit reached");
 }
 
+/** When a quota wait ends, for comparing two of them. A daily limit sorts after any throttle. */
+export function quotaWaitEnd(error: string): number {
+    return Date.parse(/^Mailbox throttle active until (.+)\.$/.exec(error)?.[1] ?? "") || Number.MAX_SAFE_INTEGER;
+}
+
 export function planRefusedSend(error = "", retryAt?: Date, now = new Date()): RefusedSendPlan {
     // The jitter stops a queued batch from all waking in the same instant.
     const after = (at: Date) => ({ kind: "wait" as const, until: new Date(at.getTime() + Math.floor(Math.random() * 60_000)) });

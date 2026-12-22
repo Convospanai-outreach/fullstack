@@ -28,6 +28,15 @@ const RETRYABLE_RESEND_ERROR_CODES = new Set([
     "internal_server_error",
 ]);
 
+// Errors after which Resend may still have accepted the message. The SDK returns these, a lost connection
+// included ("application_error"), so another sender must not take over.
+const AMBIGUOUS_RESEND_ERROR_CODES = new Set([
+    "application_error",
+    "internal_server_error",
+    "invalid_idempotent_request",
+    "concurrent_idempotent_requests",
+]);
+
 function resendErrorToMessage(errorName: string | undefined): string {
     if (errorName && RETRYABLE_RESEND_ERROR_CODES.has(errorName)) {
         return `RESEND_SEND_FAILED: temporary Resend error (${errorName}), try again`;
@@ -116,7 +125,8 @@ export async function sendViaResendMailbox(input: {
         );
         if (error || !data?.id) {
             await releaseMailboxSend(input.teamId, mailbox.id);
-            return { success: false, error: resendErrorToMessage(error?.name), fallbackAllowed: true };
+            const rejected = !!error && !AMBIGUOUS_RESEND_ERROR_CODES.has(error.name);
+            return { success: false, error: resendErrorToMessage(error?.name), fallbackAllowed: rejected };
         }
         return { success: true, deliveryProvider: "RESEND", messageId: data.id, mailboxId: mailbox.id };
     } catch {
