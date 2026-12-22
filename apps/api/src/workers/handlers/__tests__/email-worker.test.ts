@@ -467,6 +467,15 @@ describe("email-worker", () => {
             nothingRecordedAsSent();
         });
 
+        it("does not requeue a held (non-throttle) refusal: a hold must not loop forever", async () => {
+            (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
+            (emailService.sendEmail as any).mockResolvedValue({ success: false, error: "TEAM_SENDING_HOLD", preDispatch: true });
+
+            await handleEmailSend({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a", approvedMessageId: "ap-1" } as any, "job-1");
+
+            expect(requeueApprovedMessage).not.toHaveBeenCalled();
+        });
+
         it("does not requeue an approved email whose refusal may have followed a provider attempt", async () => {
             (resolveApprovedMessage as any).mockResolvedValue({ state: "ready", subject: "Hi", body: "Body" });
             const until = new Date(Date.now() + 3 * 60_000);

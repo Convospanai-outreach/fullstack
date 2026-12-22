@@ -748,7 +748,10 @@ export async function reserveMailboxSend(teamId: string, mailboxId: string, purp
     }
 
     const current = await assertMailboxCanSend(teamId, mailboxId, purpose);
-    if (!current.ok && current.reason) return { ok: false as const, reason: current.reason };
+    if (!current.ok && current.reason) {
+        // Keep the throttle / daily-limit code: callers treat these as "nothing was sent, try later".
+        return { ok: false as const, reason: current.reason, ...("code" in current && current.code ? { code: current.code } : {}), ...("until" in current && current.until ? { until: current.until } : {}) };
+    }
     const latest = current.mailbox;
     if (growthLimited && latest?.sentTodayDate && latest.sentTodayDate >= today && latest.sentToday >= warmupLimit) {
         return { ok: false as const, code: "DAILY_LIMIT" as const, until: null, reason: "GROWTH_CAP" };
@@ -793,6 +796,23 @@ export async function selectMailboxForSend(teamId: string, assignedUserId?: stri
         }
     }
     return null;
+}
+
+/**
+ * Why no mailbox could send: the soonest throttle or daily-limit refusal across the team's connected mailboxes,
+ * or null when some mailbox can send or the cause is something else (not connected, held).
+ */
+export async function mailboxQuotaWaitReason(teamId: string): Promise<string | null> {
+    const mailboxes = await prisma.connectedMailbox.findMany({ where: { teamId, status: "CONNECTED" }, select: { id: true }, take: 20 });
+    let soonest: { at: number; reason: string } | null = null;
+    for (const { id } of mailboxes) {
+        const check = await assertMailboxCanSend(teamId, id);
+        if (check.ok) return null;
+        if (!("code" in check) || (check.code !== "THROTTLED" && check.code !== "DAILY_LIMIT")) continue;
+        const at = check.until ? check.until.getTime() : Number.MAX_SAFE_INTEGER;
+        if (!soonest || at < soonest.at) soonest = { at, reason: check.reason };
+    }
+    return soonest?.reason ?? null;
 }
 
 function encodeMimeHeader(value: string) {

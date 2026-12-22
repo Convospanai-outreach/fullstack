@@ -367,9 +367,9 @@ export default function SetupWizardPage() {
       await loadMailboxes();
       const next = nextStepId(visibleIds, stepId);
       if (next) setActiveStep(next);
-      else if (flow === "quick" && fresh && (fresh.leadCount <= 0 || fresh.campaignCount <= 0)) {
+      else if (flow === "quick" && (!fresh || fresh.leadCount <= 0 || fresh.campaignCount <= 0)) {
         // Steps 7 and 8 save nothing themselves, so "done" must mean the leads and campaign really exist.
-        setActionMessage(fresh.leadCount <= 0 ? "Add at least one lead first. Quick start is not done until a lead and a campaign exist." : "Create a campaign first. Quick start is not done until a lead and a campaign exist.");
+        setActionMessage(!fresh ? "Could not confirm your leads and campaign. Try again." : fresh.leadCount <= 0 ? "Add at least one lead first. Quick start is not done until a lead and a campaign exist." : "Create a campaign first. Quick start is not done until a lead and a campaign exist.");
       } else if (flow === "quick") {
         // Quick start gets a first campaign in place; sending still needs a mailbox and a voice, so carry on to them.
         setFlow("full");

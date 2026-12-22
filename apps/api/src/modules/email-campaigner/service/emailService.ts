@@ -11,6 +11,7 @@ import { mailboxReputationGuardEnabled, mailboxSendingHold } from "@/modules/ove
 import { ensureLegacySmtpMailbox, getSmtpConfig, sendViaSmtpMailbox, type SmtpMailboxSendOutcome } from "./smtpConfigService";
 import {
     isSuppressed,
+    mailboxQuotaWaitReason,
     selectMailboxForSend,
     sendViaGmailMailbox,
     signTrackedUrl,
@@ -333,6 +334,7 @@ class EmailService {
         let gmailOutcome: GmailSendOutcome | undefined;
         let resendOutcome: ResendSendOutcome | undefined;
         let smtpMailboxOutcome: SmtpMailboxSendOutcome | undefined;
+        let noMailboxSelected = false;
 
         if (teamId) {
             try {
@@ -346,6 +348,7 @@ class EmailService {
                           where: { id: metadata.mailboxId, teamId, status: "CONNECTED" },
                       })
                     : await selectMailboxForSend(teamId, metadata?.userId);
+                noMailboxSelected = !mailbox;
                 const purpose = metadata?.transactional ? "transactional" as const : "outreach" as const;
                 const hold = mailboxSendingHold(mailbox?.metadata, teamComms?.sendSafety, purpose);
                 if (hold) return { success: false, error: hold, preDispatch: true };
@@ -468,7 +471,7 @@ class EmailService {
             return { success: false, error: smtpMailboxOutcome.error, ...(smtpMailboxOutcome.preDispatch ? { preDispatch: true } : {}) };
         }
 
-        return this.sendViaSmtpAndPersist({
+        const legacy = await this.sendViaSmtpAndPersist({
             teamId,
             to,
             subject,
@@ -478,6 +481,13 @@ class EmailService {
             metadata,
             attachments,
         });
+        if (!legacy.success && legacy.error === "SMTP_CONFIG_UNAVAILABLE" && noMailboxSelected && teamId) {
+            // Every mailbox is throttled or at its daily limit and there is no legacy SMTP to fall back on: say so,
+            // so the caller can wait for the mailbox instead of treating this as a missing configuration.
+            const reason = await mailboxQuotaWaitReason(teamId).catch(() => null);
+            if (reason) return { success: false, error: reason, preDispatch: true };
+        }
+        return legacy;
     }
 }
 

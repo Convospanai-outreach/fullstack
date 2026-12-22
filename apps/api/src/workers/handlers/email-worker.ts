@@ -9,7 +9,7 @@ import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaign
 import { legacyProvenance, type CopyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
 import { flagNeedsAttention, gateAiMessage, generateWithRetry, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
-import { planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
+import { isMailboxQuotaWait, planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 
 /**
  * Email sending worker
@@ -209,7 +209,7 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         if (approvedMessageId && resolvedTeamId) {
             // A throttle or daily limit passes by itself: queue the approved message for then, so a bulk
             // approval through one mailbox does not strand every message after the first.
-            const wait = resendOpts(result).length ? planRefusedSend(result.error) : null;
+            const wait = resendOpts(result).length && isMailboxQuotaWait(result.error) ? planRefusedSend(result.error) : null;
             if (wait?.kind === "wait" && await requeueApprovedMessage(approvedMessageId, resolvedTeamId, wait.until, "email_sending", { ...payload, approvedMessageId })) {
                 return { leadId, campaignId, sent: false, held: "send_rescheduled", retryAt: wait.until };
             }

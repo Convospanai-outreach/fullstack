@@ -2028,6 +2028,17 @@ describe("GoogleMailboxService - Phase 2C leases, recovery, and transactions", (
         }));
     });
 
+    it("keeps the DAILY_LIMIT code when the claim loses and the mailbox is at its limit", async () => {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        (prisma.connectedMailbox.findFirst as Mock).mockResolvedValue({
+            id: "mailbox-1", status: "CONNECTED", email: "sender@example.test",
+            isWarmingUp: false, dailyLimit: 200, warmupDay: 4, sentToday: 200, sentTodayDate: today,
+        });
+        (prisma.connectedMailbox.updateMany as Mock).mockResolvedValue({ count: 0 });
+        await expect(reserveMailboxSend("team-1", "mailbox-1")).resolves.toMatchObject({ ok: false, code: "DAILY_LIMIT" });
+    });
+
     it("returns GROWTH_CAP for a mailbox that already reached its post-warmup capacity", async () => {
         const today = new Date();
         today.setHours(0, 0, 0, 0);

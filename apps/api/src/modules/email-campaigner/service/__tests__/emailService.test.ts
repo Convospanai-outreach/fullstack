@@ -7,7 +7,7 @@ import { DEFAULT_EMAIL_FOOTER_TEXT, emailService, resolveEmailFooterText } from 
 import { prisma } from "@/lib/db";
 import { sendViaSMTP } from "@/lib/email/smtpClient";
 import { ensureLegacySmtpMailbox, getSmtpConfig, sendViaSmtpMailbox } from "../smtpConfigService";
-import { isSuppressed, reserveMailboxSend, selectMailboxForSend, sendViaGmailMailbox } from "../googleMailboxService";
+import { isSuppressed, mailboxQuotaWaitReason, reserveMailboxSend, selectMailboxForSend, sendViaGmailMailbox } from "../googleMailboxService";
 import { sendViaResendMailbox } from "../resendMailboxService";
 
 const { mockPrisma } = vi.hoisted(() => ({
@@ -27,6 +27,7 @@ vi.mock("../smtpConfigService", () => ({ ensureLegacySmtpMailbox: vi.fn(), getSm
 vi.mock("../googleMailboxService", () => ({
     isSuppressed: vi.fn(),
     selectMailboxForSend: vi.fn(),
+    mailboxQuotaWaitReason: vi.fn(),
     reserveMailboxSend: vi.fn().mockResolvedValue({ ok: true }),
     releaseMailboxSend: vi.fn(),
     sendViaGmailMailbox: vi.fn(),
@@ -400,6 +401,26 @@ describe("emailService Resend routing", () => {
 
         expect(sendViaSMTP).not.toHaveBeenCalled();
         expect(prisma.email.create).not.toHaveBeenCalled();
+    });
+
+    it("reports a throttle, not a missing SMTP config, when every mailbox is throttled and there is no legacy SMTP", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue(null);
+        (mailboxQuotaWaitReason as Mock).mockResolvedValue("Mailbox throttle active until 2026-12-22T10:00:00.000Z.");
+        (getSmtpConfig as Mock).mockResolvedValue(null);
+        (ensureLegacySmtpMailbox as Mock).mockResolvedValue(null);
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "Mailbox throttle active until 2026-12-22T10:00:00.000Z.", preDispatch: true });
+    });
+
+    it("keeps SMTP_CONFIG_UNAVAILABLE when no mailbox is merely waiting", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue(null);
+        (mailboxQuotaWaitReason as Mock).mockResolvedValue(null);
+        (getSmtpConfig as Mock).mockResolvedValue(null);
+        (ensureLegacySmtpMailbox as Mock).mockResolvedValue(null);
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "SMTP_CONFIG_UNAVAILABLE" });
     });
 
     it("marks a throttle refusal as raised before any provider was called", async () => {
