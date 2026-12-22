@@ -4,14 +4,16 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { importCSV } from "@/lib/api/leads";
 import { SectionHeader } from "@/components/ui/SectionHeader";
+import { companyColumn } from "../../../../../../../packages/db/csvCompanyColumns";
 // Basic auto-detection
 const autoDetectFieldMapping = (headers: string[]): Record<string, string> => {
     const mapping: Record<string, string> = {};
     headers.forEach(h => {
         const nh = h.toLowerCase().replace(/[\s_]+/g, '');
+        const companyField = companyColumn(h);
         if (nh.includes('email') || nh === 'mail') mapping[h] = 'email';
-        // Before 'name', or "Company Name" becomes the person's name. Exact, so "Company Size" stays unmapped.
-        else if (/^(current)?(company|organi[sz]ation|org)(name)?$/.test(nh)) mapping[h] = 'company';
+        // Before 'name', or "Company Name" becomes the person's name.
+        else if (companyField) mapping[h] = companyField;
         else if (nh.includes('name') || nh === 'fullname' || nh === 'contactname') mapping[h] = 'fullName';
         else if (nh.includes('linkedin') || nh.includes('profile')) mapping[h] = 'linkedIn';
         else if (nh.includes('title') || nh.includes('role')) mapping[h] = 'jobTitle';
@@ -182,6 +184,8 @@ export default function ImportLeadsPage() {
                                         <option value="email">Email</option>
                                         <option value="linkedIn">LinkedIn</option>
                                         <option value="company">Company</option>
+                                        <option value="industry">Industry</option>
+                                        <option value="companySize">Company Size</option>
                                         <option value="jobTitle">Job Title</option>
                                         <option value="location">Location</option>
                                     </select>

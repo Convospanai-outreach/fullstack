@@ -22,6 +22,11 @@ describe("apps/api Dockerfile", () => {
                 [...readFileSync(file, "utf8").matchAll(/["'](?:\.\.\/)+packages\/db\/([\w-]+)["']/g)].map((match) => match[1]),
             ),
         );
+        // The shared files import each other too; a Set visits what is added while it is walked.
+        for (const name of imported) {
+            const shared = readFileSync(join(API, "../../packages/db", `${name}.ts`), "utf8");
+            for (const match of shared.matchAll(/from ["']\.\/([\w-]+)["']/g)) imported.add(match[1]);
+        }
         const dockerfile = readFileSync(join(API, "Dockerfile"), "utf8");
 
         expect(imported.size).toBeGreaterThan(0);

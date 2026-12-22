@@ -14,6 +14,7 @@ const { mockGetCurrentContext, mockPrisma } = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
+vi.mock("@/lib/permissions", () => ({ checkTeamPermission: async () => true, TeamRole: { MEMBER: "member" } }));
 
 import { POST } from "@/app/api/upload/csv/route";
 

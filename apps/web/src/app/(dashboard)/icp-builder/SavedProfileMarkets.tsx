@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -69,7 +70,7 @@ export default function SavedProfileMarkets() {
     return (
         <GlassCard className="p-6 space-y-3">
             <h2 className="text-lg font-semibold">Your saved profiles</h2>
-            <p className="text-sm text-muted-foreground">Set target markets so emails, drips and playbooks use the right spelling and tone, and why each profile buys so lead fit counts it.</p>
+            <p className="text-sm text-muted-foreground">Set target markets so emails, drips and playbooks use the right spelling and tone, and why each profile buys so lead fit counts it. <Link href="/leads/checks" className="text-primary hover:underline">See the lead check (test run)</Link></p>
             {icps.map((icp) => (
                 <div key={icp.id} className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">

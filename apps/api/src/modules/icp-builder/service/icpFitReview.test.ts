@@ -26,6 +26,16 @@ describe("ICP fit review findings: imported columns and place names", () => {
         expect(leadFactsFrom({ enrichedData }).employees).toBe(40);
     });
 
+    it("keeps a size band from the lead's own data ahead of an exact count in an older column", () => {
+        const details = { "Company Size": "12" };
+        const facts = leadFactsFrom({ enrichedData: { company_size: "51-200", netjanaData: { details } } });
+        expect(facts.employeesRange).toEqual({ min: 51, max: 200 });
+        expect(facts.employees).toBeUndefined();
+        // An exact count beside the band says more, and a size that cannot be read does not hide the column.
+        expect(leadFactsFrom({ enrichedData: { company_size: "51-200", employee_count: 120, netjanaData: { details } } }).employees).toBe(120);
+        expect(leadFactsFrom({ enrichedData: { company_size: "n/a", netjanaData: { details } } }).employees).toBe(12);
+    });
+
     const place = (want: string, have: string) =>
         scoreIcpFit(readIcpProfile({ geographies: [want] }), { location: have }).fit;
 
