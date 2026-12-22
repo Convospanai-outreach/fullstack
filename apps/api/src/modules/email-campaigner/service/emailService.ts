@@ -11,6 +11,7 @@ import { mailboxReputationGuardEnabled, mailboxSendingHold } from "@/modules/ove
 import { ensureLegacySmtpMailbox, getSmtpConfig, sendViaSmtpMailbox, type SmtpMailboxSendOutcome } from "./smtpConfigService";
 import {
     isSuppressed,
+    mailboxQuotaWaitReason,
     selectMailboxForSend,
     sendViaGmailMailbox,
     signTrackedUrl,
@@ -20,6 +21,7 @@ import { sendViaResendMailbox, type ResendSendOutcome } from "./resendMailboxSer
 import { warmupHoldForMailbox } from "@/modules/instantly-warmup/service";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
 import type { EmailAttachment } from "./emailAttachment";
+import { isMailboxQuotaWait } from "./refusedSend";
 import { firstTouchNoticeEnabled, needsFirstTouchNotice, resolveFirstTouchNotice, type FirstTouchNotice } from "@/modules/governance/firstTouchNotice";
 import { missingRequiredPostalAddress } from "@/modules/governance/postalAddressGate";
 import * as crypto from "crypto";
@@ -196,7 +198,7 @@ class EmailService {
             if (mailbox.status !== "CONNECTED") return { success: false, error: "SMTP_MAILBOX_DISCONNECTED" };
             const { reserveMailboxSend } = await import("./googleMailboxService");
             const slot = await reserveMailboxSend(input.teamId, mailbox.id);
-            if (!slot.ok) return { success: false, error: slot.reason };
+            if (!slot.ok) return { success: false, error: slot.reason, preDispatch: true };
         }
         const result = await sendViaSMTP(config, {
             to: input.to,
@@ -333,6 +335,7 @@ class EmailService {
         let gmailOutcome: GmailSendOutcome | undefined;
         let resendOutcome: ResendSendOutcome | undefined;
         let smtpMailboxOutcome: SmtpMailboxSendOutcome | undefined;
+        let noMailboxSelected = false;
 
         if (teamId) {
             try {
@@ -346,6 +349,7 @@ class EmailService {
                           where: { id: metadata.mailboxId, teamId, status: "CONNECTED" },
                       })
                     : await selectMailboxForSend(teamId, metadata?.userId);
+                noMailboxSelected = !mailbox;
                 const purpose = metadata?.transactional ? "transactional" as const : "outreach" as const;
                 const hold = mailboxSendingHold(mailbox?.metadata, teamComms?.sendSafety, purpose);
                 if (hold) return { success: false, error: hold, preDispatch: true };
@@ -418,7 +422,9 @@ class EmailService {
         }
 
         if (resendOutcome && !resendOutcome.fallbackAllowed) {
-            return { success: false, error: resendOutcome.error };
+            // A throttle or daily-limit refusal comes from the slot reservation, before the provider is called.
+            const reserved = !resendOutcome.success && (resendOutcome.code === "THROTTLED" || resendOutcome.code === "DAILY_LIMIT");
+            return { success: false, error: resendOutcome.error, ...(reserved ? { preDispatch: true } : {}) };
         }
 
         if (gmailOutcome?.success) {
@@ -441,7 +447,7 @@ class EmailService {
         }
 
         if (gmailOutcome && !gmailOutcome.fallbackAllowed) {
-            return { success: false, error: gmailOutcome.error };
+            return { success: false, error: gmailOutcome.error, ...(gmailOutcome.outcome === "PRE_DISPATCH_NO_SEND" ? { preDispatch: true } : {}) };
         }
 
         if (smtpMailboxOutcome?.success) {
@@ -463,10 +469,10 @@ class EmailService {
         }
 
         if (smtpMailboxOutcome && !smtpMailboxOutcome.fallbackAllowed) {
-            return { success: false, error: smtpMailboxOutcome.error };
+            return { success: false, error: smtpMailboxOutcome.error, ...(smtpMailboxOutcome.preDispatch ? { preDispatch: true } : {}) };
         }
 
-        return this.sendViaSmtpAndPersist({
+        const legacy = await this.sendViaSmtpAndPersist({
             teamId,
             to,
             subject,
@@ -476,6 +482,23 @@ class EmailService {
             metadata,
             attachments,
         });
+        if (!legacy.success && legacy.error === "SMTP_CONFIG_UNAVAILABLE" && noMailboxSelected && teamId) {
+            // Every mailbox is throttled or at its daily limit and there is no legacy SMTP to fall back on: say so,
+            // so the caller can wait for the mailbox instead of treating this as a missing configuration.
+            const reason = await mailboxQuotaWaitReason(teamId).catch(() => null);
+            if (reason) return { success: false, error: reason, preDispatch: true };
+        }
+        // Gmail was only waiting for its quota and legacy SMTP could not take over: report the wait so the send is retried.
+        const gmailWait = gmailOutcome && isMailboxQuotaWait(gmailOutcome.error) ? gmailOutcome.error : null;
+        if (!legacy.success && gmailWait && legacy.error !== "SMTP_SEND_FAILED" && !isMailboxQuotaWait(legacy.error)) {
+            return { success: false, error: gmailWait, preDispatch: true };
+        }
+        // Gmail and Resend allow this fallback only when the message never left or was rejected. A failed SMTP
+        // dispatch may still have delivered, so then this path's refusal does not prove nothing went out.
+        if (!legacy.success && legacy.preDispatch && smtpMailboxOutcome?.error === "SMTP_MAILBOX_SEND_FAILED") {
+            return { success: false, error: legacy.error };
+        }
+        return legacy;
     }
 }
 

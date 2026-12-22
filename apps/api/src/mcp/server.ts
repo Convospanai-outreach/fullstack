@@ -45,7 +45,7 @@ export function describeTools() {
     name: op.name, title, description: op.description,
     inputSchema: z.toJSONSchema(op.schema, { unrepresentable: 'any' }) as any,
     annotations: { title, readOnlyHint: op.method === 'GET', destructiveHint: overwrites,
-      idempotentHint: op.method === 'GET' || overwrites, openWorldHint: op.scope === 'cmf:generate' },
+      idempotentHint: op.method === 'GET' || overwrites, openWorldHint: op.scope === 'cmf:generate' || op.name === 'record_meeting' }, // a recorded meeting emails teammates
     _meta: { securitySchemes: [{ type: 'oauth2', scopes: [op.scope] }] },
     securitySchemes: [{ type: 'oauth2', scopes: [op.scope] }],
     };

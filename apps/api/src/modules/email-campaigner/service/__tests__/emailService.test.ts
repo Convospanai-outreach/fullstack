@@ -7,7 +7,7 @@ import { DEFAULT_EMAIL_FOOTER_TEXT, emailService, resolveEmailFooterText } from 
 import { prisma } from "@/lib/db";
 import { sendViaSMTP } from "@/lib/email/smtpClient";
 import { ensureLegacySmtpMailbox, getSmtpConfig, sendViaSmtpMailbox } from "../smtpConfigService";
-import { isSuppressed, reserveMailboxSend, selectMailboxForSend, sendViaGmailMailbox } from "../googleMailboxService";
+import { isSuppressed, mailboxQuotaWaitReason, reserveMailboxSend, selectMailboxForSend, sendViaGmailMailbox } from "../googleMailboxService";
 import { sendViaResendMailbox } from "../resendMailboxService";
 
 const { mockPrisma } = vi.hoisted(() => ({
@@ -27,6 +27,7 @@ vi.mock("../smtpConfigService", () => ({ ensureLegacySmtpMailbox: vi.fn(), getSm
 vi.mock("../googleMailboxService", () => ({
     isSuppressed: vi.fn(),
     selectMailboxForSend: vi.fn(),
+    mailboxQuotaWaitReason: vi.fn(),
     reserveMailboxSend: vi.fn().mockResolvedValue({ ok: true }),
     releaseMailboxSend: vi.fn(),
     sendViaGmailMailbox: vi.fn(),
@@ -140,7 +141,7 @@ describe("emailService Gmail fallback policy", () => {
     it("applies the connected mailbox limit before sending through a converted legacy SMTP config", async () => {
         vi.mocked(reserveMailboxSend).mockResolvedValueOnce({ ok: false, reason: "GROWTH_CAP" });
         await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
-            .resolves.toEqual({ success: false, error: "GROWTH_CAP" });
+            .resolves.toEqual({ success: false, error: "GROWTH_CAP", preDispatch: true });
         expect(reserveMailboxSend).toHaveBeenCalledWith("team-1", "legacy-smtp");
         expect(sendViaSMTP).not.toHaveBeenCalled();
     });
@@ -400,6 +401,106 @@ describe("emailService Resend routing", () => {
 
         expect(sendViaSMTP).not.toHaveBeenCalled();
         expect(prisma.email.create).not.toHaveBeenCalled();
+    });
+
+    it("reports a throttle, not a missing SMTP config, when every mailbox is throttled and there is no legacy SMTP", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue(null);
+        (mailboxQuotaWaitReason as Mock).mockResolvedValue("Mailbox throttle active until 2026-12-22T10:00:00.000Z.");
+        (getSmtpConfig as Mock).mockResolvedValue(null);
+        (ensureLegacySmtpMailbox as Mock).mockResolvedValue(null);
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "Mailbox throttle active until 2026-12-22T10:00:00.000Z.", preDispatch: true });
+    });
+
+    it("keeps SMTP_CONFIG_UNAVAILABLE when no mailbox is merely waiting", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue(null);
+        (mailboxQuotaWaitReason as Mock).mockResolvedValue(null);
+        (getSmtpConfig as Mock).mockResolvedValue(null);
+        (ensureLegacySmtpMailbox as Mock).mockResolvedValue(null);
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "SMTP_CONFIG_UNAVAILABLE" });
+    });
+
+    it("marks the legacy SMTP slot refusal as before-send, so a throttled approved email waits instead of stranding", async () => {
+        // selectMailboxForSend skips the throttled mailbox, and the legacy path reserves that same mailbox.
+        (selectMailboxForSend as Mock).mockResolvedValue(null);
+        (reserveMailboxSend as Mock).mockResolvedValueOnce({ ok: false, code: "THROTTLED", reason: "Mailbox throttle active until 2026-12-22T10:00:00.000Z." });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "Mailbox throttle active until 2026-12-22T10:00:00.000Z.", preDispatch: true });
+        expect(sendViaSMTP).not.toHaveBeenCalled();
+    });
+
+    const throttled = "Mailbox throttle active until 2026-12-22T10:00:00.000Z.";
+
+    it.each([
+        ["Gmail failed before dispatch", "GMAIL", gmailFailure("GMAIL_SEND_PRE_DISPATCH_FAILED", "PRE_DISPATCH_NO_SEND", true)],
+        ["Gmail rejected the message", "GMAIL", gmailFailure("GMAIL_SEND_REJECTED", "EXPLICIT_REJECTION", true)],
+        ["Resend rejected the message", "RESEND", { success: false, error: "RESEND_SEND_REJECTED", fallbackAllowed: true }],
+        ["the SMTP mailbox failed before dispatch", "SMTP", { success: false, error: "SMTP_MAILBOX_PRE_DISPATCH_FAILED", fallbackAllowed: true }],
+    ])("keeps that refusal marked as before-send when %s", async (_name, provider, outcome) => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "mailbox-1", provider });
+        const send = { GMAIL: sendViaGmailMailbox, RESEND: sendViaResendMailbox, SMTP: sendViaSmtpMailbox }[provider as "GMAIL"];
+        (send as Mock).mockResolvedValue(outcome);
+        (reserveMailboxSend as Mock).mockResolvedValueOnce({ ok: false, code: "THROTTLED", reason: throttled });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: throttled, preDispatch: true });
+    });
+
+    it("does not mark that refusal as before-send when an earlier SMTP dispatch may have delivered", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "smtp-mailbox-1", provider: "SMTP" });
+        (sendViaSmtpMailbox as Mock).mockResolvedValue({ success: false, error: "SMTP_MAILBOX_SEND_FAILED", fallbackAllowed: true });
+        (reserveMailboxSend as Mock).mockResolvedValueOnce({ ok: false, code: "THROTTLED", reason: throttled });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: throttled });
+    });
+
+    const gmailWaiting = { success: false, error: throttled, outcome: "PRE_DISPATCH_NO_SEND", fallbackAllowed: true };
+
+    it("still sends a throttled Gmail mailbox's email through the legacy SMTP sender", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "gmail-mailbox-1" });
+        (sendViaGmailMailbox as Mock).mockResolvedValue(gmailWaiting);
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toMatchObject({ success: true, deliveryProvider: "SMTP" });
+    });
+
+    it.each([
+        ["there is no legacy SMTP sender", null],
+        ["the legacy SMTP sender is disconnected", { id: "legacy-smtp", status: "DISCONNECTED", config: smtpConfig }],
+    ])("reports the Gmail wait, as before-send, when %s", async (_name, legacy) => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "gmail-mailbox-1" });
+        (sendViaGmailMailbox as Mock).mockResolvedValue(gmailWaiting);
+        (ensureLegacySmtpMailbox as Mock).mockResolvedValue(legacy);
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: throttled, preDispatch: true });
+    });
+
+    it("does not report a Gmail wait once the legacy SMTP dispatch itself failed", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "gmail-mailbox-1" });
+        (sendViaGmailMailbox as Mock).mockResolvedValue(gmailWaiting);
+        (sendViaSMTP as Mock).mockResolvedValue({ success: false, error: "boom" });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "SMTP_SEND_FAILED" });
+    });
+
+    it("marks a throttle refusal as raised before any provider was called", async () => {
+        (selectMailboxForSend as Mock).mockResolvedValue({ id: "resend-mailbox-1", provider: "RESEND" });
+        (sendViaResendMailbox as Mock).mockResolvedValue({
+            success: false,
+            error: "Mailbox throttle active until 2026-12-22T10:00:00.000Z.",
+            code: "THROTTLED",
+            fallbackAllowed: false,
+        });
+
+        await expect(emailService.sendEmail("recipient@example.test", "Subject", "<p>Body</p>", metadata))
+            .resolves.toEqual({ success: false, error: "Mailbox throttle active until 2026-12-22T10:00:00.000Z.", preDispatch: true });
     });
 });
 

@@ -363,11 +363,14 @@ export default function SetupWizardPage() {
         }
       }
 
-      await loadStatus();
+      const fresh = await loadStatus();
       await loadMailboxes();
       const next = nextStepId(visibleIds, stepId);
       if (next) setActiveStep(next);
-      else if (flow === "quick") {
+      else if (flow === "quick" && (!fresh || fresh.leadCount <= 0 || fresh.campaignCount <= 0)) {
+        // Steps 7 and 8 save nothing themselves, so "done" must mean the leads and campaign really exist.
+        setActionMessage(!fresh ? "Could not confirm your leads and campaign. Try again." : fresh.leadCount <= 0 ? "Add at least one lead first. Quick start is not done until a lead and a campaign exist." : "Create a campaign first. Quick start is not done until a lead and a campaign exist.");
+      } else if (flow === "quick") {
         // Quick start gets a first campaign in place; sending still needs a mailbox and a voice, so carry on to them.
         setFlow("full");
         setActiveStep(3);
@@ -545,8 +548,8 @@ export default function SetupWizardPage() {
                     onClick={() => {
                       const next: SetupFlow = flow === "quick" ? "full" : "quick";
                       setFlow(next);
-                      // Keep the step the user sees: a step the quick flow hides would resurface on toggling back.
-                      if (next === "quick") setActiveStep(active.id);
+                      // Keep the step the user sees in both directions: activeStep may still name a step the other flow hides.
+                      setActiveStep(active.id);
                     }}
                     className="text-xs font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
                   >
@@ -601,6 +604,7 @@ export default function SetupWizardPage() {
             {active.id === 6 && <AiDrafting formData={formData} setFormData={setFormData} status={status} />}
             {active.id === 7 && <LeadInputs status={status} onOpenLeads={() => router.push("/leads/import")} />}
             {active.id === 8 && <CampaignPlan status={status} onOpenCampaigns={() => router.push("/campaigns")} />}
+            {(active.id === 7 || active.id === 8) && actionMessage ? <p role="alert" className="rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">{actionMessage}</p> : null}
             {active.id === 9 && <MeetingAssets formData={formData} setFormData={setFormData} status={status} />}
             {active.id === 10 && <CommercialReadiness status={status} />}
             {active.id === 11 && <Handoffs status={status} />}

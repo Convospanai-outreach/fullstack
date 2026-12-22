@@ -119,6 +119,7 @@ export function ConsentBanner({ measurementId, posthogKey, posthogHost }: { meas
   return (
     <div
       role="dialog"
+      data-nonmodal="true"
       aria-label="Analytics cookie preferences"
       className="fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-xl rounded-xl border border-border bg-background p-4 text-sm text-foreground shadow-2xl"
     >

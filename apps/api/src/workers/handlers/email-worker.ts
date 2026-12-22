@@ -7,9 +7,9 @@ import { JobPayload } from "@/lib/queue";
 import { advanceLeadAfterEmailSent } from "@/lib/crm/leadStageTransitions";
 import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaigner/service/emailComposer";
 import { legacyProvenance, type CopyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
-import { flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
+import { flagNeedsAttention, gateAiMessage, generateWithRetry, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
-import { planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
+import { isMailboxQuotaWait, planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 
 /**
  * Email sending worker
@@ -180,7 +180,9 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "This sending domain is still warming up. Send again once warm-up is done.", ...resendOpts(result));
         return { leadId, campaignId, sent: false, held: "domain_warming_up" };
     }
-    const onHold = result?.error === "MAILBOX_REPUTATION_HOLD" || result?.error === "TEAM_SENDING_HOLD" || result?.error === "GROWTH_CAP" || result?.error === "POSTAL_ADDRESS_NOT_SET";
+    // A throttle or daily cap refused before any send waits for the mailbox; the generic branch below requeues it.
+    const quotaRetry = !!approvedMessageId && !!resolvedTeamId && resendOpts(result).length > 0 && isMailboxQuotaWait(result?.error);
+    const onHold = !quotaRetry && (result?.error === "MAILBOX_REPUTATION_HOLD" || result?.error === "TEAM_SENDING_HOLD" || result?.error === "GROWTH_CAP" || result?.error === "POSTAL_ADDRESS_NOT_SET");
     if (onHold && approvedMessageId && resolvedTeamId) {
         await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", `The email was not sent (${result.error}). Send it again once the hold clears.`, ...resendOpts(result));
         return { leadId, campaignId, sent: false, held: "send_failed" };
@@ -207,7 +209,14 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
     // Any other refusal: nothing was sent, so none of the bookkeeping below may run.
     if (result?.success === false) {
         if (approvedMessageId && resolvedTeamId) {
-            await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "The provider did not accept the email.");
+            // A throttle or daily limit passes by itself: queue the approved message for then, so a bulk
+            // approval through one mailbox does not strand every message after the first.
+            const wait = resendOpts(result).length && isMailboxQuotaWait(result.error) ? planRefusedSend(result.error) : null;
+            if (wait?.kind === "wait" && await requeueApprovedMessage(approvedMessageId, resolvedTeamId, wait.until, "email_sending", { ...payload, approvedMessageId })) {
+                return { leadId, campaignId, sent: false, held: "send_rescheduled", retryAt: wait.until };
+            }
+            const why = resendOpts(result).length ? `The email was not sent (${result.error}). Send it again when ready.` : "The provider did not accept the email.";
+            await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", why, ...resendOpts(result));
             return { leadId, campaignId, sent: false, held: "send_failed" };
         }
         const plan = planRefusedSend(result.error);

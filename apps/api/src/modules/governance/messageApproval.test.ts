@@ -23,6 +23,7 @@ import {
     messageApprovalRequired,
     holdWhatsAppSend,
     rejectMessageSend,
+    requeueApprovedMessage,
     resolveApprovedMessage,
     settleMessageApproval,
     whatsAppApprovalRequired,
@@ -131,15 +132,27 @@ describe("gateAiMessage", () => {
         });
     });
 
-    it("does not look for holdbacks when the team requires approval, and keeps the usual reason", async () => {
+    it("still checks for holdbacks when the team requires approval, so a flagged draft cannot be bulk approved as routine", async () => {
         prismaMock.organizationPolicy.findUnique.mockResolvedValue(null);
         prismaMock.approvalRequest.findFirst.mockResolvedValue(null);
         prismaMock.approvalRequest.create.mockResolvedValue({ id: "appr-1" });
 
         await gateAiMessage({ ...gateInput, body: "evil.com" });
 
-        expect(loadHoldbackContext).not.toHaveBeenCalled();
+        expect(loadHoldbackContext).toHaveBeenCalled();
+        expect(prismaMock.approvalRequest.create.mock.calls[0][0].data.reason).toMatch(/^Held before sending:/);
+        expect(prismaMock.approvalRequest.create.mock.calls[0][0].data.payload.flagged).toBe(true);
+    });
+
+    it("keeps the usual reason for a clean draft when the team requires approval", async () => {
+        prismaMock.organizationPolicy.findUnique.mockResolvedValue(null);
+        prismaMock.approvalRequest.findFirst.mockResolvedValue(null);
+        prismaMock.approvalRequest.create.mockResolvedValue({ id: "appr-1" });
+
+        await gateAiMessage(gateInput);
+
         expect(prismaMock.approvalRequest.create.mock.calls[0][0].data.reason).toBe("AI-written email message waiting for review");
+        expect(prismaMock.approvalRequest.create.mock.calls[0][0].data.payload.flagged).toBe(false);
     });
 
     it("holds the message as a pending approval that expires in 48 hours, keeping the text and the job to re-run", async () => {
@@ -166,6 +179,18 @@ describe("gateAiMessage", () => {
 
         expect(result).toEqual({ send: false, held: "approval", approvalId: "appr-existing" });
         expect(prismaMock.approvalRequest.create).not.toHaveBeenCalled();
+    });
+
+    it("marks a reused routine hold as flagged when the new draft is flagged, so bulk approve cannot send it unread", async () => {
+        prismaMock.organizationPolicy.findUnique.mockResolvedValue(null);
+        prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-existing", payload: { body: "old", flagged: false } });
+
+        await gateAiMessage({ ...gateInput, holdForReview: "Check this draft." } as any);
+
+        expect(prismaMock.approvalRequest.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+            where: { id: "appr-existing", status: "PENDING" },
+            data: { payload: expect.objectContaining({ flagged: true }) },
+        }));
     });
 
     it("blocks the send and flags needs-attention when the lead has no team", async () => {
@@ -384,5 +409,51 @@ describe("settleMessageApproval", () => {
 
         expect(prismaMock.approvalRequest.findFirst).not.toHaveBeenCalled();
         expect(prismaMock.approvalRequest.updateMany.mock.calls[0]![0].data).not.toHaveProperty("payload");
+    });
+});
+
+
+describe("requeueApprovedMessage", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("reopens a message being sent and queues the same job for when the wait ends", async () => {
+        prismaMock.approvalRequest.updateMany.mockResolvedValue({ count: 1 });
+        const until = new Date(Date.now() + 60_000);
+
+        const ok = await requeueApprovedMessage("ap-1", "team-1", until, "email_sending", { leadId: "l1", approvedMessageId: "ap-1" } as any);
+
+        expect(ok).toBe(true);
+        expect(prismaMock.approvalRequest.updateMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                // Only while the original approval deadline is still ahead of the retry; the deadline itself is not extended.
+                where: expect.objectContaining({ id: "ap-1", teamId: "team-1", status: "EXECUTING", autoDenyAt: { gt: until } }),
+                data: { status: "APPROVED" },
+            }),
+        );
+        expect(enqueue).toHaveBeenCalledWith("email_sending", { leadId: "l1", approvedMessageId: "ap-1" }, expect.objectContaining({ teamId: "team-1", processAt: until }));
+    });
+
+    it("queues nothing when the message is no longer being sent", async () => {
+        prismaMock.approvalRequest.updateMany.mockResolvedValue({ count: 0 });
+
+        const ok = await requeueApprovedMessage("ap-1", "team-1", new Date(), "email_sending", {} as any);
+
+        expect(ok).toBe(false);
+        expect(enqueue).not.toHaveBeenCalled();
+    });
+
+    it("hands the message to a person when it cannot be queued", async () => {
+        prismaMock.approvalRequest.updateMany.mockResolvedValue({ count: 1 });
+        prismaMock.approvalRequest.findFirst.mockResolvedValue({ payload: { body: "b" } });
+        enqueue.mockRejectedValueOnce(new Error("queue down"));
+
+        const ok = await requeueApprovedMessage("ap-1", "team-1", new Date(), "email_sending", {} as any);
+
+        expect(ok).toBe(false);
+        expect(prismaMock.approvalRequest.updateMany).toHaveBeenLastCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ status: "NEEDS_ATTENTION", payload: { body: "b", resendable: true } }) }),
+        );
     });
 });

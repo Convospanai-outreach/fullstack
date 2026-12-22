@@ -229,7 +229,7 @@ describe("smtpConfigService", () => {
             reserve.mockResolvedValueOnce({ ok: false, reason: "MAILBOX_REPUTATION_HOLD" });
             const { sendViaSmtpMailbox } = await import("../smtpConfigService");
             await expect(sendViaSmtpMailbox({ teamId: "team-1", mailboxId: "mailbox-1", to: "recipient@example.test", subject: "Hi", html: "Hi" }))
-                .resolves.toEqual({ success: false, error: "MAILBOX_REPUTATION_HOLD", fallbackAllowed: false });
+                .resolves.toEqual({ success: false, error: "MAILBOX_REPUTATION_HOLD", fallbackAllowed: false, preDispatch: true });
             expect(sendViaSMTP).not.toHaveBeenCalled();
         });
 

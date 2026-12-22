@@ -17,6 +17,11 @@ const WAIT_REASONS = new Set([
 // This recipient must not be emailed, so trying again would not help.
 const SKIP_REASONS = new Set(["RECIPIENT_SUPPRESSED", "LEAD_SEQUENCE_PAUSED"]);
 
+/** A mailbox throttle or daily limit: it clears by itself, so an approved message can be queued for then. */
+export function isMailboxQuotaWait(error = ""): boolean {
+    return /^Mailbox throttle active until .+\.$/.test(error) || error === "GROWTH_CAP" || error.startsWith("Daily send limit reached");
+}
+
 export function planRefusedSend(error = "", retryAt?: Date, now = new Date()): RefusedSendPlan {
     // The jitter stops a queued batch from all waking in the same instant.
     const after = (at: Date) => ({ kind: "wait" as const, until: new Date(at.getTime() + Math.floor(Math.random() * 60_000)) });

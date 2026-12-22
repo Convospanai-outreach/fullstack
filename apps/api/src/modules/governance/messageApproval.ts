@@ -13,6 +13,7 @@ export const MESSAGE_APPROVAL_TTL_MS = 48 * 60 * 60 * 1000;
 export const GENERATION_RETRIES = 2;
 
 // Statuses beyond the PENDING / APPROVED / REJECTED that approvals already use.
+const APPROVED = "APPROVED";
 const EXECUTING = "EXECUTING";
 const SENT = "SENT";
 const NEEDS_ATTENTION = "NEEDS_ATTENTION";
@@ -158,20 +159,32 @@ export async function gateAiMessage(input: GateInput): Promise<GateResult> {
         return { send: false, held: "needs_attention" };
     }
     let reason = `AI-written ${channel.toLowerCase()} message waiting for review`;
+    // A check found a problem with this draft (as opposed to review simply being required).
+    let flagged = false;
     if (input.holdForReview) {
         reason = input.holdForReview;
+        flagged = true;
     } else if (!(await messageApprovalRequired(teamId))) {
         const holdReason = await autopilotHoldReason(input, teamId);
         if (!holdReason) return { send: true };
         reason = holdReason;
+        flagged = true;
+    } else {
+        // Review is required anyway, but a flagged draft must still say so, or the approvals page
+        // would let it through as a routine one (bulk approve skips only flagged holds).
+        const found = await autopilotHoldReason(input, teamId);
+        if (found) {
+            reason = found;
+            flagged = true;
+        }
     }
 
-    return holdMessage(input, teamId, reason);
+    return holdMessage(input, teamId, reason, true, flagged);
 }
 
 // Holds the message as a pending MESSAGE_SEND approval; one already waiting for this lead and channel is reused.
 // reuseDifferentText false: a message a person wrote is never swallowed by a pending one with other text.
-async function holdMessage(input: GateInput, teamId: string, reason: string, reuseDifferentText = true): Promise<GateResult> {
+async function holdMessage(input: GateInput, teamId: string, reason: string, reuseDifferentText = true, flagged = false): Promise<GateResult> {
     const { leadId, channel } = input;
     const entityId = entityIdFor(leadId, channel);
     const now = new Date();
@@ -183,6 +196,11 @@ async function holdMessage(input: GateInput, teamId: string, reason: string, reu
         : (await prisma.approvalRequest.findMany({ where: pendingWhere, select: { id: true, payload: true }, take: 20 }))
             .find((row) => readHeld(row.payload)?.body === input.body) ?? null;
     if (pending) {
+        // A flagged draft reusing a routine hold must make that hold flagged, or bulk approve could send it unread.
+        const stored = pending.payload as Record<string, unknown> | null;
+        if (flagged && stored && typeof stored === "object" && stored.flagged !== true) {
+            await prisma.approvalRequest.updateMany({ where: { id: pending.id, status: "PENDING" }, data: { payload: { ...stored, flagged: true } as any } });
+        }
         return { send: false, held: "approval", approvalId: pending.id };
     }
 
@@ -203,7 +221,7 @@ async function holdMessage(input: GateInput, teamId: string, reason: string, reu
             status: "PENDING",
             tier: "QUEUED",
             reason,
-            payload: { ...held, leadId },
+            payload: { ...held, leadId, flagged },
             autoDenyAt: new Date(now.getTime() + MESSAGE_APPROVAL_TTL_MS),
         },
         select: { id: true },
@@ -290,6 +308,30 @@ export async function resolveApprovedMessage(approvalId: string, teamId: string)
     }
     const copyProvenance = readProvenance(held.copyProvenance);
     return { state: "ready", body: held.body, ...(held.subject ? { subject: held.subject } : {}), ...(copyProvenance ? { copyProvenance } : {}) };
+}
+
+// An approved message whose send was refused before any provider was called, for a wait that
+// passes by itself (throttle, daily limit): reopen it and queue the same job for when the wait
+// ends, instead of handing it to a person. The row is reopened first, so the job can claim it.
+// The original approval deadline stands: a wait that runs past it returns false, and the caller hands the
+// message to a person, so old approved text is never sent days later without a new decision.
+export async function requeueApprovedMessage(approvalId: string, teamId: string, until: Date, jobType: string, jobPayload: Record<string, unknown>) {
+    const reopened = await prisma.approvalRequest.updateMany({
+        where: { id: approvalId, teamId, actionType: MESSAGE_ACTION_TYPE, status: EXECUTING, autoDenyAt: { gt: until } },
+        data: { status: APPROVED },
+    });
+    if (reopened.count === 0) return false;
+    try {
+        await JobQueue.enqueue(jobType as JobType, jobPayload as JobPayload, {
+            teamId,
+            processAt: until,
+            idempotencyKey: `approved_message_${approvalId}_wait_${until.getTime()}`,
+        });
+        return true;
+    } catch {
+        await settleMessageApproval(approvalId, teamId, "NEEDS_ATTENTION", "The send could not be rescheduled. Send it again.", { resendable: true });
+        return false;
+    }
 }
 
 // resendable: the send was refused before anything left (postal address, warm-up, holds), so the
