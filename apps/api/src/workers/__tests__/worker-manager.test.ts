@@ -341,4 +341,24 @@ describe("WorkerManager maintenance tick", () => {
         expect((manager as any).leadCheckInterval).toBe(5 * 60 * 1000);
         errorLog.mockRestore();
     });
+
+    it("does not hold up the job loop while leads are checked, and never runs two checks at once", async () => {
+        const { runLeadChecks } = await import("@/modules/lead-check/leadCheckService");
+        let finish = () => {};
+        (runLeadChecks as Mock).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ checked: 0, waiting: 0 }); }));
+        const manager = new WorkerManager() as any;
+
+        await manager.handleMaintenanceTick();
+        await vi.waitFor(() => expect(runLeadChecks).toHaveBeenCalledTimes(1));
+        manager.lastLeadCheckTick = 0; // due again while the first one still waits for Jev
+        await manager.handleMaintenanceTick();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(runLeadChecks).toHaveBeenCalledTimes(1);
+
+        finish();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        manager.lastLeadCheckTick = 0;
+        await manager.handleMaintenanceTick();
+        await vi.waitFor(() => expect(runLeadChecks).toHaveBeenCalledTimes(2));
+    });
 });

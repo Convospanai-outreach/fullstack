@@ -193,7 +193,7 @@ class CSVIngestionService {
 
                     if (existing && email && !existing.email) {
                         const filledDomain = existing.domain || domain || undefined;
-                        await prisma.lead.update({ where: { id: existing.id }, data: { email, domain: filledDomain } });
+                        await prisma.lead.update({ where: { id: existing.id }, data: { email, domain: filledDomain, ...(enrichedData ? { enrichedData } : {}) } });
                         await recordRowConsent(existing.id);
                         await recordLeadDataSources([
                             { leadId: existing.id, field: "email", source: "CSV_IMPORT", value: email },

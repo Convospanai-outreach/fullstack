@@ -5,13 +5,14 @@ import { logger } from "@/lib/logger";
 import { judgeLeadFit, NOUL_YES } from "@/lib/ai/jev";
 import { checkLeadRules, LEAD_CHECK_VERSION, mustHavesOf, wantedTitles, type LeadRuleCheck } from "../../../../../packages/db/leadCheck";
 import { leadFactsFrom, readIcpProfile } from "@/modules/icp-builder/service/icpFit";
-import { LEADS_WITH_AUDIENCE, UP_TO_DATE } from "./leadCheckQuery";
+import { LEADS_WITH_AUDIENCE, OFFER_KEY, UP_TO_DATE } from "./leadCheckQuery";
 
 // The lead check, as a test run: works out Pass, Review or Reject for every lead whose campaign has an
 // audience and saves it in LeadCheck. Nothing reads the verdict to block or send anything.
 //
 // One sweep finds the work itself, so the places that create or edit leads need no hook: a check records the
-// updatedAt of the lead and the audience it was made from, and is due again once either is different.
+// updatedAt of the lead and the audience it was made from, and is due again once either is different. Its key
+// holds which offer of the team Jev read, so a changed offer makes it due too.
 
 const LEADS_PER_SWEEP = 200;
 const JEV_PER_SWEEP = 50;
@@ -34,6 +35,7 @@ type DueRow = {
     criteria: unknown;
     /** Team.aiConfig.companyProfile: what the team sells, from its reviewed website scan. */
     offer: unknown;
+    offerKey: string;
     verdict: string | null;
     inputKey: string | null;
     waitingSince: Date | null;
@@ -46,13 +48,14 @@ function findDue(now: Date) {
     return prisma.$queryRaw<DueRow[]>(Prisma.sql`
         SELECT l."id" AS "leadId", l."teamId", i."id" AS "icpId", l."jobTitle", l."location", l."domain", l."company", l."enrichedData",
                l."updatedAt" AS "leadUpdatedAt", i."updatedAt" AS "icpUpdatedAt", i."criteria",
-               t."aiConfig"::jsonb -> 'companyProfile' AS "offer",
+               t."aiConfig"::jsonb -> 'companyProfile' AS "offer", ${OFFER_KEY} AS "offerKey",
                k."verdict", k."inputKey", k."waitingSince"
         ${LEADS_WITH_AUDIENCE}
         JOIN "Team" t ON t."id" = l."teamId"
         LEFT JOIN "LeadCheck" k ON k."leadId" = l."id" AND k."icpId" = i."id"
         WHERE k."id" IS NULL
            OR NOT ${UP_TO_DATE}
+           OR split_part(k."inputKey", ':', 2) <> ${OFFER_KEY}
            OR (k."verdict" = 'WAITING' AND k."checkedAt" < ${new Date(now.getTime() - JEV_RETRY_MS)})
         ORDER BY k."checkedAt" ASC NULLS FIRST, l."id"
         LIMIT ${LEADS_PER_SWEEP}`);
@@ -73,7 +76,7 @@ function read(row: DueRow) {
     const company = row.company?.trim();
     const facts = { ...leadFactsFrom(row), ...(company ? { company } : {}) };
     const hash = createHash("sha256").update(JSON.stringify([profile, mustHavesOf(row.criteria), facts])).digest("hex");
-    return { row, rules, profile, facts, inputKey: `${LEAD_CHECK_VERSION}:${hash}` };
+    return { row, rules, profile, facts, inputKey: `${LEAD_CHECK_VERSION}:${row.offerKey}:${hash}` };
 }
 type Read = ReturnType<typeof read>;
 

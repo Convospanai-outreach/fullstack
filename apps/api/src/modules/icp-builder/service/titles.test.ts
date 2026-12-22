@@ -64,6 +64,16 @@ describe("titleFit", () => {
         expect(fit(["CTO"], "Sr. Manager")).toBe("other");
     });
 
+    it.each(["Assistant Vice President", "Associate Vice President", "Deputy Vice President", "Asst. VP", "AVP"])("reads %s as the same head-level title", (avp) => {
+        expect(fit(["Facility Head"], `${avp} - Facilities`)).toBe("match");
+        expect(fit(["CEO"], `${avp} - Facilities`)).toBe("other");
+    });
+
+    it("still reads the assistant to a vice president as an assistant", () => {
+        expect(fit(["Facility Head"], "Assistant to the Vice President - Facilities")).toBe("other");
+        expect(fit(["Facility Head"], "Executive Assistant, Vice President Facilities")).not.toBe("match");
+    });
+
     it("does not read a vice president as the president, or an assistant as their boss", () => {
         expect(fit(["President"], "Vice President")).not.toBe("match");
         expect(fit(["CTO"], "Assistant to the CTO")).toBe("other");

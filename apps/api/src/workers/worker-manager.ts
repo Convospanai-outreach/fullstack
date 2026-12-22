@@ -73,6 +73,7 @@ export class WorkerManager {
     private shadowSignalReconcileInterval: number = parseInt(process.env['SHADOW_SIGNAL_RECONCILE_INTERVAL_MS'] || '1800000'); // 30 minutes
     private lastLeadCheckTick: number = 0;
     private leadCheckInterval: number = 5 * 60 * 1000;
+    private leadCheckRunning = false;
     private lastRetentionTick: number = 0;
     private retentionInterval: number = 24 * 60 * 60 * 1000; // daily
     private lastRenewalReminderTick: number = 0;
@@ -533,13 +534,15 @@ export class WorkerManager {
 
         // Works out Pass, Review or Reject for leads that are new or changed (leadCheckService.ts).
         // A test run: it only saves the verdict. Nothing is blocked or sent because of it.
-        if (now - this.lastLeadCheckTick >= this.leadCheckInterval) {
+        // Not awaited: Jev can take half a minute, and this loop also starts the jobs.
+        if (!this.leadCheckRunning && now - this.lastLeadCheckTick >= this.leadCheckInterval) {
             this.lastLeadCheckTick = now;
-            await this.runSweep("LeadCheck", async () => {
+            this.leadCheckRunning = true;
+            void this.runSweep("LeadCheck", async () => {
                 const { runLeadChecks } = await import("@/modules/lead-check/leadCheckService");
                 const { checked, waiting } = await runLeadChecks(new Date(now));
                 if (checked > 0) console.log(`[Worker] Lead check: ${checked} checked, ${waiting} waiting for Jev.`);
-            });
+            }).finally(() => { this.leadCheckRunning = false; });
         }
 
         if (now - this.lastRetentionTick >= this.retentionInterval) {

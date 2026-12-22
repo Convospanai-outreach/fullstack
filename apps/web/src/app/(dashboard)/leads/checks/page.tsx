@@ -29,7 +29,8 @@ const VERDICTS: Record<string, { label: string; variant: NonNullable<BadgeProps[
 
 function Verdict({ verdict }: { verdict: string }) {
     const { label, variant } = VERDICTS[verdict] ?? { label: verdict, variant: "outline" as const };
-    return <Badge variant={variant}>{label}</Badge>;
+    // The badge's own text colour is too pale to read at this size (Review: 2.7 to 1 in light mode, 4.5 is needed).
+    return <Badge variant={variant} className="text-foreground">{label}</Badge>;
 }
 
 const TH = "px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-foreground";
@@ -37,10 +38,10 @@ const TD = "px-4 py-3 text-sm text-foreground";
 
 export default function LeadChecksPage() {
     const [icpId, setIcpId] = useState("");
-    const { data, error } = useSWR<Report>(getBrowserApiUrl(`/lead-checks${icpId ? `?icpId=${encodeURIComponent(icpId)}` : ""}`), fetcher, { keepPreviousData: true });
+    const { data, error, isLoading } = useSWR<Report>(getBrowserApiUrl(`/lead-checks${icpId ? `?icpId=${encodeURIComponent(icpId)}` : ""}`), fetcher, { keepPreviousData: true });
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6" aria-busy={isLoading}>
             <SectionHeader title="Lead check" subtitle="Is each lead the right person for the audience of its campaign?" />
             <p className="rounded-lg border border-info/30 bg-info/10 px-4 py-3 text-sm font-medium text-foreground">Test run. Nothing is blocked yet.</p>
 

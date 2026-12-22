@@ -27,6 +27,10 @@ describe("checkLeadRules", () => {
         expect(check({ ...audience, budgetOwners: ["CFO"] }, { ...right, jobTitle: "CFO" }).verdict).not.toBe("REJECT");
     });
 
+    it.each(["CFO", "Facility Head"])("scores the %s in full when the audience names a buyer and a budget owner: one person is one of them", (jobTitle) => {
+        expect(checkLeadRules({ ...audience, budgetOwners: ["CFO"] }, { ...right, jobTitle })).toMatchObject({ verdict: "PASS", score: 100, known: 2, specified: 2 });
+    });
+
     it("rejects a known, wrong place", () => {
         expect(check(audience, { ...right, location: "Berlin, Germany" })).toEqual({ verdict: "REJECT", reason: "geography_wrong", label: 'Wrong place: "Berlin, Germany"' });
     });
@@ -71,6 +75,9 @@ describe("checkLeadRules", () => {
         const criteria = { ...audience, companySizes: ["51-200"], mustHaves: ["employees"] };
         expect(check(criteria, { ...right, enrichedData: { employee_count: 12 } })).toEqual({ verdict: "REJECT", reason: "employees_wrong", label: "Wrong company size" });
         expect(check(criteria, right)).toEqual({ verdict: "REVIEW", reason: "employees_missing", label: "No company size" });
+        // A band that is only partly inside is known, just not enough to decide.
+        expect(check(criteria, { ...right, enrichedData: { company_size: "101-500" } })).toEqual({ verdict: "REVIEW", reason: "employees_unclear", label: 'Cannot tell from the company size: "101-500"' });
+        expect(check(criteria, { ...right, enrichedData: { company_size: "101+" } })).toMatchObject({ reason: "employees_unclear", label: 'Cannot tell from the company size: "101+"' });
     });
 
     it("sends a lead with under 60% of the criteria known to review, before looking at the score", () => {

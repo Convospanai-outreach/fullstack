@@ -698,7 +698,7 @@ model LeadCheck {
   known         Int
   specified     Int
   facts         Json // the lead facts the verdict was made from
-  inputKey      String // rules version and a hash of the criteria and facts; unchanged = same verdict, no new Jev call
+  inputKey      String // rules version, what the team sells, and a hash of the criteria and facts; unchanged = same verdict, no new Jev call
   // updatedAt of the lead and the audience when they were read. Different from theirs now = this verdict is out of date.
   leadUpdatedAt DateTime
   icpUpdatedAt  DateTime

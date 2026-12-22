@@ -21,7 +21,7 @@ const row = (over: Record<string, unknown> = {}) => ({
     leadId: "lead-1", teamId: "team-a", icpId: "icp-1",
     jobTitle: "Facility Head", location: "Mumbai, India", domain: "acme.example", company: "Acme Hospitals", enrichedData: { industry: "Healthcare" },
     leadUpdatedAt: hoursAgo(1), icpUpdatedAt: hoursAgo(5), criteria,
-    offer: { products_or_services: ["Facility management"], value_proposition: "One vendor for the whole building" },
+    offer: { products_or_services: ["Facility management"], value_proposition: "One vendor for the whole building" }, offerKey: "offer-1",
     verdict: null, inputKey: null, waitingSince: null,
     ...over,
 });
@@ -127,6 +127,7 @@ describe("runLeadChecks", () => {
         ["title", { jobTitle: "Facility Director" }],
         ["company", { company: "Beta Labs" }],
         ["audience", { criteria: { ...criteria, companySizes: ["51-200"], mustHaves: ["role"] } }],
+        ["offer of the team", { offerKey: "offer-2" }],
     ])("checks again when the %s changed", async (_what, change) => {
         const again = await afterFirstSweep();
         due({ ...again, ...change });
@@ -135,10 +136,10 @@ describe("runLeadChecks", () => {
         expect(saved().inputKey).not.toBe(again.inputKey);
     });
 
-    it("starts the key with the rules version, which is how the sweep finds checks made by older rules", async () => {
+    it("starts the key with the rules version and the offer, which is how the sweep finds checks made from older ones", async () => {
         due(row());
         await runLeadChecks(now);
-        expect(saved().inputKey).toMatch(new RegExp(`^${LEAD_CHECK_VERSION}:[0-9a-f]{64}$`));
+        expect(saved().inputKey).toMatch(new RegExp(`^${LEAD_CHECK_VERSION}:offer-1:[0-9a-f]{64}$`));
     });
 
     describe("when Jev does not answer", () => {

@@ -58,5 +58,6 @@ describe("GET /api/lead-checks", () => {
         authorizeRole.mockRejectedValueOnce(new APIError("Forbidden", 403, "FORBIDDEN"));
         expect((await get()).status).toBe(403);
         expect(db.$queryRaw).not.toHaveBeenCalled();
+        expect(db.iCP.findMany).not.toHaveBeenCalled();
     });
 });

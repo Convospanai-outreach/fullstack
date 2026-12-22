@@ -43,10 +43,14 @@ const quoted = (value: string) => {
 /** The titles the audience wants: the buyer and whoever holds the budget are both right people. */
 export const wantedTitles = (profile: IcpProfile): string[] => [...profile.roles, ...profile.budgetOwners];
 
-const NAMES: Record<Exclude<MustHave, "role">, { wrong: string; missing: string; value: (facts: LeadFacts) => string | undefined }> = {
-    geography: { wrong: "Wrong place", missing: "No location", value: (f) => f.location },
-    industry: { wrong: "Wrong industry", missing: "No industry", value: (f) => f.industry },
-    employees: { wrong: "Wrong company size", missing: "No company size", value: () => undefined },
+/** A band only: with exact counts in the label every company would be a group of its own. */
+const sizeBand = ({ employeesRange: band }: LeadFacts) =>
+    !band ? undefined : band.min === undefined ? `up to ${band.max}` : band.max === undefined ? `${band.min}+` : `${band.min}-${band.max}`;
+
+const NAMES: Record<Exclude<MustHave, "role">, { wrong: string; missing: string; from: string; value: (facts: LeadFacts) => string | undefined }> = {
+    geography: { wrong: "Wrong place", missing: "No location", from: "location", value: (f) => f.location },
+    industry: { wrong: "Wrong industry", missing: "No industry", from: "industry", value: (f) => f.industry },
+    employees: { wrong: "Wrong company size", missing: "No company size", from: "company size", value: sizeBand },
 };
 
 type Settled = { state: "right" | "wrong" | "open"; reason: string; label: string };
@@ -70,11 +74,11 @@ function settle(must: MustHave, profile: IcpProfile, facts: LeadFacts, parts: Fi
     if (must === "role") return settleRole(wantedTitles(profile), facts);
     const status = parts.find((p) => p.dimension === must)?.status;
     if (!status) return null; // the audience does not name it
-    const { wrong, missing, value } = NAMES[must];
+    const { wrong, missing, from, value } = NAMES[must];
     const said = value(facts);
     if (status === "match") return { state: "right", reason: "", label: "" };
     if (status === "miss") return { state: "wrong", reason: `${must}_wrong`, label: said ? `${wrong}: ${quoted(said)}` : wrong };
-    return said ? { state: "open", reason: `${must}_unclear`, label: `Cannot tell from the ${must === "geography" ? "location" : must}: ${quoted(said)}` } : { state: "open", reason: `${must}_missing`, label: missing };
+    return said ? { state: "open", reason: `${must}_unclear`, label: `Cannot tell from the ${from}: ${quoted(said)}` } : { state: "open", reason: `${must}_missing`, label: missing };
 }
 
 /** The must-haves ticked on the audience; role and place when none were ever ticked. */
@@ -87,7 +91,8 @@ export function mustHavesOf(criteria: unknown): MustHave[] {
 export function checkLeadRules(criteria: unknown, lead: CheckableLead): LeadRuleCheck {
     const profile = readIcpProfile(criteria);
     const facts = leadFactsFrom(lead);
-    const { fit: score, known, specified, parts } = scoreIcpFit(profile, facts);
+    // One list of titles: scored apart, the budget owner would lose the points of the buyer and the other way round.
+    const { fit: score, known, specified, parts } = scoreIcpFit({ ...profile, roles: wantedTitles(profile), budgetOwners: [] }, facts);
     const give = (verdict: LeadRuleCheck["verdict"], reason: string, label: string): LeadRuleCheck => ({ verdict, reason, label, score, known, specified, parts });
 
     if (!wantedTitles(profile).length) return give("NOT_READY", "no_role", "The audience names no job title");

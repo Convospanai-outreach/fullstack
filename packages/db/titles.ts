@@ -31,6 +31,7 @@ const REWRITES: [RegExp, string][] = [
     [/\bproduct owner\b/g, "product specialist"],
     [/\b(chief executive officer|chief executive|managing director|co founder|cofounder|founder|owner|proprietor|chair(man|person|woman)|cmd)\b/g, "ceo"],
     [/\bvice president\b/g, "vp"],
+    [/\b(?<!executive )(assistant|associate|asst|deputy|dy) vp\b/g, "avp"], // still a head; "executive assistant" is not
     [/\bpresident\b/g, "ceo"],
     [/\b(information|cyber|it) security\b|\binfosec\b/g, "cybersecurity"],
     [/\bchief information officer\b/g, "cio"],

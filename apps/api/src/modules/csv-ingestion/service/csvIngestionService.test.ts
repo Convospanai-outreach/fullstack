@@ -278,6 +278,23 @@ describe("csvIngestionService.processCSV - company, industry and size columns", 
         expect(mockPrisma.lead.create.mock.calls[0]![0].data).not.toHaveProperty("enrichedData");
     });
 
+    it("adds them to a saved lead that gets its email from the file, also without a campaign", async () => {
+        mockPrisma.lead.findFirst
+            .mockResolvedValueOnce(null) // no lead with this email
+            .mockResolvedValueOnce({ id: "lead-captured", email: null, domain: null, enrichedData: { websiteSignals: { domain: "acme.example" } } });
+        const withProfile = "Email,LinkedIn,Industry,Company Size\njane@acme.example,https://www.linkedin.com/in/jane-doe/,Facility Services,51-200\n";
+
+        await csvIngestionService.processCSV(withProfile, "team-a");
+
+        expect(mockPrisma.lead.update).toHaveBeenCalledExactlyOnceWith({
+            where: { id: "lead-captured" },
+            data: {
+                email: "jane@acme.example", domain: "acme.example",
+                enrichedData: { industry: "Facility Services", company_size: "51-200", websiteSignals: { domain: "acme.example" } },
+            },
+        });
+    });
+
     it("adds them to what a saved lead already has, when the file adds it to a campaign", async () => {
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1" });
         mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "jane@acme.example", enrichedData: { industry: "Old", websiteSignals: { domain: "acme.example" } } });

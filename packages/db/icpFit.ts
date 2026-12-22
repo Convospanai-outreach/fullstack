@@ -260,19 +260,21 @@ export function leadFactsFrom(lead: { jobTitle?: string | null; location?: strin
     const columns = Object.fromEntries(
         Object.entries(obj(netjanaData["details"])).map(([k, v]) => [k.trim().toLowerCase().replace(/[\s-]+/g, "_"), v]),
     );
-    const firstNumber = (...keys: string[]) =>
-        [e, columns].flatMap((from) => keys.map((k) => num(from[k]))).find((n) => n !== undefined);
     const sizeKeys = ["company_size", "employee_count", "employees"];
-    const employees = firstNumber(...sizeKeys);
-    const employeesRange = [e, columns].flatMap((from) => sizeKeys.map((k) => str(from[k]))).map((v) => v && parseSizeBands([v])).find((r) => !!r);
-    const revenue = firstNumber("annual_revenue", "revenue");
+    // Of one source an exact count says more than a band; a band of the first source still beats an older column.
+    const [size] = [e, columns].flatMap((from): Pick<LeadFacts, "employees" | "employeesRange">[] => {
+        const employees = sizeKeys.map((k) => num(from[k])).find((n) => n !== undefined);
+        if (employees !== undefined) return [{ employees }];
+        const employeesRange = sizeKeys.map((k) => str(from[k])).map((v) => v && parseSizeBands([v])).find((r) => !!r);
+        return employeesRange ? [{ employeesRange }] : [];
+    });
+    const revenue = [e, columns].flatMap((from) => [num(from["annual_revenue"]), num(from["revenue"])]).find((n) => n !== undefined);
     if (industry) facts.industry = industry;
     if (jobTitle) facts.jobTitle = jobTitle;
     if (seniority) facts.seniority = seniority;
     if (department) facts.department = department;
     if (location) facts.location = location;
-    if (employees !== undefined) facts.employees = employees;
-    else if (employeesRange) facts.employeesRange = employeesRange;
+    if (size) Object.assign(facts, size);
     if (revenue !== undefined) facts.revenue = revenue;
     if (signals && typeof signals === "object") facts.signals = signals as StoredWebsiteSignals["values"];
     const roles: unknown = website?.targetRoles;
