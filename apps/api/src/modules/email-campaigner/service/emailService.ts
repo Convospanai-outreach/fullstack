@@ -33,6 +33,8 @@ export type EmailSendResult = {
     retryAt?: Date;
     // Set when the hold is a domain still warming up (see instantly-warmup), so an approved message is handed back, not deferred.
     warmupHold?: boolean;
+    // Set only on a refusal raised before any provider was called, so nothing can have been delivered.
+    preDispatch?: boolean;
 };
 
 // Every send needs a signed-off closing line - a team's own custom text if they've
@@ -290,11 +292,11 @@ class EmailService {
             ? await prisma.team.findUnique({ where: { id: teamId }, select: { name: true, mailingAddress: true, branding: true, sendSafety: true } })
             : null;
         const teamHold = mailboxSendingHold(null, teamComms?.sendSafety);
-        if (teamHold) return { success: false, error: teamHold };
-        if (!metadata?.transactional && missingRequiredPostalAddress(teamComms)) return { success: false, error: "POSTAL_ADDRESS_NOT_SET" };
+        if (teamHold) return { success: false, error: teamHold, preDispatch: true };
+        if (!metadata?.transactional && missingRequiredPostalAddress(teamComms)) return { success: false, error: "POSTAL_ADDRESS_NOT_SET", preDispatch: true };
         if (teamId && metadata?.leadId && metadata.campaignId) {
             const retryAt = await accountReplyHoldUntil({ teamId, leadId: metadata.leadId, domain: leadDomain, settings: teamComms?.sendSafety });
-            if (retryAt) return { success: false, error: "ACCOUNT_REPLY_COOLDOWN", retryAt };
+            if (retryAt) return { success: false, error: "ACCOUNT_REPLY_COOLDOWN", retryAt, preDispatch: true };
         }
         const mailingAddress = teamComms?.mailingAddress;
         const footerText = resolveEmailFooterText(teamComms?.branding);
@@ -346,12 +348,12 @@ class EmailService {
                     : await selectMailboxForSend(teamId, metadata?.userId);
                 const purpose = metadata?.transactional ? "transactional" as const : "outreach" as const;
                 const hold = mailboxSendingHold(mailbox?.metadata, teamComms?.sendSafety, purpose);
-                if (hold) return { success: false, error: hold };
+                if (hold) return { success: false, error: hold, preDispatch: true };
                 if (mailbox?.provider === "RESEND") {
                     // A campaign send waits until the domain's Instantly warm-up is old and healthy enough
                     // (flag INSTANTLY_WARMUP_ENABLED). Held like a reputation hold: the run retries later.
                     const warmupHold = purpose === "outreach" ? await warmupHoldForMailbox(teamId, mailbox.email) : null;
-                    if (warmupHold) return { success: false, error: "MAILBOX_REPUTATION_HOLD", warmupHold: true };
+                    if (warmupHold) return { success: false, error: "MAILBOX_REPUTATION_HOLD", warmupHold: true, preDispatch: true };
                     resendOutcome = await sendViaResendMailbox({
                         teamId,
                         mailboxId: mailbox.id,
