@@ -44,6 +44,12 @@ type DueRow = {
 
 type Outcome = Pick<LeadRuleCheck, "reason" | "label"> & { verdict: LeadRuleCheck["verdict"] | "WAITING"; waitingSince: Date | null };
 
+/**
+ * A person's remembered answer is missing: a sweep saved the verdict (k) and failed before settle. A sweep saves both
+ * times equal; a person who takes back the answer for one lead changes updatedAt only, and that lead is left alone.
+ */
+const UNANSWERED = Prisma.sql`(${DECISION} IS NULL AND i."leadDecisions" -> k."label" IS NOT NULL AND k."updatedAt" = k."checkedAt")`;
+
 /** Lead, audience and any earlier check, read in one statement so they belong together. Teams take turns, lead by lead: a large import holds up no one else. */
 function findDue(now: Date) {
     return prisma.$queryRaw<DueRow[]>(Prisma.sql`
@@ -56,6 +62,7 @@ function findDue(now: Date) {
         LEFT JOIN "LeadCheck" k ON k."leadId" = l."id" AND k."icpId" = i."id"
         WHERE k."id" IS NULL
            OR NOT ${UP_TO_DATE}
+           OR ${UNANSWERED}
            OR (${DECISION} IS NULL AND split_part(k."inputKey", ':', 2) <> ${OFFER_KEY})
            OR (${DECISION} IS NULL AND k."verdict" = 'WAITING' AND k."checkedAt" < ${new Date(now.getTime() - JEV_RETRY_MS)})
         ORDER BY ROW_NUMBER() OVER (PARTITION BY l."teamId" ORDER BY k."checkedAt" ASC NULLS FIRST, l."id"), k."checkedAt" ASC NULLS FIRST, l."id"
@@ -114,7 +121,7 @@ async function save({ row, rules, facts, inputKey }: Read, outcome: Outcome, now
         ...outcome,
         score: rules.score, known: rules.known, specified: rules.specified,
         facts: facts as Prisma.InputJsonObject,
-        inputKey, leadUpdatedAt, icpUpdatedAt, checkedAt: now,
+        inputKey, leadUpdatedAt, icpUpdatedAt, checkedAt: now, updatedAt: now,
     };
     try {
         await prisma.leadCheck.upsert({
@@ -161,7 +168,7 @@ export async function runLeadChecks(now: Date = new Date()): Promise<{ checked: 
             // The lead or audience was saved without a change to anything the verdict is made from.
             await prisma.leadCheck.updateMany({
                 where: { leadId: row.leadId, icpId: row.icpId, teamId: row.teamId, inputKey: lead.inputKey },
-                data: { leadUpdatedAt: row.leadUpdatedAt, icpUpdatedAt: row.icpUpdatedAt, checkedAt: now },
+                data: { leadUpdatedAt: row.leadUpdatedAt, icpUpdatedAt: row.icpUpdatedAt, checkedAt: now, updatedAt: now },
             });
             settled.push(row);
         } else if (lead.rules.verdict !== "PASS") {

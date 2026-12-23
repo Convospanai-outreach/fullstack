@@ -332,6 +332,30 @@ describe.skipIf(!disposable)("the lead gate with a real database", () => {
         expect(Object.keys((await icpOf(team.icpId)).leadDecisions as object)).toEqual([MANAGER]);
     }, 60_000);
 
+    it("gives a lead the remembered answer at the next sweep when the one that saved its verdict failed before that", async () => {
+        const team = await newTeam();
+        const first = await team.lead("Sr. Manager");
+        await runLeadChecks();
+        await team.decide({});
+        const later = await team.lead("Sr. Manager");
+        // The database takes the verdict and refuses the answer.
+        await prisma.$executeRawUnsafe(`ALTER TABLE "LeadCheck" ADD CONSTRAINT "gate_db_test" CHECK ("leadId" <> '${later}' OR "decision" IS NULL) NOT VALID`);
+        try {
+            await expect(runLeadChecks()).rejects.toThrow("gate_db_test");
+        } finally {
+            await prisma.$executeRawUnsafe(`ALTER TABLE "LeadCheck" DROP CONSTRAINT "gate_db_test"`);
+        }
+        expect(await check(later)).toMatchObject({ verdict: "REVIEW", decision: null });
+
+        await runLeadChecks();
+        expect(await Promise.all([first, later].map(goes))).toEqual(["go", "go"]);
+
+        // Not for a lead whose answer a person took back.
+        await team.decide({ decision: null, leadIds: [later] });
+        await runLeadChecks();
+        expect(await goes(later)).toBe("LEAD_CHECK_HELD");
+    }, 60_000);
+
     it("does not decide a lead of the group that was edited since, whose reason may be another now", async () => {
         const team = await newTeam();
         const [kept, edited] = [await team.lead("Sr. Manager"), await team.lead("Sr. Manager")];

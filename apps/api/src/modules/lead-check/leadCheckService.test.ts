@@ -121,7 +121,7 @@ describe("runLeadChecks", () => {
         expect(db.leadCheck.upsert).not.toHaveBeenCalled();
         expect(db.leadCheck.updateMany).toHaveBeenCalledExactlyOnceWith({
             where: { leadId: "lead-1", icpId: "icp-1", teamId: "team-a", inputKey: again.inputKey },
-            data: { leadUpdatedAt: now, icpUpdatedAt: hoursAgo(5), checkedAt: now },
+            data: { leadUpdatedAt: now, icpUpdatedAt: hoursAgo(5), checkedAt: now, updatedAt: now },
         });
     });
 
