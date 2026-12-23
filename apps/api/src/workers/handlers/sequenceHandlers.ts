@@ -1,5 +1,5 @@
 import { runLinkedInAction } from "@/linkedin/puppeteerRunner";
-import { JobPayload } from "@/lib/queue";
+import { JobQueue, type JobClaim, type JobPayload } from "@/lib/queue";
 import { SequenceService, SequenceStep } from "@/lib/sequenceService";
 import { prisma } from "@/lib/db";
 import { aiService } from "@/lib/aiService";
@@ -16,7 +16,7 @@ import { emailService } from "@/modules/email-campaigner";
 import { planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 import { isBlockedOnChannel, optedOutStatuses } from "@/lib/leadOptOut";
 import { LEAD_STATUS_PRIORITY } from "@/lib/crm/leadStageTransitions";
-import { flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
+import { flagInterruptedSend, flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 
 // ENGAGED and everything after it in the status order, plus the settled statuses outside that order
 // (the same ones extension capture keeps: converted, follow-up needed, engaged or contacted on several channels).
@@ -53,7 +53,8 @@ function resolveEmailStyle(campaign: any) {
     };
 }
 
-export async function handleSequenceAction(payload: JobPayload) {
+export async function handleSequenceAction(jobPayload: JobPayload, claim?: JobClaim) {
+    const { sendStartedAt, ...payload } = jobPayload as JobPayload & { sendStartedAt?: string };
     const leadId = payload['leadId'];
     const url = payload['url'];
     const action = payload['action'];
@@ -242,6 +243,16 @@ export async function handleSequenceAction(payload: JobPayload) {
                 throw new Error(`Lead ${leadId} does not belong to team ${payloadTeamId}`);
             }
 
+            // An earlier attempt died while it was sending, or right after.
+            if (sendStartedAt && claim) {
+                if (await prisma.email.findFirst({ where: { idempotencyKey: claim.jobId }, select: { id: true } })) {
+                    result = { ok: true, alreadySent: true };
+                    break;
+                }
+                await flagInterruptedSend(claim.jobId, { teamId: emailLeadTeamId, leadId, requesterHint: lead?.campaign?.ownerId, job: { jobType: "SEQUENCE_ACTION", jobPayload: payload } });
+                return { ok: false, held: "needs_attention" };
+            }
+
             if (lead && lead.email && lead.campaign) {
                 const campaign = lead.campaign;
                 const netjanaIntel = typeof lead.enrichedData === "object" && lead.enrichedData !== null
@@ -367,13 +378,16 @@ export async function handleSequenceAction(payload: JobPayload) {
                     copyProvenance = gate.copyProvenance ?? draft.provenance;
                 }
 
+                // An approved message is already claimed for one send.
+                if (!approvedMessageId && claim) await JobQueue.markSendStarted(claim);
+
                 result = await emailService.sendEmail(lead.email, emailSubject, emailBody, {
                     teamId: lead.campaign.teamId || undefined,
                     campaignId: lead.campaignId || undefined,
                     leadId: lead.id,
                     variantId: sentVariantId || undefined,
                     ...(copyProvenance ? { copyProvenance } : {}),
-                    ...(approvedMessageId ? { idempotencyKey: `approved_message_${approvedMessageId}` } : {}),
+                    ...(approvedMessageId ? { idempotencyKey: `approved_message_${approvedMessageId}` } : claim ? { idempotencyKey: claim.jobId } : {}),
                 });
 
                 // No postal address yet (team flag on): wait and retry instead of failing. An approved message
