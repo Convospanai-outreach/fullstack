@@ -199,6 +199,43 @@ describe("lead journey route", () => {
         });
     });
 
+    // COMPLETED means the meeting was held. The deal can still be won or lost after it.
+    describe("a lead whose meeting was held", () => {
+        const record = async (body: object, lead: object = {}) => {
+            mockPrisma.lead.findFirst
+                .mockReset()
+                .mockResolvedValueOnce({ id: "lead-1", teamId: "team-1", status: "MEETING_SCHEDULED", pipelineState: "COMPLETED", hotAt: new Date(), channelStatuses: [], ...lead })
+                .mockResolvedValueOnce({ id: "lead-1" });
+            const { POST } = await import("./route");
+            expect((await POST(request({ channel: "CALL", ...body }), params())).status).toBe(200);
+            return mockPrisma.lead.updateMany.mock.calls[0]?.[0].data;
+        };
+
+        it("can be won, with its deal value", async () => {
+            expect(await record({ status: "CLOSED", outcome: "WON", dealValue: 900 })).toEqual({
+                status: "WON", pipelineState: "CLOSED_WON", pipelineStateChangedAt: expect.any(Date), wonAt: expect.any(Date), value: 900,
+            });
+        });
+
+        it.each(["LOST", "NOT_RELEVANT"])("can be closed as %s", async (outcome) => {
+            expect(await record({ status: "CLOSED", outcome })).toEqual({
+                status: "LOST", pipelineState: "CLOSED_LOST", pipelineStateChangedAt: expect.any(Date), lostAt: expect.any(Date),
+            });
+        });
+
+        it.each([{ status: "CONTACTED" }, { status: "FOLLOW_UP" }, { status: "REPLIED" }, { status: "CLOSED" }])("is not changed by %o", async (activity) => {
+            expect(await record(activity)).toBeUndefined();
+        });
+
+        it.each([
+            ["won", { status: "WON", pipelineState: "CLOSED_WON", wonAt: new Date() }, "LOST"],
+            ["lost", { status: "LOST", pipelineState: "CLOSED_LOST", lostAt: new Date() }, "WON"],
+            ["won, with the stage left at COMPLETED", { status: "WON" }, "LOST"],
+        ])("stays %s once it is closed", async (_what, lead, outcome) => {
+            expect(await record({ status: "CLOSED", outcome }, lead)).toBeUndefined();
+        });
+    });
+
     describe("deal value", () => {
         const save = async (body: object, lead: object = {}) => {
             mockPrisma.lead.findFirst
