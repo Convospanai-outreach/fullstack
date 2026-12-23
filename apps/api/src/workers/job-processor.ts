@@ -103,7 +103,7 @@ async function runHandler(jobType: string, payload: JobPayload, claim: JobClaim)
             return handleLeadEnrichment(payload);
 
         case "email_sending":
-            return handleEmailSend(payload, claim.jobId);
+            return handleEmailSend(payload, claim.jobId, claim.version);
 
         case "linkedin_scraping":
         case "LINKEDIN_ACTION": {
@@ -199,7 +199,7 @@ async function runHandler(jobType: string, payload: JobPayload, claim: JobClaim)
             return handleSequenceExecution(payload);
 
         case "SEQUENCE_ACTION":
-            return handleSequenceAction(payload);
+            return handleSequenceAction(payload, claim);
 
         case "INBOX_SYNC":
             return handleGmailHistorySync(payload);

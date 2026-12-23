@@ -101,6 +101,9 @@ async function resolveRequesterId(teamId: string, hint?: string | null) {
     return member?.id ?? null;
 }
 
+// For flagNeedsAttention, when an earlier attempt of the job died while it was sending (see JobQueue.markSendStarted).
+export const SEND_INTERRUPTED = "Sending this email was interrupted. It may have been sent, so check before you send another.";
+
 // Records that nothing was sent and a person needs to look: generation kept failing, or no
 // approval could be requested. Best effort - the caller blocks the send either way.
 export async function flagNeedsAttention(input: {
