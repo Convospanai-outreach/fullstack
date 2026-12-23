@@ -1,3 +1,4 @@
+import { isBlockedOnChannel } from "@/lib/leadOptOut";
 import { prisma } from "@/lib/db";
 import { PIPELINE_LABELS } from "@/lib/crm/leadStageTransitions";
 import { isOptedOutStatus } from "@/lib/leadOptOut";
@@ -90,10 +91,17 @@ export class PipelineService {
         });
     }
 
-    static async getTasks(teamId: string, leadId?: string) {
-        return prisma.task.findMany({
-            where: { teamId, ...(leadId ? { leadId } : {}) },
+    static async getTasks(teamId: string, leadId?: string, status?: string) {
+        const tasks = await prisma.task.findMany({
+            where: { teamId, ...(leadId ? { leadId } : {}), ...(status ? { status } : {}) },
+            include: { lead: { select: { id: true, fullName: true, status: true } }, user: { select: { name: true } } },
             orderBy: { createdAt: "desc" },
+            take: 200,
         });
+        // Read with the list, because the person may opt out after the task was made.
+        return tasks.map(({ lead, ...task }) => ({
+            ...task,
+            lead: lead && { id: lead.id, fullName: lead.fullName, doNotContact: isBlockedOnChannel(lead.status, "SOCIAL") },
+        }));
     }
 }
