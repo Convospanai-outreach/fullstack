@@ -172,7 +172,12 @@ export async function PATCH(req: Request) {
 
 export async function PUT(req: Request) {
     const rawBody = await req.text();
-    const body = rawBody ? JSON.parse(rawBody) : {};
+    let body: any = {};
+    try {
+        if (rawBody) body = JSON.parse(rawBody) ?? {};
+    } catch {
+        return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    }
     const nodeId = req.headers.get("x-edge-node-id") || body.nodeId;
     // A node paired via the admin dashboard (POST above) is never told its own
     // DB-assigned id, since pairing is driven by the admin's browser, not the
