@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { WON_WHERE } from "@/modules/analytics/service/analyticsService";
 
 export async function GET() {
     const { userId, teamId } = await getCurrentContext();
@@ -54,10 +55,9 @@ export async function GET() {
         const leads = await prisma.lead.findMany({
             where: {
                 teamId,
-                status: "CLOSED_WON",
-                OR: [
-                    { wonAt: { gte: revenueCutoff } },
-                    { wonAt: null, updatedAt: { gte: revenueCutoff } },
+                AND: [
+                    WON_WHERE,
+                    { OR: [{ wonAt: { gte: revenueCutoff } }, { wonAt: null, updatedAt: { gte: revenueCutoff } }] },
                 ],
             },
             select: { value: true, wonAt: true, updatedAt: true }

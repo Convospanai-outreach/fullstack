@@ -19,6 +19,7 @@ vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 
 import { GET } from "./route";
+import { WON_WHERE } from "@/modules/analytics/service/analyticsService";
 
 function req(url = "http://localhost/api/analytics/roi") {
     return new Request(url) as any;
@@ -32,7 +33,7 @@ describe("GET /analytics/roi - aggregate rewrite (I-04)", () => {
         // All-time figures (as the DB would return them for the dataset):
         // 5 leads total, 1 opportunity, 3 wins, revenue sum 1500, spend 200.
         mockPrisma.lead.count.mockImplementation(({ where }: any) => {
-            if (where.status === "CLOSED_WON") return Promise.resolve(3);
+            if (where.OR === WON_WHERE.OR) return Promise.resolve(3);
             if (where.status?.in) return Promise.resolve(1);
             return Promise.resolve(5);
         });
@@ -105,14 +106,14 @@ describe("GET /analytics/roi - aggregate rewrite (I-04)", () => {
         const now = new Date();
         const expectedCutoff = new Date(now.getFullYear(), now.getMonth() - 23, 1);
         const leadHistoryCall = mockPrisma.lead.findMany.mock.calls[0][0];
-        const cutoff: Date = leadHistoryCall.where.OR[0].wonAt.gte;
+        const cutoff: Date = leadHistoryCall.where.AND[1].OR[0].wonAt.gte;
         expect(cutoff.getFullYear()).toBe(expectedCutoff.getFullYear());
         expect(cutoff.getMonth()).toBe(expectedCutoff.getMonth());
         // The history query stays scoped to won leads via both OR branches - if
         // this predicate were dropped, non-won leads would inflate every bucket
         // (the in-reduce status guard is gone now that the query filters).
-        expect(leadHistoryCall.where.status).toBe("CLOSED_WON");
-        expect(leadHistoryCall.where.OR[1]).toMatchObject({ wonAt: null });
+        expect(leadHistoryCall.where.AND[0]).toEqual(WON_WHERE);
+        expect(leadHistoryCall.where.AND[1].OR[1]).toMatchObject({ wonAt: null });
         // Usage-log history uses the same cutoff.
         expect(mockPrisma.lLMUsageLog.findMany.mock.calls[0][0].where.createdAt.gte.getTime()).toBe(cutoff.getTime());
     });
