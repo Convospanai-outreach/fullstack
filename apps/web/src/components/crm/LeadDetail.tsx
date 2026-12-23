@@ -313,15 +313,16 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
     const handleAction = async (action: string) => {
         setLoading(true);
         try {
-            await fetch(`${API_BASE}/leads/${lead.id}/action`, {
+            const res = await fetch(`${API_BASE}/leads/${lead.id}/action`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ action })
             });
-            alert(`Action ${action} triggered!`);
+            if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "The task could not be added.");
+            alert("Task added. LinkedIn messages are sent by hand: find it under Tasks on the Pipeline page.");
         } catch (error) {
-            console.error("Failed to trigger action", error);
-            alert("Failed to trigger action");
+            console.error("Failed to add the LinkedIn task", error);
+            alert(error instanceof Error ? error.message : "The task could not be added.");
         } finally {
             setLoading(false);
         }
@@ -506,11 +507,11 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button variant="outline" onClick={handleEnrich} disabled={loading || lead.isEnriched || isOffline}>
                         {lead.isEnriched ? "Enriched" : "Enrich Data"}
                     </Button>
-                    <Button variant="default" onClick={() => handleAction("CONNECT")} disabled={loading || isOffline}>
-                        Connect
+                    <Button variant="default" onClick={() => handleAction("CONNECT")} disabled={loading || isOffline || !lead.linkedIn}>
+                        Add LinkedIn connect task
                     </Button>
-                    <Button variant="outline" onClick={() => handleAction("MESSAGE")} disabled={loading || isOffline}>
-                        Send Message
+                    <Button variant="outline" onClick={() => handleAction("MESSAGE")} disabled={loading || isOffline || !lead.linkedIn}>
+                        Add LinkedIn message task
                     </Button>
                 </div>
             </div>

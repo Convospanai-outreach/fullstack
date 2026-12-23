@@ -1,5 +1,6 @@
 import { runLinkedInAction } from "@/linkedin/puppeteerRunner";
-import { JobQueue, type JobClaim, type JobPayload } from "@/lib/queue";
+import { JobQueue, NonRetryableJobError, type JobClaim, type JobPayload } from "@/lib/queue";
+import { createLinkedInTask } from "@/lib/linkedinTask";
 import { SequenceService, SequenceStep } from "@/lib/sequenceService";
 import { prisma } from "@/lib/db";
 import { aiService } from "@/lib/aiService";
@@ -103,7 +104,7 @@ export async function handleSequenceAction(jobPayload: JobPayload, claim?: JobCl
             result = await runLinkedInAction({
                 action: "scrape", // Reusing scrape to visit
                 profileUrl: url
-            });
+            }).catch((error: Error) => ({ ok: false, error: error.message }));
             break;
         }
 
@@ -420,6 +421,20 @@ export async function handleSequenceAction(jobPayload: JobPayload, claim?: JobCl
             }
             break;
     }
+    // LinkedIn has no sender on the server, so a person gets the text as a task. Nothing went out: the lead's status and
+    // conversation stay as they are, and the steps after it are theirs too.
+    if (linkedinSent && !result?.ok) {
+        const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { fullName: true, campaign: { select: { ownerId: true } } } });
+        const { manualStepAssignee } = await import("@/modules/email-campaigner/service/sequenceService");
+        const userId = resolvedTeamId && await manualStepAssignee(resolvedTeamId, lead?.campaign?.ownerId);
+        if (!resolvedTeamId || !userId) throw new NonRetryableJobError("The team has nobody to give the LinkedIn message to.");
+        await createLinkedInTask({
+            id: claim?.jobId, teamId: resolvedTeamId, userId, lead: { id: leadId, fullName: lead?.fullName ?? null },
+            profileUrl: url, action: action as "CONNECT" | "MESSAGE", message: linkedinSent.content,
+        });
+        if (approvedClaim) await settleMessageApproval(approvedClaim.id, approvedClaim.teamId, "SENT", "Handed to a person as a LinkedIn task.");
+        return { ok: false, held: "task" };
+    }
     } catch (error) {
         // The approval was claimed for this send, so a retry would skip it; flag it for a person instead.
         if (approvedClaim) await settleMessageApproval(approvedClaim.id, approvedClaim.teamId, "NEEDS_ATTENTION", "Sending the approved message failed.").catch(() => {});
@@ -464,6 +479,9 @@ export async function handleSequenceAction(jobPayload: JobPayload, claim?: JobCl
 
         // Schedule next step
         await SequenceService.scheduleNextStep(leadId, url, action as SequenceStep, resolvedTeamId, variantId);
+    } else if (action === "VISIT") {
+        // The visit is only a courtesy: a profile that does not open must not end the lead's sequence.
+        await SequenceService.scheduleNextStep(leadId, url, "VISIT", resolvedTeamId, variantId);
     }
 
     return result;

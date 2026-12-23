@@ -205,15 +205,23 @@ describe("PipelineService", () => {
     });
 
     describe("getTasks", () => {
-        it("scopes to the team and optionally a lead", async () => {
+        it("scopes to the team and optionally a lead and a status", async () => {
             (prisma.task.findMany as any).mockResolvedValue([]);
 
-            await PipelineService.getTasks("team-1", "lead-1");
+            await PipelineService.getTasks("team-1", "lead-1", "TODO");
 
-            expect(prisma.task.findMany).toHaveBeenCalledWith({
-                where: { teamId: "team-1", leadId: "lead-1" },
+            expect(prisma.task.findMany).toHaveBeenCalledWith(expect.objectContaining({
+                where: { teamId: "team-1", leadId: "lead-1", status: "TODO" },
                 orderBy: { createdAt: "desc" },
-            });
+                take: 200,
+            }));
+        });
+
+        // The lead can opt out after the task was made, so this is read with the list.
+        it.each([["DNC", true], ["unsubscribed", true], ["BOUNCED", false], ["NEW", false]])("says whether a lead who is %s may not be contacted", async (status, doNotContact) => {
+            (prisma.task.findMany as any).mockResolvedValue([{ id: "t1", lead: { id: "lead-1", fullName: "Ravi", status } }, { id: "t2", lead: null }]);
+
+            expect(await PipelineService.getTasks("team-1")).toEqual([{ id: "t1", lead: { id: "lead-1", fullName: "Ravi", doNotContact } }, { id: "t2", lead: null }]);
         });
 
         it("omits leadId from the filter when not provided", async () => {
@@ -221,10 +229,11 @@ describe("PipelineService", () => {
 
             await PipelineService.getTasks("team-1");
 
-            expect(prisma.task.findMany).toHaveBeenCalledWith({
+            expect(prisma.task.findMany).toHaveBeenCalledWith(expect.objectContaining({
                 where: { teamId: "team-1" },
                 orderBy: { createdAt: "desc" },
-            });
+                take: 200,
+            }));
         });
     });
 });

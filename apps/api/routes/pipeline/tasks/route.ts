@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
     const leadId = searchParams.get("leadId");
 
     try {
-        const tasks = await PipelineService.getTasks(ctx.teamId, leadId || undefined);
+        const tasks = await PipelineService.getTasks(ctx.teamId, leadId || undefined, searchParams.get("status") || undefined);
         return NextResponse.json({ success: true, data: tasks });
     } catch (e: any) {
         return NextResponse.json({ error: internalErrorMessage(e) }, { status: 500 });
