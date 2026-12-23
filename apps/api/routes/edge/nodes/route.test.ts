@@ -10,7 +10,7 @@ vi.mock("@/lib/auth", () => ({ getCurrentContext: ctx }));
 vi.mock("@/lib/permissions", () => ({ checkTeamPermission: perm, TeamRole: { ADMIN: "admin" } }));
 vi.mock("@/modules/audit/auditService", () => ({ AuditService: { log: vi.fn() } }));
 
-import { PATCH, POST } from "./route";
+import { PATCH, POST, PUT } from "./route";
 
 const BODY = { hardwareFingerprint: "fp", publicKey: "pem", endpoint: "https://edge.example.com" };
 const post = (body: unknown) => POST(new Request("http://localhost/edge/nodes", { method: "POST", body: JSON.stringify(body) }));
@@ -73,5 +73,13 @@ describe("connecting an edge node", () => {
         const res = await PATCH(new Request("http://localhost/edge/nodes", { method: "PATCH", body: JSON.stringify({ action: "revoke" }) }));
         expect(res.status).toBe(200);
         expect(db.edgeNode.update.mock.calls[0]![0].data.status).toBe("REVOKED");
+    });
+});
+
+// The heartbeat now gets the exact bytes (OPEN-306), so Fastify no longer rejects bad JSON for it.
+describe("edge node heartbeat", () => {
+    it("answers 400 to a body that is not JSON", async () => {
+        const res = await PUT(new Request("http://x/edge/nodes", { method: "PUT", body: "{nope" }));
+        expect(res.status).toBe(400);
     });
 });

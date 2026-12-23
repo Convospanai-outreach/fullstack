@@ -18,7 +18,12 @@ const seenSignatures = createSharedReplayCache("scraper-ingest");
 export async function POST(req: Request) {
     try {
         const bodyText = await req.text();
-        const body = JSON.parse(bodyText);
+        let body: any;
+        try {
+            body = JSON.parse(bodyText);
+        } catch {
+            return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+        }
 
         // 1. Security Check
         const secret = req.headers.get("X-Scraper-Secret");

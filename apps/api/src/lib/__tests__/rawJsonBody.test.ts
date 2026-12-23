@@ -89,4 +89,40 @@ describe("keepRawJsonBody", () => {
         expect(body.raw).toBe(payload);
         expect(body.parsed).toBe(false);
     });
+
+    // OPEN-306: these check a signature over the bytes too. Python's json.dumps puts spaces after
+    // ":" and ",", which JSON.stringify of the parsed object drops, so the edge heartbeat never matched.
+    it("keeps the exact signed bytes for NetJana, the scraper and the edge node heartbeat", async () => {
+        const app = Fastify();
+        keepRawJsonBody(app);
+        const echo = async (request: any) => ({ raw: request.rawBody ? request.rawBody.toString("utf8") : null });
+        const signed = [
+            ["POST", "/webhooks/netjana-contacts"],
+            ["POST", "/webhooks/netjana-intel"],
+            ["POST", "/api/webhooks/netjana-intel"],
+            ["POST", "/webhooks/scraper-ingest"],
+            ["PUT", "/edge/nodes"],
+        ] as const;
+        for (const [method, url] of signed) app.route({ method, url, handler: echo });
+        const payload = '{"runtimeVersion": "1.0", "buildHash": null, "vaultUnlocked": false}';
+        for (const [method, url] of signed) {
+            const res = await app.inject({ method, url, headers: { "content-type": "application/json" }, payload });
+            expect(res.json().raw, `${method} ${url}`).toBe(payload);
+        }
+    });
+
+    // Pairing and revoking share the heartbeat's path but sign nothing, so they stay parsed.
+    it("leaves the other methods on the heartbeat's path parsed", async () => {
+        const app = Fastify();
+        keepRawJsonBody(app);
+        const echo = async (request: any) => ({ raw: request.rawBody ?? null });
+        app.post("/edge/nodes", echo);
+        app.patch("/edge/nodes", echo);
+        for (const method of ["POST", "PATCH"] as const) {
+            const send = (payload: string) =>
+                app.inject({ method, url: "/edge/nodes", headers: { "content-type": "application/json" }, payload });
+            expect((await send('{"a": 1}')).json()).toEqual({ raw: null });
+            expect((await send("{nope")).statusCode).toBe(400);
+        }
+    });
 });
