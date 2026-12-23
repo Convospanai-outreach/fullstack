@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useRef } from "react";
 import {
-    TrendingUp,
     DollarSign,
     Target,
     PieChart,
@@ -23,6 +22,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { AnalyticsTabs } from "@/components/dashboard/AnalyticsTabs";
 import { formatCompact, formatCompactUsd, formatPercent } from "@/lib/formatNumber";
+import type { ROIPeriod } from "@/services/analytics/roi";
 import {
     XAxis,
     YAxis,
@@ -67,7 +67,6 @@ export default function ROIDashboardPage() {
     }, [months]);
 
     const formatCurrency = formatCompactUsd;
-    const hasSpend = (data?.financials?.spend || 0) > 0;
 
     // Prevent CSV formula injection: a cell whose text starts with =, +, -, @, tab or CR can
     // be interpreted as a formula by Excel/Sheets when the file is opened. Prefixing
@@ -93,13 +92,30 @@ export default function ROIDashboardPage() {
         const history: Array<Record<string, unknown>> = Array.isArray(data?.history) ? data.history : [];
         const campaigns: Array<Record<string, unknown>> = Array.isArray(data?.campaigns) ? data.campaigns : [];
 
+        const comparison = data?.comparison;
+        const totals = {
+            totalLeads: funnel.totalLeads,
+            emailsSent: funnel.totalSent,
+            opportunities: funnel.opportunities,
+            wins: funnel.wins,
+            winsWithNoDate: data?.undatedWins,
+            conversionRate: funnel.conversionRate,
+            aiUsageCost: financials.spend,
+            wonDealValue: financials.revenue,
+        };
+        const periods = (comparison ? [comparison.current, comparison.previous] : []).map((p: ROIPeriod) => ({
+            from: p.from, to: p.to, wonDealValue: p.dealValue, aiUsageCost: p.aiCost,
+        }));
+
         const csvSections = [
-            toCsvSection("Funnel & Financials (lifetime)", [{ ...funnel, ...financials }], [
-                "totalLeads", "totalSent", "opportunities", "wins", "conversionRate",
-                "spend", "revenue", "roi", "profit",
-            ]),
+            toCsvSection("Funnel & Totals (lifetime)", [totals], Object.keys(totals)),
+            toCsvSection("This month so far vs the same days last month", periods, ["from", "to", "wonDealValue", "aiUsageCost"]),
             toCsvSection("Top Campaigns (lifetime)", campaigns, ["id", "name", "sent", "openRate", "replyRate", "status"]),
-            toCsvSection(`Revenue vs Spend History (last ${months} months)`, history, ["date", "revenue", "spend"]),
+            toCsvSection(
+                `Won deal value vs AI usage cost (last ${months} months)`,
+                history.map((row) => ({ month: row['date'], wonDealValue: row['revenue'], aiUsageCost: row['spend'] })),
+                ["month", "wonDealValue", "aiUsageCost"],
+            ),
         ];
 
         const blob = new Blob([csvSections.join("\n\n")], { type: "text/csv;charset=utf-8;" });
@@ -113,43 +129,21 @@ export default function ROIDashboardPage() {
         URL.revokeObjectURL(url);
     };
 
-    // Dynamically calculate month-over-month trends from history if available
-    const computeTrend = (key: "revenue" | "spend") => {
-        const history = Array.isArray(data?.history) ? data.history : [];
-        if (history.length < 2) return undefined;
-        const current = history[history.length - 1]?.[key] || 0;
-        const previous = history[history.length - 2]?.[key] || 0;
-        if (previous === 0 && current === 0) return undefined;
-        if (previous === 0) return { value: 100, isUp: true };
-        const delta = ((current - previous) / previous) * 100;
-        if (delta === 0) return undefined;
-        return {
-            value: Number(Math.abs(delta).toFixed(1)),
-            isUp: delta > 0
-        };
+    // The tiles show lifetime totals; the change under them is this month so far against the same days last month.
+    const compare = (key: "dealValue" | "aiCost") => {
+        const comparison = data?.comparison;
+        if (!comparison) return { note: "", trend: undefined };
+        const current: number = comparison.current[key];
+        const previous: number = comparison.previous[key];
+        const note = `This month so far ${formatCurrency(current)}, vs ${formatCurrency(previous)} for ${formatRange(comparison.previous)}`;
+        // Nothing to take a percentage of when last month was zero.
+        const delta = previous > 0 ? ((current - previous) / previous) * 100 : 0;
+        return { note, trend: delta ? { value: Number(Math.abs(delta).toFixed(1)), isUp: delta > 0 } : undefined };
     };
 
-    const computeRoiTrend = () => {
-        const history = Array.isArray(data?.history) ? data.history : [];
-        if (history.length < 2) return undefined;
-        const currRev = history[history.length - 1]?.revenue || 0;
-        const currSpend = history[history.length - 1]?.spend || 0;
-        const prevRev = history[history.length - 2]?.revenue || 0;
-        const prevSpend = history[history.length - 2]?.spend || 0;
-        const currRoi = currSpend > 0 ? ((currRev - currSpend) / currSpend) * 100 : 0;
-        const prevRoi = prevSpend > 0 ? ((prevRev - prevSpend) / prevSpend) * 100 : 0;
-        if (currRoi === 0 && prevRoi === 0) return undefined;
-        const delta = currRoi - prevRoi;
-        if (delta === 0) return undefined;
-        return {
-            value: Number(Math.abs(delta).toFixed(1)),
-            isUp: delta > 0
-        };
-    };
-
-    const revenueTrend = computeTrend("revenue");
-    const spendTrend = computeTrend("spend");
-    const roiTrend = computeRoiTrend();
+    const dealValue = compare("dealValue");
+    const aiCost = compare("aiCost");
+    const undatedWins: number = data?.undatedWins || 0;
 
     return (
         <div className="space-y-6">
@@ -158,13 +152,13 @@ export default function ROIDashboardPage() {
                 <div>
                     <h1 className="text-[40px] leading-[1.15] font-semibold text-foreground mb-1">Campaign ROI</h1>
                     <p className="text-muted-foreground max-w-xl">
-                        Track the financial impact of your AI agents. Measure spend, attribution, and bottom-line revenue.
+                        See the value of deals marked won, what AI usage cost, and how campaigns are doing.
                     </p>
                 </div>
                 <div className="flex gap-2">
                     <div
                         className="glass inline-flex items-center gap-[3px] rounded-[3px] p-[3px]"
-                        title="Sets the Revenue vs Spend chart's time window. KPI totals and campaign stats below are lifetime, not scoped to this range."
+                        title="Sets the Won deal value vs AI usage cost chart's time window. KPI totals and campaign stats below are lifetime, not scoped to this range."
                     >
                         {MONTH_OPTIONS.map((opt) => (
                             <Button
@@ -187,29 +181,22 @@ export default function ROIDashboardPage() {
 
             {/* KPI Grid */}
             <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground mb-2">Lifetime totals</p>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                {loading ? [1, 2, 3, 4].map(i => <Skeleton key={i} className="h-32 rounded-2xl" />) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                {loading ? [1, 2, 3].map(i => <Skeleton key={i} className="h-32 rounded-2xl" />) : (
                     <>
                         <StatCard
-                            label="Total Revenue"
+                            label="Won deal value"
                             value={formatCurrency(data?.financials?.revenue || 0)}
                             icon={DollarSign}
-                            description="Attributed to AI Campaigns"
-                            trend={revenueTrend}
+                            description={`All deals marked won. ${dealValue.note}`}
+                            trend={dealValue.trend}
                         />
                         <StatCard
-                            label="Marketing Spend"
+                            label="AI usage cost"
                             value={formatCurrency(data?.financials?.spend || 0)}
                             icon={PieChart}
-                            description="Compute + Platform Costs"
-                            trend={spendTrend}
-                        />
-                        <StatCard
-                            label="Return on Ad Spend"
-                            value={hasSpend ? formatPercent(data?.financials?.roi ?? null) : "—"}
-                            icon={TrendingUp}
-                            description={hasSpend ? "Efficiency Ratio" : "Shows after spend is recorded"}
-                            trend={roiTrend}
+                            description={`Recorded AI model usage, kept for 60 days. ${aiCost.note}`}
+                            trend={aiCost.trend}
                         />
                         <StatCard
                             label="Conversion Rate"
@@ -226,8 +213,11 @@ export default function ROIDashboardPage() {
                 <div className="lg:col-span-2 space-y-8">
                     <Card>
                         <CardHeader>
-                            <CardTitle>Revenue vs Spend ({months}mo)</CardTitle>
-                            <CardDescription>Financial performance over the last {months} months</CardDescription>
+                            <CardTitle>Won deal value vs AI usage cost ({months}mo)</CardTitle>
+                            <CardDescription>
+                                By month over the last {months} months. AI usage records are kept for 60 days.
+                                {undatedWins > 0 && ` Not shown here: ${undatedWins} ${undatedWins === 1 ? "win" : "wins"} with no date.`}
+                            </CardDescription>
                         </CardHeader>
                         <CardContent>
                             <div className="h-[300px] w-full mt-4">
@@ -251,8 +241,8 @@ export default function ROIDashboardPage() {
                                                 contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px' }}
                                                 itemStyle={{ color: 'hsl(var(--foreground))' }}
                                             />
-                                            <Area type="monotone" dataKey="revenue" stroke="hsl(var(--chart-1))" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" name="Revenue" />
-                                            <Area type="monotone" dataKey="spend" stroke="hsl(var(--chart-2))" strokeWidth={3} fillOpacity={1} fill="url(#colorSpend)" name="Spend" />
+                                            <Area type="monotone" dataKey="revenue" stroke="hsl(var(--chart-1))" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" name="Won deal value" />
+                                            <Area type="monotone" dataKey="spend" stroke="hsl(var(--chart-2))" strokeWidth={3} fillOpacity={1} fill="url(#colorSpend)" name="AI usage cost" />
                                         </AreaChart>
                                     </ResponsiveContainer>
                                 )}
@@ -293,10 +283,10 @@ export default function ROIDashboardPage() {
                                                 </td>
                                                 <td className="py-3 text-right font-mono text-muted-foreground">{formatCompact(c.sent)}</td>
                                                 <td className="py-3 text-right font-mono text-foreground">
-                                                    {c.openRate.toFixed(1)}%
+                                                    {c.sent ? `${c.openRate.toFixed(1)}%` : "—"}
                                                 </td>
                                                 <td className="py-3 text-right font-mono text-foreground">
-                                                    {c.replyRate.toFixed(1)}%
+                                                    {c.sent ? `${c.replyRate.toFixed(1)}%` : "—"}
                                                 </td>
                                             </tr>
                                         ))}
@@ -321,7 +311,7 @@ export default function ROIDashboardPage() {
                                     <div className="absolute left-3 top-0 bottom-0 w-0.5 bg-gradient-to-b from-primary to-transparent opacity-30" />
 
                                     <FunnelStep
-                                        label="Leads Contacted"
+                                        label="Emails sent"
                                         count={data?.funnel?.totalSent || 0}
                                         color="bg-primary"
                                         percent={100}
@@ -339,44 +329,6 @@ export default function ROIDashboardPage() {
                                         percent={data?.funnel?.totalSent ? (data.funnel.wins / data.funnel.totalSent * 100) : 0}
                                     />
                                 </div>
-
-                                <div className="p-4 bg-muted rounded-xl border border-border">
-                                    <div className="flex justify-between items-center mb-1">
-                                        <span className="text-xs text-muted-foreground">Total Pipeline Value</span>
-                                        <span className="text-xs font-bold text-foreground">Qualified</span>
-                                    </div>
-                                    <div className="text-2xl font-black text-foreground tracking-tight">
-                                        {formatCurrency((data?.financials?.revenue || 0) * 3)}
-                                    </div>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Efficiency Score</CardTitle>
-                            <CardDescription>Overall performance and cost-effectiveness</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="flex flex-col items-center justify-center py-6 text-center">
-                                <div className="relative w-32 h-32 flex items-center justify-center mb-4">
-                                    <svg className="w-full h-full transform -rotate-90">
-                                        <circle cx="64" cy="64" r="60" stroke="currentColor" strokeWidth="8" fill="transparent" className="text-foreground/5" />
-                                        <circle cx="64" cy="64" r="60" stroke="currentColor" strokeWidth="8" fill="transparent" strokeDasharray={377} strokeDashoffset={data?.financials?.roi ? 377 - (377 * Math.min(1, data.financials.roi / 100)) : 377} className="text-primary" />
-                                    </svg>
-                                    <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                        <span className="text-3xl font-black text-foreground">{data?.financials?.roi ? `${Math.round(data.financials.roi)}%` : "--"}</span>
-                                        <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest">{data?.financials?.roi ? "Active" : "Pending"}</span>
-                                    </div>
-                                </div>
-                                <p className="text-xs text-muted-foreground px-4 leading-relaxed">
-                                    {data?.financials?.roi ? (
-                                        <>Efficiency ratio calculated from current campaign spend vs attributed revenue.</>
-                                    ) : (
-                                        <>Efficiency calculations and workspace benchmarks will populate as campaign activity increases.</>
-                                    )}
-                                </p>
                             </div>
                         </CardContent>
                     </Card>
@@ -384,6 +336,12 @@ export default function ROIDashboardPage() {
             </div>
         </div>
     );
+}
+
+// "1 to 23 Nov". The API sends India-time calendar dates, so they are formatted as written.
+function formatRange({ from, to }: ROIPeriod) {
+    const last = new Date(to).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    return from === to ? last : `${Number(from.slice(8))} to ${last}`;
 }
 
 function FunnelStep({ label, count, color, percent }: any) {

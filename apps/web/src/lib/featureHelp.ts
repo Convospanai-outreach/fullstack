@@ -70,9 +70,9 @@ const NAV_FEATURE_HELP: Record<string, NavHelpEntry> = {
         label: "Reports",
         href: "/analytics/roi",
         pathPrefixes: ["/analytics"],
-        blurb: "Revenue, funnel conversion, and campaign performance over a selected time window, with a CSV export.",
+        blurb: "Won deal value, AI usage cost, funnel conversion, and campaign performance, with a CSV export.",
         whenToUse: "Use this to answer \"is this working\" and to report results.",
-        overlapNote: "Different from Buyer signals (live signals) and the Trust overview (guardrail violations, not revenue).",
+        overlapNote: "Different from Buyer signals (live signals) and the Trust overview (guardrail violations, not deal value).",
     },
     "governance": {
         label: "Trust overview",

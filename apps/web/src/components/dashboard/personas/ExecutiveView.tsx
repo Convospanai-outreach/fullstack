@@ -39,7 +39,7 @@ export default function ExecutiveView() {
                     value={data.financials.revenue.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
                     trend={{ value: data.financials.spend > 0 ? 1 : 0, isUp: false }}
                     status="warning"
-                    description="Revenue value currently reported by analytics."
+                    description="Value of all deals marked won."
                 />
                 <ROICard
                     title="Conversion Rate"
@@ -49,11 +49,11 @@ export default function ExecutiveView() {
                     description="Conversion rate reported by the funnel summary."
                 />
                 <ROICard
-                    title="ROI"
+                    title="Return on AI usage cost"
                     value={`${data.financials.roi.toFixed(2)}%`}
                     trend={{ value: data.financials.roi, isUp: data.financials.roi >= 0 }}
                     status="success"
-                    description="Return on spend reported by analytics."
+                    description="Won deal value compared with AI usage cost."
                 />
             </div>
 
@@ -109,7 +109,7 @@ export default function ExecutiveView() {
                                 <span className="text-muted-foreground pb-2">/ 100</span>
                             </div>
                             <p className="text-sm text-muted-foreground">
-                                Health score derived from current ROI reporting.
+                                Return on AI usage cost, capped at 100.
                             </p>
                         </CardContent>
                     </Card>

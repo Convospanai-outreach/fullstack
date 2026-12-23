@@ -44,6 +44,7 @@ const leads = [
     lead({ value: 5000, ...calculateLeadTransition({ id: "lost" }, "LOST", today) }),
     lead({ value: 7000, pipelineState: "HOT" }),
     lead({ value: 9000, teamId: "team-2", ...calculateLeadTransition({ id: "other" }, "WON", today) }),
+    lead({ value: 4, status: "WON" }), // no wonAt, edited today: all-time only
 ];
 
 describe("won revenue", () => {
@@ -60,8 +61,9 @@ describe("won revenue", () => {
     it("counts deals marked won on the ROI page, all-time and in the monthly history", async () => {
         const body = await (await getRoi(new Request("http://localhost/api/analytics/roi"))).json();
 
-        expect(body.funnel.wins).toBe(3);
-        expect(body.financials.revenue).toBe(1320);
+        expect(body.funnel.wins).toBe(4);
+        expect(body.undatedWins).toBe(1);
+        expect(body.financials.revenue).toBe(1324);
         expect(body.history.reduce((sum: number, m: { revenue: number }) => sum + m.revenue, 0)).toBe(1020);
     });
 

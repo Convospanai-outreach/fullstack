@@ -15,11 +15,21 @@ export interface ROIFinancials {
     profit: number;
 }
 
+/** `from` and `to` are India-time dates (YYYY-MM-DD), both included. */
+export interface ROIPeriod {
+    from: string;
+    to: string;
+    dealValue: number;
+    aiCost: number;
+}
+
 export interface ROIResponse {
     funnel: ROIFunnel;
     financials: ROIFinancials;
     campaigns: Array<{ id: string; name: string; sent: number; openRate: number; replyRate: number; status: string }>;
     history: Array<{ date: string; revenue: number; spend: number }>;
+    comparison: { current: ROIPeriod; previous: ROIPeriod };
+    undatedWins: number;
 }
 
 export const ROIService = {
