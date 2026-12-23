@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { JobQueue } from "@/lib/queue";
 import { logger, logWorker } from "@/lib/logger";
+import { queueBatchSubmit } from "./batchSubmitJob";
 
 /**
  * Campaign execution worker
@@ -60,14 +61,15 @@ export async function executeCampaign(campaignId: string, userId?: string, teamI
         enrichmentJobs.push(job.id);
     }
 
-    // Update campaign status to active. enrichmentPending seeds the BATCH-mode
-    // draft-generation fan-in (see enrichment-worker.ts) - the enrichment job
-    // that decrements it to zero is the one that submits the campaign's
-    // email-draft batch.
     await prisma.campaign.update({
         where: { id: campaignId },
-        data: { status: "active", enrichmentPending: leads.length },
+        data: { status: "active" },
     });
+
+    // BATCH mode: one job writes all emails together. It waits until no look-up of the campaign is open.
+    if (campaign.draftGenerationMode === "BATCH" && campaign.teamId && leads.length > 0) {
+        await queueBatchSubmit(campaignId, campaign.teamId);
+    }
 
     // Trigger Webhook
     if (campaign.teamId) {

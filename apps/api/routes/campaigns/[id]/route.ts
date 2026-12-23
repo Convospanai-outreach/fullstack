@@ -68,8 +68,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         if (!parsed.ok) return parsed.response;
         const body = parsed.data;
         const starting = body.action === "start" || body.status === "active";
-        // BATCH submits once the enrichment counter seeded at campaign start reaches 0, so the mode
-        // can't change after start without stranding in-flight leads.
+        // Each look-up reads the mode when it ends, so the mode can't change after start without
+        // stranding in-flight leads.
         if (body.draftGenerationMode !== undefined && campaign.status !== "draft") {
             throw new APIError("Draft generation mode can only be changed before the campaign starts", 409, "CONFLICT");
         }
