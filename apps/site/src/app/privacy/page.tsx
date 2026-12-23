@@ -10,7 +10,7 @@ export const metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <ProsePage eyebrow="Legal" title="Privacy Policy" updated="December 1, 2026">
+    <ProsePage eyebrow="Legal" title="Privacy Policy" updated="December 23, 2026">
           <p>
             CraftMyFunnel helps teams prepare, approve, and manage funnel workflows from buyer signals to qualified meeting tracking. This policy explains what information we collect, how we use it, and how users can request deletion of their information.
           </p>
@@ -29,6 +29,9 @@ export default function PrivacyPolicyPage() {
           </p>
           <p>
             Google mailbox data is used only to provide requested product functionality such as connecting a sender mailbox, sending approved emails, detecting replies to sent campaign emails, checking mailbox connection status, and displaying relevant sending and reply activity. Google user data is not used for advertising.
+          </p>
+          <p>
+            If a user chooses to use search terms from Google during setup, CraftMyFunnel reads their Google Search Console websites and search terms with read-only access. That access is not saved. Only the terms the user adds are saved, as keywords in their company profile and ideal customer profile, and they may be included when AI features draft content for the user.
           </p>
 
           <h2>CraftMyFunnel Chrome extension</h2>

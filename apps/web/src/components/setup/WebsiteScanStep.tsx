@@ -3,9 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Globe, Loader2 } from "lucide-react";
+import GoogleSearchTerms from "@/components/setup/GoogleSearchTerms";
+import { leaveForGoogle } from "@/lib/googleReturn";
 
 const inputClass = "w-full rounded-lg border border-foreground/10 bg-background/70 px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary/70";
 const labelClass = "mb-2 block text-xs font-semibold uppercase tracking-wide text-muted-foreground";
+
+// The API keeps this many (companyProfileSchema.campaign_seed.signal_keywords).
+const MAX_KEYWORDS = 10;
 
 type Icp = { industry: string; company_size: string; buyer_title: string; trigger_event: string; pain_statement: string };
 export type CompanyProfile = {
@@ -28,8 +33,9 @@ export default function WebsiteScanStep(props: {
   state: WebsiteScanState;
   onChange: (next: WebsiteScanState) => void;
   savedAt?: string | null;
+  takeGoogleCode: () => string | null;
 }) {
-  const { apiBase, state, onChange, savedAt } = props;
+  const { apiBase, state, onChange, savedAt, takeGoogleCode } = props;
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const profile = state.profile;
@@ -54,6 +60,12 @@ export default function WebsiteScanStep(props: {
   }
 
   const setProfile = (patch: Partial<CompanyProfile>) => profile && onChange({ ...state, profile: { ...profile, ...patch } });
+  const setKeywords = (keywords: string[]) => profile && setProfile({ campaign_seed: { ...profile.campaign_seed, signal_keywords: keywords.slice(0, MAX_KEYWORDS) } });
+  // Picked terms go first, so the limit never drops them in favour of the scan's guesses.
+  const addKeywords = (terms: string[]) => {
+    const picked = new Set(terms.map((t) => t.toLowerCase()));
+    setKeywords([...terms, ...(profile?.campaign_seed.signal_keywords ?? []).filter((k) => !picked.has(k.toLowerCase()))]);
+  };
   const setIcp = (patch: Partial<Icp>) => profile && setProfile({ icp_primary: { ...profile.icp_primary, ...patch } });
 
   return (
@@ -103,8 +115,9 @@ export default function WebsiteScanStep(props: {
           <label className="block"><span className={labelClass}>Their problem before they buy</span><textarea rows={2} className={inputClass} value={profile.icp_primary.pain_statement} onChange={(e) => setIcp({ pain_statement: e.target.value })} /></label>
           <label className="block"><span className={labelClass}>Opening line for cold emails</span><textarea rows={2} className={inputClass} value={profile.campaign_seed.opening_hook} onChange={(e) => setProfile({ campaign_seed: { ...profile.campaign_seed, opening_hook: e.target.value } })} /></label>
           <label className="block"><span className={labelClass}>Keywords to find warm prospects (comma separated)</span>
-            <input className={inputClass} value={profile.campaign_seed.signal_keywords.join(", ")} onChange={(e) => setProfile({ campaign_seed: { ...profile.campaign_seed, signal_keywords: e.target.value.split(",").map((k) => k.trim()).filter(Boolean).slice(0, 10) } })} />
+            <input className={inputClass} value={profile.campaign_seed.signal_keywords.join(", ")} onChange={(e) => setKeywords(e.target.value.split(",").map((k) => k.trim()).filter(Boolean))} />
           </label>
+          <GoogleSearchTerms apiBase={apiBase} maxKeywords={MAX_KEYWORDS} takeCode={takeGoogleCode} onLeave={(authUrl) => leaveForGoogle(authUrl, state)} onAdd={addKeywords} />
           <label className="flex items-start gap-3 text-sm text-foreground/80">
             <input type="checkbox" className="mt-1" checked={state.createIcp} onChange={(e) => onChange({ ...state, createIcp: e.target.checked })} />
             <span>Also create an ideal customer profile from this, so I can use it for campaigns.</span>

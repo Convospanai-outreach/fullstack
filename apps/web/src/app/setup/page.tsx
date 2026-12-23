@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import {
@@ -45,6 +45,7 @@ import DomainsStep from "@/components/setup/DomainsStep";
 import EdgeNodePairingSection from "@/components/setup/EdgeNodePairingSection";
 import AiMaskingSection from "@/components/setup/AiMaskingSection";
 import WebsiteScanStep, { websiteScanPayload } from "@/components/setup/WebsiteScanStep";
+import { takeGoogleReturn, type GoogleReturn } from "@/lib/googleReturn";
 import { HourglassBuddy } from "@/components/setup/HourglassBuddy";
 import { SetupIntro } from "@/components/setup/SetupIntro";
 
@@ -143,6 +144,8 @@ export default function SetupWizardPage() {
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [domainCheck, setDomainCheck] = useState<DomainCheckResult | null>(null);
   const [formData, setFormData] = useState<any>({});
+  // Kept for the page's life: React may run the load effect twice, and the saved scan can be taken only once.
+  const googleReturn = useRef<GoogleReturn | null>(null);
   const apiBase = getBrowserApiBase().replace(/\/$/, "");
 
   const completion = Math.max(0, Math.min(100, status?.completionPercent ?? 0));
@@ -254,6 +257,13 @@ export default function SetupWizardPage() {
     if (params.get("googleMailbox") === "connected") setActiveStep(3);
     // A deep link to a step (or coming back from connecting a mailbox) needs the full list.
     if (params.get("flow") === "full" || requestedStep >= 1 || params.get("googleMailbox")) setFlow("full");
+    // Back from picking Google search terms: carry on in the website scan, where the user left.
+    googleReturn.current ??= takeGoogleReturn();
+    const back = googleReturn.current;
+    if (back) {
+      setActiveStep(15);
+      setFlow("full");
+    }
 
     // The Google signIn callback creates the user/team row synchronously
     // before any session is issued (see syncGoogleUserToApp), so unlike the
@@ -273,7 +283,7 @@ export default function SetupWizardPage() {
             : statusData?.hasSmtpConfig
               ? "SMTP"
               : "SMTP";
-        setFormData((prev: any) => ({ ...prev, step3: { ...prev.step3, provider: detectedProvider } }));
+        setFormData((prev: any) => ({ ...prev, step3: { ...prev.step3, provider: detectedProvider }, ...(back && { step15: back.step15 }) }));
       })
       .finally(() => setLoading(false));
   }, []);
@@ -617,6 +627,11 @@ export default function SetupWizardPage() {
                 state={formData.step15 ?? { url: "", profile: null, createIcp: false }}
                 onChange={(next) => setFormData({ ...formData, step15: next })}
                 savedAt={(status.aiConfig as { companyProfile?: { confirmedAt?: string } } | null)?.companyProfile?.confirmedAt ?? null}
+                takeGoogleCode={() => {
+                  const code = googleReturn.current?.code ?? null;
+                  if (googleReturn.current) googleReturn.current.code = null;
+                  return code;
+                }}
               />
             )}
 
