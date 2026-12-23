@@ -224,6 +224,9 @@ export async function GET(req: Request) {
             branding,
             aiConfig,
             teamName: team.name,
+            // Setup compares these after a trip to Google: the user may have switched workspace meanwhile.
+            teamId: ctx.teamId,
+            userId: ctx.userId,
         });
 
     } catch (error: any) {

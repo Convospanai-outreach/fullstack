@@ -7489,3 +7489,8 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   cover 60 days, long-running experiments lose old visitors, and all-time email counts on the dashboard cover 90 days.
   Same PR, to clear new high advisories failing the Security Audit: axios `^1.21.0`, sanitize-html `^2.19.0`, lockfile bumps of es-toolkit and hono, and a root override
   giving `htmlparser2@10` (under `mailparser`) domutils 4, which it does not ask for. Drop the override once `html-to-text` moves to htmlparser2 12.
+- **OPEN-382 (In review 2026-12-23 - pick keywords from Google Search Console in setup):** the website scan step gets "Use search terms from Google": read-only sign-in, choose a website, tick
+  terms from the last 90 days, and they go first in the 10 keywords. Google access is not stored, only the ticked terms; the access is sealed to the person and team for 15 minutes. Off (button hidden) until
+  `GOOGLE_SEARCH_CLIENT_ID`, `GOOGLE_SEARCH_CLIENT_SECRET` and `GOOGLE_SEARCH_REDIRECT_URI` are set on `api-main`. Owner: create a client in a separate Google Cloud project (not the sign-in and mailbox one: Google combines grants per project),
+  register `https://app.craftmyfunnel.live/setup` as its redirect address, and deploy the site first so the updated disclosure page is live.
+  Known limits: the picker needs a scanned profile, so a returning user must scan again; the keywords reach AI drafting only when the user also ticks "create an ideal customer profile".
