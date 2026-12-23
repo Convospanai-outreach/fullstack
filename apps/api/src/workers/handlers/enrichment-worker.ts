@@ -6,6 +6,7 @@ import { deductCredits, refundCredits } from "@/lib/credits";
 import { logger, logWorker } from "@/lib/logger";
 import { recordLeadDataSources } from "@/lib/crm/leadDataSource";
 import { linkedInHandle } from "@/lib/crm/linkedin";
+import { queueBatchSubmit } from "./batchSubmitJob";
 import { isSharedMailDomain, tryNormalizeDomain } from "@/lib/crm/domain";
 // The name the extension capture uses when the profile's name wasn't readable.
 const PLACEHOLDER_NAME = "Unknown LinkedIn Lead";
@@ -216,26 +217,12 @@ export async function handleLeadEnrichment(payload: JobPayload) {
         if (campaignId && (lead.email || enrichmentData.email)) {
             const campaign = await prisma.campaign.findUnique({
                 where: { id: campaignId },
-                select: { draftGenerationMode: true },
+                select: { draftGenerationMode: true, teamId: true },
             });
 
             if (campaign?.draftGenerationMode === "BATCH") {
-                // Fan-in: decrement the counter seeded by campaign-worker.ts at
-                // campaign start. Whichever enrichment job observes it reach 0
-                // is the one that submits the campaign-wide batch - the
-                // idempotency key guards the race where two jobs both see 0.
-                const updated = await prisma.campaign.update({
-                    where: { id: campaignId },
-                    data: { enrichmentPending: { decrement: 1 } },
-                    select: { enrichmentPending: true, teamId: true },
-                });
-                if (updated.enrichmentPending <= 0 && updated.teamId) {
-                    await JobQueue.enqueue(
-                        "EMAIL_DRAFT_BATCH_SUBMIT",
-                        { campaignId, teamId: updated.teamId },
-                        { teamId: updated.teamId, idempotencyKey: `batch_submit_${campaignId}` }
-                    );
-                }
+                // Start planned this job already. This covers a look-up that came later, such as one replayed after it failed.
+                if (campaign.teamId) await queueBatchSubmit(campaignId, campaign.teamId);
             } else {
                 await JobQueue.enqueue("email_sending", {
                     leadId,

@@ -65,7 +65,7 @@ describe("campaign-worker executeCampaign", () => {
 
         expect(prisma.campaign.update).toHaveBeenCalledWith({
             where: { id: "campaign-1" },
-            data: { status: "active", enrichmentPending: 1 },
+            data: { status: "active" },
         });
         expect(JobQueue.enqueue).toHaveBeenCalled();
         expect(result).toMatchObject({ campaignId: "campaign-1", leadsProcessed: 1 });
@@ -79,9 +79,19 @@ describe("campaign-worker executeCampaign", () => {
 
         expect(prisma.email.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { campaignId: "campaign-1" } }));
         expect(JobQueue.enqueue).toHaveBeenCalledExactlyOnceWith("lead_enrichment", expect.objectContaining({ leadId: "lead-2" }), expect.anything());
-        // The count a batch campaign waits for: leads without a job would keep it from ever being written.
-        expect(prisma.campaign.update).toHaveBeenCalledWith({ where: { id: "campaign-1" }, data: { status: "active", enrichmentPending: 1 } });
         expect(result).toMatchObject({ leadsProcessed: 1 });
+    });
+
+    it("plans one job for all emails of a batch campaign, and none when every lead has its email", async () => {
+        const planned = () => (JobQueue.enqueue as any).mock.calls.filter(([type]: [string]) => type === "EMAIL_DRAFT_BATCH_SUBMIT");
+        (prisma.campaign.findUnique as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", draftGenerationMode: "BATCH", leadList: [{ id: "lead-1" }, { id: "lead-2" }] });
+        await executeCampaign("campaign-1", "user-1", "team-a");
+        expect(planned()).toEqual([["EMAIL_DRAFT_BATCH_SUBMIT", { campaignId: "campaign-1", teamId: "team-a" }, expect.objectContaining({ teamId: "team-a" })]]);
+
+        (JobQueue.enqueue as any).mockClear();
+        (prisma.email.findMany as any).mockResolvedValue([{ leadId: "lead-1" }, { leadId: "lead-2" }]);
+        await executeCampaign("campaign-1", "user-1", "team-a");
+        expect(planned()).toEqual([]);
     });
 
     it("executes normally when no teamId is supplied", async () => {

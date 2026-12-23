@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { aiService, extractJsonBlock } from "@/lib/aiService";
@@ -17,12 +18,13 @@ function buildDraftPrompt(lead: unknown, icp: unknown, goal: string, personality
 
 /** `heldLeadIds`: leads the lead check does not let have a first message yet. No draft is paid for them; batchId is null when no lead is left to write to. */
 export async function submitBatch(campaignId: string, teamId: string): Promise<{ batchId: string | null; itemCount: number; heldLeadIds: string[] }> {
-    const [all, campaign] = await Promise.all([
+    const [all, campaign, paid] = await Promise.all([
         prisma.lead.findMany({
             where: { campaignId, teamId, isEnriched: true, email: { not: null } },
             include: { emails: { where: { campaignId }, select: { id: true }, take: 1 } },
         }),
         prisma.campaign.findUnique({ where: { id: campaignId }, include: { icp: true } }),
+        prisma.aiDraftBatchItem.findMany({ where: { batch: { campaignId } }, select: { leadId: true } }),
     ]);
 
     if (all.length === 0) {
@@ -30,7 +32,9 @@ export async function submitBatch(campaignId: string, teamId: string): Promise<{
     }
 
     // As in campaign-worker: a lead that has an email of this campaign, sent or a draft, does not get a second one.
-    const enriched = all.filter(({ emails }) => !emails?.length).map(({ emails: _emails, ...lead }) => lead);
+    // Neither does a lead that is in a batch of this campaign: that draft is paid for, and may still be on its way.
+    const inBatch = new Set(paid.map((item) => item.leadId));
+    const enriched = all.filter(({ id, emails }) => !emails?.length && !inBatch.has(id)).map(({ emails: _emails, ...lead }) => lead);
     const held = await heldLeads(enriched.map((lead) => lead.id));
     const heldLeadIds = [...held.keys()];
     const leads = enriched.filter((lead) => !held.has(lead.id));
@@ -51,9 +55,12 @@ export async function submitBatch(campaignId: string, teamId: string): Promise<{
         );
     }
 
+    // One id per request, not the lead's: the column is unique, and a lead can be in batches of more than one campaign.
+    const customIds = leads.map(() => randomUUID());
+
     // aiService owns the provider call: the input policy, credit reservation and usage logging.
     const messageBatch = await aiService.submitMessageBatch(
-        leads.map((lead, i) => ({ customId: lead.id, prompt: buildDraftPrompt(lead, icp, goal, guidance[i]) })),
+        leads.map((lead, i) => ({ customId: customIds[i], prompt: buildDraftPrompt(lead, icp, goal, guidance[i]) })),
         teamId,
         { taskType: BATCH_TASK_TYPE, surface: "EMAIL" }
     );
@@ -70,10 +77,10 @@ export async function submitBatch(campaignId: string, teamId: string): Promise<{
     });
 
     await prisma.aiDraftBatchItem.createMany({
-        data: leads.map((lead) => ({
+        data: leads.map((lead, i) => ({
             batchId: batch.id,
             leadId: lead.id,
-            customId: lead.id,
+            customId: customIds[i],
             status: "pending",
         })),
     });
@@ -86,6 +93,7 @@ export async function submitBatch(campaignId: string, teamId: string): Promise<{
 export async function pollBatch(batchId: string): Promise<{ ready: boolean }> {
     const batch = await prisma.aiDraftBatch.findUnique({ where: { id: batchId } });
     if (!batch) throw new Error(`AiDraftBatch ${batchId} not found`);
+    if (batch.status === "completed") return { ready: true };
 
     if (!(await aiService.isMessageBatchDone(batch.providerBatchId, batch.teamId))) {
         await prisma.aiDraftBatch.update({
