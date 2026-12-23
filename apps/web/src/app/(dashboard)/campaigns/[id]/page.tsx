@@ -198,12 +198,12 @@ export default function CampaignDetailPage({
 
     // Single guarded "start outreach" action (roadmap 2.12 / B-12). Routes through
     // POST /start, which enrols the saved sequence if there is one, otherwise
-    // generates one AI draft per lead for approval. Unlike the old Activate, it
+    // has the API worker write one email per lead. Unlike the old Activate, it
     // marks the campaign active only when the start actually succeeds and surfaces
     // any failure as a toast instead of a swallowed console.warn.
     const handleStart = async () => {
         const confirmed = await confirmAction(
-            "Start outreach for this campaign? If it has a saved sequence, its assigned leads are enrolled and sending begins on schedule; otherwise an AI draft is generated per lead for your approval. This starts real outbound - there is no undo.",
+            "Start outreach for this campaign? If it has a saved sequence, its assigned leads are enrolled and sending begins on schedule; otherwise AI writes one email per lead (up to 4 credits each, or 7 if your team has every AI message checked), which waits in Approvals unless your team turned message approval off. This starts real outbound - there is no undo.",
             "Start outreach"
         );
         if (!confirmed) return;
@@ -232,9 +232,11 @@ export default function CampaignDetailPage({
                 } else {
                     toast.info("Campaign started - all assigned leads were already enrolled");
                 }
+            } else if (data.leads === 0) {
+                toast.info("Campaign started - every assigned lead already has an email from it");
             } else {
                 toast.success(
-                    `Campaign started - generated ${data.enqueued ?? 0} draft${data.enqueued === 1 ? "" : "s"} for approval`
+                    `Campaign started - AI is writing to ${data.leads} lead${data.leads === 1 ? "" : "s"}. Emails that need your yes show up in Approvals.`
                 );
             }
         } catch (err) {

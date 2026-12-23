@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { prismaMock, enqueue, loadHoldbackContext } = vi.hoisted(() => ({
+const { prismaMock, enqueue, loadHoldbackContext, judgeDraft } = vi.hoisted(() => ({
+    judgeDraft: vi.fn(),
     prismaMock: {
         organizationPolicy: { findUnique: vi.fn() },
         approvalRequest: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
@@ -13,6 +14,7 @@ const { prismaMock, enqueue, loadHoldbackContext } = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/queue", () => ({ JobQueue: { enqueue } }));
 vi.mock("./draftHoldbackContext", () => ({ loadHoldbackContext }));
+vi.mock("@/modules/email-campaigner/service/draftScreen", () => ({ judgeDraft }));
 
 import {
     MESSAGE_APPROVAL_TTL_MS,
@@ -28,6 +30,7 @@ import {
     settleMessageApproval,
     whatsAppApprovalRequired,
 } from "./messageApproval";
+import { legacyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
 
 const gateInput = {
     teamId: "team-1",
@@ -193,6 +196,65 @@ describe("gateAiMessage", () => {
         }));
     });
 
+    describe("the message check", () => {
+        const body = "Hi Ann, saw that Acme opened a second plant in Pune last month. Teams at that point often lose track of who called which dealer. Do you see that too?";
+        const input = { ...gateInput, body, copyProvenance: legacyProvenance(false, { critique: "passed", rubricCritic: false }), check: { name: "Asha Rao", prospect: { company: "Acme" } } };
+        const policy = (checksMessages: boolean, requiresMessageApproval = false) => prismaMock.organizationPolicy.findUnique.mockResolvedValue({ requiresMessageApproval, checksMessages });
+        const judged = (readsAsPitch: number) => judgeDraft.mockResolvedValue({ inventsFact: 0, readsAsPitch, hardAsk: 0 });
+        const held = () => prismaMock.approvalRequest.create.mock.calls[0]![0].data;
+        beforeEach(() => {
+            prismaMock.approvalRequest.findFirst.mockResolvedValue(null);
+            prismaMock.approvalRequest.create.mockResolvedValue({ id: "appr-1" });
+            judged(0.1);
+        });
+
+        it("reads the text that would be sent and gives the verdict back, to be saved with the message", async () => {
+            policy(true);
+            expect(await gateAiMessage(input)).toEqual({ send: true, copyProvenance: { ...input.copyProvenance, check: { v: 1, verdict: "SEND", reasons: [], sure: { inventsFact: 0, readsAsPitch: 10, hardAsk: 0 } } } });
+            expect(judgeDraft).toHaveBeenCalledWith({ company: "Acme" }, { subject: "Subject", body }, "team-1", { timeout: 5000, retry: { maxRetries: 2 } }, "Asha Rao");
+        });
+
+        it("with the switch off, saves a bad verdict but changes nothing", async () => {
+            policy(false);
+            judged(0.9);
+            expect(await gateAiMessage(input)).toMatchObject({ send: true, copyProvenance: { check: { verdict: "HOLD", reasons: ["READS_AS_PITCH"] } } });
+            expect(prismaMock.approvalRequest.create).not.toHaveBeenCalled();
+
+            policy(false, true);
+            await gateAiMessage(input);
+            expect(held()).toMatchObject({ reason: "AI-written email message waiting for review", payload: { flagged: false, copyProvenance: { check: { verdict: "HOLD" } } } });
+        });
+
+        it("with the switch on, a bad verdict holds the message with the reason, also for a team that sends without review", async () => {
+            policy(true);
+            judged(0.9);
+            expect(await gateAiMessage(input)).toEqual({ send: false, held: "approval", approvalId: "appr-1" });
+            expect(held()).toMatchObject({ reason: "Held before sending: It reads as a sales pitch (90% sure).", payload: { flagged: true, copyProvenance: { check: { verdict: "HOLD" } } } });
+        });
+
+        it("with the switch on, a check that does not answer holds the message; with it off, the message goes out", async () => {
+            judgeDraft.mockRejectedValue(new Error("down"));
+            policy(false);
+            expect(await gateAiMessage(input)).toMatchObject({ send: true });
+            policy(true);
+            expect(await gateAiMessage(input)).toMatchObject({ send: false });
+            expect(held().reason).toBe("Held before sending: The second AI check did not answer.");
+        });
+
+        it("names every problem when the text also breaks another rule", async () => {
+            policy(true);
+            judged(0.9);
+            await gateAiMessage({ ...input, body: `${body} See evil.com` });
+            expect(held().reason).toMatch(/^Held before sending: It reads as a sales pitch \(90% sure\)\. Links to evil\.com/);
+        });
+
+        it("is not run for a message that comes without it, such as text the team wrote", async () => {
+            policy(true);
+            expect(await gateAiMessage({ ...gateInput, body })).toEqual({ send: true });
+            expect(judgeDraft).not.toHaveBeenCalled();
+        });
+    });
+
     it("blocks the send and flags needs-attention when the lead has no team", async () => {
         const result = await gateAiMessage({ ...gateInput, teamId: undefined });
         expect(result).toEqual({ send: false, held: "needs_attention" });
@@ -285,6 +347,14 @@ describe("resolveApprovedMessage", () => {
 
         prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-1", status: "EXECUTING", autoDenyAt: new Date(Date.now() + 1000), payload: { ...heldPayload, copyProvenance: { v: 9 } } });
         expect(await resolveApprovedMessage("appr-1", "team-1")).toEqual({ state: "ready", subject: "S", body: "B" });
+    });
+
+    it("marks a checked message as approved by a person, so it is not counted a second time once sent", async () => {
+        const check = { v: 1 as const, verdict: "HOLD" as const, reasons: ["LENGTH" as const] };
+        const copyProvenance = { ...legacyProvenance(false), check };
+        prismaMock.approvalRequest.updateMany.mockResolvedValue({ count: 1 });
+        prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-1", status: "EXECUTING", autoDenyAt: new Date(Date.now() + 1000), payload: { ...heldPayload, copyProvenance } });
+        expect(await resolveApprovedMessage("appr-1", "team-1")).toMatchObject({ copyProvenance: { check: { ...check, approved: true } } });
     });
 
     it("finds nothing to send when a duplicate run arrives after the first claimed it", async () => {

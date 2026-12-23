@@ -5,7 +5,8 @@ const {
     mockCheckTeamPermission,
     mockPrisma,
     mockEnrollCampaignLeads,
-    mockHandleCampaignExecution,
+    mockEnqueue,
+    mockCheckCredits,
     mockCheckCampaignStartApproval,
     mockSummarizeGate,
 } = vi.hoisted(() => ({
@@ -15,9 +16,11 @@ const {
     mockPrisma: {
         campaign: { findFirst: vi.fn(), update: vi.fn() },
         lead: { count: vi.fn() },
+        organizationPolicy: { findUnique: vi.fn() },
     },
     mockEnrollCampaignLeads: vi.fn(),
-    mockHandleCampaignExecution: vi.fn(),
+    mockEnqueue: vi.fn(),
+    mockCheckCredits: vi.fn(),
     mockCheckCampaignStartApproval: vi.fn(),
 }));
 
@@ -34,7 +37,8 @@ vi.mock("@/lib/permissions", () => ({
 vi.mock("@/lib/campaigns/enrollment", () => ({ enrollCampaignLeads: mockEnrollCampaignLeads }));
 vi.mock("@/modules/governance/campaignSendGate", () => ({ summarizeCampaignSendGate: mockSummarizeGate }));
 vi.mock("@/lib/governance/campaignStartApproval", () => ({ checkCampaignStartApproval: mockCheckCampaignStartApproval }));
-vi.mock("@/workers/handlers/campaign-execution-worker", () => ({ handleCampaignExecution: mockHandleCampaignExecution }));
+vi.mock("@/lib/queue", () => ({ JobQueue: { enqueue: mockEnqueue } }));
+vi.mock("@/lib/credits", () => ({ checkCredits: mockCheckCredits }));
 
 import { POST } from "./route";
 
@@ -53,8 +57,10 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1", teamId: "team-1" });
         mockPrisma.campaign.update.mockResolvedValue({});
         mockPrisma.lead.count.mockResolvedValue(3);
+        mockPrisma.organizationPolicy.findUnique.mockResolvedValue(null);
         mockCheckCampaignStartApproval.mockResolvedValue({ allowed: true });
         mockSummarizeGate.mockResolvedValue({ gateOn: false });
+        mockCheckCredits.mockResolvedValue(true);
     });
 
     it("refuses to start when the DPDP gate would block every lead, and says why", async () => {
@@ -65,7 +71,7 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         expect(body).toMatchObject({ code: "NO_LAWFUL_BASIS", blocked: 3, total: 3 });
         expect(body.error).toContain("No consent or proven public source");
         expect(mockEnrollCampaignLeads).not.toHaveBeenCalled();
-        expect(mockHandleCampaignExecution).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
         expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
     });
 
@@ -90,7 +96,7 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         const res = await call();
         expect(res.status).toBe(401);
         expect(mockEnrollCampaignLeads).not.toHaveBeenCalled();
-        expect(mockHandleCampaignExecution).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
     it("403s a caller below MEMBER before doing anything", async () => {
@@ -106,7 +112,7 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         const res = await call();
         expect(res.status).toBe(404);
         expect(mockEnrollCampaignLeads).not.toHaveBeenCalled();
-        expect(mockHandleCampaignExecution).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
     it("files an approval request instead of starting when the team policy requires one", async () => {
@@ -120,7 +126,7 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         expect(await res.json()).toMatchObject({ status: "pending_approval", approvalId: "approval-1" });
         expect(mockCheckCampaignStartApproval).toHaveBeenCalledWith({ teamId: "team-1", userId: "user-1", campaignId: "campaign-1" });
         expect(mockEnrollCampaignLeads).not.toHaveBeenCalled();
-        expect(mockHandleCampaignExecution).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
         expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
     });
 
@@ -131,18 +137,57 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         expect(res.status).toBe(200);
         expect(body).toMatchObject({ success: true, mode: "sequence", enrolled: 2, alreadyEnrolled: 1 });
         expect(mockPrisma.campaign.update).toHaveBeenCalledWith({ where: { id: "campaign-1" }, data: { status: "active" } });
-        expect(mockHandleCampaignExecution).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
-    it("falls back to the direct-draft path when there is no sequence", async () => {
+    it("without a sequence, hands the campaign to the API worker, which has the lead check, the critic and the message check", async () => {
         mockEnrollCampaignLeads.mockResolvedValue({ ok: false, code: "NO_SEQUENCE", error: "no sequence" });
-        mockHandleCampaignExecution.mockResolvedValue({ enqueued: 5 });
         const res = await call();
         const body = await res.json();
         expect(res.status).toBe(200);
-        expect(body).toMatchObject({ success: true, mode: "draft", enqueued: 5 });
-        expect(mockHandleCampaignExecution).toHaveBeenCalledWith({ campaignId: "campaign-1", teamId: "team-1", userId: "user-1" });
-        // The draft worker sets status active itself; /start must not double-write it.
+        expect(body).toMatchObject({ success: true, mode: "launch", leads: 3 });
+        expect(mockEnqueue).toHaveBeenCalledExactlyOnceWith("campaign_execution", { campaignId: "campaign-1", teamId: "team-1", userId: "user-1" }, { teamId: "team-1", priority: 1 });
+        // Active now, so the Start button is gone before the worker gets to it.
+        expect(mockPrisma.campaign.update).toHaveBeenCalledWith({ where: { id: "campaign-1" }, data: { status: "active" } });
+    });
+
+    it("says it started when the job is queued, also when the status is not saved: the worker saves it again", async () => {
+        mockEnrollCampaignLeads.mockResolvedValue({ ok: false, code: "NO_SEQUENCE", error: "no sequence" });
+        mockPrisma.campaign.update.mockRejectedValueOnce(new Error("db down"));
+        const res = await call();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ success: true, mode: "launch" });
+        expect(mockEnqueue).toHaveBeenCalledOnce();
+    });
+
+    // Looking the lead up is 1 credit, writing its email up to 3, and the AI editor up to 3 more when the team has it on.
+    it.each([[false, 12, "up to 4 per lead"], [true, 21, "up to 7 per lead"]])("without a sequence, starts nothing when the team cannot pay for the whole work (message checks on: %s)", async (checksMessages, credits, perLead) => {
+        mockEnrollCampaignLeads.mockResolvedValue({ ok: false, code: "NO_SEQUENCE", error: "no sequence" });
+        mockPrisma.organizationPolicy.findUnique.mockResolvedValue({ checksMessages });
+        mockCheckCredits.mockResolvedValue(false);
+        const res = await call();
+        expect(res.status).toBe(402);
+        const body = await res.json();
+        expect(body.code).toBe("NOT_ENOUGH_CREDITS");
+        expect(body.error).toContain(`${credits} credits`);
+        expect(body.error).toContain(perLead);
+        expect(mockCheckCredits).toHaveBeenCalledWith("team-1", credits);
+        expect(mockEnqueue).not.toHaveBeenCalled();
+    });
+
+    it("without a sequence, asks no credits for leads that already have an email of this campaign", async () => {
+        mockEnrollCampaignLeads.mockResolvedValue({ ok: false, code: "NO_SEQUENCE", error: "no sequence" });
+        mockPrisma.lead.count.mockImplementation(async ({ where }: any) => (where.emails ? 1 : 3));
+        const res = await call();
+        expect(mockPrisma.lead.count).toHaveBeenCalledWith({ where: { campaignId: "campaign-1", teamId: "team-1", emails: { none: { campaignId: "campaign-1" } } } });
+        expect(mockCheckCredits).toHaveBeenCalledWith("team-1", 4);
+        expect(await res.json()).toMatchObject({ mode: "launch", leads: 1 });
+    });
+
+    it("leaves the campaign a draft when the job cannot be queued", async () => {
+        mockEnrollCampaignLeads.mockResolvedValue({ ok: false, code: "NO_SEQUENCE", error: "no sequence" });
+        mockEnqueue.mockRejectedValueOnce(new Error("db down"));
+        expect((await call()).status).toBe(500);
         expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
     });
 
@@ -151,7 +196,7 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         mockPrisma.lead.count.mockResolvedValue(0);
         const res = await call();
         expect(res.status).toBe(400);
-        expect(mockHandleCampaignExecution).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
         expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
     });
 
@@ -161,7 +206,7 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         const body = await res.json();
         expect(res.status).toBe(400);
         expect(body.error).toBe("step 2 unsupported");
-        expect(mockHandleCampaignExecution).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
         expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
     });
 });

@@ -3,6 +3,7 @@ import { findHoldbacks } from "@/lib/draftHoldbacks";
 import { JobQueue, type JobPayload, type JobType } from "@/lib/queue";
 import { loadHoldbackContext } from "./draftHoldbackContext";
 import { readProvenance, type CopyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
+import { checkMessage, holdReason, messageChecksOn, type Facts } from "@/modules/email-campaigner/service/messageCheck";
 
 // Per-message approval for AI-written outreach. A worker that has just written an email or a
 // LinkedIn message calls gateAiMessage before sending: unless the team opted out, the message is
@@ -41,10 +42,13 @@ type GateInput = HeldMessage & {
     // Why a person must read this draft even when approvals and autopilot checks would let it go
     // (e.g. it states a fact the writer was never given). Held as a pending approval.
     holdForReview?: string;
+    // For text the AI wrote: what we know about the person, and everything the writer was given (see checkMessage).
+    check?: { name?: string | null | undefined; prospect: Facts; given?: unknown };
 };
 
 export type GateResult =
-    | { send: true }
+    // copyProvenance: what was passed in, with the verdict of the message check. Save it with the sent message.
+    | { send: true; copyProvenance?: CopyProvenance }
     | { send: false; held: "approval"; approvalId: string }
     | { send: false; held: "needs_attention" };
 
@@ -137,16 +141,43 @@ export async function flagNeedsAttention(input: {
     }
 }
 
-// For a team that sends without review: why this draft should still wait for a person, or null.
-// A draft that cannot be checked is held too.
-async function autopilotHoldReason(input: GateInput, teamId: string): Promise<string | null> {
+// An earlier attempt of this job died while it sent an email (see JobQueue.markSendStarted), so a person must look.
+// Unlike flagNeedsAttention this always gets its own row, one per job: an older notice about the lead would offer to try
+// again without a warning. It throws when the row cannot be saved, so the job runs again; that attempt does not send either.
+export async function flagInterruptedSend(jobId: string, input: {
+    teamId: string | null | undefined;
+    leadId: string;
+    requesterHint?: string | null | undefined;
+    job: { jobType: JobType; jobPayload: JobPayload };
+}) {
+    const reason = "Sending this email was interrupted. It may have been sent, so check before you send another.";
+    const requesterId = input.teamId && await resolveRequesterId(input.teamId, input.requesterHint);
+    if (!input.teamId || !requesterId) throw new Error(reason);
+    await prisma.approvalRequest.upsert({
+        where: { id: jobId },
+        update: {},
+        create: {
+            id: jobId,
+            teamId: input.teamId,
+            requesterId,
+            actionType: MESSAGE_ACTION_TYPE,
+            entityType: "Lead",
+            entityId: entityIdFor(input.leadId, "EMAIL"),
+            status: NEEDS_ATTENTION,
+            reason,
+            payload: { channel: "EMAIL", leadId: input.leadId, ...input.job } as any,
+        },
+    });
+}
+
+// What the holdback rules found in this draft, or "". A draft that cannot be checked is held too.
+async function holdbacksIn(input: GateInput, teamId: string): Promise<string> {
     try {
         const context = await loadHoldbackContext(teamId, input.leadId);
-        const holdbacks = findHoldbacks({ subject: input.subject, body: input.body, protectedTexts: input.protectedTexts ?? [], ...context });
-        return holdbacks.length ? `Held before sending: ${holdbacks.map((h) => h.message).join(" ")}` : null;
+        return findHoldbacks({ subject: input.subject, body: input.body, protectedTexts: input.protectedTexts ?? [], ...context }).map((h) => h.message).join(" ");
     } catch (error) {
         console.error("[MessageApproval] Could not check a draft before sending", error instanceof Error ? error.message : error);
-        return "Held before sending: the draft could not be checked.";
+        return "the draft could not be checked.";
     }
 }
 
@@ -158,28 +189,24 @@ export async function gateAiMessage(input: GateInput): Promise<GateResult> {
         await flagNeedsAttention({ teamId, leadId, channel, reason: "No team found for this lead, so the message could not be sent for approval." });
         return { send: false, held: "needs_attention" };
     }
-    let reason = `AI-written ${channel.toLowerCase()} message waiting for review`;
-    // A check found a problem with this draft (as opposed to review simply being required).
-    let flagged = false;
-    if (input.holdForReview) {
-        reason = input.holdForReview;
-        flagged = true;
-    } else if (!(await messageApprovalRequired(teamId))) {
-        const holdReason = await autopilotHoldReason(input, teamId);
-        if (!holdReason) return { send: true };
-        reason = holdReason;
-        flagged = true;
-    } else {
-        // Review is required anyway, but a flagged draft must still say so, or the approvals page
-        // would let it through as a routine one (bulk approve skips only flagged holds).
-        const found = await autopilotHoldReason(input, teamId);
-        if (found) {
-            reason = found;
-            flagged = true;
-        }
+    // The check runs for every team and its verdict is saved; only with the team's switch on can it hold the message.
+    let failed = "";
+    if (input.check) {
+        const on = await messageChecksOn(teamId);
+        const check = await checkMessage({
+            draft: { ...(input.subject === undefined ? {} : { subject: input.subject }), body: input.body },
+            channel, provenance: input.copyProvenance, teamId, on, ...input.check,
+        });
+        if (on) failed = holdReason(check);
+        if (input.copyProvenance) input = { ...input, copyProvenance: { ...input.copyProvenance, check } };
     }
+    // Review may be required anyway, but a draft with a problem must still say so (flagged), or the approvals page
+    // would let it through as a routine one (bulk approve skips only flagged holds).
+    const problems = input.holdForReview ? "" : [failed, await holdbacksIn(input, teamId)].filter(Boolean).join(" ");
+    const problem = input.holdForReview || (problems && `Held before sending: ${problems}`);
+    if (!problem && !(await messageApprovalRequired(teamId))) return { send: true, ...(input.copyProvenance ? { copyProvenance: input.copyProvenance } : {}) };
 
-    return holdMessage(input, teamId, reason, true, flagged);
+    return holdMessage(input, teamId, problem || `AI-written ${channel.toLowerCase()} message waiting for review`, true, Boolean(problem));
 }
 
 // Holds the message as a pending MESSAGE_SEND approval; one already waiting for this lead and channel is reused.
@@ -306,7 +333,8 @@ export async function resolveApprovedMessage(approvalId: string, teamId: string)
         await settleMessageApproval(approvalId, teamId, "NEEDS_ATTENTION", "The approved message could not be read.");
         return { state: "not_approved" };
     }
-    const copyProvenance = readProvenance(held.copyProvenance);
+    const stored = readProvenance(held.copyProvenance);
+    const copyProvenance = stored?.check ? { ...stored, check: { ...stored.check, approved: true as const } } : stored;
     return { state: "ready", body: held.body, ...(held.subject ? { subject: held.subject } : {}), ...(copyProvenance ? { copyProvenance } : {}) };
 }
 

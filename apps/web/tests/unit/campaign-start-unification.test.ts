@@ -18,7 +18,13 @@ describe("roadmap 2.12 slice 3 — unified campaign start (B-12)", () => {
         expect(fs.existsSync(workspacePath("src", "app", "api", "campaigns", "[id]", "start", "route.ts"))).toBe(true);
         const start = readWorkspaceFile("src", "app", "api", "campaigns", "[id]", "start", "route.ts");
         expect(start).toContain("enrollCampaignLeads");
-        expect(start).toContain("handleCampaignExecution");
+    });
+
+    it("writes no email itself: every AI message goes through the API worker's checks", () => {
+        expect(fs.existsSync(workspacePath("src", "workers", "handlers", "campaign-execution-worker.ts"))).toBe(false);
+        for (const route of [["campaigns", "[id]", "start"], ["campaigns", "[id]", "run"], ["orchestrator", "run"]]) {
+            expect(readWorkspaceFile("src", "app", "api", ...route, "route.ts")).toContain('JobQueue.enqueue("campaign_execution"');
+        }
     });
 
     it("routes enrollment through the shared service (no duplicated inline logic)", () => {

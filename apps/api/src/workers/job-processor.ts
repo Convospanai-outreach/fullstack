@@ -18,6 +18,7 @@ import { handleWhatsAppSend } from "./handlers/whatsappSendHandler";
 import { GmailMailboxLeaseContendedError } from "@/modules/email-campaigner/service/googleMailboxService";
 import { WorkflowService } from "@/lib/workflowService";
 import { AuditService } from "@/modules/audit/auditService";
+import { LEAD_CHECK_HOLD, leadGate } from "@/modules/lead-check/leadGate";
 import { captureException } from "@/lib/sentry";
 
 function asString(value: unknown): string | undefined {
@@ -102,7 +103,7 @@ async function runHandler(jobType: string, payload: JobPayload, claim: JobClaim)
             return handleLeadEnrichment(payload);
 
         case "email_sending":
-            return handleEmailSend(payload, claim.jobId);
+            return handleEmailSend(payload, claim.jobId, claim.version);
 
         case "linkedin_scraping":
         case "LINKEDIN_ACTION": {
@@ -198,7 +199,7 @@ async function runHandler(jobType: string, payload: JobPayload, claim: JobClaim)
             return handleSequenceExecution(payload);
 
         case "SEQUENCE_ACTION":
-            return handleSequenceAction(payload);
+            return handleSequenceAction(payload, claim);
 
         case "INBOX_SYNC":
             return handleGmailHistorySync(payload);
@@ -396,6 +397,18 @@ export const worker = {
         let result: unknown;
         try {
             await JobQueue.assertClaim(claim.jobId, claim.version);
+            // A first message waits until the lead is Pass. Asked before the handler, so nothing is written or paid for
+            // meanwhile. A message a person approved always goes, and an email whose send was interrupted is not sent
+            // again: the handler only tells a person (see JobQueue.markSendStarted).
+            const leadId = asString(payload.leadId);
+            const interrupted = asString(payload["sendStartedAt"]) && (job.type === "email_sending" || payload.action === "EMAIL");
+            if ((job.type === "email_sending" || job.type === "SEQUENCE_ACTION") && leadId && !asString(payload["approvedMessageId"]) && !interrupted) {
+                const gate = await leadGate({ leadId });
+                if (!gate.go) {
+                    await JobQueue.defer(claim.jobId, claim.version, { processAt: gate.retryAt, reason: LEAD_CHECK_HOLD });
+                    return { deferred: true, reason: LEAD_CHECK_HOLD };
+                }
+            }
             result = await runHandler(job.type, payload, claim);
             const hold = (result as { deferredSendingReason?: unknown } | null)?.deferredSendingReason;
             if (hold === "SEND_WAIT") {

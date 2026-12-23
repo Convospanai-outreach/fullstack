@@ -9,7 +9,7 @@ vi.mock("@/lib/db", () => ({ prisma: mockDb }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/ai/jev", () => ({ NOUL_YES: 0.7, judgeEngagement: mockJudge }));
 
-import { buildEngagementFacts, gateStagePromotion } from "../engagementGate";
+import { buildEngagementFacts, buildPointsFacts, gateStagePromotion } from "../engagementGate";
 
 const facts = { emailsSent: 3, emailClicks: 2, fastestClickSeconds: 4000, dwellTimeMinutes: 6, socialMentions: 0, daysSinceFirstEmail: 5, stage: "COLD" };
 const base = { leadId: "lead-1", teamId: "team-1", currentState: "COLD", candidate: "HOT" as string | null, facts };
@@ -132,5 +132,20 @@ describe("buildEngagementFacts", () => {
         const result = buildEngagementFacts({}, [], 0, now);
 
         expect(result).toEqual({ emailsSent: 0, emailClicks: 0, fastestClickSeconds: null, dwellTimeMinutes: 0, socialMentions: 0, daysSinceFirstEmail: null, stage: "COLD" });
+    });
+});
+
+describe("buildPointsFacts", () => {
+    it("counts only the clicks that give points, and says what else the lead did", () => {
+        const now = new Date("2026-12-22T12:00:00Z");
+        const sent = new Date("2026-12-20T12:00:00Z");
+        // The mail scanner clicked after 3 seconds, the person after an hour.
+        const emails = [{ createdAt: sent, clickedAt: new Date(sent.getTime() + 3000) }, { createdAt: sent, clickedAt: new Date(sent.getTime() + 2000) }];
+        const evidence = { clicks: [{ at: new Date(sent.getTime() + 3_600_000), secondsAfterSend: 3600 }], invitationAt: sent, signalAt: null, form: false, moves: [] };
+
+        expect(buildPointsFacts({ pipelineState: "COLD" }, emails, evidence, now)).toEqual({
+            emailsSent: 2, emailClicks: 1, fastestClickSeconds: 3600, dwellTimeMinutes: 0, socialMentions: 0, daysSinceFirstEmail: 2, stage: "COLD",
+            acceptedInvitation: true, companySignal: false,
+        });
     });
 });

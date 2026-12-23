@@ -4,6 +4,7 @@ const { mockPrisma, mockGetCurrentContext, mockQueueNetjanaFollowup, mockShouldQ
     mockPrisma: {
         shadowSignal: { findFirst: vi.fn(), update: vi.fn() },
         lead: { create: vi.fn() },
+        organizationPolicy: { findUnique: vi.fn() },
     },
     mockGetCurrentContext: vi.fn(),
     mockQueueNetjanaFollowup: vi.fn(),
@@ -30,6 +31,7 @@ describe("/intel/signals/create-lead", () => {
         vi.clearAllMocks();
         mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-1" });
         mockShouldQueueNetjanaFollowup.mockReturnValue(false);
+        mockPrisma.organizationPolicy.findUnique.mockResolvedValue(null);
     });
 
     it("rejects unauthenticated requests", async () => {
@@ -122,11 +124,35 @@ describe("/intel/signals/create-lead", () => {
         const data = await response.json();
 
         expect(data.pipelineState).toBe("HOT");
+        expect(mockPrisma.lead.create.mock.calls[0]![0].data).toMatchObject({
+            pipelineState: "HOT", hotAt: expect.any(Date), intentScore: 0.9, lastScoredAt: expect.any(Date),
+            leadActivities: { create: { title: "Cold to Hot: strong buying signal about the company", metadata: { cause: "SIGNAL" } } },
+        });
         expect(mockQueueNetjanaFollowup).toHaveBeenCalledWith(
             "team-1",
             expect.objectContaining({ companyName: "Acme Corp" }),
             { id: "lead-2", campaignId: null }
         );
         expect(data.followup).toEqual({ queued: true, jobId: "job-1" });
+    });
+
+    it("with the stage rules on, starts the lead COLD without a score, and still queues the followup", async () => {
+        mockPrisma.organizationPolicy.findUnique.mockResolvedValue({ usesStageRules: true });
+        mockPrisma.shadowSignal.findFirst.mockResolvedValue({
+            id: "sig-2",
+            leadId: null,
+            metadata: { companyName: "Acme Corp", intentScore: 90, safeForAutomation: true, temperatureBand: "HOT" },
+        });
+        mockPrisma.lead.create.mockResolvedValue({ id: "lead-2", pipelineState: "COLD" });
+        mockShouldQueueNetjanaFollowup.mockReturnValue(true);
+        mockQueueNetjanaFollowup.mockResolvedValue({ queued: true, jobId: "job-1" });
+
+        const { POST } = await import("./route");
+        await POST(jsonRequest({ signalId: "sig-2" }) as any);
+
+        const { data } = mockPrisma.lead.create.mock.calls[0]![0];
+        expect(data).toMatchObject({ pipelineState: "COLD", intentScore: 0 });
+        for (const field of ["hotAt", "lastScoredAt", "leadActivities"]) expect(data).not.toHaveProperty(field);
+        expect(mockQueueNetjanaFollowup).toHaveBeenCalled();
     });
 });

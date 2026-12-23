@@ -2,12 +2,15 @@ import { prisma } from "@/lib/db";
 import { emailService } from "@/modules/email-campaigner";
 import { jsonObject } from "@/modules/overseer/mailboxReputationHold";
 import { aiService } from "@/lib/aiService";
+import { campaignGoal } from "@/lib/ai/legacyDraftPrompt";
 import { logger, logWorker } from "@/lib/logger";
-import { JobPayload } from "@/lib/queue";
+import { JobQueue, type JobPayload } from "@/lib/queue";
 import { advanceLeadAfterEmailSent } from "@/lib/crm/leadStageTransitions";
 import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaigner/service/emailComposer";
 import { legacyProvenance, type CopyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
-import { flagNeedsAttention, gateAiMessage, generateWithRetry, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
+import { leadFacts, messageChecksOn } from "@/modules/email-campaigner/service/messageCheck";
+import { KnowledgeOrchestrator } from "@/modules/knowledge/services/knowledgeOrchestrator";
+import { flagInterruptedSend, flagNeedsAttention, gateAiMessage, generateWithRetry, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
 import { isMailboxQuotaWait, planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 
@@ -20,7 +23,8 @@ import { isMailboxQuotaWait, planRefusedSend } from "@/modules/email-campaigner/
 const resendOpts = (result: unknown): [{ resendable: true }] | [] =>
     (result as { preDispatch?: boolean } | undefined)?.preDispatch === true ? [{ resendable: true }] : [];
 
-export async function handleEmailSend(payload: JobPayload, jobId?: string) {
+export async function handleEmailSend(jobPayload: JobPayload, jobId?: string, claimVersion?: number) {
+    const { sendStartedAt, ...payload } = jobPayload as JobPayload & { sendStartedAt?: string };
     const { leadId, campaignId, teamId } = payload;
 
     if (!leadId || !campaignId) {
@@ -66,6 +70,12 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         throw new Error(`Campaign ${campaignId} does not belong to team ${teamId}`);
     }
 
+    // An earlier attempt died while it was sending, and no sent email was saved.
+    if (sendStartedAt && jobId) {
+        await flagInterruptedSend(jobId, { teamId: campaign.teamId || teamId, leadId, requesterHint: campaign.ownerId, job: { jobType: "email_sending", jobPayload: payload } });
+        return { leadId, campaignId, sent: false, held: "needs_attention" };
+    }
+
     if (!lead.email) {
         logger.warn(`[Worker] Skipping email: Lead ${leadId} has no email address.`, { leadId, campaignId });
         return;
@@ -90,7 +100,10 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
     // result here instead of paying for a second live generation call.
     const precomputedDraft = (payload as any).precomputedDraft as { subject?: string; body?: string } | undefined;
     // Kept from an earlier attempt that had to wait, so the email is not written (and paid for) twice.
-    const savedDraft = payload["savedDraft"] as { subject?: string; body?: string; copyProvenance?: CopyProvenance } | undefined;
+    const savedDraft = payload["savedDraft"] as { subject?: string; body?: string; copyProvenance?: CopyProvenance; signals?: string } | undefined;
+    // Buyer signals the live writer was given: the critic and the check need them too, also for a draft that had to wait.
+    let signals = savedDraft?.signals;
+    const goal = campaignGoal(campaign);
     const resolvedTeamId = campaign.teamId || teamId;
     const approvedMessageId = typeof payload["approvedMessageId"] === "string" ? payload["approvedMessageId"] : undefined;
     let emailContent: { subject: string; body: string };
@@ -106,6 +119,7 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         copyProvenance = approved.copyProvenance;
     } else {
         let draft: { subject: string; body: string } | null;
+        const isSaved = Boolean(savedDraft?.subject && savedDraft.body);
         if (savedDraft?.subject && savedDraft.body) {
             draft = { subject: savedDraft.subject, body: savedDraft.body };
         } else if (precomputedDraft?.subject && precomputedDraft?.body) {
@@ -113,10 +127,14 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
             draft = { subject: precomputedDraft.subject, body: precomputedDraft.body };
         } else {
             logWorker(leadId, "GENERATING_AI_EMAIL", { campaignId, teamId });
+            const knowledge = await new KnowledgeOrchestrator().getCampaignContext(campaignId, leadId);
+            signals = knowledge;
             draft = await generateWithRetry(() => aiService.generateEmailDraft(
                 lead,
                 campaign.icp?.criteria ?? null,
-                campaign.teamId || undefined
+                campaign.teamId || undefined,
+                knowledge,
+                goal
             ));
         }
         if (!draft) {
@@ -125,15 +143,15 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         }
         emailContent = draft;
         const batchDraft = Boolean(precomputedDraft?.subject && precomputedDraft?.body);
-        // Live drafts only: a batch draft was written ahead of time and is sent as it was written.
-        if (savedDraft?.subject && savedDraft.body) {
-            copyProvenance = savedDraft.copyProvenance;
-        } else if (legacyCriticEnabled() && !batchDraft) {
-            const review = await reviewLegacyDraft(lead, campaign.icp?.criteria ?? null, draft, resolvedTeamId || "");
+        copyProvenance = isSaved ? savedDraft?.copyProvenance : legacyProvenance(batchDraft);
+        // With the team's message checks on, the critic reads every draft nobody read yet. Otherwise live drafts only: a
+        // batch draft was written ahead of time and is sent as it was written.
+        const checksOn = await messageChecksOn(resolvedTeamId || "");
+        const read = copyProvenance?.critique === "passed" || copyProvenance?.critique === "corrected";
+        if (checksOn ? !read : legacyCriticEnabled() && !batchDraft && !isSaved) {
+            const review = await reviewLegacyDraft(lead, campaign.icp?.criteria ?? null, draft, resolvedTeamId || "", checksOn, signals, goal);
             emailContent = review.draft;
-            copyProvenance = legacyProvenance(false, review);
-        } else {
-            copyProvenance = legacyProvenance(batchDraft);
+            copyProvenance = legacyProvenance(batchDraft, review);
         }
 
         const gate = await gateAiMessage({
@@ -146,12 +164,21 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
             body: emailContent.body,
             requesterHint: campaign.ownerId,
             copyProvenance,
+            check: {
+                name: lead.fullName,
+                prospect: { ...leadFacts(lead), buyer_signals: signals, brief: goal },
+                given: { lead, icp: campaign.icp?.criteria, signals, goal },
+            },
         });
         if (!gate.send) {
             logger.info(`[Worker] Email to lead ${leadId} held: ${gate.held}`, { leadId, campaignId });
             return { leadId, campaignId, sent: false, held: gate.held };
         }
+        copyProvenance = gate.copyProvenance ?? copyProvenance;
     }
+
+    // An approved message is already claimed for one send.
+    if (!approvedMessageId && jobId && claimVersion !== undefined) await JobQueue.markSendStarted({ jobId, version: claimVersion });
 
     // Send email via Email Service
     try {
@@ -193,15 +220,14 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
             deferredSendingReason: result.error,
             // The day's quota is used up, so checking again in half an hour cannot help.
             ...(result.error === "GROWTH_CAP" && plan.kind === "wait" ? { deferUntil: plan.until } : {}),
-            deferPayload: { ...payload, savedDraft: { ...emailContent, copyProvenance } },
+            deferPayload: { ...payload, savedDraft: { ...emailContent, copyProvenance, signals } },
         };
     }
     if (result?.error === "ACCOUNT_REPLY_COOLDOWN" && result.retryAt) {
         if (approvedMessageId && resolvedTeamId) {
             await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Another contact at this account replied recently. Review after the account cooldown.", ...resendOpts(result));
         } else if (resolvedTeamId) {
-            const { JobQueue } = await import("@/lib/queue");
-            await JobQueue.enqueue("email_sending", { ...payload, savedDraft: { ...emailContent, copyProvenance } }, { teamId: resolvedTeamId, processAt: result.retryAt,
+            await JobQueue.enqueue("email_sending", { ...payload, savedDraft: { ...emailContent, copyProvenance, signals } }, { teamId: resolvedTeamId, processAt: result.retryAt,
                 idempotencyKey: `email_sending_account_hold_${leadId}_${campaignId}_${result.retryAt.getTime()}` });
         }
         return { leadId, campaignId, sent: false, held: "account_reply_cooldown", retryAt: result.retryAt };
@@ -221,7 +247,7 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         }
         const plan = planRefusedSend(result.error);
         if (plan.kind === "wait") {
-            return { deferredSendingReason: "SEND_WAIT", deferUntil: plan.until, deferPayload: { ...payload, savedDraft: { ...emailContent, copyProvenance } } };
+            return { deferredSendingReason: "SEND_WAIT", deferUntil: plan.until, deferPayload: { ...payload, savedDraft: { ...emailContent, copyProvenance, signals } } };
         }
         if (plan.kind === "skip") return { leadId, campaignId, sent: false, skipped: result.error };
         await flagNeedsAttention({ teamId: resolvedTeamId, leadId, channel: "EMAIL", reason: `The email was not confirmed as sent (${result.error}). Check before sending it again.`, requesterHint: campaign.ownerId, job: { jobType: "email_sending", jobPayload: payload } });

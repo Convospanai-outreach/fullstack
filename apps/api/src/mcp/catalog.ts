@@ -70,7 +70,7 @@ export const MCP_OPERATIONS: McpOperation[] = [
       outcome: z.enum(['WON','LOST','NOT_RELEVANT']).optional(), nextFollowUpAt: date.optional(),
     }).strict(), 'api', ({ id: _id, ...body }) => body),
   read('get_pipeline_stats', 'Read the connected workspace pipeline value.', '/pipeline/stats'),
-  write('move_lead_stage', 'Advance a lead to a supported pipeline stage. Stage moves are forward-only and must reflect actual progress.', 'PATCH', a => `/pipeline/leads/${a.leadId}`,
+  write('move_lead_stage', 'Advance a lead to a supported pipeline stage. Stage moves are forward-only, except that a lost lead can be reopened as HOT, and must reflect actual progress.', 'PATCH', a => `/pipeline/leads/${a.leadId}`,
     z.object({ leadId: id, status: z.enum(['COLD','WARM','HOT','COORDINATING','MEETING_CONFIRMED','COMPLETED']), dealValue: z.number().nonnegative().optional() }).strict(), 'api', ({ leadId: _id, ...body }) => body),
   read('list_tasks', 'List follow-up tasks, optionally for a lead.', '/pipeline/tasks', z.object({ leadId: id.optional() }).strict()),
   write('create_task', 'Create a follow-up task assigned to the connected user.', 'POST', '/pipeline/tasks', z.object({

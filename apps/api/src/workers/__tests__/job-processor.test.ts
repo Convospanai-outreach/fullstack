@@ -13,6 +13,9 @@ import { crmService } from "@/modules/crm-integration/service/crmService";
 import { webhookService } from "@/modules/webhooks/service/webhookService";
 import { EventStore } from "@/modules/learning/EventStore";
 import { sendWarmupSeedReply } from "@/modules/email-campaigner/service/warmupSeedService";
+import { handleEmailSend } from "../handlers/email-worker";
+import { handleSequenceAction } from "../handlers/sequenceHandlers";
+import { leadGate } from "@/modules/lead-check/leadGate";
 
 vi.mock("@/lib/db", () => ({
     prisma: {
@@ -47,6 +50,12 @@ vi.mock("../handlers/gmail-history-sync-worker", () => ({
 vi.mock("../handlers/campaign-worker", () => ({
     executeCampaign: vi.fn(),
 }));
+
+vi.mock("../handlers/email-worker", () => ({ handleEmailSend: vi.fn() }));
+
+vi.mock("../handlers/sequenceHandlers", () => ({ handleSequenceAction: vi.fn() }));
+
+vi.mock("@/modules/lead-check/leadGate", () => ({ leadGate: vi.fn(), LEAD_CHECK_HOLD: "LEAD_CHECK" }));
 
 vi.mock("@/lib/workflowService", () => ({
     WorkflowService: {
@@ -179,6 +188,60 @@ describe("job-processor", () => {
         expect(result).toEqual({ deferred: true, reason: "SEND_WAIT" });
         expect(JobQueue.defer).toHaveBeenCalledWith("job-wait", 1, { processAt: deferUntil, reason: "SEND_WAIT", payload: deferPayload });
         expect(JobQueue.complete).not.toHaveBeenCalled();
+    });
+
+    describe("the lead gate for a first message", () => {
+        const run = (type: string, payload: Record<string, unknown>) => {
+            (prisma.job.findFirst as Mock).mockResolvedValueOnce({ id: "job-1", status: "running", version: 1, type, payload });
+            return worker.performJob({ jobId: "job-1", version: 1 });
+        };
+        const retryAt = new Date("2026-12-23T10:00:00Z");
+        const handlers = { email_sending: handleEmailSend as Mock, SEQUENCE_ACTION: handleSequenceAction as Mock };
+
+        it.each(["email_sending", "SEQUENCE_ACTION"] as const)("puts a %s job back, unchanged and before any work, while its lead is not Pass", async (type) => {
+            (leadGate as Mock).mockResolvedValueOnce({ go: false, reason: "LEAD_CHECK_HELD", retryAt });
+            await expect(run(type, { leadId: "lead-1" })).resolves.toEqual({ deferred: true, reason: "LEAD_CHECK" });
+            expect(leadGate).toHaveBeenCalledExactlyOnceWith({ leadId: "lead-1" });
+            expect(JobQueue.defer).toHaveBeenCalledExactlyOnceWith("job-1", 1, { processAt: retryAt, reason: "LEAD_CHECK" });
+            expect(handlers[type]).not.toHaveBeenCalled();
+            expect(JobQueue.complete).not.toHaveBeenCalled();
+        });
+
+        it.each(["email_sending", "SEQUENCE_ACTION"] as const)("runs a %s job when the gate lets the lead go", async (type) => {
+            (leadGate as Mock).mockResolvedValueOnce({ go: true });
+            await run(type, { leadId: "lead-1" });
+            expect(handlers[type]).toHaveBeenCalledOnce();
+            expect(JobQueue.defer).not.toHaveBeenCalled();
+        });
+
+        it("does not ask about a message a person approved, a job without a lead, or another kind of job", async () => {
+            await run("email_sending", { leadId: "lead-1", approvedMessageId: "message-1" });
+            await run("SEQUENCE_ACTION", { leadId: "lead-1", approvedMessageId: "message-1" });
+            await run("email_sending", { to: "someone@example.com" });
+            await run("lead_rescore", { leadId: "lead-1" });
+            expect(leadGate).not.toHaveBeenCalled();
+            expect(handleEmailSend).toHaveBeenCalledTimes(2);
+        });
+
+        it("does not hold an email whose send was interrupted, because it only tells a person", async () => {
+            (leadGate as Mock).mockResolvedValue({ go: false, reason: "LEAD_CHECK_HELD", retryAt });
+            const sendStartedAt = "2026-12-23T09:00:00.000Z";
+            await run("email_sending", { leadId: "lead-1", sendStartedAt });
+            await run("SEQUENCE_ACTION", { leadId: "lead-1", action: "EMAIL", sendStartedAt });
+            expect(handleEmailSend).toHaveBeenCalledOnce();
+            expect(handleSequenceAction).toHaveBeenCalledOnce();
+            // Only emails carry the note, so on anything else it must not open the gate.
+            await run("SEQUENCE_ACTION", { leadId: "lead-1", action: "MESSAGE", sendStartedAt });
+            expect(handleSequenceAction).toHaveBeenCalledOnce();
+            (leadGate as Mock).mockReset();
+        });
+
+        it("sends nothing and retries the job when the gate cannot read the database", async () => {
+            (leadGate as Mock).mockRejectedValueOnce(new Error("connection lost"));
+            await expect(run("email_sending", { leadId: "lead-1" })).rejects.toThrow("connection lost");
+            expect(JobQueue.fail).toHaveBeenCalledWith("job-1", 1, "connection lost", true);
+            expect(handleEmailSend).not.toHaveBeenCalled();
+        });
     });
 
     it("fails a NonRetryableJobError without a retry", async () => {

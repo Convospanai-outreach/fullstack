@@ -89,7 +89,7 @@ describe("LeadService.upsert - an existing lead keeps its do-not-contact status"
 
         await LeadService.upsert("team-1", "user-1", { email: "a@b.com", pipelineState: sent });
 
-        expect(written().pipelineState).toBe(sent);
+        expect(written()).toMatchObject({ pipelineState: sent, leadActivities: { create: { type: "STAGE_CHANGED", createdBy: "user-1", metadata: { from: saved, to: sent, cause: "PERSON" } } } });
         expect(mockDb.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-old", status: "NEW", pipelineState: saved });
     });
 
@@ -105,6 +105,7 @@ describe("LeadService.upsert - an existing lead keeps its do-not-contact status"
         await LeadService.upsert("team-1", "user-1", { email: "a@b.com", pipelineState: sent });
 
         expect(written()).not.toHaveProperty("pipelineState");
+        expect(written()).not.toHaveProperty("leadActivities");
     });
 
     it("keeps status and value that are not supplied", async () => {
@@ -113,5 +114,30 @@ describe("LeadService.upsert - an existing lead keeps its do-not-contact status"
         await LeadService.upsert("team-1", "user-1", { email: "a@b.com" });
 
         expect(written()).toMatchObject({ status: "REPLIED", value: 5000 });
+    });
+});
+
+describe("LeadService.upsert - the stage a new lead starts in", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockDb.lead.findFirst.mockResolvedValue(null);
+        mockDb.lead.create.mockResolvedValue({ id: "lead-1", email: "a@b.com" });
+    });
+    const created = () => mockDb.lead.create.mock.calls[0]![0].data;
+
+    it.each([undefined, "COLD"])("starts COLD without a log entry when the caller sends %s", async (pipelineState) => {
+        await LeadService.upsert("team-1", "user-1", { email: "a@b.com", pipelineState });
+
+        expect(created().pipelineState).toBe("COLD");
+        expect(created()).not.toHaveProperty("leadActivities");
+    });
+
+    it("logs who added a lead as HOT", async () => {
+        await LeadService.upsert("team-1", "user-1", { email: "a@b.com", pipelineState: "HOT" });
+
+        expect(created()).toMatchObject({
+            pipelineState: "HOT", hotAt: expect.any(Date),
+            leadActivities: { create: { title: "Cold to Hot: set when the lead was added", createdBy: "user-1", metadata: { cause: "PERSON" } } },
+        });
     });
 });

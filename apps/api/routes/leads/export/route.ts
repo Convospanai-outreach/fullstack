@@ -7,13 +7,16 @@ import { internalErrorMessage } from "@/lib/internalError";
 
 const EXPORT_BATCH_SIZE = 1000;
 
-export async function GET() {
+export async function GET(req: Request) {
     try {
         const { teamId, userId } = await getCurrentContext();
         if (!teamId || !userId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
         await authorizeRole(userId, teamId, TeamRole.MEMBER);
+
+        // No `ids` means every lead. An empty `ids` is an empty selection, never "everything".
+        const ids = new URL(req.url).searchParams.get("ids")?.split(",").filter(Boolean);
 
         const clean = (text: string | null) => text ? `"${neutralizeCsvFormula(text).replace(/"/g, '""')}"` : "";
 
@@ -24,7 +27,7 @@ export async function GET() {
             let cursorId: string | undefined;
             for (;;) {
                 const batch = await prisma.lead.findMany({
-                    where: { teamId },
+                    where: { teamId, ...(ids ? { id: { in: ids } } : {}) },
                     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
                     take: EXPORT_BATCH_SIZE,
                     ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),

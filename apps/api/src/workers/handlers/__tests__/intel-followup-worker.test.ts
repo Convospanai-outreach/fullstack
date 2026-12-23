@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/db", () => ({
     prisma: {
-        lead: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+        lead: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+        organizationPolicy: { findUnique: vi.fn() },
         teamMember: { findFirst: vi.fn() },
     },
 }));
@@ -24,27 +25,43 @@ const run = (strengthPercent: number) =>
     } as never);
 
 describe("handleIntelFollowupRefresh", () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        vi.mocked(prisma.lead.findFirst).mockResolvedValue({ id: "lead-1", teamId: "team-a", pipelineState: "MEETING_CONFIRMED", hotAt: null, enrichedData: {} } as never);
-    });
-
-    it("lifts only a COLD or WARM lead to HOT, apart from saving the automation result", async () => {
-        await run(90);
-
-        expect(prisma.lead.updateMany).toHaveBeenCalledExactlyOnceWith({
-            where: { id: "lead-1", pipelineState: { in: ["COLD", "WARM"] } },
-            data: { pipelineState: "HOT", pipelineStateChangedAt: expect.any(Date), hotAt: expect.any(Date) },
-        });
-        const { data } = vi.mocked(prisma.lead.update).mock.calls[0]![0];
+    const savedIn = (pipelineState: string) =>
+        vi.mocked(prisma.lead.findFirst).mockResolvedValue({ id: "lead-1", teamId: "team-a", pipelineState, hotAt: null, enrichedData: {} } as never);
+    const writes = () => vi.mocked(prisma.lead.update).mock.calls.map(([call]) => call);
+    const automationSaved = (data: object) => {
         expect(Object.keys(data)).toEqual(["enrichedData"]);
         expect(data).toHaveProperty("enrichedData.netjana.automation.status", "completed");
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(prisma.organizationPolicy.findUnique).mockResolvedValue(null);
     });
 
-    it("does not touch the stage when the signal is not hot", async () => {
-        await run(50);
+    it("lifts a COLD or WARM lead to HOT, apart from saving the automation result", async () => {
+        savedIn("WARM");
 
-        expect(prisma.lead.updateMany).not.toHaveBeenCalled();
-        expect(Object.keys(vi.mocked(prisma.lead.update).mock.calls[0]![0].data)).toEqual(["enrichedData"]);
+        await run(90);
+
+        const [move, automation] = writes();
+        expect(move).toMatchObject({
+            where: { id: "lead-1", teamId: "team-a", pipelineState: "WARM" },
+            data: { pipelineState: "HOT", hotAt: expect.any(Date), leadActivities: { create: { metadata: { cause: "SIGNAL" } } } },
+        });
+        automationSaved(automation!.data);
+    });
+
+    it.each([
+        ["the lead already has a meeting", "MEETING_CONFIRMED", 90, false],
+        ["the signal is not hot", "WARM", 50, false],
+        ["the team uses the stage rules, where the signal counts as points", "WARM", 90, true],
+    ])("does not touch the stage when %s", async (_why, pipelineState, strengthPercent, usesStageRules) => {
+        savedIn(pipelineState);
+        vi.mocked(prisma.organizationPolicy.findUnique).mockResolvedValue({ usesStageRules } as never);
+
+        await run(strengthPercent);
+
+        expect(writes()).toHaveLength(1);
+        automationSaved(writes()[0]!.data);
     });
 });

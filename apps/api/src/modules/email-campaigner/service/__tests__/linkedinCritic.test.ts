@@ -50,7 +50,27 @@ describe("reviewLinkedinDraft with the Jev screen", () => {
         mockScreen.mockResolvedValueOnce(true);
         expect(await reviewLinkedinDraft("connect", context, text, "team")).toEqual({ text, critique: "screened" });
         expect(mockAskAI).not.toHaveBeenCalled();
-        expect(mockScreen).toHaveBeenCalledWith({ profile: context }, { body: text }, "team");
+        expect(mockScreen).toHaveBeenCalledWith({ profile: context }, { body: text }, "team", undefined);
+    });
+
+    it("passes the lead's name to the screen and the critic, so it can be masked", async () => {
+        mockScreen.mockResolvedValueOnce(false);
+        mockAskAI.mockResolvedValue(JSON.stringify({ status: "PASS", critique: "ok" }));
+        await reviewLinkedinDraft("connect", context, text, "team", false, "Asha Rao");
+        expect(mockScreen.mock.calls[0]![3]).toBe("Asha Rao");
+        expect(mockAskAI.mock.calls[0]![2]).toMatchObject({ piiNames: ["Asha Rao"] });
+    });
+
+    it("runs the critic anyway when it must read every message, and asks again when an answer cannot be used", async () => {
+        mockScreen.mockResolvedValue(true);
+        mockAskAI.mockResolvedValueOnce("not json");
+        verdict({ status: "PASS", critique: "ok" });
+        expect(await reviewLinkedinDraft("connect", context, text, "team", true)).toEqual({ text, critique: "passed" });
+        expect(mockScreen).not.toHaveBeenCalled();
+
+        mockAskAI.mockReset().mockRejectedValue(new Error("down"));
+        expect(await reviewLinkedinDraft("connect", context, text, "team", true)).toEqual({ text, critique: "unreviewed" });
+        expect(mockAskAI).toHaveBeenCalledTimes(2);
     });
 
     it("runs the critic when the screen is not sure", async () => {

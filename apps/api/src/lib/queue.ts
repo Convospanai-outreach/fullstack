@@ -311,12 +311,25 @@ export class JobQueue {
     }
 
     /**
+     * Notes on the job that its email is about to go out. An attempt that finds the note must not send: the earlier
+     * one ended without saying whether the email left. Throws when this worker no longer owns the job.
+     * The note is in the payload, so a deferral that stores a new payload (nothing was sent) removes it. It is merged in
+     * SQL because deleting the lead takes text out of the payload meanwhile.
+     */
+    static async markSendStarted(claim: JobClaim) {
+        const marked = await prisma.$executeRaw`
+            UPDATE "Job" SET "payload" = "payload" || jsonb_build_object('sendStartedAt', ${new Date().toISOString()}::text)
+            WHERE "id" = ${claim.jobId} AND "status" = ${JOB_STATUS.RUNNING} AND "version" = ${claim.version}`;
+        if (marked !== 1) throw new JobClaimLostError(claim.jobId);
+    }
+
+    /**
      * Requeue a currently running job without consuming its claim attempt.
      */
     static async defer(
         jobId: string,
         claimVersion: number,
-        options: { processAt: Date; reason: "MAILBOX_LEASE_CONTENDED" | "MAILBOX_REPUTATION_HOLD" | "TEAM_SENDING_HOLD" | "GROWTH_CAP" | "REPLY_SUBSEQUENCE_HELD" | "POSTAL_ADDRESS_NOT_SET" | "SEND_WAIT"; payload?: JobPayload }
+        options: { processAt: Date; reason: "MAILBOX_LEASE_CONTENDED" | "MAILBOX_REPUTATION_HOLD" | "TEAM_SENDING_HOLD" | "GROWTH_CAP" | "REPLY_SUBSEQUENCE_HELD" | "POSTAL_ADDRESS_NOT_SET" | "SEND_WAIT" | "LEAD_CHECK"; payload?: JobPayload }
     ) {
         const deferred = await prisma.job.updateMany({
             where: {

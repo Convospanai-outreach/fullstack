@@ -38,11 +38,11 @@ describe("PATCH /pipeline/leads/[leadId]", () => {
 
     // A rejected move is the caller's problem, not a server failure; MCP agents rely on the 4xx to tell them so.
     it("answers a backwards move with 409 and its reason", async () => {
-        mockMoveLead.mockRejectedValue(new MockPipelineRequestError("Cannot move lead from WARM to WARM — pipeline moves are forward-only", 409));
+        mockMoveLead.mockRejectedValue(new MockPipelineRequestError("This lead is already in Warm. You can move it to: Hot.", 409));
         const res = await PATCH(patchRequest({ status: "WARM" }), ctx);
 
         expect(res.status).toBe(409);
-        expect((await res.json()).error).toMatch(/forward-only/);
+        expect((await res.json()).error).toBe("This lead is already in Warm. You can move it to: Hot.");
     });
 
     it("answers an unknown lead with 404", async () => {
@@ -54,7 +54,7 @@ describe("PATCH /pipeline/leads/[leadId]", () => {
         const res = await PATCH(patchRequest({ status: "HOT" }), ctx);
 
         expect(res.status).toBe(200);
-        expect(mockMoveLead).toHaveBeenCalledWith("team-1", "lead-1", "HOT", undefined);
+        expect(mockMoveLead).toHaveBeenCalledWith("team-1", "lead-1", "HOT", undefined, "user-1");
     });
 
     it("400s an unknown stage without calling moveLead", async () => {

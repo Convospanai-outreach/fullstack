@@ -4,7 +4,7 @@ const { mockPrisma, mockVerifySvixSignature, mockDecryptCredential, mockAdvanceL
     mockPrisma: {
         email: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
         connectedMailbox: { findUnique: vi.fn() },
-        emailEvent: { create: vi.fn(), findUnique: vi.fn() },
+        emailEvent: { create: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn() },
         message: { create: vi.fn() },
         suppressionEntry: { upsert: vi.fn() },
         lead: { update: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
@@ -174,6 +174,43 @@ describe("POST /webhooks/resend - email.clicked re-scores the lead", () => {
         await POST(request({ type: "email.clicked", data: { email_id: "provider-1" } }));
 
         expect(mockScoreAndPersist).not.toHaveBeenCalled();
+    });
+
+    it("records when the click happened, not when the webhook arrived", async () => {
+        mockPrisma.email.updateMany.mockResolvedValue({ count: 1 });
+        const at = new Date("2026-12-22T09:00:03.000Z");
+
+        await POST(request({ type: "email.clicked", created_at: "2026-12-22T09:05:00.000Z", data: { email_id: "provider-1", click: { timestamp: at.toISOString() } } }));
+
+        expect(mockPrisma.email.updateMany).toHaveBeenCalledWith({ where: { id: "email-1", clickedAt: null }, data: { clickedAt: at } });
+        expect(mockPrisma.emailEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ type: "CLICKED", createdAt: at }) });
+    });
+
+    describe("after a click that came 3 seconds after sending", () => {
+        const sentAt = new Date("2026-12-22T09:00:00.000Z");
+        const scannedAt = new Date("2026-12-22T09:00:03.000Z");
+        const click = (at: string) => POST(request({ type: "email.clicked", data: { email_id: "provider-1", click: { timestamp: at } } }));
+
+        beforeEach(() => {
+            // Written as a draft an hour before it was sent.
+            mockPrisma.email.findFirst.mockResolvedValue({ id: "email-1", leadId: "lead-1", campaignId: "campaign-1", mailboxId: "mailbox-1", createdAt: new Date("2026-12-22T08:00:00.000Z"), clickedAt: scannedAt });
+            mockPrisma.emailEvent.findFirst.mockResolvedValue({ createdAt: sentAt });
+            mockPrisma.email.updateMany.mockImplementation(async ({ where }: any) => ({ count: where.clickedAt ? 1 : 0 }));
+        });
+
+        it("keeps a person's later click and re-scores the lead", async () => {
+            await click("2026-12-22T09:30:00.000Z");
+
+            expect(mockPrisma.email.updateMany).toHaveBeenLastCalledWith({ where: { id: "email-1", clickedAt: scannedAt }, data: { clickedAt: new Date("2026-12-22T09:30:00.000Z") } });
+            expect(mockScoreAndPersist).toHaveBeenCalledWith("lead-1");
+        });
+
+        it("ignores the same click delivered again", async () => {
+            await click(scannedAt.toISOString());
+
+            expect(mockPrisma.email.updateMany).toHaveBeenCalledOnce();
+            expect(mockScoreAndPersist).not.toHaveBeenCalled();
+        });
     });
 
     it("does not fail the webhook when scoring throws", async () => {

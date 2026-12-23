@@ -19,6 +19,7 @@ import {
     User
 } from "lucide-react";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { StageBadge } from "@/components/leads/StageBadge";
 
 interface QueueItem {
     id: string; // queue id
@@ -236,19 +237,13 @@ export default function CallerPage() {
                                 </div>
                                 <div className="w-full bg-muted rounded-full h-2">
                                     <div
-                                        className={`h-2 rounded-full transition-all ${
-                                            (activeLead.lead.intentScore || 0) >= 0.7 ? 'bg-destructive' :
-                                            (activeLead.lead.intentScore || 0) >= 0.4 ? 'bg-warning' : 'bg-primary'
-                                        }`}
+                                        className="h-2 rounded-full transition-all bg-primary"
                                         style={{ width: `${Math.round((activeLead.lead.intentScore || 0) * 100)}%` }}
                                     />
                                 </div>
                                 <div className="flex justify-between text-[11px] text-muted-foreground">
-                                    <span>Calculated Tier</span>
-                                    <span className="font-semibold text-foreground">
-                                        {(activeLead.lead.intentScore || 0) >= 0.7 ? 'HOT 🔥' :
-                                         (activeLead.lead.intentScore || 0) >= 0.4 ? 'WARM ⚡' : 'COLD ❄️'}
-                                    </span>
+                                    <span>Stage</span>
+                                    <StageBadge stage={activeLead.lead.pipelineState} />
                                 </div>
                             </div>
 

@@ -6,6 +6,8 @@ import {
     shouldQueueNetjanaFollowup,
     type NormalizedNetjanaSignal,
 } from "@/modules/intel/service/netjanaIntelService";
+import { usesStageRules } from "@/modules/lead-stage/leadStage";
+import { stagePatch } from "../../../../../../packages/db/leadStage";
 
 export async function POST(req: NextRequest) {
     const { userId, teamId } = await getCurrentContext();
@@ -54,6 +56,9 @@ export async function POST(req: NextRequest) {
     const intentScore = typeof metadata.intentScore === "number" ? metadata.intentScore : 0;
     const isHotSignal = shouldQueueNetjanaFollowup(normalizedSignal);
     const now = new Date();
+    // With the stage rules on, the lead starts Cold and the signal counts as points.
+    const rulesOn = await usesStageRules(teamId);
+    const move = isHotSignal && !rulesOn ? stagePatch({}, "HOT", { cause: "SIGNAL", why: "strong buying signal about the company" }, now) : null;
 
     const lead = await prisma.lead.create({
         data: {
@@ -61,11 +66,10 @@ export async function POST(req: NextRequest) {
             company: companyName,
             source: "netjana-intel",
             status: "NEW",
-            intentScore: Math.max(0, Math.min(1, intentScore / 100)),
-            lastScoredAt: now,
-            pipelineState: isHotSignal ? "HOT" : "COLD",
+            ...(rulesOn ? { intentScore: 0 } : { intentScore: Math.max(0, Math.min(1, intentScore / 100)), lastScoredAt: now }),
+            pipelineState: "COLD",
             pipelineStateChangedAt: now,
-            hotAt: isHotSignal ? now : null,
+            ...move,
             marketContext: {
                 netjana: {
                     companyName: metadata.companyName ?? null,

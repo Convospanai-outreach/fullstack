@@ -3,7 +3,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { hasSendingChannel, NO_SENDING_CHANNEL_BODY } from "@/lib/campaigns/sendingChannel";
 import { checkCampaignStartApproval } from "@/lib/governance/campaignStartApproval";
-import { handleCampaignExecution } from "@/workers/handlers/campaign-execution-worker";
+import { JobQueue } from "@/lib/queue";
 import { internalErrorMessage } from "@/lib/internalError";
 
 export async function POST(
@@ -41,22 +41,17 @@ export async function POST(
             return NextResponse.json(gate.body, { status: gate.status });
         }
 
+        await JobQueue.enqueue("campaign_execution", { campaignId, teamId, userId }, { teamId, priority: 1 });
+        // Queued means started. The worker marks the campaign active too, so a status not saved here is no failed start.
         await prisma.campaign.update({
             where: { id: campaignId },
             data: { status: "active" },
-        });
-
-        const result = await handleCampaignExecution({
-            campaignId,
-            teamId,
-            userId,
-        });
+        }).catch((error) => console.error("Campaign status not saved after its start was queued:", campaignId, error));
 
         return NextResponse.json({
             success: true,
             status: "active",
             campaignId,
-            enqueued: result.enqueued,
         });
     } catch (error: any) {
         console.error("POST /api/campaigns/[id]/run error:", error);

@@ -91,6 +91,20 @@ describe("PATCH /api/campaigns/[id]", () => {
         expect(CampaignService.startCampaign).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
     });
 
+    it("does not start a campaign whose audience names no job title while the lead check is on", async () => {
+        (prisma.organizationPolicy.findUnique as any).mockResolvedValue({ requiresLeadCheck: true });
+        (prisma.campaign.findFirst as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", leadList: [], icp: { criteria: { industries: ["SaaS"] } } });
+
+        const response = await PATCH(patchRequest({ action: "start" }), { params: Promise.resolve({ id: "campaign-1" }) });
+
+        expect(response.status).toBe(409);
+        await expect(response.json()).resolves.toEqual({
+            error: "This audience names no job title. Add one in the ICP Builder, then start again.",
+            code: "AUDIENCE_NOT_READY",
+        });
+        expect(CampaignService.startCampaign).not.toHaveBeenCalled();
+    });
+
     it("does not change the draft mode when the start is refused", async () => {
         (prisma.campaign.findFirst as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", status: "draft", leadList: [] });
         (prisma.organizationPolicy.findUnique as any).mockResolvedValue({ requiresApprovalForCampaign: true });
