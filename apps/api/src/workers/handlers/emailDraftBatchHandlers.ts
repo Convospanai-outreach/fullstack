@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { JOB_STATUS, JobPayload, JobQueue } from "@/lib/queue";
+import { JOB_STATUS, JobPayload, JobQueue, type JobType } from "@/lib/queue";
 import { logger } from "@/lib/logger";
 import { submitBatch, pollBatch } from "@/lib/ai/batchDraftService";
 import { queueBatchSubmit } from "./batchSubmitJob";
@@ -11,14 +11,17 @@ const MAX_POLL_ATTEMPTS = 28;
 /** One email per lead and campaign: a retry of the submit can find a lead Pass that got its own job the first time. */
 const sendKey = (campaignId: string, leadId: string) => `batch_email_${campaignId}_${leadId}`;
 
-const OPEN_JOB = { in: [JOB_STATUS.QUEUED, JOB_STATUS.PENDING, JOB_STATUS.RUNNING, JOB_STATUS.PROCESSING] };
+/** Jobs of this type that wait or run, for one campaign or batch. */
+const openJobs = (teamId: string, type: JobType, key: "campaignId" | "batchId", id: string) =>
+    prisma.job.count({
+        where: { teamId, type, payload: { path: [key], equals: id }, status: { in: [JOB_STATUS.QUEUED, JOB_STATUS.PENDING, JOB_STATUS.RUNNING, JOB_STATUS.PROCESSING] } },
+    });
 
 /** True while a look-up of the campaign can still end, or another submit of it runs. A look-up that failed for good is not waited for. */
 async function mustWait(campaignId: string, teamId: string) {
-    const ofCampaign = { teamId, payload: { path: ["campaignId"], equals: campaignId } };
     const [lookUps, submits] = await Promise.all([
-        prisma.job.count({ where: { ...ofCampaign, type: "lead_enrichment", status: OPEN_JOB } }),
-        prisma.job.count({ where: { ...ofCampaign, type: "EMAIL_DRAFT_BATCH_SUBMIT", status: JOB_STATUS.RUNNING } }),
+        openJobs(teamId, "lead_enrichment", "campaignId", campaignId),
+        prisma.job.count({ where: { teamId, type: "EMAIL_DRAFT_BATCH_SUBMIT", payload: { path: ["campaignId"], equals: campaignId }, status: JOB_STATUS.RUNNING } }),
     ]);
     // This job is one of the running submits.
     return lookUps > 0 || submits > 1;
@@ -45,8 +48,7 @@ export async function handleEmailDraftBatchSubmit(payload: JobPayload) {
     // Every paid batch without a reader, not only the new one: a submit or a poll that failed for good leaves one behind.
     const unread = await prisma.aiDraftBatch.findMany({ where: { campaignId, status: { not: "completed" } }, select: { id: true } });
     for (const batch of unread) {
-        const readers = await prisma.job.count({ where: { teamId, type: "EMAIL_DRAFT_BATCH_POLL", status: OPEN_JOB, payload: { path: ["batchId"], equals: batch.id } } });
-        if (readers > 0) continue;
+        if ((await openJobs(teamId, "EMAIL_DRAFT_BATCH_POLL", "batchId", batch.id)) > 0) continue;
         await JobQueue.enqueue(
             "EMAIL_DRAFT_BATCH_POLL",
             { campaignId, teamId, batchId: batch.id },
