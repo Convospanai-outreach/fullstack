@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { WON_WHERE } from "@/modules/analytics/service/analyticsService";
 
 export async function GET(req: Request) {
     const { teamId } = await getCurrentContext();
@@ -58,16 +59,15 @@ export async function GET(req: Request) {
             }),
             prisma.lead.count({ where: { teamId } }),
             prisma.lead.count({ where: { teamId, status: { in: ['INTERESTED', 'MEETING_BOOKED', 'NEGOTIATION'] } } }),
-            prisma.lead.count({ where: { teamId, status: 'CLOSED_WON' } }),
-            prisma.lead.aggregate({ where: { teamId, status: 'CLOSED_WON' }, _sum: { value: true } }),
+            prisma.lead.count({ where: { teamId, ...WON_WHERE } }),
+            prisma.lead.aggregate({ where: { teamId, ...WON_WHERE }, _sum: { value: true } }),
             prisma.lLMUsageLog.aggregate({ where: { teamId }, _sum: { cost: true } }),
             prisma.lead.findMany({
                 where: {
                     teamId,
-                    status: 'CLOSED_WON',
-                    OR: [
-                        { wonAt: { gte: historyCutoff } },
-                        { wonAt: null, updatedAt: { gte: historyCutoff } },
+                    AND: [
+                        WON_WHERE,
+                        { OR: [{ wonAt: { gte: historyCutoff } }, { wonAt: null, updatedAt: { gte: historyCutoff } }] },
                     ],
                 },
                 select: { value: true, wonAt: true, updatedAt: true },
@@ -108,7 +108,7 @@ export async function GET(req: Request) {
         });
 
         // 3. Pipeline History (months window built above). historyLeads is already
-        // filtered to CLOSED_WON in the window, so the reduce only buckets by date.
+        // filtered to won leads in the window, so the reduce only buckets by date.
         const pipelineHistory = months.map((m) => {
             const revenueForMonth = historyLeads.reduce((acc, l) => {
                 const wonAt = l.wonAt || l.updatedAt;

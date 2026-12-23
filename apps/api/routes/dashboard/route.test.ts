@@ -18,6 +18,7 @@ vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 
 import { GET } from "./route";
+import { WON_WHERE } from "@/modules/analytics/service/analyticsService";
 
 describe("dashboard route - revenue series query bound (I-04)", () => {
     beforeEach(() => {
@@ -34,16 +35,17 @@ describe("dashboard route - revenue series query bound (I-04)", () => {
         await GET();
 
         const where = mockPrisma.lead.findMany.mock.calls[0][0].where;
-        expect(where).toMatchObject({ teamId: "team-1", status: "CLOSED_WON" });
-        expect(Array.isArray(where.OR)).toBe(true);
+        expect(where.teamId).toBe("team-1");
+        expect(where.AND[0]).toEqual(WON_WHERE);
+        const window = where.AND[1].OR;
 
         // The cutoff must be at least 30 days back so it never clips the window.
-        const cutoff: Date = where.OR[0].wonAt.gte;
+        const cutoff: Date = window[0].wonAt.gte;
         const daysBack = (Date.now() - cutoff.getTime()) / (24 * 60 * 60 * 1000);
         expect(daysBack).toBeGreaterThanOrEqual(30);
         // Fallback branch covers leads with no wonAt.
-        expect(where.OR[1]).toMatchObject({ wonAt: null });
-        expect(where.OR[1].updatedAt.gte).toBeInstanceOf(Date);
+        expect(window[1]).toMatchObject({ wonAt: null });
+        expect(window[1].updatedAt.gte).toBeInstanceOf(Date);
     });
 
     it("still sums a won lead's value into its day bucket (behavior preserved)", async () => {
