@@ -50,6 +50,9 @@ Do not run destructive migration commands against production. Use `prisma migrat
 | `SMTP_FROM_EMAIL` | D | Required only for SMTP send. |
 | `GOOGLE_CLIENT_ID` | D | Required only for Google Workspace OAuth. |
 | `GOOGLE_CLIENT_SECRET` | D | Required only for Google Workspace OAuth. |
+| `GOOGLE_SEARCH_CLIENT_ID` | D | `apps/api`. Google search terms in setup. A client in a separate Google Cloud project from `GOOGLE_CLIENT_ID` (Google combines grants per project), with only `webmasters.readonly`. The button stays hidden until all three `GOOGLE_SEARCH_*` values are set. |
+| `GOOGLE_SEARCH_CLIENT_SECRET` | D | Secret of the client above. |
+| `GOOGLE_SEARCH_REDIRECT_URI` | D | `https://<web app host>/setup`, exactly as registered on that client. |
 
 ## WhatsApp
 
