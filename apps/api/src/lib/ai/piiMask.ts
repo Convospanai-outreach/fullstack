@@ -4,8 +4,6 @@ import { randomBytes } from "node:crypto";
 // in the model's output. The placeholder map lives only inside one masker, for one request: it is never logged,
 // stored or put in an error. On for a team that switched it on (see maskingPolicy.ts), or for every team when
 // LLM_PII_MASKING is exactly "on".
-//
-// Mirrored byte for byte in apps/web/src/lib/ai/piiMask.ts (a parity test keeps the two equal).
 
 export class PiiMaskingError extends Error {
     constructor(message = "Personal data could not be masked, so the AI request was not sent. Try again, or contact support.") {

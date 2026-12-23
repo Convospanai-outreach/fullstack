@@ -4,7 +4,8 @@ import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { enrollCampaignLeads } from "@/lib/campaigns/enrollment";
 import { hasSendingChannel, NO_SENDING_CHANNEL_BODY } from "@/lib/campaigns/sendingChannel";
 import { checkCampaignStartApproval } from "@/lib/governance/campaignStartApproval";
-import { handleCampaignExecution } from "@/workers/handlers/campaign-execution-worker";
+import { JobQueue } from "@/lib/queue";
+import { checkCredits } from "@/lib/credits";
 import { internalErrorMessage } from "@/lib/internalError";
 import { summarizeCampaignSendGate } from "@/modules/governance/campaignSendGate";
 
@@ -17,8 +18,8 @@ export const dynamic = "force-dynamic";
  * (which flipped status then fire-and-forgot POST /run, swallowing failures) and
  * the Sequence tab's "Enroll". This routes both to one guarded action: if the
  * campaign has a saved sequence with runnable steps, enrol its leads into that
- * sequence; otherwise fall back to the direct one-draft-per-lead path (/run's
- * worker). Either way the campaign is marked active only when the start actually
+ * sequence; otherwise hand it to the API worker, which writes one email per lead
+ * (lead check, critic, message check and message approval all sit there). Either way the campaign is marked active only when the start actually
  * succeeds, and any failure is returned to the caller instead of being logged
  * and dropped.
  */
@@ -89,11 +90,7 @@ export async function POST(
             return NextResponse.json({ error: enroll.error }, { status: 400 });
         }
 
-        // NO_SEQUENCE → direct one-draft-per-lead path (sets status active itself).
-        // Guard the empty case here: handleCampaignExecution falls back to drafting
-        // for up to 10 arbitrary team leads when a campaign has none assigned. That
-        // was a latent footgun while Activate fire-and-forgot /run; now that /start
-        // awaits and reports it, refuse rather than draft to leads nobody selected.
+        // NO_SEQUENCE → one email per lead, written by the API worker. An empty campaign would do nothing: say so.
         const leadCount = await prisma.lead.count({ where: { campaignId, teamId } });
         if (leadCount === 0) {
             return NextResponse.json(
@@ -102,12 +99,21 @@ export async function POST(
             );
         }
 
-        const result = await handleCampaignExecution({ campaignId, teamId, userId });
+        // The worker takes 1 credit per lead to look the lead up, and writes nothing for a lead it cannot pay for.
+        if (!(await checkCredits(teamId, leadCount))) {
+            return NextResponse.json(
+                { error: `Starting this campaign takes ${leadCount} credits, 1 per lead, and your team has fewer. Add credits or assign fewer leads.`, code: "NOT_ENOUGH_CREDITS" },
+                { status: 402 },
+            );
+        }
+
+        await JobQueue.enqueue("campaign_execution", { campaignId, teamId, userId }, { teamId, priority: 1 });
+        await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } });
         return NextResponse.json({
             success: true,
-            mode: "draft",
+            mode: "launch",
             status: "active",
-            enqueued: result.enqueued,
+            leads: leadCount,
             ...blockedNote,
         });
     } catch (error: any) {
