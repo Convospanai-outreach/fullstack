@@ -2,7 +2,7 @@
 // route and the LinkedIn events logged from the extension.
 import { isOptedOutStatus } from "@/lib/leadOptOut";
 
-const CLOSED_LEAD_STATUSES = new Set(["WON", "LOST", "CONVERTED"]);
+const CLOSED_LEAD_STATUSES = new Set(["WON", "LOST", "CONVERTED", "CLOSED_WON", "CLOSED_LOST"]);
 const CLOSED_PIPELINE_STATES = new Set(["CLOSED_WON", "CLOSED_LOST"]);
 
 // The stage records buyer interest, so what we did (a call, a message, a reminder) and a reply nobody has judged

@@ -231,6 +231,8 @@ describe("lead journey route", () => {
             ["won", { status: "WON", pipelineState: "CLOSED_WON", wonAt: new Date() }, "LOST"],
             ["lost", { status: "LOST", pipelineState: "CLOSED_LOST", lostAt: new Date() }, "WON"],
             ["won, with the stage left at COMPLETED", { status: "WON" }, "LOST"],
+            ["won, in the older spelling", { status: "CLOSED_WON" }, "LOST"],
+            ["lost, in the older spelling", { status: "CLOSED_LOST" }, "WON"],
         ])("stays %s once it is closed", async (_what, lead, outcome) => {
             expect(await record({ status: "CLOSED", outcome }, lead)).toBeUndefined();
         });

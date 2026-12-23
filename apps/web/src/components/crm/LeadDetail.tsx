@@ -649,7 +649,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
                         {markingWon && (
                             <div>
-                                <label htmlFor="journey-deal-value" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Deal value (USD)</label>
+                                <label htmlFor="journey-deal-value" className="mb-1.5 block text-xs font-semibold tracking-wide text-muted-foreground">Deal value (USD)</label>
                                 <input
                                     id="journey-deal-value"
                                     ref={dealValueRef}
