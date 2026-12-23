@@ -7487,3 +7487,5 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   silent-contact drip rules look back 90 days. The sweep now never deletes `UNSUBSCRIBE_TOKEN` rows or events linked to an inbox message. The published periods are only true once
   `RETENTION_ENABLED=true` on the worker (production setting not checked). Effects: the ROI page's AI cost and 90-day landing reports
   cover 60 days, long-running experiments lose old visitors, and all-time email counts on the dashboard cover 90 days.
+  Same PR, to clear new high advisories failing the Security Audit: axios `^1.21.0`, sanitize-html `^2.19.0`, lockfile bumps of es-toolkit and hono, and a root override
+  giving `htmlparser2@10` (under `mailparser`) domutils 4, which it does not ask for. Drop the override once `html-to-text` moves to htmlparser2 12.
