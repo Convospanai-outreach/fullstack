@@ -35,6 +35,12 @@ import {
 
 const MONTH_OPTIONS = [3, 6, 12] as const;
 
+// AI usage is often a few cents, which the compact format would round to "$0".
+function formatCost(value: number) {
+    if (value >= 100 || Number.isInteger(value)) return formatCompactUsd(value);
+    return value < 0.01 ? "under $0.01" : "$" + value.toFixed(2);
+}
+
 export default function ROIDashboardPage() {
     const [data, setData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
@@ -108,11 +114,11 @@ export default function ROIDashboardPage() {
         }));
 
         const csvSections = [
-            toCsvSection("Funnel & Totals (lifetime)", [totals], Object.keys(totals)),
+            toCsvSection("Funnel & Totals (lifetime; AI usage cost covers the last 60 days)", [totals], Object.keys(totals)),
             toCsvSection("This month so far vs the same days last month", periods, ["from", "to", "wonDealValue", "aiUsageCost"]),
             toCsvSection("Top Campaigns (lifetime)", campaigns, ["id", "name", "sent", "openRate", "replyRate", "status"]),
             toCsvSection(
-                `Won deal value vs AI usage cost (last ${months} months)`,
+                `Won deal value vs AI usage cost (last ${months} months; AI usage records are kept for 60 days)`,
                 history.map((row) => ({ month: row['date'], wonDealValue: row['revenue'], aiUsageCost: row['spend'] })),
                 ["month", "wonDealValue", "aiUsageCost"],
             ),
@@ -135,7 +141,8 @@ export default function ROIDashboardPage() {
         if (!comparison) return { note: "", trend: undefined };
         const current: number = comparison.current[key];
         const previous: number = comparison.previous[key];
-        const note = `This month so far ${formatCurrency(current)}, vs ${formatCurrency(previous)} for ${formatRange(comparison.previous)}`;
+        const format = key === "aiCost" ? formatCost : formatCurrency;
+        const note = `This month so far ${format(current)}, vs ${format(previous)} for ${formatRange(comparison.previous)}`;
         // Nothing to take a percentage of when last month was zero.
         const delta = previous > 0 ? ((current - previous) / previous) * 100 : 0;
         return { note, trend: delta ? { value: Number(Math.abs(delta).toFixed(1)), isUp: delta > 0 } : undefined };
@@ -193,7 +200,7 @@ export default function ROIDashboardPage() {
                         />
                         <StatCard
                             label="AI usage cost"
-                            value={formatCurrency(data?.financials?.spend || 0)}
+                            value={formatCost(data?.financials?.spend || 0)}
                             icon={PieChart}
                             description={`Recorded AI model usage, kept for 60 days. ${aiCost.note}`}
                             trend={aiCost.trend}
