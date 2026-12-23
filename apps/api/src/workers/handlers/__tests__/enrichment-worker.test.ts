@@ -162,7 +162,7 @@ describe("enrichment-worker", () => {
         expect(prisma.campaign.update).not.toHaveBeenCalled();
     });
 
-    it("BATCH mode: decrements enrichmentPending and does not enqueue an email_sending job directly", async () => {
+    it("BATCH mode: plans the job that writes all emails of the campaign, and no email of its own", async () => {
         (prisma.lead.findUnique as any).mockResolvedValue({
             id: "lead-1",
             teamId: "team-a",
@@ -172,39 +172,15 @@ describe("enrichment-worker", () => {
             company: null,
         });
         (prisma.lead.update as any).mockResolvedValue({});
-        (prisma.campaign.findUnique as any).mockResolvedValue({ draftGenerationMode: "BATCH" });
-        (prisma.campaign.update as any).mockResolvedValue({ enrichmentPending: 1, teamId: "team-a" });
+        (prisma.campaign.findUnique as any).mockResolvedValue({ draftGenerationMode: "BATCH", teamId: "team-a" });
 
         await handleLeadEnrichment({ leadId: "lead-1", campaignId: "campaign-1", teamId: "team-a" } as any);
 
-        expect(prisma.campaign.update).toHaveBeenCalledWith({
-            where: { id: "campaign-1" },
-            data: { enrichmentPending: { decrement: 1 } },
-            select: { enrichmentPending: true, teamId: true },
-        });
-        expect(JobQueue.enqueue).not.toHaveBeenCalledWith("email_sending", expect.anything());
-        expect(JobQueue.enqueue).not.toHaveBeenCalledWith("EMAIL_DRAFT_BATCH_SUBMIT", expect.anything(), expect.anything());
-    });
-
-    it("BATCH mode: the enrichment job that brings enrichmentPending to 0 submits the campaign's draft batch", async () => {
-        (prisma.lead.findUnique as any).mockResolvedValue({
-            id: "lead-2",
-            teamId: "team-a",
-            fullName: "John Doe",
-            linkedIn: null,
-            email: "john@example.com",
-            company: null,
-        });
-        (prisma.lead.update as any).mockResolvedValue({});
-        (prisma.campaign.findUnique as any).mockResolvedValue({ draftGenerationMode: "BATCH" });
-        (prisma.campaign.update as any).mockResolvedValue({ enrichmentPending: 0, teamId: "team-a" });
-
-        await handleLeadEnrichment({ leadId: "lead-2", campaignId: "campaign-1", teamId: "team-a" } as any);
-
+        expect((JobQueue.enqueue as any).mock.calls.map(([type]: [string]) => type)).toEqual(["EMAIL_DRAFT_BATCH_SUBMIT"]);
         expect(JobQueue.enqueue).toHaveBeenCalledWith(
             "EMAIL_DRAFT_BATCH_SUBMIT",
             { campaignId: "campaign-1", teamId: "team-a" },
-            expect.objectContaining({ idempotencyKey: "batch_submit_campaign-1" })
+            expect.objectContaining({ teamId: "team-a" })
         );
     });
 
