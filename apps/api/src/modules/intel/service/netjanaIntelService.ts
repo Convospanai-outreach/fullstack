@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { JobQueue } from "@/lib/queue";
 import { normalizeCompanyName } from "@/lib/crm/domain";
 import { recordLeadDataSource } from "@/lib/crm/leadDataSource";
+import { moveLeadStage, usesStageRules } from "@/modules/lead-stage/leadStage";
 import { embedKnowledgeItem } from "@/modules/rag/service/vectorStore";
 
 const NETJANA_SOURCES = ["netjana-intel"] as const;
@@ -478,14 +479,11 @@ export type NetjanaSignalWithExtras = NormalizedNetjanaSignal & { nonce?: string
 
 /**
  * A strong buying signal about the lead's company. It lifts only a COLD or WARM lead to HOT: one that is already
- * HOT, has a meeting or is closed stays. The stage is checked in the write, so one saved just before it holds.
+ * HOT, has a meeting or is closed stays. For a team that uses the stage rules the signal counts as points instead.
  */
-export async function markHotFromCompanySignal(lead: { id: string; hotAt?: Date | null }) {
-    const now = new Date();
-    await prisma.lead.updateMany({
-        where: { id: lead.id, pipelineState: { in: ["COLD", "WARM"] } },
-        data: { pipelineState: "HOT", pipelineStateChangedAt: now, hotAt: lead.hotAt ?? now },
-    });
+export async function markHotFromCompanySignal(lead: { id: string; teamId: string | null }) {
+    if (!lead.teamId || await usesStageRules(lead.teamId)) return;
+    await moveLeadStage(prisma, { leadId: lead.id, teamId: lead.teamId, to: "HOT", cause: "SIGNAL", why: "strong buying signal about the company" });
 }
 
 // Extracted from ingestNetjanaSignal's inline lead-update so the reconciliation worker
@@ -507,11 +505,15 @@ export async function applyNetjanaEnrichmentToLead(
         await onLeadHumanAction(lead.teamId, lead.id, null, "buyer_signal");
     }
 
+    // With the stage rules on, the score is the lead's own points, and those are counted elsewhere.
+    const score = await usesStageRules(lead.teamId)
+        ? {}
+        : { intentScore: Math.max(existingIntentScore, signal.intentScore / 100), lastScoredAt: new Date() };
+
     await prisma.lead.update({
         where: { id: lead.id },
         data: {
-            intentScore: Math.max(existingIntentScore, signal.intentScore / 100),
-            lastScoredAt: new Date(),
+            ...score,
             marketContext: {
                 ...currentMarketContext,
                 netjana: marketContext,

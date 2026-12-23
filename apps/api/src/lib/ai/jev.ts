@@ -63,10 +63,10 @@ async function logUsage(teamId: string | undefined, taskType: string, model: str
 }
 
 // DPDP: every string in the state is masked before it leaves. Answers are labels and probabilities, so nothing is restored.
-function maskState<T>(state: T, enabled: boolean): T {
+function maskState<T>(state: T, enabled: boolean, names: string[]): T {
     if (!enabled) return state;
     try {
-        const masker = createPiiMasker();
+        const masker = createPiiMasker({ names });
         const walk = (value: unknown): unknown => {
             if (typeof value === "string") return masker.mask(value);
             if (Array.isArray(value)) return value.map(walk);
@@ -79,9 +79,9 @@ function maskState<T>(state: T, enabled: boolean): T {
     }
 }
 
-async function ask<Q extends Questions>(taskType: string, teamId: string | undefined, state: NonNullable<EntryType>, questions: Q, options?: RequestOptions): Promise<SystemOneResult<Q>["answers"]> {
+async function ask<Q extends Questions>(taskType: string, teamId: string | undefined, state: NonNullable<EntryType>, questions: Q, options?: RequestOptions, names: string[] = []): Promise<SystemOneResult<Q>["answers"]> {
     const client = getClient();
-    const safeState = maskState(state, await aiMaskingOn(teamId));
+    const safeState = maskState(state, await aiMaskingOn(teamId), names);
     const start = Date.now();
     try {
         const result = await client.systemOne({ state: safeState, questions }, options);
@@ -285,6 +285,9 @@ export type EngagementFacts = {
     socialMentions: number;
     daysSinceFirstEmail: number | null;
     stage: string;
+    // Only for teams that score by points.
+    acceptedInvitation?: boolean;
+    companySignal?: boolean;
 };
 
 export type EngagementJudgment = { genuineInterest: number; likelyAutomated: number };
@@ -299,7 +302,8 @@ export async function judgeEngagement(facts: EngagementFacts, teamId: string): P
         "ENGAGEMENT_JUDGMENT",
         teamId,
         {
-            context: "These are counts of how one outreach lead has behaved, with no message text. We have sent `emailsSent` emails. `emailClicks` links were clicked, the quickest `fastestClickSeconds` seconds after sending (null if none). `dwellTimeMinutes` is time on our pages, `socialMentions` is mentions of us, `daysSinceFirstEmail` is how long we have been in touch, and `stage` is where the lead sits now. The lead has not replied.",
+            context: "These are counts of how one outreach lead has behaved, with no message text. We have sent `emailsSent` emails. `emailClicks` links were clicked, the quickest `fastestClickSeconds` seconds after sending (null if none). `dwellTimeMinutes` is time on our pages, `socialMentions` is mentions of us, `daysSinceFirstEmail` is how long we have been in touch, and `stage` is where the lead sits now. The lead has not replied."
+                + (facts.acceptedInvitation === undefined ? "" : " `acceptedInvitation` says whether they accepted our LinkedIn invitation, which people do by hand. `companySignal` says whether there is recent news that their company is looking to buy."),
             facts
         },
         {
@@ -373,7 +377,10 @@ export type OutreachDraftJudgment = { inventsFact: number; readsAsPitch: number;
  */
 export async function judgeOutreachDraft(
     state: { prospect: Record<string, string>; draft: { subject?: string; body: string } },
-    teamId: string
+    teamId: string,
+    options: RequestOptions = { retry: { maxRetries: 0 } },
+    // People named in the state, masked when the team has masking on.
+    names: string[] = []
 ): Promise<OutreachDraftJudgment> {
     const answers = await ask(
         "OUTREACH_DRAFT_SCREEN",
@@ -397,7 +404,8 @@ export async function judgeOutreachDraft(
                 false: "It asks nothing, or asks a light question that can be answered in a few words."
             })
         },
-        { retry: { maxRetries: 0 } }
+        options,
+        names
     );
     return { inventsFact: answers.inventsFact.noul, readsAsPitch: answers.readsAsPitch.noul, hardAsk: answers.hardAsk.noul };
 }

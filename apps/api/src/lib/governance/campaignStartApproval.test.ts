@@ -5,12 +5,13 @@ const { mockPrisma } = vi.hoisted(() => ({
         organizationPolicy: { findUnique: vi.fn() },
         approvalRequest: { findFirst: vi.fn() },
         teamMember: { count: vi.fn() },
+        campaign: { findFirst: vi.fn() },
     },
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 
-import { campaignStartNeedsApproval, findApprovedCampaignStartId, isBlockedSelfApproval } from "./campaignStartApproval";
+import { campaignAudienceNotReady, campaignStartNeedsApproval, findApprovedCampaignStartId, isBlockedSelfApproval } from "./campaignStartApproval";
 
 describe("campaignStartNeedsApproval", () => {
     beforeEach(() => {
@@ -53,6 +54,31 @@ describe("campaignStartNeedsApproval", () => {
     it("fails closed when the policy is on and there is no usable campaignId", async () => {
         expect(await campaignStartNeedsApproval("team-1", undefined)).toBe(true);
         expect(await campaignStartNeedsApproval("team-1", 42)).toBe(true);
+    });
+});
+
+describe("campaignAudienceNotReady", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockPrisma.organizationPolicy.findUnique.mockResolvedValue({ requiresLeadCheck: true });
+        mockPrisma.campaign.findFirst.mockResolvedValue({ icp: { criteria: { industries: ["SaaS"] } } });
+    });
+
+    it("is true when the lead check is on and the campaign's audience names no job title", async () => {
+        expect(await campaignAudienceNotReady("team-1", "campaign-1")).toBe(true);
+        expect(mockPrisma.campaign.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "campaign-1", teamId: "team-1" } }));
+    });
+
+    it("is false when the audience names one, or the campaign has no audience", async () => {
+        mockPrisma.campaign.findFirst.mockResolvedValueOnce({ icp: { criteria: { buyerTitles: ["Facility Head"] } } }).mockResolvedValueOnce({ icp: null });
+        expect(await campaignAudienceNotReady("team-1", "campaign-1")).toBe(false);
+        expect(await campaignAudienceNotReady("team-1", "campaign-1")).toBe(false);
+    });
+
+    it.each([null, { requiresLeadCheck: false }])("does not look at the audience while the lead check is off (%o)", async (policy) => {
+        mockPrisma.organizationPolicy.findUnique.mockResolvedValue(policy);
+        expect(await campaignAudienceNotReady("team-1", "campaign-1")).toBe(false);
+        expect(mockPrisma.campaign.findFirst).not.toHaveBeenCalled();
     });
 });
 

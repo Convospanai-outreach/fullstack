@@ -24,6 +24,7 @@ import { renderAudienceSection } from "./audienceRules";
 import { loadCopyContext, renderCopyContext, retrievalEnabled, type CopyContext } from "./copyContext";
 import { buildRubricCritiquePrompt, loadCriticRubric, readRubricVerdict } from "./rubricCritic";
 import { ANGLE_MARKER, researchCriterion } from "../research/researchMatch";
+import { findUngroundedClaims } from "./groundedClaims";
 
 const knowledgeOrchestrator = new KnowledgeOrchestrator();
 
@@ -230,13 +231,16 @@ export function buildCritiquePrompt(input: any, draft: any): string {
     ## DRAFT
     Subject: ${draft.subject}
     Body: ${draft.body}
+
+    ## SITUATION AND CONTEXT (compact key:value form)
+${TOON.serializeTabular(input)}
     
     ## CRITIQUE CRITERIA
     1. Generic Vendor Tone: Does it sound like "I want to sell you X"? (Must be peer-to-peer)
     2. Specificity: Is the first sentence truly specific to their signal?
     3. Length: Is it bloated? (Target < 100 words)
     4. Friction: Is the CTA too aggressive? (Must be low-friction)
-    5. Hallucination: Does it mention things NOT in the provided signal/context?
+    5. Hallucination: Does it mention things NOT in the situation and context above?
     6. Masking Violation: Does it contain raw emails/phones? (Tokens like [EMAIL_HASH] are OK).
 ${input?.audience_context ? `    7. Audience: Does it mention the prospect's country, region, nationality, religion or culture when the signal does not, stereotype them, or name or hint at a personality type or profiling? (Must not.)
     ` : ""}
@@ -421,18 +425,6 @@ function guardCorrection(
     return { subject: subject.text || draft.subject, body: body.text };
 }
 
-// The first draft is model output that no guardrail has seen (JSON answers skip them). Strict
-// grounding would delete sentences like "a 15 minute call", so the draft is left as written and the
-// claims it cannot back are listed instead, for the caller to hold it for a person.
-export function findUngroundedClaims(input: unknown, draft: { subject?: string; body?: string }): string[] {
-    const options = { sourceContext: JSON.stringify(input), strictGrounding: true };
-    const issues = [
-        ...enforceMultilineGuardrails(String(draft.subject || ""), options).issues,
-        ...enforceMultilineGuardrails(String(draft.body || ""), options).issues,
-    ];
-    return [...new Set(issues.filter((issue) => issue.severity === "block").map((issue) => issue.code))];
-}
-
 function withGrounding<T extends { subject?: string; body?: string }>(input: unknown, out: T): T & { ungrounded?: string[] } {
     const ungrounded = findUngroundedClaims(input, out);
     if (ungrounded.length === 0) return out;
@@ -482,7 +474,9 @@ export async function composeNodeA(
     input: NodeAInput,
     teamId: string,
     campaignId?: string,
-    leadId?: string
+    leadId?: string,
+    // The team's message checks are on: the critic reads every draft, and is asked again when its answer cannot be used.
+    mustReview = false
 ): Promise<NodeAOutput> {
     enforceInputBudget("Node A", input, 7000);
     // 1. SELF-LEARNING: Fetch past team successes/lessons relevant to this lead's situation
@@ -494,7 +488,9 @@ export async function composeNodeA(
     if (campaignId && leadId) {
         input.knowledge_context = await knowledgeOrchestrator.getCampaignContext(campaignId, leadId);
     }
-    input.campaign_brief = (await loadCampaignBrief(campaignId, teamId)) || undefined;
+    // Added to the brief that company research may have put there; the same input can come back for another try.
+    const brief = await loadCampaignBrief(campaignId, teamId);
+    if (brief && !input.campaign_brief?.includes(brief)) input.campaign_brief = [input.campaign_brief, brief].filter(Boolean).join("\n\n");
 
     // 2. INITIAL GENERATION
     const context = await loadCopyContext("A", input as unknown as Record<string, unknown>);
@@ -514,14 +510,16 @@ export async function composeNodeA(
         critique,
     });
     // Off unless JEV_SCREEN=on: a draft Jev judges clean skips the critic call.
-    if (jevScreenEnabled() && await screenDraft(
+    if (!mustReview && jevScreenEnabled() && await screenDraft(
         { title: input.prospect_title, company: input.prospect_company, signal_type: input.signal_type, signal: input.extracted_signal, pain: input.pain_context, hypothesis: input.hypothesis },
         draft,
         teamId,
+        input.prospect_name,
     )) {
         return { ...withGrounding(input, normalizeNodeAOutput(draft)), provenance: provenance("screened") };
     }
-    const verdict = await critiqueDraft(input, draft, teamId, "Node A", rubric);
+    let verdict = await critiqueDraft(input, draft, teamId, "Node A", rubric);
+    if (mustReview && verdict?.status !== "PASS" && !usableCorrection(verdict)) verdict = await critiqueDraft(input, draft, teamId, "Node A", rubric);
     const correction = guardCorrection(usableCorrection(verdict), input, draft, "Node A");
     if (correction) {
         console.log(`[Self-Correction] Pivot applied: ${verdict?.critique}`);
@@ -623,9 +621,9 @@ export function legacyCriticEnabled(): boolean {
 // What the critic and the rewrite guard may know about the prospect: the fields the draft was written
 // from, not the whole Lead row. enrichedData is clipped so one large row cannot bloat the critic call.
 const LEGACY_FACTS_CHARS = 3000;
-function legacyCriticInput(lead: any, icp: unknown) {
+function legacyCriticInput(lead: any, icp: unknown, signals?: string, goal?: string) {
     const facts = lead?.enrichedData ? TOON.serializeTabular(lead.enrichedData).slice(0, LEGACY_FACTS_CHARS) : undefined;
-    return { prospect_name: lead?.fullName, prospect_title: lead?.jobTitle, prospect_company: lead?.company, facts, icp };
+    return { prospect_name: lead?.fullName, prospect_title: lead?.jobTitle, prospect_company: lead?.company, facts, icp, ...(signals ? { knowledge_context: signals } : {}), ...(goal ? { campaign_brief: goal } : {}) };
 }
 
 // One critique call on a draft from the older path. Never throws: a critic that fails or answers
@@ -635,23 +633,32 @@ export async function reviewLegacyDraft(
     icp: unknown,
     draft: { subject: string; body: string },
     teamId: string,
+    // As in composeNodeA.
+    mustReview = false,
+    // The buyer signals the draft was written from, when it was.
+    signals?: string,
+    // What the campaign is for (campaignGoal).
+    goal?: string,
 ): Promise<{ draft: { subject: string; body: string }; critique: CopyProvenance["critique"]; rubricCritic: boolean }> {
     const rubric = loadCriticRubric();
-    const input = legacyCriticInput(lead, icp);
-    if (jevScreenEnabled() && await screenDraft(
+    const input = legacyCriticInput(lead, icp, signals, goal);
+    if (!mustReview && jevScreenEnabled() && await screenDraft(
         { title: input.prospect_title, company: input.prospect_company, facts: input.facts },
         draft,
         teamId,
+        input.prospect_name,
     )) {
         return { draft, critique: "screened", rubricCritic: false };
     }
-    try {
-        const verdict = await critiqueDraft(input, draft, teamId, "Legacy draft", rubric);
-        const correction = guardCorrection(usableCorrection(verdict), input, draft, "Legacy draft");
-        if (correction) return { draft: correction, critique: "corrected", rubricCritic: rubric !== null };
-        return { draft, critique: verdict?.status === "PASS" ? "passed" : "unreviewed", rubricCritic: rubric !== null };
-    } catch (error) {
-        console.warn("[Critique] Legacy draft: the critic call failed; the draft is marked unreviewed", { error: error instanceof Error ? error.message : String(error) });
-        return { draft, critique: "unreviewed", rubricCritic: rubric !== null };
+    for (let tries = mustReview ? 2 : 1; tries > 0; tries--) {
+        try {
+            const verdict = await critiqueDraft(input, draft, teamId, "Legacy draft", rubric);
+            const correction = guardCorrection(usableCorrection(verdict), input, draft, "Legacy draft");
+            if (correction) return { draft: correction, critique: "corrected", rubricCritic: rubric !== null };
+            if (verdict?.status === "PASS") return { draft, critique: "passed", rubricCritic: rubric !== null };
+        } catch (error) {
+            console.warn("[Critique] Legacy draft: the critic call failed", { error: error instanceof Error ? error.message : String(error) });
+        }
     }
+    return { draft, critique: "unreviewed", rubricCritic: rubric !== null };
 }

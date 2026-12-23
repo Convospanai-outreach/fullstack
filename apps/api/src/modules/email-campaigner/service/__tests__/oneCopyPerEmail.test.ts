@@ -60,6 +60,7 @@ const db = vi.hoisted(() => {
 vi.mock("@/lib/db", () => ({ prisma: db.prisma }));
 vi.mock("@/lib/security/credentialVault", () => ({ decryptCredential: async (stored: any) => stored.key, encryptCredential: vi.fn() }));
 vi.mock("@/modules/governance/lawfulBasis", () => ({ checkSendGate: async () => ({ allowed: true }) }));
+vi.mock("@/modules/lead-check/leadGate", () => ({ leadGate: async () => ({ go: true }) }));
 vi.mock("@/lib/accountReplyCooldown", () => ({ accountReplyHoldUntil: async () => null }));
 vi.mock("@/modules/instantly-warmup/service", () => ({ warmupHoldForMailbox: async () => null }));
 vi.mock("@/lib/crm/leadStageTransitions", () => ({ advanceLeadAfterEmailSent: vi.fn() }));

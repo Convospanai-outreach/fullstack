@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import { useSWRConfig } from 'swr';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { toast } from 'sonner';
@@ -17,10 +18,13 @@ import {
     Wallet,
     Database,
     Eye,
-    Shield
+    Shield,
+    TrendingUp
 } from 'lucide-react';
 import Link from 'next/link';
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { MessageCheckReport, REPORT_URL } from "./MessageCheckReport";
+import { PREVIEW_URL, StageRulesPreview } from "./StageRulesPreview";
 
 export default function GovernancePage() {
     const [policy, setPolicy] = useState<any>(null);
@@ -28,6 +32,7 @@ export default function GovernancePage() {
     const [saving, setSaving] = useState(false);
     // Only these are saved: sending the whole policy from a tab opened earlier would undo changes made since.
     const [changes, setChanges] = useState<Record<string, any>>({});
+    const { mutate } = useSWRConfig();
 
     useEffect(() => {
         fetchPolicy();
@@ -61,6 +66,8 @@ export default function GovernancePage() {
             });
             if (res.ok) {
                 setChanges({});
+                if ("usesStageRules" in changes) void mutate(PREVIEW_URL);
+                if ("checksMessages" in changes) void mutate(REPORT_URL);
                 toast.success("Governance policy updated successfully");
             } else {
                 const data = await res.json();
@@ -213,6 +220,59 @@ export default function GovernancePage() {
                             onChange={(val) => handleUpdate("requiresWhatsAppApproval", val)}
                         />
                     </div>
+
+                    <div className="flex items-center justify-between p-4 bg-success/20 rounded-xl border border-success/10">
+                        <div className="flex items-center gap-4">
+                            <div className="bg-success/10 p-2 rounded-lg text-success">
+                                <Users className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-foreground font-medium">Check leads before the first message</div>
+                                <div className="text-xs text-muted-foreground">A lead that is not Pass in the lead check gets no first message until someone says yes. Leads who wrote to you or filled in your form are never held. When you switch this off, waiting messages go out within a day. Off by default. <Link href="/leads/checks" className="text-primary underline">Read 50 checks first: at least 45 should match your own call</Link></div>
+                            </div>
+                        </div>
+                        <Toggle
+                            label="Check leads before the first message"
+                            checked={policy.requiresLeadCheck === true}
+                            onChange={(val) => handleUpdate("requiresLeadCheck", val)}
+                        />
+                    </div>
+
+                    <div className="flex items-center justify-between p-4 bg-success/20 rounded-xl border border-success/10">
+                        <div className="flex items-center gap-4">
+                            <div className="bg-success/10 p-2 rounded-lg text-success">
+                                <ClipboardCheck className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-foreground font-medium">Check every AI message before it goes out</div>
+                                <div className="text-xs text-muted-foreground">An AI editor reads every AI-written email and LinkedIn message and may rewrite it once. A second AI check then looks at the final text for made-up facts, sales pitch and big asks. A message that fails, or that can not be checked, waits in Approvals. Uses one more AI call for each launch email, bulk email and LinkedIn message. Off by default: messages are checked, but none are held.</div>
+                            </div>
+                        </div>
+                        <Toggle
+                            label="Check every AI message before it goes out"
+                            checked={policy.checksMessages === true}
+                            onChange={(val) => handleUpdate("checksMessages", val)}
+                        />
+                    </div>
+                    <MessageCheckReport />
+
+                    <div className="flex items-center justify-between p-4 bg-success/20 rounded-xl border border-success/10">
+                        <div className="flex items-center gap-4">
+                            <div className="bg-success/10 p-2 rounded-lg text-success">
+                                <TrendingUp className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-foreground font-medium">Score leads by points</div>
+                                <div className="text-xs text-muted-foreground">Clicks, accepted invitations and buying signals give points, and the points decide if a lead is Cold, Warm or Hot. Points fade after 30 days, so quiet leads cool down. A filled in form starts a lead as Warm. A stage set by a person is never lowered. Off by default.</div>
+                            </div>
+                        </div>
+                        <Toggle
+                            label="Score leads by points"
+                            checked={policy.usesStageRules === true}
+                            onChange={(val) => handleUpdate("usesStageRules", val)}
+                        />
+                    </div>
+                    <StageRulesPreview />
 
                     <div className="flex items-center justify-between p-4 bg-warning/20 rounded-xl border border-warning/10">
                         <div className="flex items-center gap-4">
@@ -371,16 +431,17 @@ export default function GovernancePage() {
     );
 }
 
-function Toggle({ checked, onChange }: { checked: boolean, onChange: (val: boolean) => void }) {
+function Toggle({ checked, onChange, label }: { checked: boolean, onChange: (val: boolean) => void, label?: string }) {
     return (
         <label className="relative inline-flex items-center cursor-pointer">
             <input
                 type="checkbox"
                 className="sr-only peer"
+                aria-label={label}
                 checked={checked}
                 onChange={(e) => onChange(e.target.checked)}
             />
-            <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-border after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-card after:border-border after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+            <div className="w-11 h-6 bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-primary/60 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-border after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-card after:border-border after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
         </label>
     );
 }

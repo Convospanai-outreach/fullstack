@@ -39,15 +39,19 @@ describe("PipelineService", () => {
             expect(prisma.lead.findFirst).not.toHaveBeenCalled();
         });
 
-        it("updates pipelineState and stamps pipelineStateChangedAt on a forward move", async () => {
-            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1", teamId: "team-1", pipelineState: "COLD" });
+        it("updates the stage and its date on a forward move, only over the stage it read, and logs who moved it", async () => {
+            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1", teamId: "team-1", status: "REPLIED", pipelineState: "COLD" });
             (prisma.lead.update as any).mockResolvedValue({ id: "lead-1" });
 
-            await PipelineService.moveLead("team-1", "lead-1", "WARM");
+            await PipelineService.moveLead("team-1", "lead-1", "WARM", undefined, "user-1");
 
             expect(prisma.lead.update).toHaveBeenCalledWith({
-                where: { id: "lead-1" },
-                data: expect.objectContaining({ pipelineState: "WARM" }),
+                where: { id: "lead-1", teamId: "team-1", pipelineState: "COLD" },
+                data: {
+                    pipelineState: "WARM",
+                    pipelineStateChangedAt: expect.any(Date),
+                    leadActivities: { create: expect.objectContaining({ title: "Cold to Warm: moved on the board", createdBy: "user-1" }) },
+                },
             });
         });
 
@@ -67,7 +71,10 @@ describe("PipelineService", () => {
 
             await expect(
                 PipelineService.moveLead("team-1", "lead-1", "WARM")
-            ).rejects.toThrow("forward-only");
+            ).rejects.toMatchObject({
+                status: 409,
+                message: "This lead is in Hot, so it cannot move to Warm. You can move it to: Meeting Coordination, Meeting Confirmed, Completed.",
+            });
             expect(prisma.lead.update).not.toHaveBeenCalled();
         });
 
@@ -76,8 +83,44 @@ describe("PipelineService", () => {
 
             await expect(
                 PipelineService.moveLead("team-1", "lead-1", "COMPLETED")
-            ).rejects.toThrow("forward-only");
+            ).rejects.toMatchObject({ status: 409, message: "This lead is already in Completed. It can no longer move on the board." });
             expect(prisma.lead.update).not.toHaveBeenCalled();
+        });
+
+        it("reopens a lost lead as Hot, with its status back to REPLIED", async () => {
+            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1", teamId: "team-1", status: "LOST", pipelineState: "CLOSED_LOST", hotAt: new Date() });
+            (prisma.lead.update as any).mockResolvedValue({ id: "lead-1" });
+
+            await PipelineService.moveLead("team-1", "lead-1", "HOT", undefined, "user-1");
+
+            const { where, data } = (prisma.lead.update as any).mock.calls[0][0];
+            // The status in the filter: an opt-out saved in between is not overwritten.
+            expect(where).toEqual({ id: "lead-1", teamId: "team-1", pipelineState: "CLOSED_LOST", status: "LOST" });
+            expect(data).toMatchObject({ pipelineState: "HOT", status: "REPLIED", lostAt: null, leadActivities: { create: { title: "Lost to Hot: reopened by the team" } } });
+        });
+
+        it("keeps an opted-out status when a lost lead is reopened", async () => {
+            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1", teamId: "team-1", status: "DNC", pipelineState: "CLOSED_LOST" });
+            (prisma.lead.update as any).mockResolvedValue({ id: "lead-1" });
+
+            await PipelineService.moveLead("team-1", "lead-1", "HOT");
+
+            expect((prisma.lead.update as any).mock.calls[0][0].data).not.toHaveProperty("status");
+        });
+
+        it("a lost lead can only be reopened as Hot", async () => {
+            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1", teamId: "team-1", status: "LOST", pipelineState: "CLOSED_LOST" });
+
+            await expect(PipelineService.moveLead("team-1", "lead-1", "COORDINATING"))
+                .rejects.toThrow("This lead is in Lost, so it cannot move to Meeting Coordination. You can move it to: Hot.");
+        });
+
+        it("says so when the lead changed while it was being moved", async () => {
+            (prisma.lead.findFirst as any).mockResolvedValue({ id: "lead-1", teamId: "team-1", pipelineState: "COLD" });
+            (prisma.lead.update as any).mockRejectedValue(Object.assign(new Error("not found"), { code: "P2025" }));
+
+            await expect(PipelineService.moveLead("team-1", "lead-1", "WARM"))
+                .rejects.toMatchObject({ status: 409, message: "This lead was changed a moment ago. Reload the page and try again." });
         });
     });
 

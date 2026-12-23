@@ -1,3 +1,4 @@
+import { SURFACE_MAX_PROMPT_CHARS } from "@/lib/aiInputGuardrails";
 import { TOON } from "@/lib/ai/TOON";
 import { COLD_EMAIL_RULES, HUMAN_VOICE_RULES } from "@/lib/ai/writingRules";
 import { AUDIENCE_RULES } from "@/modules/email-campaigner/service/audienceRules";
@@ -6,15 +7,33 @@ import { AUDIENCE_RULES } from "@/modules/email-campaigner/service/audienceRules
 // draft. They live here, apart from aiService and batchDraftService, so the prompt registry can render
 // and fingerprint them without loading those modules.
 
-export function buildLegacyDraftPrompt(input: { lead: unknown; icp: unknown; knowledgeContext: string; personalityGuidance: string }): string {
+/** What the campaign is for, in the words of the person who made it. */
+export function campaignGoal(campaign: { name?: string | null; description?: string | null }): string {
+    return [campaign.name, campaign.description?.slice(0, 1000)].filter(Boolean).join(": ");
+}
+
+// A prompt over the size limit is refused and the lead gets no email, so a long profile (page research, a scraped
+// profile) is cut to the room that is left. Without characters that JSON writes as two.
+function fitted(lead: any, render: (lead: unknown) => string): string {
+    const whole = render(lead);
+    if (whole.length <= SURFACE_MAX_PROMPT_CHARS.EMAIL || !lead?.enrichedData) return whole;
+    const room = SURFACE_MAX_PROMPT_CHARS.EMAIL - render({ ...lead, enrichedData: "" }).length;
+    const profile = TOON.serializeTabular(lead.enrichedData).replace(/["\\\p{Cc}]+/gu, " ");
+    return render({ ...lead, enrichedData: profile.slice(0, Math.max(0, room)) });
+}
+
+export function buildLegacyDraftPrompt(input: { lead: unknown; icp: unknown; goal: string; knowledgeContext: string; personalityGuidance: string }): string {
     // TOON's compact tabular serialization instead of JSON.stringify -
     // drops repeated-key/quote overhead from a full Prisma lead/ICP row,
     // cutting prompt tokens on every email-draft call.
-    return `
+    return fitted(input.lead, (lead) => `
 You are a B2B outreach expert. Draft a cold email.
 
+What this campaign is for (our own notes: write to this goal, do not quote the campaign's name):
+${input.goal || "None"}
+
 Lead:
-${TOON.serializeTabular(input.lead)}
+${TOON.serializeTabular(lead)}
 
 ICP:
 ${TOON.serializeTabular(input.icp)}
@@ -33,16 +52,19 @@ ${COLD_EMAIL_RULES}
 ${HUMAN_VOICE_RULES}
 
 Return JSON with keys: subject, body.
-        `.trim();
+        `.trim());
 }
 
 // Close to the live prompt but without the knowledge context, and with JSON rows.
-export function buildLegacyBatchPrompt(input: { lead: unknown; icp: unknown; personalityGuidance: string }): string {
-    return `
+export function buildLegacyBatchPrompt(input: { lead: unknown; icp: unknown; goal: string; personalityGuidance: string }): string {
+    return fitted(input.lead, (lead) => `
 You are a B2B outreach expert. Draft a cold email.
 
+What this campaign is for (our own notes: write to this goal, do not quote the campaign's name):
+${input.goal || "None"}
+
 Lead:
-${JSON.stringify(input.lead)}
+${JSON.stringify(lead)}
 
 ICP:
 ${JSON.stringify(input.icp)}
@@ -58,5 +80,5 @@ ${COLD_EMAIL_RULES}
 ${HUMAN_VOICE_RULES}
 
 Return JSON with keys: subject, body.
-        `.trim();
+        `.trim());
 }

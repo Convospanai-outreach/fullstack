@@ -413,9 +413,9 @@ elsewhere. If you're not sure whether something old is still open, say
   `apps/web/src/app/api/integrations/google/oauth/`.
 - **Mailbox record duplication:** Settings vs. onboarding previously wrote
   separate rows — confirm still consolidated before touching either UI.
-- **Draft generation:** previously a stub with a saved-but-unused Gemini
-  key — confirm the real call path in `campaign-execution-worker.ts`
-  before assuming it's wired.
+- **Draft generation:** the web app writes no campaign emails; its start
+  routes queue `campaign_execution` for the API worker
+  (`apps/api/src/workers/handlers/campaign-worker.ts`).
 - **Dashboard stat cards** (now labelled Meetings booked, Leads in
   outreach, Drafts waiting, Engagement rate): all four read real team-scoped
   counts from `/api/dashboard/summary` as of PR #963, but `meetingsDelta`

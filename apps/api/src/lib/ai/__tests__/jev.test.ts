@@ -146,6 +146,9 @@ describe("jev", () => {
             expect(request.state).toMatchObject({ prospect: state.prospect, draft: state.draft });
             expect(Object.keys(request.questions)).toEqual(["inventsFact", "readsAsPitch", "hardAsk"]);
             expect(mockSystemOne.mock.calls[0][1]).toEqual({ retry: { maxRetries: 0 } });
+
+            await judgeOutreachDraft(state, "team-1", { timeout: 5000, retry: { maxRetries: 2 } });
+            expect(mockSystemOne.mock.calls[1][1]).toEqual({ timeout: 5000, retry: { maxRetries: 2 } });
         });
 
         it("throws, rather than answering no, when Jev has no key", async () => {
@@ -293,6 +296,22 @@ describe("judgeEngagement", () => {
         expect(mockPrisma.lLMUsageLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ taskType: "ENGAGEMENT_JUDGMENT", teamId: "team-1" }) });
     });
 
+    it("explains the invitation and the company signal only when it is given them", async () => {
+        mockSystemOne.mockResolvedValue({
+            model: "jev-1.14.0",
+            usage: { input_tokens: 90, output_tokens: 0 },
+            answers: { genuineInterest: { type: "noul", noul: 0.82 }, likelyAutomated: { type: "noul", noul: 0.12 } },
+        });
+
+        await judgeEngagement(facts, "team-1");
+        await judgeEngagement({ ...facts, acceptedInvitation: true, companySignal: false }, "team-1");
+
+        const [without, given] = mockSystemOne.mock.calls.map(([request]: any) => request.state.context);
+        expect(without).not.toContain("acceptedInvitation");
+        expect(given).toContain("`acceptedInvitation`");
+        expect(given).toContain("`companySignal`");
+    });
+
     it("rejects, never answering yes, when no key is configured", async () => {
         vi.stubEnv("JEV_API_KEY", "");
 
@@ -355,6 +374,15 @@ describe("jev - personal data and TypeSafe (DPDP)", () => {
 
         const sent = JSON.stringify(mockSystemOne.mock.calls[0][0].state);
         for (const secret of ["98765", "asha.rao@acme.example", "ABCDE1234F", "2345 6789 0123"]) expect(sent).not.toContain(secret);
+    });
+
+    it("masks the prospect's name, whole or first name only, in what we know and in the draft", async () => {
+        mockSystemOne.mockResolvedValue({ model: "jev-1.14.0", usage: { input_tokens: 9, output_tokens: 0 }, answers: { inventsFact: { type: "noul", noul: 0 }, readsAsPitch: { type: "noul", noul: 0 }, hardAsk: { type: "noul", noul: 0 } } });
+        const state = { prospect: { profile: "Asha Rao runs plants" }, draft: { body: "Hi Asha, saw the new plant in Pune." } };
+        await judgeOutreachDraft(state, "team-1", undefined, ["Asha Rao"]);
+        const sent = JSON.stringify(mockSystemOne.mock.calls[0][0].state);
+        expect(sent).not.toMatch(/Asha|Rao/);
+        expect(sent).toContain("saw the new plant in Pune");
     });
 
     it("sends the thread as it is when masking is not switched on", async () => {

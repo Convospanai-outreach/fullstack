@@ -22,6 +22,14 @@ vi.mock("@/modules/email-campaigner/service/emailComposer", () => ({
     reviewLegacyDraft: vi.fn(),
 }));
 
+vi.mock("@/modules/email-campaigner/service/messageCheck", async (importActual) => ({
+    ...(await importActual<typeof import("@/modules/email-campaigner/service/messageCheck")>()),
+    messageChecksOn: vi.fn().mockResolvedValue(false),
+}));
+
+const { getCampaignContext } = vi.hoisted(() => ({ getCampaignContext: vi.fn().mockResolvedValue("") }));
+vi.mock("@/modules/knowledge/services/knowledgeOrchestrator", () => ({ KnowledgeOrchestrator: class { getCampaignContext = getCampaignContext; } }));
+
 vi.mock("@/lib/logger", () => ({
     logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
     logWorker: vi.fn(),
@@ -50,6 +58,8 @@ import { prisma } from "@/lib/db";
 import { emailService } from "@/modules/email-campaigner";
 import { aiService } from "@/lib/aiService";
 import { flagNeedsAttention, gateAiMessage, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
+import { messageChecksOn } from "@/modules/email-campaigner/service/messageCheck";
+import { legacyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
 import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaigner/service/emailComposer";
 import { logger } from "@/lib/logger";
 import { advanceLeadAfterEmailSent } from "@/lib/crm/leadStageTransitions";
@@ -59,6 +69,7 @@ describe("email-worker", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         (gateAiMessage as any).mockResolvedValue({ send: true });
+        (messageChecksOn as any).mockResolvedValue(false);
         (flagNeedsAttention as any).mockResolvedValue(undefined);
         (settleMessageApproval as any).mockResolvedValue(undefined);
         (aiService.generateEmailDraft as any).mockResolvedValue({ subject: "Hi", body: "Body" });
@@ -166,7 +177,9 @@ describe("email-worker", () => {
         expect(aiService.generateEmailDraft).toHaveBeenCalledWith(
             expect.anything(),
             { personaHook: "loves automation" },
-            "team-a"
+            "team-a",
+            "",
+            ""
         );
     });
 
@@ -291,14 +304,14 @@ describe("email-worker", () => {
 
         it("records which prompt wrote a live draft, on the held message and on the sent email", async () => {
             await handleEmailSend(job, "job-3");
-            const expected = expect.objectContaining({ node: "legacy", prompts: expect.objectContaining({ draft: "email.legacyDraft@v3" }) });
+            const expected = expect.objectContaining({ node: "legacy", prompts: expect.objectContaining({ draft: "email.legacyDraft@v4" }) });
             expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ copyProvenance: expected }));
             expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", expect.anything(), expect.anything(), expect.objectContaining({ copyProvenance: expected }));
         });
 
         it("names the batch prompt for a precomputed draft", async () => {
             await handleEmailSend({ ...job, precomputedDraft: { subject: "S", body: "B" } }, "job-4");
-            expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "S", "B", expect.objectContaining({ copyProvenance: expect.objectContaining({ prompts: expect.objectContaining({ draft: "email.legacyBatch@v3" }) }) }));
+            expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "S", "B", expect.objectContaining({ copyProvenance: expect.objectContaining({ prompts: expect.objectContaining({ draft: "email.legacyBatch@v4" }) }) }));
         });
 
         it("carries the provenance of an approved message through to the send", async () => {
@@ -315,8 +328,8 @@ describe("email-worker", () => {
                 (legacyCriticEnabled as any).mockReturnValue(true);
                 (reviewLegacyDraft as any).mockResolvedValue(reviewed);
                 await handleEmailSend(job, "job-6");
-                expect(reviewLegacyDraft).toHaveBeenCalledWith(expect.objectContaining({ id: "lead-1" }), null, expect.any(Object), "team-a");
-                const provenance = expect.objectContaining({ critique: "corrected", prompts: expect.objectContaining({ critique: "email.critique@v3" }) });
+                expect(reviewLegacyDraft).toHaveBeenCalledWith(expect.objectContaining({ id: "lead-1" }), null, expect.any(Object), "team-a", false, "", "");
+                const provenance = expect.objectContaining({ critique: "corrected", prompts: expect.objectContaining({ critique: "email.critique@v4" }) });
                 expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ subject: "Fixed subject", body: "Fixed body", copyProvenance: provenance }));
                 expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "Fixed subject", "Fixed body", expect.objectContaining({ copyProvenance: provenance }));
             });
@@ -332,6 +345,90 @@ describe("email-worker", () => {
                 await handleEmailSend({ ...job, precomputedDraft: { subject: "S", body: "B" } }, "job-8");
                 expect(reviewLegacyDraft).not.toHaveBeenCalled();
                 expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "S", "B", expect.anything());
+            });
+        });
+
+        describe("message check", () => {
+            const read = { draft: { subject: "Read subject", body: "Read body" }, critique: "passed", rubricCritic: false };
+            const gated = () => (gateAiMessage as any).mock.calls[0][0];
+            beforeEach(() => {
+                (legacyCriticEnabled as any).mockReturnValue(false);
+                (reviewLegacyDraft as any).mockResolvedValue(read);
+                getCampaignContext.mockResolvedValue("- Acme (2026-12-01): 3 new plants");
+                (prisma.lead.findUnique as any).mockResolvedValue({ id: "lead-1", teamId: "team-a", email: "a@b.com", jobTitle: "COO", company: "Acme" });
+                (prisma.campaign.findUnique as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", icp: { criteria: { titles: ["COO"] } } });
+            });
+
+            it("gives the gate what we know about the lead and all the writer was given", async () => {
+                await handleEmailSend(job, "job-1");
+                expect((aiService.generateEmailDraft as any).mock.calls[0][3]).toBe("- Acme (2026-12-01): 3 new plants");
+                expect(gated().check.prospect).toMatchObject({ title: "COO", company: "Acme", buyer_signals: "- Acme (2026-12-01): 3 new plants" });
+                expect(JSON.stringify(gated().check.given)).toMatch(/COO.*3 new plants/);
+            });
+
+            it("tells the writer, the critic and the gate what the campaign is for", async () => {
+                (messageChecksOn as any).mockResolvedValue(true);
+                (prisma.campaign.findUnique as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", name: "Diwali offer", description: "Cut downtime by 30%" });
+                await handleEmailSend(job, "job-1");
+                const goal = "Diwali offer: Cut downtime by 30%";
+                expect((aiService.generateEmailDraft as any).mock.calls[0][4]).toBe(goal);
+                expect((reviewLegacyDraft as any).mock.calls[0][6]).toBe(goal);
+                expect(gated().check.prospect).toMatchObject({ brief: goal });
+                expect(JSON.stringify(gated().check.given)).toContain(goal);
+            });
+
+            it("gives the gate the lead's name, so it can be masked for a team that wants that", async () => {
+                (prisma.lead.findUnique as any).mockResolvedValue({ id: "lead-1", teamId: "team-a", email: "a@b.com", fullName: "Asha Rao" });
+                await handleEmailSend(job, "job-1");
+                expect(gated().check.name).toBe("Asha Rao");
+            });
+
+            it("does not count buyer signals as given for a bulk draft, whose writer never saw them", async () => {
+                await handleEmailSend({ ...job, precomputedDraft: { subject: "S", body: "B" } }, "job-1");
+                expect(getCampaignContext).not.toHaveBeenCalled();
+                expect(JSON.stringify(gated().check.given)).toContain("COO");
+            });
+
+            it("saves the verdict from the gate with the sent email", async () => {
+                const copyProvenance = { ...legacyProvenance(false), check: { v: 1, verdict: "SEND", reasons: [] } };
+                (gateAiMessage as any).mockResolvedValue({ send: true, copyProvenance });
+                await handleEmailSend(job, "job-1");
+                expect((emailService.sendEmail as any).mock.calls[0][3].copyProvenance).toBe(copyProvenance);
+            });
+
+            it.each([
+                ["a live draft", {}],
+                ["a bulk draft", { precomputedDraft: { subject: "S", body: "B" } }],
+                ["a saved draft nobody read", { savedDraft: { subject: "S", body: "B", copyProvenance: legacyProvenance(false) } }],
+            ])("with the team's switch on, the critic reads %s and its text is what goes out", async (_name, extra) => {
+                (messageChecksOn as any).mockResolvedValue(true);
+                await handleEmailSend({ ...job, ...extra }, "job-1");
+                expect((reviewLegacyDraft as any).mock.calls[0].slice(3, 5)).toEqual(["team-a", true]);
+                expect(gated()).toMatchObject({ subject: "Read subject", body: "Read body", copyProvenance: { critique: "passed" } });
+                expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "Read subject", "Read body", expect.anything());
+            });
+
+            it("does not have a saved draft read twice, and keeps its verdict", async () => {
+                (messageChecksOn as any).mockResolvedValue(true);
+                const copyProvenance = { ...legacyProvenance(false, { critique: "passed", rubricCritic: false }), check: { v: 1, verdict: "SEND", reasons: [] } };
+                await handleEmailSend({ ...job, savedDraft: { subject: "S", body: "B", copyProvenance } }, "job-1");
+                expect(reviewLegacyDraft).not.toHaveBeenCalled();
+                expect(gated()).toMatchObject({ body: "B", copyProvenance });
+            });
+
+            it("keeps the buyer signals with a draft that has to wait, for the critic and the check to read later", async () => {
+                (emailService.sendEmail as any).mockResolvedValueOnce({ success: false, error: "POSTAL_ADDRESS_NOT_SET", preDispatch: true });
+                const { deferPayload } = await handleEmailSend(job, "job-1") as any;
+                expect(deferPayload.savedDraft.signals).toBe("- Acme (2026-12-01): 3 new plants");
+
+                getCampaignContext.mockClear();
+                (gateAiMessage as any).mockClear();
+                (messageChecksOn as any).mockResolvedValue(true);
+                await handleEmailSend(deferPayload, "job-2");
+                expect(getCampaignContext).not.toHaveBeenCalled();
+                expect((reviewLegacyDraft as any).mock.calls[0][5]).toBe("- Acme (2026-12-01): 3 new plants");
+                expect(gated().check.prospect).toMatchObject({ buyer_signals: "- Acme (2026-12-01): 3 new plants" });
+                expect(JSON.stringify(gated().check.given)).toMatch(/COO.*3 new plants/);
             });
         });
 

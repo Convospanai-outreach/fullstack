@@ -3,11 +3,12 @@ import { getCurrentContextFromRequest } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { JobQueue } from "@/lib/queue";
 import { enforcePolicy } from "@/lib/governance/guard";
-import { findApprovedCampaignStartId } from "@/lib/governance/campaignStartApproval";
+import { campaignAudienceNotReady, findApprovedCampaignStartId } from "@/lib/governance/campaignStartApproval";
 import { hasSendingChannel, NO_SENDING_CHANNEL_BODY } from "@/lib/campaigns/sendingChannel";
 import { checkPlacementGate } from "@/lib/campaigns/placementGate";
 import { audit } from "@/lib/governance/audit";
 import { checkLimits } from "@/lib/governance/limits";
+import { AUDIENCE_NOT_READY } from "../../../../../packages/db/leadCheck";
 
 export async function POST(req: NextRequest) {
   const { userId, teamId: callerTeamId } = await getCurrentContextFromRequest(req);
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
 
   const placement = await checkPlacementGate(teamId, campaignId);
   if (!placement.allowed) return NextResponse.json(placement.body, { status: placement.status });
+  if (await campaignAudienceNotReady(teamId, campaignId)) return NextResponse.json(AUDIENCE_NOT_READY, { status: 409 });
 
   // GOVERNANCE CHECKS
   try {

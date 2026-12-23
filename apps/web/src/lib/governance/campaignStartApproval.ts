@@ -2,10 +2,12 @@ import { prisma } from "@/lib/db";
 import { computeAutoDenyAt, resolveApprovalTier } from "@/modules/governance/approvalPolicy";
 import { getBreakerState } from "@/modules/governance/breakerState";
 import { checkPlacementGate, type PlacementGate } from "@/lib/campaigns/placementGate";
+import { AUDIENCE_NOT_READY, namesTitle } from "../../../../../packages/db/leadCheck";
 
 export type CampaignStartGate =
     | { allowed: true }
     | { allowed: false; status: 202; body: { status: "pending_approval"; approvalId: string; message: string } }
+    | { allowed: false; status: 409; body: typeof AUDIENCE_NOT_READY }
     | Extract<PlacementGate, { allowed: false }>;
 
 const ACTION_TYPE = "CAMPAIGN_START";
@@ -35,8 +37,13 @@ export async function checkCampaignStartApproval({
 
     const policy = await prisma.organizationPolicy.findUnique({
         where: { organizationId: teamId },
-        select: { requiresApprovalForCampaign: true },
+        select: { requiresApprovalForCampaign: true, requiresLeadCheck: true },
     });
+    // With the lead check on, no lead of an audience that names no job title could pass: the campaign would send nothing.
+    if (policy?.requiresLeadCheck) {
+        const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, teamId }, select: { icp: { select: { criteria: true } } } });
+        if (campaign?.icp && !namesTitle(campaign.icp.criteria)) return { allowed: false, status: 409, body: AUDIENCE_NOT_READY };
+    }
     if (!policy?.requiresApprovalForCampaign) return { allowed: true };
 
     // Two simultaneous starts must not each file a request: look and create under a lock held for

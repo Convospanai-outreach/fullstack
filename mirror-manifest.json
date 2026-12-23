@@ -19,7 +19,6 @@
     "lib/accountReplyCooldown.ts",
     "lib/ai/OnPremAIProxy.ts",
     "lib/ai/approvalWorkflow.ts",
-    "lib/ai/piiMask.ts",
     "lib/ai/toonCore.ts",
     "lib/apiRateLimit.ts",
     "lib/campaigns/sendingChannel.ts",

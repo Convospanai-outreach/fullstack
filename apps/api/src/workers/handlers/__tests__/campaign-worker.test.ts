@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 vi.mock("@/lib/db", () => ({
     prisma: {
         campaign: { findUnique: vi.fn(), update: vi.fn() },
+        email: { findMany: vi.fn() },
     },
 }));
 
@@ -27,6 +28,7 @@ describe("campaign-worker executeCampaign", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         (prisma.campaign.update as any).mockResolvedValue({});
+        (prisma.email.findMany as any).mockResolvedValue([]);
     });
 
     it("throws when the campaign can't be found", async () => {
@@ -67,6 +69,19 @@ describe("campaign-worker executeCampaign", () => {
         });
         expect(JobQueue.enqueue).toHaveBeenCalled();
         expect(result).toMatchObject({ campaignId: "campaign-1", leadsProcessed: 1 });
+    });
+
+    it("writes no second email to a lead that has one of this campaign, as drafts from the web app before", async () => {
+        (prisma.campaign.findUnique as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", name: "Test Campaign", leadList: [{ id: "lead-1" }, { id: "lead-2" }] });
+        (prisma.email.findMany as any).mockResolvedValue([{ leadId: "lead-1" }]);
+
+        const result = await executeCampaign("campaign-1", "user-1", "team-a");
+
+        expect(prisma.email.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { campaignId: "campaign-1" } }));
+        expect(JobQueue.enqueue).toHaveBeenCalledExactlyOnceWith("lead_enrichment", expect.objectContaining({ leadId: "lead-2" }), expect.anything());
+        // The count a batch campaign waits for: leads without a job would keep it from ever being written.
+        expect(prisma.campaign.update).toHaveBeenCalledWith({ where: { id: "campaign-1" }, data: { status: "active", enrichmentPending: 1 } });
+        expect(result).toMatchObject({ leadsProcessed: 1 });
     });
 
     it("executes normally when no teamId is supplied", async () => {

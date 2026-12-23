@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockEmbed } = vi.hoisted(() => ({ mockEmbed: vi.fn() }));
 
 vi.mock("@/lib/db", () => ({
     prisma: {
-        lead: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+        lead: { findFirst: vi.fn(), update: vi.fn() },
+        organizationPolicy: { findUnique: vi.fn() },
         knowledgeBase: { findFirst: vi.fn() },
         knowledgeItem: { findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
         $executeRawUnsafe: vi.fn(),
@@ -70,38 +71,66 @@ describe("upsertIntelKnowledgeItem", () => {
 });
 
 describe("applyNetjanaEnrichmentToLead", () => {
-    const lead = { id: "lead-1", teamId: "team-a", pipelineState: "CLOSED_WON", hotAt: null, enrichedData: {}, marketContext: {} };
+    const lead = { id: "lead-1", teamId: "team-a", pipelineState: "WARM", hotAt: null as Date | null, intentScore: 0.2, enrichedData: {}, marketContext: {} };
     const signal = (strengthPercent: number) => ({ safeForAutomation: true, strengthPercent, intentScore: strengthPercent, companyName: "Acme", buyingStage: "DECISION", temperatureBand: "WARM" }) as never;
+    const saved = (stage: Partial<typeof lead>) => vi.mocked(prisma.lead.findFirst).mockResolvedValue({ ...lead, ...stage } as never);
+    /** The first write is the enrichment; a second one is the move. */
+    const writes = () => vi.mocked(prisma.lead.update).mock.calls.map(([call]) => call);
 
-    it("lifts only a COLD or WARM lead to HOT, checked in the write itself", async () => {
+    beforeEach(() => {
         vi.clearAllMocks();
+        vi.mocked(prisma.organizationPolicy.findUnique).mockResolvedValue(null);
+    });
+
+    it.each(["COLD", "WARM"])("lifts a %s lead to HOT, only over the stage it read, and logs why", async (pipelineState) => {
+        saved({ pipelineState });
+
+        await applyNetjanaEnrichmentToLead({ ...lead, pipelineState }, signal(90), {}, { queued: true });
+
+        const [enrichment, move] = writes();
+        expect(enrichment!.data).toHaveProperty("enrichedData.netjana.companyName", "Acme");
+        expect(enrichment!.data).toMatchObject({ intentScore: 0.9, lastScoredAt: expect.any(Date) });
+        for (const field of ["pipelineState", "pipelineStateChangedAt", "hotAt"]) expect(enrichment!.data).not.toHaveProperty(field);
+        expect(move!.where).toEqual({ id: "lead-1", teamId: "team-a", pipelineState });
+        expect(move!.data).toMatchObject({
+            pipelineState: "HOT", pipelineStateChangedAt: expect.any(Date), hotAt: expect.any(Date),
+            leadActivities: { create: { title: expect.stringMatching(/ to Hot: strong buying signal about the company$/), metadata: { cause: "SIGNAL" } } },
+        });
+    });
+
+    it.each(["HOT", "MEETING_CONFIRMED", "CLOSED_WON", "CLOSED_LOST"])("does not move a lead that is in %s by now", async (pipelineState) => {
+        saved({ pipelineState });
 
         await applyNetjanaEnrichmentToLead(lead, signal(90), {}, { queued: true });
 
-        expect(prisma.lead.updateMany).toHaveBeenCalledExactlyOnceWith({
-            where: { id: "lead-1", pipelineState: { in: ["COLD", "WARM"] } },
-            data: { pipelineState: "HOT", pipelineStateChangedAt: expect.any(Date), hotAt: expect.any(Date) },
-        });
-        const { data } = vi.mocked(prisma.lead.update).mock.calls[0]![0];
-        expect(data).toHaveProperty("enrichedData.netjana.companyName", "Acme");
-        for (const field of ["pipelineState", "pipelineStateChangedAt", "hotAt"]) expect(data).not.toHaveProperty(field);
+        expect(writes()).toHaveLength(1);
     });
 
     it("keeps the date the lead first became HOT", async () => {
-        vi.clearAllMocks();
-        const hotAt = new Date("2026-06-01T00:00:00Z");
+        saved({ hotAt: new Date("2026-06-01T00:00:00Z") });
 
-        await applyNetjanaEnrichmentToLead({ ...lead, hotAt }, signal(90), {}, { queued: true });
+        await applyNetjanaEnrichmentToLead(lead, signal(90), {}, { queued: true });
 
-        expect(vi.mocked(prisma.lead.updateMany).mock.calls[0]![0].data).toMatchObject({ hotAt });
+        expect(writes()[1]!.data).not.toHaveProperty("hotAt");
     });
 
     it("leaves the stage alone for a signal that is not hot", async () => {
-        vi.clearAllMocks();
+        saved({});
 
         await applyNetjanaEnrichmentToLead(lead, signal(50), {}, { queued: false });
 
-        expect(prisma.lead.updateMany).not.toHaveBeenCalled();
-        expect(vi.mocked(prisma.lead.update).mock.calls[0]![0].data).not.toHaveProperty("pipelineState");
+        expect(writes()).toHaveLength(1);
+        expect(writes()[0]!.data).not.toHaveProperty("pipelineState");
+    });
+
+    it("with the stage rules on, saves the signal but leaves the stage and the score alone", async () => {
+        saved({});
+        vi.mocked(prisma.organizationPolicy.findUnique).mockResolvedValue({ usesStageRules: true } as never);
+
+        await applyNetjanaEnrichmentToLead(lead, signal(90), {}, { queued: true });
+
+        expect(writes()).toHaveLength(1);
+        expect(writes()[0]!.data).toHaveProperty("enrichedData.netjana.companyName", "Acme");
+        for (const field of ["pipelineState", "intentScore", "lastScoredAt"]) expect(writes()[0]!.data).not.toHaveProperty(field);
     });
 });

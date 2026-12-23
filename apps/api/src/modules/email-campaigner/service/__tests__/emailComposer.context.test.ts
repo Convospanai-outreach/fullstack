@@ -101,7 +101,7 @@ describe("Node A Jev screen", () => {
         expect(mockAskAI).toHaveBeenCalledTimes(1);
         expect(out.provenance).toMatchObject({ critique: "screened", prompts: { critique: "jev.screen@v1" } });
         expect(out.unreviewed).toBeUndefined();
-        expect(mockScreen).toHaveBeenCalledWith(expect.objectContaining({ title: "VP Sales", company: "Acme Corp", signal: "signal-x" }), expect.objectContaining({ subject: "Draft subject" }), "team");
+        expect(mockScreen).toHaveBeenCalledWith(expect.objectContaining({ title: "VP Sales", company: "Acme Corp", signal: "signal-x" }), expect.objectContaining({ subject: "Draft subject" }), "team", inputA.prospect_name);
     });
 
     it("runs the critic as before when the draft is not judged clean", async () => {

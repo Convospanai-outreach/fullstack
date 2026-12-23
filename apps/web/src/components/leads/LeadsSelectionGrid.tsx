@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { IntentBadge } from "@/components/leads/IntentBadge";
 import { LeadStepDots, type LeadStepSummary } from "@/components/leads/LeadStepDots";
+import { StageBadge } from "@/components/leads/StageBadge";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 import { websiteSigns } from "@/components/leads/NetjanaIntelCard";
 
@@ -15,10 +15,7 @@ export interface SelectableLead {
     email: string | null;
     company: string | null;
     status: string | null;
-    intentScore: number | null;
-    dwellTimeMinutes?: number | null;
-    emailClicks?: number | null;
-    socialMentions?: number | null;
+    pipelineState?: string | null;
     icpFitScore?: number | null;
     /** Fit raised by intent, and how many of the ICP's parts the fit could check. */
     priority?: number | null;
@@ -119,7 +116,7 @@ export default function LeadsSelectionGrid({ leads }: { leads: SelectableLead[] 
                     <thead className="text-left text-xs text-muted-foreground">
                         <tr className="border-b border-border">
                             <th scope="col" className="w-10 p-3"><span className="sr-only">Select</span></th>
-                            {["Lead", "Company", "Location", "Fit and intent", "Website signs", "Status"].map((title) => (
+                            {["Lead", "Company", "Location", "Stage and fit", "Website signs", "Status"].map((title) => (
                                 <th key={title} scope="col" className="p-3 font-medium">{title}</th>
                             ))}
                         </tr>
@@ -153,12 +150,7 @@ export default function LeadsSelectionGrid({ leads }: { leads: SelectableLead[] 
                                     <td className="p-3 max-w-[160px]"><p className="truncate">{lead.location}</p></td>
                                     <td className="p-3">
                                         <div className="flex flex-col items-start gap-1">
-                                            <IntentBadge
-                                                intentScore={lead.intentScore}
-                                                dwellTimeMinutes={lead.dwellTimeMinutes}
-                                                emailClicks={lead.emailClicks}
-                                                socialMentions={lead.socialMentions}
-                                            />
+                                            <StageBadge stage={lead.pipelineState} />
                                             {lead.icpFitScore != null && (
                                                 <span
                                                     className={`text-[10px] px-2 py-0.5 rounded-full font-medium border uppercase tracking-wider ${

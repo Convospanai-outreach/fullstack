@@ -5,6 +5,7 @@ const { mockPrisma } = vi.hoisted(() => ({
         organizationPolicy: { findUnique: vi.fn() },
         approvalRequest: { findFirst: vi.fn(), create: vi.fn() },
         teamMember: { count: vi.fn() },
+        campaign: { findFirst: vi.fn() },
         $executeRaw: vi.fn(),
         $transaction: vi.fn(),
     },
@@ -51,6 +52,29 @@ describe("checkCampaignStartApproval", () => {
         expect(mockPlacementGate).toHaveBeenCalledWith("team-1", "campaign-1");
         expect(mockPrisma.organizationPolicy.findUnique).not.toHaveBeenCalled();
         expect(mockPrisma.approvalRequest.create).not.toHaveBeenCalled();
+    });
+
+    describe("with the lead check on", () => {
+        beforeEach(() => {
+            mockPrisma.organizationPolicy.findUnique.mockResolvedValue({ requiresApprovalForCampaign: true, requiresLeadCheck: true });
+        });
+
+        it("refuses the start of a campaign whose audience names no job title, before filing any approval request", async () => {
+            mockPrisma.campaign.findFirst.mockResolvedValue({ icp: { criteria: { industries: ["SaaS"] } } });
+
+            await expect(checkCampaignStartApproval(args)).resolves.toEqual({
+                allowed: false,
+                status: 409,
+                body: { error: "This audience names no job title. Add one in the ICP Builder, then start again.", code: "AUDIENCE_NOT_READY" },
+            });
+            expect(mockPrisma.campaign.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "campaign-1", teamId: "team-1" } }));
+            expect(mockPrisma.approvalRequest.create).not.toHaveBeenCalled();
+        });
+
+        it.each([{ icp: { criteria: { buyerTitles: ["Facility Head"] } } }, { icp: null }])("goes on to the approval check for %o", async (campaign) => {
+            mockPrisma.campaign.findFirst.mockResolvedValue(campaign);
+            await expect(checkCampaignStartApproval(args)).resolves.toMatchObject({ allowed: false, status: 202 });
+        });
     });
 
     it("allows the start when the team has no policy row", async () => {

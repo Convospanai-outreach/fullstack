@@ -38,6 +38,29 @@ describe("titleFit on the saved facility management audience", () => {
     );
 });
 
+// A Reject is seen by nobody unless they look for it, so a person who often runs the function goes to Review instead.
+describe("titleFit on people who often own the function under another name", () => {
+    it.each([
+        ["Facility Head", "COO"],
+        ["Facility Head", "Director Operations"],
+        ["Facility Head", "Admin Head"],
+        ["Purchase Head", "Supply Chain Head"],
+        ["Admin Head", "Head of HR"],
+    ])("for %s, %s is close", (wanted, title) => expect(fit([wanted], title)).toBe("close"));
+
+    it("does not make their staff or the other way round close", () => {
+        expect(fit(["Facility Head"], "Operations Manager")).toBe("other");
+        expect(fit(["COO"], "Head of Facilities")).toBe("other");
+    });
+
+    it.each(["Head of Estates", "Head - Corporate Real Estate", "Director, IFM", "Head - Soft Services"])(
+        "%s is a facility head", (title) => expect(fit(["Facility Head"], title)).toBe("match"),
+    );
+    it.each(["Head of Vendor Management", "Category Management Head"])(
+        "%s is a purchase head", (title) => expect(fit(["Purchase Head"], title)).toBe("match"),
+    );
+});
+
 describe("titleFit", () => {
     it("reads short and long forms as the same title", () => {
         expect(fit(["CTO"], "Chief Technology Officer")).toBe("match");

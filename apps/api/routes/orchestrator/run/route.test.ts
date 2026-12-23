@@ -22,7 +22,8 @@ vi.mock("@/lib/queue", () => ({ JobQueue: { enqueue: mockEnqueue } }));
 vi.mock("@/lib/governance/guard", () => ({ enforcePolicy: mockEnforcePolicy }));
 vi.mock("@/lib/governance/limits", () => ({ checkLimits: mockCheckLimits }));
 vi.mock("@/lib/governance/audit", () => ({ audit: mockAudit }));
-vi.mock("@/lib/governance/campaignStartApproval", () => ({ findApprovedCampaignStartId: mockFindApproved }));
+const { mockAudienceNotReady } = vi.hoisted(() => ({ mockAudienceNotReady: vi.fn() }));
+vi.mock("@/lib/governance/campaignStartApproval", () => ({ findApprovedCampaignStartId: mockFindApproved, campaignAudienceNotReady: mockAudienceNotReady }));
 const { mockPlacementGate } = vi.hoisted(() => ({ mockPlacementGate: vi.fn() }));
 vi.mock("@/lib/campaigns/placementGate", () => ({ checkPlacementGate: mockPlacementGate }));
 
@@ -76,6 +77,18 @@ describe("POST /orchestrator/run - governance ordering and team scoping", () => 
         expect((await res.json()).code).toBe("PLACEMENT_RED");
         expect(mockPlacementGate).toHaveBeenCalledWith("team-1", "campaign-1");
         expect(mockEnforcePolicy).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
+    });
+
+    it("refuses to run or schedule a campaign whose audience names no job title while the lead check is on", async () => {
+        mockAudienceNotReady.mockResolvedValueOnce(true);
+
+        const res = await POST(postRequest({ campaignId: "campaign-1", startDate: "2026-09-05T00:00:00.000Z" }));
+
+        expect(res.status).toBe(409);
+        expect((await res.json()).code).toBe("AUDIENCE_NOT_READY");
+        expect(mockAudienceNotReady).toHaveBeenCalledWith("team-1", "campaign-1");
+        expect(mockPrisma.campaign.updateMany).not.toHaveBeenCalled();
         expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
