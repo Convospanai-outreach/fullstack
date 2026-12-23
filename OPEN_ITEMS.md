@@ -7499,7 +7499,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   `GOOGLE_SEARCH_CLIENT_ID`, `GOOGLE_SEARCH_CLIENT_SECRET` and `GOOGLE_SEARCH_REDIRECT_URI` are set on `api-main`. Owner: create a client in a separate Google Cloud project (not the sign-in and mailbox one: Google combines grants per project),
   register `https://app.craftmyfunnel.live/setup` as its redirect address, and deploy the site first so the updated disclosure page is live.
   Known limits: the picker needs a scanned profile, so a returning user must scan again; the keywords reach AI drafting only when the user also ticks "create an ideal customer profile".
-- **OPEN-383 (In review 2026-12-23 - ROI page numbers corrected):** tiles are now "Won deal value" and "AI usage cost" (records kept 60 days); the return-on-ad-spend tile, the efficiency score and
+- **OPEN-383 (In review 2026-12-23 - ROI page numbers corrected):** tiles are now "Won deal value" and "AI usage cost" (with the date its records start, as older ones are deleted); the return-on-ad-spend tile, the efficiency score and
   the pipeline figure (won value times three) are removed. This month so far is compared with the same days last month, in India time, and no percentage is shown when last month was zero.
   Only sent emails are counted (ROI, funnel and campaign stats). Wins with no `wonAt` are no longer dated by `updatedAt` (ROI and dashboard); ROI says how many there are. The briefing
   route no longer assumes 100 sent emails or a fixed 12% improvement. Not changed: `getStats`, `/v1/campaigns` and the campaign funnel in `modules/analytics/analyticsService.ts` still count

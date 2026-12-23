@@ -4,6 +4,9 @@ import { prisma } from "@/lib/db";
 import { SENT_EMAIL_WHERE, WON_WHERE } from "@/modules/analytics/service/analyticsService";
 import { localDate, localDayRange, localMonth } from "@/modules/inbox/localDay";
 
+// The default in workers/handlers/retentionSweep.ts, which deletes older AI usage records.
+const AI_USAGE_KEPT_MS = 60 * 24 * 60 * 60 * 1000;
+
 export async function GET(req: Request) {
     const { teamId } = await getCurrentContext();
     if (!teamId) return new NextResponse("Unauthorized", { status: 401 });
@@ -67,7 +70,7 @@ export async function GET(req: Request) {
             prisma.lead.count({ where: { teamId, status: { in: ['INTERESTED', 'MEETING_BOOKED', 'NEGOTIATION'] } } }),
             prisma.lead.count({ where: { teamId, ...WON_WHERE } }),
             prisma.lead.aggregate({ where: { teamId, ...WON_WHERE }, _sum: { value: true } }),
-            prisma.lLMUsageLog.aggregate({ where: { teamId }, _sum: { cost: true } }),
+            prisma.lLMUsageLog.aggregate({ where: { teamId }, _sum: { cost: true }, _min: { createdAt: true } }),
             // Dated by wonAt only: updatedAt moves whenever an old deal is edited.
             prisma.lead.findMany({
                 where: { teamId, AND: [WON_WHERE, { wonAt: { gte: historyCutoff } }] },
@@ -121,6 +124,12 @@ export async function GET(req: Request) {
             ...totalsFor(range),
         });
 
+        // On the 30th and 31st, the first records of last month can already be deleted, so its total would be too low.
+        const oldestUsage = spendAgg._min.createdAt;
+        const previousAiCostIncomplete = oldestUsage !== null && oldestUsage > previousRange.start
+            && previousRange.start.getTime() < now.getTime() - AI_USAGE_KEPT_MS;
+        const previousPeriod = comparisonFor(previousRange);
+
         const pipelineHistory = months.map((m) => {
             const { dealValue, aiCost } = totalsFor(m);
             return { date: day(m.start).slice(0, 7), revenue: dealValue, spend: aiCost };
@@ -142,8 +151,12 @@ export async function GET(req: Request) {
             },
             campaigns: campaignPerformance,
             history: pipelineHistory,
-            comparison: { current: comparisonFor(currentRange), previous: comparisonFor(previousRange) },
-            undatedWins
+            comparison: {
+                current: comparisonFor(currentRange),
+                previous: previousAiCostIncomplete ? { ...previousPeriod, aiCost: null } : previousPeriod
+            },
+            undatedWins,
+            aiCostSince: oldestUsage && day(oldestUsage)
         });
 
     } catch (error) {

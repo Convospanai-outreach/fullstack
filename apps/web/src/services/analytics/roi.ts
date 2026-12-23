@@ -20,7 +20,8 @@ export interface ROIPeriod {
     from: string;
     to: string;
     dealValue: number;
-    aiCost: number;
+    /** null when some of the period's AI usage records have been deleted. */
+    aiCost: number | null;
 }
 
 export interface ROIResponse {
@@ -30,6 +31,8 @@ export interface ROIResponse {
     history: Array<{ date: string; revenue: number; spend: number }>;
     comparison: { current: ROIPeriod; previous: ROIPeriod };
     undatedWins: number;
+    /** India-time date of the oldest AI usage record. Older ones are deleted. */
+    aiCostSince: string | null;
 }
 
 export const ROIService = {

@@ -265,6 +265,7 @@ export function SovereignConsole() {
             <Card>
                 <CardHeader>
                     <CardTitle className="text-sm uppercase tracking-widest text-muted-foreground">Won deal value vs AI usage cost (last 6 months)</CardTitle>
+                    <p className="text-xs text-muted-foreground">Older AI usage records are deleted, so AI usage cost is missing for earlier months.</p>
                 </CardHeader>
                 <CardContent className="h-[200px] w-full">
                     {mounted && (

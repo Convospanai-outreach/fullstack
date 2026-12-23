@@ -73,6 +73,9 @@ export default function ROIDashboardPage() {
     }, [months]);
 
     const formatCurrency = formatCompactUsd;
+    // Older AI usage records are deleted, so the page says how far back they go.
+    const aiCostSince = data?.aiCostSince
+        && new Date(data.aiCostSince).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
     // Prevent CSV formula injection: a cell whose text starts with =, +, -, @, tab or CR can
     // be interpreted as a formula by Excel/Sheets when the file is opened. Prefixing
@@ -113,12 +116,13 @@ export default function ROIDashboardPage() {
             from: p.from, to: p.to, wonDealValue: p.dealValue, aiUsageCost: p.aiCost,
         }));
 
+        const recordsStart = aiCostSince ? `; AI usage records start on ${aiCostSince}` : "";
         const csvSections = [
-            toCsvSection("Funnel & Totals (lifetime; AI usage cost covers the last 60 days)", [totals], Object.keys(totals)),
+            toCsvSection(`Funnel & Totals (lifetime${recordsStart})`, [totals], Object.keys(totals)),
             toCsvSection("This month so far vs the same days last month", periods, ["from", "to", "wonDealValue", "aiUsageCost"]),
             toCsvSection("Top Campaigns (lifetime)", campaigns, ["id", "name", "sent", "openRate", "replyRate", "status"]),
             toCsvSection(
-                `Won deal value vs AI usage cost (last ${months} months; AI usage records are kept for 60 days)`,
+                `Won deal value vs AI usage cost (last ${months} months${recordsStart})`,
                 history.map((row) => ({ month: row['date'], wonDealValue: row['revenue'], aiUsageCost: row['spend'] })),
                 ["month", "wonDealValue", "aiUsageCost"],
             ),
@@ -140,12 +144,15 @@ export default function ROIDashboardPage() {
         const comparison = data?.comparison;
         if (!comparison) return { note: "", trend: undefined };
         const current: number = comparison.current[key];
-        const previous: number = comparison.previous[key];
+        const previous: number | null = comparison.previous[key];
         const format = key === "aiCost" ? formatCost : formatCurrency;
+        if (previous === null) {
+            return { note: `This month so far ${format(current)}. Not enough data for ${formatRange(comparison.previous)} to compare.`, trend: undefined };
+        }
         const note = `This month so far ${format(current)}, vs ${format(previous)} for ${formatRange(comparison.previous)}`;
         // Nothing to take a percentage of when last month was zero.
         const delta = previous > 0 ? ((current - previous) / previous) * 100 : 0;
-        return { note, trend: delta ? { value: Number(Math.abs(delta).toFixed(1)), isUp: delta > 0 } : undefined };
+        return { note, trend: delta ? { value: Number(Math.abs(delta).toFixed(1)), isUp: delta > 0, neutral: key === "aiCost" } : undefined };
     };
 
     const dealValue = compare("dealValue");
@@ -202,7 +209,7 @@ export default function ROIDashboardPage() {
                             label="AI usage cost"
                             value={formatCost(data?.financials?.spend || 0)}
                             icon={PieChart}
-                            description={`Recorded AI model usage, kept for 60 days. ${aiCost.note}`}
+                            description={`Recorded AI model usage${aiCostSince ? ` since ${aiCostSince}` : ""}. ${aiCost.note}`}
                             trend={aiCost.trend}
                         />
                         <StatCard
@@ -222,7 +229,8 @@ export default function ROIDashboardPage() {
                         <CardHeader>
                             <CardTitle>Won deal value vs AI usage cost ({months}mo)</CardTitle>
                             <CardDescription>
-                                By month over the last {months} months. AI usage records are kept for 60 days.
+                                By month over the last {months} months.
+                                {aiCostSince && ` AI usage records start on ${aiCostSince}.`}
                                 {undatedWins > 0 && ` Not shown here: ${undatedWins} ${undatedWins === 1 ? "win" : "wins"} with no date.`}
                             </CardDescription>
                         </CardHeader>

@@ -30,28 +30,24 @@ export default function ExecutiveView() {
                 <ROICard
                     title="Pipeline Wins"
                     value={data.funnel.wins.toLocaleString()}
-                    trend={{ value: data.funnel.conversionRate, isUp: true }}
                     status="success"
                     description="Won opportunities reported by the funnel summary."
                 />
                 <ROICard
                     title="Pipeline Value"
                     value={data.financials.revenue.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
-                    trend={{ value: data.financials.spend > 0 ? 1 : 0, isUp: false }}
                     status="warning"
                     description="Value of all deals marked won."
                 />
                 <ROICard
                     title="Conversion Rate"
                     value={`${data.funnel.conversionRate.toFixed(2)}%`}
-                    trend={{ value: data.funnel.conversionRate, isUp: data.funnel.conversionRate >= 0 }}
                     status={data.funnel.conversionRate >= 0 ? "success" : "warning"}
                     description="Conversion rate reported by the funnel summary."
                 />
                 <ROICard
                     title="Return on AI usage cost"
                     value={`${data.financials.roi.toFixed(2)}%`}
-                    trend={{ value: data.financials.roi, isUp: data.financials.roi >= 0 }}
                     status="success"
                     description="Won deal value compared with AI usage cost."
                 />

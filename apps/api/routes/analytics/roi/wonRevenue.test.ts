@@ -53,7 +53,7 @@ describe("won revenue", () => {
         mockPrisma.lead.count.mockImplementation(async (args: any) => find(args).length);
         mockPrisma.lead.aggregate.mockImplementation(async (args: any) => ({ _sum: { value: find(args).reduce((sum, l) => sum + l.value, 0) } }));
         mockPrisma.lead.findMany.mockImplementation(async (args: any) => find(args));
-        mockPrisma.lLMUsageLog.aggregate.mockResolvedValue({ _sum: { cost: 0 } });
+        mockPrisma.lLMUsageLog.aggregate.mockResolvedValue({ _sum: { cost: 0 }, _min: { createdAt: null } });
         mockPrisma.meeting.count.mockResolvedValue(0);
         for (const model of [mockPrisma.campaign, mockPrisma.lLMUsageLog, mockPrisma.auditLog]) model.findMany.mockResolvedValue([]);
     });

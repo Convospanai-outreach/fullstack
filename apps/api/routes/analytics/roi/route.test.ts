@@ -41,7 +41,7 @@ describe("GET /analytics/roi - aggregate rewrite (I-04)", () => {
             return Promise.resolve(5);
         });
         mockPrisma.lead.aggregate.mockResolvedValue({ _sum: { value: 1500 } });
-        mockPrisma.lLMUsageLog.aggregate.mockResolvedValue({ _sum: { cost: 200 } });
+        mockPrisma.lLMUsageLog.aggregate.mockResolvedValue({ _sum: { cost: 200 }, _min: { createdAt: new Date("2026-10-24T19:00:00Z") } });
 
         // In-window won leads, one with a value and one without, both dated to the current month.
         const midThisMonth = new Date("2026-12-15T12:00:00Z");
@@ -203,6 +203,29 @@ describe("GET /analytics/roi - aggregate rewrite (I-04)", () => {
             expect(body.comparison.current.aiCost).toBe(7);
         });
 
+        // Old usage records are deleted after 60 days by default, so on the 31st the 1st of last month can be gone.
+        it("gives no AI cost for last month when its first records have been deleted", async () => {
+            const oldest = (at: string) => mockPrisma.lLMUsageLog.aggregate.mockResolvedValue({ _sum: { cost: 9 }, _min: { createdAt: new Date(at) } });
+
+            oldest("2026-07-02T04:00:00Z");
+            expect((await compare("2026-08-31T12:00:00Z")).previous).toMatchObject({ from: "2026-07-01", aiCost: null });
+
+            // Nothing deleted: records go back further than last month.
+            oldest("2026-05-10T04:00:00Z");
+            expect((await compare("2026-08-31T12:00:00Z")).previous.aiCost).toBe(0);
+
+            // A quiet start to last month is not a gap: those days are still kept.
+            oldest("2026-11-10T04:00:00Z");
+            expect((await compare("2026-12-23T12:00:00Z")).previous.aiCost).toBe(0);
+        });
+
+        it("says when the AI usage records start, on India's date", async () => {
+            const body = await (await GET(req())).json();
+
+            expect(body.aiCostSince).toBe("2026-10-25");
+            expect(mockPrisma.lLMUsageLog.aggregate.mock.calls[0][0]._min).toEqual({ createdAt: true });
+        });
+
         it("puts a win late on the last day of a month, UTC, into India's next month", async () => {
             wins([50, "2026-11-30T19:00:00Z"]);
 
@@ -215,12 +238,13 @@ describe("GET /analytics/roi - aggregate rewrite (I-04)", () => {
 
     it("treats empty aggregates (null _sum) as zero", async () => {
         mockPrisma.lead.aggregate.mockResolvedValue({ _sum: { value: null } });
-        mockPrisma.lLMUsageLog.aggregate.mockResolvedValue({ _sum: { cost: null } });
+        mockPrisma.lLMUsageLog.aggregate.mockResolvedValue({ _sum: { cost: null }, _min: { createdAt: null } });
 
         const res = await GET(req());
         const body = await res.json();
 
         expect(body.financials).toEqual({ spend: 0, revenue: 0, roi: 0, profit: 0 });
+        expect(body.aiCostSince).toBeNull();
     });
 
     it("rejects an unauthenticated caller before running any query", async () => {

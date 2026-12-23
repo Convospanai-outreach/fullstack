@@ -6,8 +6,9 @@ import ROIDashboardPage from "../../src/app/(dashboard)/analytics/roi/page";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const period = (from: string, to: string, dealValue: number, aiCost: number) => ({ from, to, dealValue, aiCost });
-const response = (previousValue: number, undatedWins: number, aiCost = { current: 20, previous: 0 }) => ({
+type AiCost = { current: number; previous: number | null };
+const period = (from: string, to: string, dealValue: number, aiCost: number | null) => ({ from, to, dealValue, aiCost });
+const response = (previousValue: number, undatedWins: number, aiCost: AiCost = { current: 20, previous: 0 }) => ({
     funnel: { totalLeads: 5, totalSent: 10, opportunities: 1, wins: 3, conversionRate: 60 },
     financials: { spend: 200, revenue: 1500, roi: 650, profit: 1300 },
     campaigns: [{ id: "c1", name: "Unsent", sent: 0, openRate: 0, replyRate: 0, status: "draft" }],
@@ -17,13 +18,14 @@ const response = (previousValue: number, undatedWins: number, aiCost = { current
         previous: period("2026-11-01", "2026-11-23", previousValue, aiCost.previous),
     },
     undatedWins,
+    aiCostSince: "2026-10-25",
 });
 
 let container: HTMLDivElement;
 let root: Root;
 let mounts = 0;
 
-const show = async (previousValue: number, undatedWins = 0, aiCost?: { current: number; previous: number }) => {
+const show = async (previousValue: number, undatedWins = 0, aiCost?: AiCost) => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => response(previousValue, undatedWins, aiCost) }) as Response));
     // A new key each time: the page only fetches when it mounts.
     await act(async () => { root.render(<ROIDashboardPage key={++mounts} />); });
@@ -54,14 +56,14 @@ describe("ROI page numbers", () => {
     });
 
     it("says AI usage cost is not a lifetime total", async () => {
-        expect(await show(400)).toContain("Recorded AI model usage, kept for 60 days.");
+        expect(await show(400)).toContain("Recorded AI model usage since 25 Oct 2026.");
     });
 
     it("shows a few cents of AI usage as cents, not $0", async () => {
         expect(await show(400, 0, { current: 0.03, previous: 0.02 })).toContain("This month so far $0.03, vs $0.02 for 1 to 23 Nov");
     });
 
-    it("exports the new names, and says which AI cost figures only reach back 60 days", async () => {
+    it("exports the new names, and says when the AI usage records start", async () => {
         await show(400);
         let exported: Blob | undefined;
         vi.stubGlobal("URL", Object.assign(URL, {
@@ -79,8 +81,8 @@ describe("ROI page numbers", () => {
             reader.readAsText(exported!);
         });
 
-        expect(csv).toContain("Funnel & Totals (lifetime; AI usage cost covers the last 60 days)");
-        expect(csv).toContain("(last 6 months; AI usage records are kept for 60 days)");
+        expect(csv).toContain("Funnel & Totals (lifetime; AI usage records start on 25 Oct 2026)");
+        expect(csv).toContain("(last 6 months; AI usage records start on 25 Oct 2026)");
         expect(csv).toContain("emailsSent,opportunities,wins,winsWithNoDate,conversionRate,aiUsageCost,wonDealValue");
         expect(csv).toContain("month,wonDealValue,aiUsageCost");
         expect(csv).not.toMatch(/\b(roi|profit|revenue|spend)\b/i);
@@ -99,6 +101,20 @@ describe("ROI page numbers", () => {
 
         expect(text).toContain("This month so far $500, vs $0 for 1 to 23 Nov");
         expect(text).not.toContain("100%");
+    });
+
+    it("does not compare AI cost with a month whose records are incomplete", async () => {
+        const text = await show(500, 0, { current: 20, previous: null });
+
+        expect(text).toContain("This month so far $20. Not enough data for 1 to 23 Nov to compare.");
+        expect(text).not.toContain("%Won deal value");
+    });
+
+    it("does not colour a change in AI cost as good or bad", async () => {
+        await show(500, 0, { current: 30, previous: 20 });
+
+        const badge = Array.from(container.querySelectorAll("div")).find((d) => d.children.length === 1 && d.textContent === "50%")!;
+        expect(badge.className).not.toMatch(/success|destructive/);
     });
 
     it("says how many wins have no date", async () => {
