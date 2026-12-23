@@ -6,6 +6,7 @@ const { prismaMock, enqueue, loadHoldbackContext, judgeDraft } = vi.hoisted(() =
         organizationPolicy: { findUnique: vi.fn() },
         approvalRequest: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
         user: { findFirst: vi.fn() },
+        email: { findFirst: vi.fn() },
     },
     enqueue: vi.fn(),
     loadHoldbackContext: vi.fn(),
@@ -357,11 +358,23 @@ describe("resolveApprovedMessage", () => {
         expect(await resolveApprovedMessage("appr-1", "team-1")).toMatchObject({ copyProvenance: { check: { ...check, approved: true } } });
     });
 
-    it("finds nothing to send when a duplicate run arrives after the first claimed it", async () => {
+    it("finds nothing to send, and leaves the approval alone, when the message was sent", async () => {
         prismaMock.approvalRequest.updateMany.mockResolvedValue({ count: 0 });
-        prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-1", status: "EXECUTING", autoDenyAt: new Date(), payload: heldPayload });
+        prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-1", status: "SENT", autoDenyAt: new Date(), payload: heldPayload });
 
         expect(await resolveApprovedMessage("appr-1", "team-1")).toEqual({ state: "already_handled" });
+        expect(prismaMock.approvalRequest.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["EMAIL", "WHATSAPP"])("sends nothing and asks a person when an earlier attempt of an %s was interrupted", async (channel) => {
+        prismaMock.approvalRequest.updateMany.mockResolvedValue({ count: 0 });
+        prismaMock.approvalRequest.findFirst.mockResolvedValue({ id: "appr-1", status: "EXECUTING", autoDenyAt: new Date(), payload: { ...heldPayload, channel } });
+
+        expect(await resolveApprovedMessage("appr-1", "team-1")).toEqual({ state: "already_handled" });
+        expect(prismaMock.approvalRequest.updateMany).toHaveBeenLastCalledWith({
+            where: { id: "appr-1", teamId: "team-1", actionType: "MESSAGE_SEND", status: "EXECUTING" },
+            data: { status: "NEEDS_ATTENTION", reviewNote: expect.stringContaining("may have been sent") },
+        });
     });
 
     it("holds an approved message that ran past its 48 hours instead of sending it late", async () => {
