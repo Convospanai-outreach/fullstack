@@ -58,7 +58,7 @@ export default function ServerErrorsTab({ onLoggedOut }: { onLoggedOut: () => vo
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
             The real reason behind each 500 error. Users only see the text under &quot;Shown to the user&quot;; the error
-            itself is kept here for 30 days. {last24h} in the last 24 hours.
+            itself is kept here for 60 days. {last24h} in the last 24 hours.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>

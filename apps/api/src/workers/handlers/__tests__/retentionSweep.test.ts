@@ -26,6 +26,8 @@ function matches(row: Row, where: Record<string, any>): boolean {
         if (condition !== null && typeof condition === "object" && !(condition instanceof Date)) {
             if ("in" in condition) return condition.in.includes(value);
             if ("lt" in condition) return value instanceof Date && value < condition.lt;
+            if ("not" in condition) return value !== condition.not;
+            if ("is" in condition) return (value ?? null) === condition.is;
             throw new Error(`Unsupported where operator on ${field}: ${JSON.stringify(condition)}`);
         }
         return value === condition;
@@ -61,30 +63,35 @@ function seedTables() {
         { id: "job-succeeded-no-completedAt", status: "succeeded", completedAt: null },
     ]);
     mockPrisma.outboxEvent = fakeTable([
-        { id: "outbox-relayed-old", status: "RELAYED", createdAt: daysAgo(60) },
-        { id: "outbox-relayed-recent", status: "RELAYED", createdAt: daysAgo(5) },
-        { id: "outbox-pending-old", status: "PENDING", createdAt: daysAgo(60) },
-        { id: "outbox-processing-old", status: "PROCESSING", createdAt: daysAgo(60) },
-        { id: "outbox-failed-old", status: "FAILED", createdAt: daysAgo(60) },
+        { id: "outbox-relayed-old", status: "RELAYED", createdAt: daysAgo(61) },
+        { id: "outbox-relayed-recent", status: "RELAYED", createdAt: daysAgo(59) },
+        { id: "outbox-pending-old", status: "PENDING", createdAt: daysAgo(400) },
+        { id: "outbox-processing-old", status: "PROCESSING", createdAt: daysAgo(400) },
+        { id: "outbox-failed-old", status: "FAILED", createdAt: daysAgo(400) },
     ]);
     mockPrisma.notification = fakeTable([
         { id: "notif-read-old", read: true, createdAt: daysAgo(120) },
         { id: "notif-unread-old", read: false, createdAt: daysAgo(400) },
         { id: "notif-read-recent", read: true, createdAt: daysAgo(10) },
     ]);
-    for (const model of ["lLMUsageLog", "emailEvent", "landingEvent"]) {
+    for (const model of ["lLMUsageLog", "landingEvent", "serverError"]) {
         mockPrisma[model] = fakeTable([
-            { id: `${model}-old`, createdAt: daysAgo(400) },
-            { id: `${model}-recent`, createdAt: daysAgo(300) },
+            { id: `${model}-old`, createdAt: daysAgo(61) },
+            { id: `${model}-recent`, createdAt: daysAgo(59) },
         ]);
     }
-    mockPrisma.serverError = fakeTable([
-        { id: "serverError-old", createdAt: daysAgo(31) },
-        { id: "serverError-recent", createdAt: daysAgo(29) },
+    mockPrisma.emailEvent = fakeTable([
+        { id: "emailEvent-old", type: "OPEN", createdAt: daysAgo(91) },
+        // The 90-day drip rules still need this one.
+        { id: "emailEvent-recent", type: "OPEN", createdAt: daysAgo(89) },
+        // Keeps the address for the unsubscribe link of a deleted lead.
+        { id: "emailEvent-unsubscribe-token", type: "UNSUBSCRIBE_TOKEN", createdAt: daysAgo(400) },
+        // An inbox reply reads its mailbox and subject through this event.
+        { id: "emailEvent-with-inbox-message", type: "REPLY_RECEIVED", message: { id: "msg-1" }, createdAt: daysAgo(400) },
     ]);
     mockPrisma.referralClick = fakeTable([
-        { id: "click-uncredited-old", referral: null, createdAt: daysAgo(91) },
-        { id: "click-uncredited-recent", referral: null, createdAt: daysAgo(89) },
+        { id: "click-uncredited-old", referral: null, createdAt: daysAgo(61) },
+        { id: "click-uncredited-recent", referral: null, createdAt: daysAgo(59) },
         { id: "click-credited-old", referral: { id: "ref-1" }, createdAt: daysAgo(400) },
     ]);
     // Present so any accidental access would show up; retention must never touch them.
@@ -178,24 +185,19 @@ describe("runRetentionSweep", () => {
             expect(mockPrisma.notification.ids()).toEqual(["notif-read-recent", "notif-unread-old"]);
         });
 
-        it("keeps a year of LLMUsageLog, EmailEvent and LandingEvent rows by default", async () => {
+        it("keeps 60 days of AI usage, landing page, server error and uncredited click rows by default", async () => {
             await runRetentionSweep(NOW);
 
-            for (const model of ["lLMUsageLog", "emailEvent", "landingEvent"]) {
+            for (const model of ["lLMUsageLog", "landingEvent", "serverError"]) {
                 expect(mockPrisma[model].ids()).toEqual([`${model}-recent`]);
             }
-        });
-
-        it("keeps 30 days of ServerError rows by default", async () => {
-            await runRetentionSweep(NOW);
-
-            expect(mockPrisma.serverError.ids()).toEqual(["serverError-recent"]);
-        });
-
-        it("deletes uncredited partner-link clicks after 90 days and never a credited one", async () => {
-            await runRetentionSweep(NOW);
-
             expect(mockPrisma.referralClick.ids()).toEqual(["click-credited-old", "click-uncredited-recent"]);
+        });
+
+        it("keeps 90 days of EmailEvent rows, plus unsubscribe tokens and inbox replies however old", async () => {
+            await runRetentionSweep(NOW);
+
+            expect(mockPrisma.emailEvent.ids()).toEqual(["emailEvent-recent", "emailEvent-unsubscribe-token", "emailEvent-with-inbox-message"]);
         });
 
         it("never reads or deletes Activity or AuditLog", async () => {
@@ -217,7 +219,7 @@ describe("runRetentionSweep", () => {
             const [{ where }] = mockPrisma.job.deleteMany.mock.calls[0];
             expect(where).toMatchObject({
                 status: { in: ["succeeded", "dead_lettered"] },
-                completedAt: { lt: daysAgo(90) },
+                completedAt: { lt: daysAgo(60) },
                 id: { in: ["job-succeeded-old", "job-dead-old"] },
             });
         });
@@ -231,9 +233,9 @@ describe("runRetentionSweep", () => {
 
             expect(mockPrisma.job.ids()).not.toContain("job-succeeded-recent");
             expect(mockPrisma.notification.ids()).toContain("notif-read-recent");
-            expect(mockPrisma.emailEvent.ids()).toEqual(["emailEvent-recent"]);
+            expect(mockPrisma.emailEvent.ids()).toEqual(["emailEvent-recent", "emailEvent-unsubscribe-token", "emailEvent-with-inbox-message"]);
             const days = Object.fromEntries(results.map((result) => [result.table, result.days]));
-            expect(days).toMatchObject({ Job: 7, Notification: 90, EmailEvent: 365 });
+            expect(days).toMatchObject({ Job: 7, Notification: 60, EmailEvent: 90 });
         });
 
         it("deletes in bounded batches and stops at the per-tick cap", async () => {

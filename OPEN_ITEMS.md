@@ -7482,3 +7482,10 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-380 (Fixed in code 2026-12-21 - `analytics/journey` no longer loads every lead and queue row; OPEN-249):** stage counts use `lead.groupBy(pipelineState)` (a missing state still counts
   as COLD), queue totals use `count`, and only leads with a state change or hot time (the only ones any average reads) plus claimed queue items are loaded. Numbers are unchanged;
   `route.test.ts` pins stage counts, the funnel steps, the three averages and the caller figures. Follow-up 2026-12-21: the made-up no-data fallbacks (1.2 / 3.5 / 0.8 days, 62.5% booking rate, 15 min) are gone; the route returns null and the page shows a dash.
+- **OPEN-381 (In progress 2026-12-23 - log retention set to 60 days, email events 90):** owner chose 60 days for log records and 90 for email events. Sweep defaults for Job, OutboxEvent, Notification,
+  LLMUsageLog, LandingEvent, ServerError and ReferralClick are now 60, as is the hand-run audit log script; `legal-facts.json` says so. EmailEvent is 90, not 60: the win-back and
+  silent-contact drip rules look back 90 days. The sweep now never deletes `UNSUBSCRIBE_TOKEN` rows or events linked to an inbox message. The published periods are only true once
+  `RETENTION_ENABLED=true` on the worker (production setting not checked). Effects: the ROI page's AI cost and 90-day landing reports
+  cover 60 days, long-running experiments lose old visitors, and all-time email counts on the dashboard cover 90 days.
+  Same PR, to clear new high advisories failing the Security Audit: axios `^1.21.0`, sanitize-html `^2.19.0`, lockfile bumps of es-toolkit and hono, and a root override
+  giving `htmlparser2@10` (under `mailparser`) domutils 4, which it does not ask for. Drop the override once `html-to-text` moves to htmlparser2 12.
