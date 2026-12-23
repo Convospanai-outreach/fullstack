@@ -43,6 +43,26 @@ describe("checkLeadRules", () => {
         expect(check(audience, { ...right, jobTitle: "Sr.  Manager" })).toEqual({ verdict: "REVIEW", reason: "role_unclear", label: 'Title has no function: "Sr. Manager"' });
     });
 
+    it("does not say a title has no function when it names one we do not know", () => {
+        expect(check(audience, { ...right, jobTitle: "Campus Manager" })).toEqual({ verdict: "REVIEW", reason: "role_unknown", label: 'We do not know this title: "Campus Manager"' });
+    });
+
+    // The ICP Builder ticks these signs by itself, and most leads never had their website read.
+    it("does not count website signs: they say why a company may buy now, not whether this is the right person", () => {
+        const built = { ...audience, challengeSignals: ["no_online_booking", "blog_stale"], triggerSignals: ["running_ads"], techMaturity: { min: 5 } };
+        expect(checkLeadRules(built, right)).toMatchObject({ verdict: "PASS", known: 2, specified: 2 });
+        const signs = Object.fromEntries(["no_online_booking", "blog_stale", "running_ads"].map((key) => [key, { present: false }]));
+        const read = { ...right, domain: "acme.in", enrichedData: { websiteSignals: { domain: "acme.in", checkedAt: "2026-12-01", values: signs } } };
+        expect(checkLeadRules(built, read)).toMatchObject({ verdict: "PASS", score: 100 });
+    });
+
+    it("rejects on industry only when both industries are known to be different", () => {
+        const criteria = { ...audience, industries: ["Healthcare"], mustHaves: ["industry"] };
+        const from = (industry: string) => check(criteria, { ...right, enrichedData: { industry } });
+        expect(from("Hospitals").verdict).toBe("PASS");
+        expect(from("Glassblowing")).toEqual({ verdict: "REVIEW", reason: "industry_unclear", label: 'Cannot tell from the industry: "Glassblowing"' });
+    });
+
     it("sends the right department one level lower to review with its own reason", () => {
         expect(check(audience, { ...right, jobTitle: "Facility Manager" })).toEqual({ verdict: "REVIEW", reason: "role_close", label: 'Close to the title you want: "Facility Manager"' });
     });

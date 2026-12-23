@@ -103,6 +103,17 @@ describe.skipIf(!disposable)("the lead gate with a real database", () => {
         expect(await goes(lead)).toBe("go");
     }, 60_000);
 
+    it("checks a small team's lead in the same sweep as another team's large import", async () => {
+        const [large, small] = [await newTeam(), await newTeam()];
+        await prisma.lead.createMany({ data: Array.from({ length: 450 }, (_, i) => ({ id: `000-${large.id}-${i}`, teamId: large.id, campaignId: large.campaignId, jobTitle: "Facility Head", location: "Pune, India" })) });
+        const lead = await small.lead("Facility Head");
+
+        await runLeadChecks();
+        expect(await goes(lead)).toBe("go");
+        expect(await prisma.leadCheck.count({ where: { teamId: large.id } })).toBeGreaterThan(0);
+        await prisma.lead.deleteMany({ where: { teamId: large.id } });
+    }, 60_000);
+
     it("holds every lead that is not Pass, and asks again soon about one that is not checked", async () => {
         const team = await newTeam();
         const [right, unclear, wrong] = [await team.lead("Facility Head"), await team.lead("Sr. Manager"), await team.lead("Software Engineer")];

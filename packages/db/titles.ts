@@ -4,7 +4,8 @@
 
 /**
  * match: this is the title asked for, or one above it in the same function.
- * close: the right function but one level down, only part of the function, or the person above everyone.
+ * close: the right function but one level down, only part of the function, someone whose function often includes it
+ * (the COO for a facility head), or the person above everyone.
  * unclear: the title does not say enough ("Sr. Manager", or only words we do not know).
  * other: another function, or far below.
  */
@@ -45,6 +46,8 @@ const REWRITES: [RegExp, string][] = [
     [/\binformation (technology|systems)\b/g, "it"],
     [/\bsupply chain\b/g, "logistics"],
     [/\bbusiness development\b|\blead generation\b|\b(key|strategic) accounts?\b/g, "sales"],
+    [/\bcorporate real estate\b|\bsoft services\b/g, "facility"],
+    [/\b(vendor|category) management\b/g, "procurement"],
     [/\baccount (manager|executive|director|management|head)\b/g, "sales $1"], // "Accounts Manager" is finance
 ];
 
@@ -61,7 +64,7 @@ const LEVELS = table<number>([
 const BOSS = "top boss";
 const CONCEPTS = table<string>([
     [BOSS, "ceo"],
-    ["facility", "facility facilities workplace premises fm"],
+    ["facility", "facility facilities workplace premises fm ifm estates"],
     ["procurement", "procurement purchase purchases purchasing sourcing buyer buying"],
     ["admin", "admin administration administrative"],
     ["operations", "operations operation operational ops coo"],
@@ -81,6 +84,15 @@ const CONCEPTS = table<string>([
     ["maintenance", "maintenance"],
 ]);
 const KNOWN = new Set(CONCEPTS.values());
+
+/** Who often runs a function without having it in the title. A head of these may be the right person, so a person looks. */
+const OFTEN_UNDER: Record<string, string[]> = {
+    facility: ["admin", "operations"],
+    procurement: ["logistics", "operations"],
+    admin: ["hr", "operations"],
+    maintenance: ["facility", "operations"],
+    security: ["facility", "admin"],
+};
 
 // Words that say nothing about the function. The level words that do (engineer, accountant) are in both tables.
 const FILLER = new Set(list(
@@ -144,6 +156,7 @@ function compare(wanted: Title, said: Title, seniority: Title): TitleFit {
     const shared = [...wanted.concepts].filter((c) => said.concepts.has(c)).length;
     if (shared === wanted.concepts.size && levelMet) return "match";
     if (shared || said.concepts.has(BOSS)) return "close";
+    if (levelMet && (said.level ?? 0) >= 3 && [...wanted.concepts].some((c) => OFTEN_UNDER[c]?.some((over) => said.concepts.has(over)))) return "close";
     return knownIn(said) ? "other" : "unclear";
 }
 

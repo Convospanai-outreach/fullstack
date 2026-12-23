@@ -44,7 +44,7 @@ type DueRow = {
 
 type Outcome = Pick<LeadRuleCheck, "reason" | "label"> & { verdict: LeadRuleCheck["verdict"] | "WAITING"; waitingSince: Date | null };
 
-/** Lead, audience and any earlier check, read in one statement so they belong together. */
+/** Lead, audience and any earlier check, read in one statement so they belong together. Teams take turns, lead by lead: a large import holds up no one else. */
 function findDue(now: Date) {
     return prisma.$queryRaw<DueRow[]>(Prisma.sql`
         SELECT l."id" AS "leadId", l."teamId", i."id" AS "icpId", l."jobTitle", l."location", l."domain", l."company", l."enrichedData",
@@ -58,7 +58,7 @@ function findDue(now: Date) {
            OR NOT ${UP_TO_DATE}
            OR (${DECISION} IS NULL AND split_part(k."inputKey", ':', 2) <> ${OFFER_KEY})
            OR (${DECISION} IS NULL AND k."verdict" = 'WAITING' AND k."checkedAt" < ${new Date(now.getTime() - JEV_RETRY_MS)})
-        ORDER BY k."checkedAt" ASC NULLS FIRST, l."id"
+        ORDER BY ROW_NUMBER() OVER (PARTITION BY l."teamId" ORDER BY k."checkedAt" ASC NULLS FIRST, l."id"), k."checkedAt" ASC NULLS FIRST, l."id"
         LIMIT ${LEADS_PER_SWEEP}`);
 }
 

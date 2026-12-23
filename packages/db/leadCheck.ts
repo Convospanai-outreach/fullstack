@@ -2,11 +2,11 @@
 // one reason, before any message is written. Pure: no database import. The Jev step, which can only make a
 // Pass stricter, is in apps/api/src/modules/lead-check, and so is the gate that holds a first message (leadGate.ts).
 
-import { leadFactsFrom, readIcpProfile, scoreIcpFit, type FitPart, type IcpProfile, type LeadFacts } from "./icpFit";
-import { titleFit } from "./titles";
+import { leadFactsFrom, readIcpProfile, saidTitle, scoreIcpFit, type FitPart, type IcpProfile, type LeadFacts } from "./icpFit";
+import { namesFunction, titleFit } from "./titles";
 
-/** Raise this when the rules, the limits or the title and place matching change: every lead is checked again. */
-export const LEAD_CHECK_VERSION = 1;
+/** Raise this when the rules, the limits or the title, place and industry matching change: every lead is checked again. */
+export const LEAD_CHECK_VERSION = 2;
 
 export const LEAD_CHECK_LIMITS = {
     /** Share of the audience's criteria that must be known. */
@@ -71,14 +71,11 @@ function settleRole(wanted: string[], facts: LeadFacts): Settled {
     const said = [facts.jobTitle, facts.department, facts.seniority].filter((v): v is string => !!v);
     if (!said.length) return { state: "open", reason: "role_missing", label: "No job title" };
     const title = quoted(said[0]!);
-    const fit = titleFit(wanted, {
-        ...(facts.jobTitle ? { title: facts.jobTitle } : {}),
-        ...(facts.seniority ? { seniority: facts.seniority } : {}),
-        ...(facts.department ? { department: facts.department } : {}),
-    });
+    const fit = titleFit(wanted, saidTitle(facts));
     if (fit === "match") return { state: "right", reason: "", label: "" };
     if (fit === "other") return { state: "wrong", reason: "role_wrong", label: `Wrong title: ${title}` };
     if (fit === "close") return { state: "open", reason: "role_close", label: `Close to the title you want: ${title}` };
+    if (namesFunction(saidTitle(facts))) return { state: "open", reason: "role_unknown", label: `We do not know this title: ${title}` };
     return { state: "open", reason: "role_unclear", label: `Title has no function: ${title}` };
 }
 
@@ -104,7 +101,9 @@ export function checkLeadRules(criteria: unknown, lead: CheckableLead): LeadRule
     const profile = readIcpProfile(criteria);
     const facts = leadFactsFrom(lead);
     // One list of titles: scored apart, the budget owner would lose the points of the buyer and the other way round.
-    const { fit: score, known, specified, parts } = scoreIcpFit({ ...profile, roles: wantedTitles(profile), budgetOwners: [] }, facts);
+    // Without the website signs: they say why the company may buy now, which is for the fit score, not who this is.
+    const { techMaturity: _whyNow, ...who } = profile;
+    const { fit: score, known, specified, parts } = scoreIcpFit({ ...who, roles: wantedTitles(profile), budgetOwners: [], challengeSignals: [], triggerSignals: [] }, facts);
     const give = (verdict: LeadRuleCheck["verdict"], reason: string, label: string): LeadRuleCheck => ({ verdict, reason, label, score, known, specified, parts });
 
     if (!wantedTitles(profile).length) return give("NOT_READY", "no_role", "The audience names no job title");

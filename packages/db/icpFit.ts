@@ -9,10 +9,11 @@
 //
 // A lead is scored only on what the ICP asks for. When the ICP asks for something the lead has no
 // data on, that part is unknown: it counts neither for nor against the lead, and coverage says how
-// much of the ICP could be checked. Titles are read by titles.ts and places by places.ts.
+// much of the ICP could be checked. Titles are read by titles.ts, places by places.ts and industries by industries.ts.
 
+import { industryFit } from "./industries";
 import { placeFit } from "./places";
-import { hasPhrase, namesFunction, titleFit, titleList } from "./titles";
+import { namesFunction, titleFit, titleList } from "./titles";
 
 /** NetJana's website signals (src/signals/website/catalog.ts in NetJana). Read from the company's own pages. */
 export const SIGNAL_KEYS = [
@@ -318,7 +319,6 @@ export interface IcpFit {
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
-const overlaps = (a: string, b: string) => hasPhrase(a, b) || hasPhrase(b, a);
 
 const inRange = (value: number, range: Range) =>
     (range.min === undefined || value >= range.min) && (range.max === undefined || value <= range.max);
@@ -378,7 +378,7 @@ export function scoreIcpFit(profile: IcpProfile, facts: LeadFacts): IcpFit {
     const add = (dimension: FitDimension, status: FitStatus) => parts.push({ dimension, status });
 
     if (profile.industries.length) {
-        add("industry", !facts.industry ? "unknown" : profile.industries.some((i) => overlaps(i, facts.industry!)) ? "match" : "miss");
+        add("industry", facts.industry ? industryFit(profile.industries, facts.industry) : "unknown");
     }
     if (profile.employees) {
         const bands = profile.employeeBands ?? [profile.employees];
