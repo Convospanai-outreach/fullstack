@@ -5,6 +5,8 @@ import { canonicalLinkedInProfileUrl, linkedInForStorage } from "@/lib/crm/linke
 import { internalErrorMessage } from "@/lib/internalError";
 import { recordCaptureConsent } from "@/modules/governance/captureConsent";
 import { isAffirmative } from "@/modules/governance/consentCell";
+import { checkTeamPermission, TeamRole } from "@/lib/permissions";
+import { companyColumn, companyDetails } from "../../../../../../../packages/db/csvCompanyColumns";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +46,10 @@ function autoDetectFieldMapping(headers: string[]): Record<string, string> {
     const mapping: Record<string, string> = {};
     headers.forEach((h) => {
         const nh = h.toLowerCase().replace(/[\s_]+/g, "");
+        const companyField = companyColumn(h);
         if (nh.includes("email") || nh === "mail") mapping[h] = "email";
+        // Before "name", or "Company Name" becomes the person's name.
+        else if (companyField) mapping[h] = companyField;
         else if (nh.includes("name") || nh === "fullname" || nh === "contactname") mapping[h] = "fullName";
         else if (nh.includes("linkedin") || nh.includes("profile")) mapping[h] = "linkedIn";
         else if (nh.includes("company") || nh === "org") mapping[h] = "company";
@@ -61,6 +66,9 @@ export async function POST(req: NextRequest) {
         const { userId, teamId } = await getCurrentContext();
         if (!userId || !teamId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+        if (!(await checkTeamPermission(userId, teamId, TeamRole.MEMBER))) {
+            return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
         }
 
         const { prisma } = await import("@/lib/db");
@@ -132,6 +140,8 @@ export async function POST(req: NextRequest) {
         const jobTitleKey = Object.keys(activeMapping).find((k) => activeMapping[k] === "jobTitle");
         const linkedInKey = Object.keys(activeMapping).find((k) => activeMapping[k] === "linkedIn");
         const locationKey = Object.keys(activeMapping).find((k) => activeMapping[k] === "location");
+        const industryKey = Object.keys(activeMapping).find((k) => activeMapping[k] === "industry");
+        const companySizeKey = Object.keys(activeMapping).find((k) => activeMapping[k] === "companySize");
         const consentKey = Object.keys(activeMapping).find((k) => activeMapping[k] === "consent");
         const consentProofKey = Object.keys(activeMapping).find((k) => activeMapping[k] === "consentProof");
 
@@ -170,6 +180,12 @@ export async function POST(req: NextRequest) {
                     existing = await prisma.lead.findFirst({ where: { teamId, linkedIn: profileUrl, email: null } });
                 }
 
+                // Kept beside whatever the lead already has there, such as website signals.
+                const companyFacts = companyDetails(industryKey && row[industryKey], companySizeKey && row[companySizeKey]);
+                const enrichedData = Object.keys(companyFacts).length
+                    ? { ...((existing?.enrichedData as object | null) ?? {}), ...companyFacts }
+                    : undefined;
+
                 // A consent column that plainly says yes is the person's consent on record; no column or any other
                 // value records nothing. The proof is the row's own proof cell when it has one.
                 const rowConsent = email && consentKey && isAffirmative(row[consentKey])
@@ -191,6 +207,7 @@ export async function POST(req: NextRequest) {
                     if (jobTitle) updateData.jobTitle = jobTitle;
                     if (linkedIn) updateData.linkedIn = linkedIn;
                     if (location) updateData.location = location;
+                    if (enrichedData) updateData.enrichedData = enrichedData;
 
                     await prisma.lead.update({
                         where: { id: existing.id },
@@ -215,6 +232,7 @@ export async function POST(req: NextRequest) {
                     if (jobTitle) createData.jobTitle = jobTitle;
                     if (linkedIn) createData.linkedIn = linkedIn;
                     if (location) createData.location = location;
+                    if (enrichedData) createData.enrichedData = enrichedData;
 
                     const createdLead = await prisma.lead.create({
                         data: createData,

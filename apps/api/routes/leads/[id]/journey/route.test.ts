@@ -133,6 +133,43 @@ describe("lead journey route", () => {
         });
     });
 
+    // The stage says what the lead did. A logged reply has not been read, and the rest is what we did.
+    it.each([
+        ["our own call", { channel: "CALL", status: "CONTACTED" }, "CONTACTED"],
+        ["our own LinkedIn message", { channel: "LINKEDIN", status: "CONTACTED" }, "CONTACTED"],
+        ["a follow-up reminder", { channel: "CALL", status: "FOLLOW_UP" }, "FOLLOW_UP_NEEDED"],
+        ["a reply nobody has judged", { channel: "LINKEDIN", status: "REPLIED" }, "REPLIED"],
+    ])("changes the status but not the stage for %s", async (_what, activity, status) => {
+        mockPrisma.lead.findFirst
+            .mockReset()
+            .mockResolvedValueOnce({ id: "lead-1", teamId: "team-1", status: "NEW", pipelineState: "COLD", hotAt: null, channelStatuses: [] })
+            .mockResolvedValueOnce({ id: "lead-1", status, pipelineState: "COLD" });
+        const { POST } = await import("./route");
+
+        const response = await POST(request(activity), params());
+
+        expect(response.status).toBe(200);
+        expect(mockPrisma.lead.updateMany).toHaveBeenCalledWith({
+            where: { id: "lead-1", teamId: "team-1", status: "NEW" },
+            data: { status },
+        });
+    });
+
+    it.each([
+        ["contacted", "CONTACTED", "MULTI_CHANNEL_CONTACTED"],
+        ["drafted for", "DRAFTED", "MULTI_CHANNEL_ENGAGED"],
+    ])("leaves a COLD lead COLD when it is %s on a second channel", async (_what, status, next) => {
+        mockPrisma.lead.findFirst
+            .mockReset()
+            .mockResolvedValueOnce({ id: "lead-1", teamId: "team-1", status: "CONTACTED", pipelineState: "COLD", channelStatuses: [{ channel: "EMAIL", status: "CONTACTED" }] })
+            .mockResolvedValueOnce({ id: "lead-1", status: next, pipelineState: "COLD" });
+        const { POST } = await import("./route");
+
+        await POST(request({ channel: "LINKEDIN", status }), params());
+
+        expect(mockPrisma.lead.updateMany.mock.calls[0]![0].data).toEqual({ status: next });
+    });
+
     it("supports explicit won/lost closure outcomes", async () => {
         mockPrisma.lead.findFirst
             .mockReset()
@@ -159,6 +196,91 @@ describe("lead journey route", () => {
                 pipelineStateChangedAt: expect.any(Date),
                 wonAt: expect.any(Date),
             },
+        });
+    });
+
+    // COMPLETED means the meeting was held. The deal can still be won or lost after it.
+    describe("a lead whose meeting was held", () => {
+        const record = async (body: object, lead: object = {}) => {
+            mockPrisma.lead.findFirst
+                .mockReset()
+                .mockResolvedValueOnce({ id: "lead-1", teamId: "team-1", status: "MEETING_SCHEDULED", pipelineState: "COMPLETED", hotAt: new Date(), channelStatuses: [], ...lead })
+                .mockResolvedValueOnce({ id: "lead-1" });
+            const { POST } = await import("./route");
+            expect((await POST(request({ channel: "CALL", ...body }), params())).status).toBe(200);
+            return mockPrisma.lead.updateMany.mock.calls[0]?.[0].data;
+        };
+
+        it("can be won, with its deal value", async () => {
+            expect(await record({ status: "CLOSED", outcome: "WON", dealValue: 900 })).toEqual({
+                status: "WON", pipelineState: "CLOSED_WON", pipelineStateChangedAt: expect.any(Date), wonAt: expect.any(Date), value: 900,
+            });
+        });
+
+        it.each(["LOST", "NOT_RELEVANT"])("can be closed as %s", async (outcome) => {
+            expect(await record({ status: "CLOSED", outcome })).toEqual({
+                status: "LOST", pipelineState: "CLOSED_LOST", pipelineStateChangedAt: expect.any(Date), lostAt: expect.any(Date),
+            });
+        });
+
+        it.each([{ status: "CONTACTED" }, { status: "FOLLOW_UP" }, { status: "REPLIED" }, { status: "CLOSED" }])("is not changed by %o", async (activity) => {
+            expect(await record(activity)).toBeUndefined();
+        });
+
+        it.each([
+            ["won", { status: "WON", pipelineState: "CLOSED_WON", wonAt: new Date() }, "LOST"],
+            ["lost", { status: "LOST", pipelineState: "CLOSED_LOST", lostAt: new Date() }, "WON"],
+            ["won, with the stage left at COMPLETED", { status: "WON" }, "LOST"],
+            ["won, in the older spelling", { status: "CLOSED_WON" }, "LOST"],
+            ["lost, in the older spelling", { status: "CLOSED_LOST" }, "WON"],
+        ])("stays %s once it is closed", async (_what, lead, outcome) => {
+            expect(await record({ status: "CLOSED", outcome }, lead)).toBeUndefined();
+        });
+    });
+
+    describe("deal value", () => {
+        const save = async (body: object, lead: object = {}) => {
+            mockPrisma.lead.findFirst
+                .mockReset()
+                .mockResolvedValueOnce({ id: "lead-1", teamId: "team-1", status: "CONTACTED", pipelineState: "WARM", value: 700, channelStatuses: [], ...lead })
+                .mockResolvedValueOnce({ id: "lead-1" });
+            const { POST } = await import("./route");
+            return POST(request({ channel: "CALL", ...body }), params());
+        };
+        const saved = () => mockPrisma.lead.updateMany.mock.calls[0]?.[0].data;
+
+        it("is saved with the win", async () => {
+            expect((await save({ status: "CLOSED", outcome: "WON", dealValue: 12500.5 })).status).toBe(200);
+            expect(saved()).toMatchObject({ status: "WON", pipelineState: "CLOSED_WON", value: 12500.5 });
+        });
+
+        it("can be filled in on a deal already won, without moving its won date", async () => {
+            await save({ status: "CLOSED", outcome: "WON", dealValue: 900 }, { status: "WON", pipelineState: "CLOSED_WON", wonAt: new Date("2026-11-01") });
+            expect(saved()).toEqual({ value: 900 });
+        });
+
+        it("can be filled in on an older win whose stage never moved to won", async () => {
+            await save({ status: "CLOSED", outcome: "WON", dealValue: 900 }, { status: "WON", pipelineState: "HOT", hotAt: new Date() });
+            expect(saved()).toEqual({ value: 900 });
+        });
+
+        it("keeps the saved value when left out", async () => {
+            await save({ status: "CLOSED", outcome: "WON" });
+            expect(saved()).not.toHaveProperty("value");
+        });
+
+        it.each([
+            ["a lost outcome", { status: "CLOSED", outcome: "LOST" }, {}],
+            ["an open activity", { status: "CONTACTED", outcome: "WON" }, {}],
+            ["a lead already lost", { status: "CLOSED", outcome: "WON" }, { status: "LOST", pipelineState: "CLOSED_LOST", lostAt: new Date() }],
+        ])("is ignored for %s", async (_what, body, lead) => {
+            expect((await save({ ...body, dealValue: 900 }, lead)).status).toBe(200);
+            expect(saved() ?? {}).not.toHaveProperty("value");
+        });
+
+        it.each([-1, "900"])("rejects %s and saves nothing", async (dealValue) => {
+            expect((await save({ status: "CLOSED", outcome: "WON", dealValue })).status).toBe(400);
+            expect(mockPrisma.leadActivity.create).not.toHaveBeenCalled();
         });
     });
 

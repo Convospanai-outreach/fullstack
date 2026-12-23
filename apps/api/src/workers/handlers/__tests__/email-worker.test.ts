@@ -370,7 +370,8 @@ describe("email-worker", () => {
 
             await handleEmailSend({ ...job, approvedMessageId: "appr-1" }, "job-2");
 
-            expect(settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-a", "NEEDS_ATTENTION", expect.any(String));
+            // No "Send again" (resendable) here, and the note must not claim that nothing was sent.
+            expect(settleMessageApproval).toHaveBeenCalledWith("appr-1", "team-a", "NEEDS_ATTENTION", expect.stringContaining("may have been sent"));
         });
     });
     describe("a send the email service refuses", () => {

@@ -144,7 +144,7 @@ export default function CSVPage() {
 
                     <div className="mt-8 text-sm text-muted-foreground">
                         <p className="mb-2 font-medium">Supported Columns:</p>
-                        <code className="bg-foreground/5 px-2 py-1 rounded">email</code>, <code className="bg-foreground/5 px-2 py-1 rounded">name</code>, <code className="bg-foreground/5 px-2 py-1 rounded">company</code>, <code className="bg-foreground/5 px-2 py-1 rounded">jobTitle</code>, <code className="bg-foreground/5 px-2 py-1 rounded">location</code>, <code className="bg-foreground/5 px-2 py-1 rounded">linkedin</code>
+                        <code className="bg-foreground/5 px-2 py-1 rounded">email</code>, <code className="bg-foreground/5 px-2 py-1 rounded">name</code>, <code className="bg-foreground/5 px-2 py-1 rounded">company</code>, <code className="bg-foreground/5 px-2 py-1 rounded">industry</code>, <code className="bg-foreground/5 px-2 py-1 rounded">company size</code>, <code className="bg-foreground/5 px-2 py-1 rounded">jobTitle</code>, <code className="bg-foreground/5 px-2 py-1 rounded">location</code>, <code className="bg-foreground/5 px-2 py-1 rounded">linkedin</code>
                     </div>
                 </div>
             </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { advanceLeadAfterReply, calculateLeadTransition } from "../leadStageTransitions";
+import { advanceLeadAfterReply, advanceLeadToLost, calculateLeadTransition } from "../leadStageTransitions";
 
 const DO_NOT_CONTACT = ["DNC", "DO_NOT_CONTACT", "OPT_OUT", "UNSUBSCRIBED", "BOUNCED", "STOPPED", "unsubscribed"];
 const ACTIONS = ["EMAIL_SENT", "EMAIL_OPENED", "EMAIL_CLICKED", "REPLY_RECEIVED", "INTERESTED_REPLY", "MEETING_SCHEDULED"] as const;
@@ -22,6 +22,25 @@ describe("do-not-contact statuses", () => {
         );
         expect(update).not.toHaveBeenCalled();
         expect(result.leadStatus).toBe("DNC");
+    });
+});
+
+describe("marking a won lead lost", () => {
+    it.each([
+        { status: "WON", pipelineState: "CLOSED_WON" },
+        { status: "WON", pipelineState: "HOT" },
+        { status: "REPLIED", pipelineState: "CLOSED_WON" },
+    ])("changes nothing for %o", async (won) => {
+        expect(calculateLeadTransition({ id: "lead-1", ...won }, "LOST")).toEqual(won);
+
+        const update = vi.fn();
+        const result = await advanceLeadToLost({ lead: { findFirst: vi.fn().mockResolvedValue({ id: "lead-1", ...won }), update } }, { leadId: "lead-1" });
+        expect(update).not.toHaveBeenCalled();
+        expect(result.leadStageChanged).toBe(false);
+    });
+
+    it("still marks an open lead lost", () => {
+        expect(calculateLeadTransition({ id: "lead-1", status: "REPLIED", pipelineState: "HOT" }, "LOST").pipelineState).toBe("CLOSED_LOST");
     });
 });
 

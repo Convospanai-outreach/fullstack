@@ -144,6 +144,18 @@ describe("lead stage transitions", () => {
         });
     });
 
+    it.each([
+        { status: "WON", pipelineState: "CLOSED_WON" },
+        { status: "WON", pipelineState: "HOT" },
+        { status: "REPLIED", pipelineState: "CLOSED_WON" },
+    ])("does not turn a won lead into a lost one: %o", (won) => {
+        expect(calculateLeadTransition({ id: "lead-1", ...won }, "LOST")).toEqual(won);
+    });
+
+    it("lets a person mark a lost lead won", () => {
+        expect(calculateLeadTransition({ id: "lead-1", status: "LOST", pipelineState: "CLOSED_LOST" }, "WON").pipelineState).toBe("CLOSED_WON");
+    });
+
     it("returns unchanged lead result when the lead cannot be found", async () => {
         const { prisma, calls } = createPrismaLeadMock(null);
         const result = await advanceLeadAfterEmailSent(prisma, { leadId: "missing", teamId: "team-1" });
@@ -264,6 +276,8 @@ describe("funnel normalization", () => {
         ]);
         expect(result[0].count).toBe(0);
         expect(result[2].count).toBe(2);
+        // Warm is what the lead showed, not that we contacted them.
+        expect(result[1].label).toBe("Showing interest");
     });
 
     it("calculates percentages from total leads", () => {

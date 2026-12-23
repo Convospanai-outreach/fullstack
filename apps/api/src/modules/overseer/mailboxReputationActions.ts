@@ -140,6 +140,8 @@ async function resumePaused(client: ReputationClient, mailbox: ConnectedMailbox,
             where: {
                 teamId: mailbox.teamId, mailboxId: mailbox.id, enrollment: { sequenceId: sequence.id, status: "ACTIVE" },
                 status: { in: ["SCHEDULED", "RETRY_SCHEDULED", "AWAITING_TOKEN_APPROVAL"] },
+                // failedAt here: the old mailbox may have sent it (see executeEmailRun), so the replacement must not.
+                failedAt: null,
             },
             data: { mailboxId: replacementId },
         });

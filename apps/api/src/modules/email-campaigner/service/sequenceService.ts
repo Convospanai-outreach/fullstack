@@ -21,6 +21,9 @@ const RUN_DUE_STATUSES = ["SCHEDULED", "RETRY_SCHEDULED"];
 // genuine duplicate send if an earlier attempt actually reached Resend. Capped
 // well under 24 attempts to leave margin for scheduling/processing drift.
 const MAX_EMAIL_SEND_ATTEMPTS = 20;
+// The same margin by the clock, for an email Resend did not confirm: waits (send window, mailbox limit, reply
+// cooldown) can take a day without using up attempts.
+const UNCONFIRMED_RETRY_MS = 20 * 60 * 60_000;
 // An email step whose merge fields cannot all be filled for this contact waits here until the sender fixes the
 // contact or the step, or approves the suggested fallbacks. TOKENS_APPROVED on the run is that approval.
 export const TOKENS_HELD_STATUS = "AWAITING_TOKEN_APPROVAL";
@@ -574,6 +577,13 @@ export class SequenceService {
             return { runId: run.id, status: "SKIPPED_SUPPRESSED" };
         }
 
+        // failedAt on a run that is due again: Resend did not confirm an earlier try (set below), so the lead may have
+        // the email. Without the mailbox that tried, or once Resend forgets the key, a retry could be a second copy.
+        if (run.failedAt && (!run.mailboxId || now.getTime() - run.failedAt.getTime() > UNCONFIRMED_RETRY_MS)) {
+            await this.failRun(run.id, "EMAIL_UNCONFIRMED", "Resend did not confirm this email. It may have been sent, so it was not sent again.", false, now);
+            return { runId: run.id, status: "FAILED", errorCode: "EMAIL_UNCONFIRMED" };
+        }
+
         if (run.mailboxId) {
             const mailboxCheck = await assertMailboxCanSend(run.teamId, run.mailboxId);
             if (!mailboxCheck.ok) {
@@ -665,6 +675,8 @@ export class SequenceService {
             campaignId: run.campaignId,
             userId: run.enrollment?.campaign?.ownerId,
             mailboxId: run.mailboxId || undefined,
+            trackingId: run.id,
+            resendOnly: Boolean(run.failedAt),
             // Stable across RETRY_SCHEDULED re-attempts of this same run - guards
             // against a real duplicate send if a prior attempt actually reached
             // Resend but failed before we recorded success (see resendMailboxService.ts).
@@ -693,7 +705,9 @@ export class SequenceService {
             // duplicate send against the same (now stale) idempotency key.
             const retryable = this.isRetryableEmailError(result.error) && (run.attemptCount ?? 0) < MAX_EMAIL_SEND_ATTEMPTS;
             const errorCode = retryable ? "EMAIL_RETRYABLE" : this.isRetryableEmailError(result.error) ? "EMAIL_RETRY_LIMIT_EXCEEDED" : "EMAIL_SEND_FAILED";
-            await this.failRun(run.id, errorCode, `${safetyReviewed ? SAFETY_APPROVED_MARKER : approved ? TOKENS_APPROVED_MARKER : ""}${result.error || "Email send failed."}`, retryable, now);
+            await this.failRun(run.id, errorCode, `${safetyReviewed ? SAFETY_APPROVED_MARKER : approved ? TOKENS_APPROVED_MARKER : ""}${result.error || "Email send failed."}`, retryable, now,
+                // The retry must use the mailbox that may have sent it: from another one it would be a second copy.
+                result.unconfirmedMailboxId ? { mailboxId: result.unconfirmedMailboxId, failedAt: run.failedAt ?? now } : {});
             return { runId: run.id, status: retryable ? "RETRY_SCHEDULED" : "FAILED" };
         }
 
@@ -991,7 +1005,7 @@ export class SequenceService {
             || normalized.includes("try again");
     }
 
-    private static async failRun(runId: string, errorCode: string, errorMessage: string, retryable: boolean, now: Date) {
+    private static async failRun(runId: string, errorCode: string, errorMessage: string, retryable: boolean, now: Date, unconfirmed: { mailboxId?: string; failedAt?: Date } = {}) {
         const retryAt = retryable ? new Date(now.getTime() + 60 * 60 * 1000) : null;
         await db().sequenceStepRun.update({
             where: { id: runId },
@@ -1001,6 +1015,7 @@ export class SequenceService {
                 failedAt: retryable ? undefined : now,
                 errorCode,
                 errorMessage,
+                ...unconfirmed,
             },
         });
     }

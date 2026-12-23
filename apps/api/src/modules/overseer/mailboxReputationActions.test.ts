@@ -154,6 +154,11 @@ describe("mailbox replacement", () => {
             where: { id: "sequence", teamId: "team", status: "PAUSED", updatedAt: new Date(pausedAt) },
             data: { status: "ACTIVE", senderMailboxIds: ["replacement", "another"] },
         }));
+        // A run with failedAt may have gone out through the old mailbox: from the replacement it would be a second copy.
+        expect(db.sequenceStepRun.updateMany).toHaveBeenCalledWith({
+            where: expect.objectContaining({ mailboxId: "old", failedAt: null }),
+            data: { mailboxId: "replacement" },
+        });
         expect(db.sequenceEnrollment.updateMany).toHaveBeenCalledWith({
             where: { teamId: "team", sequenceId: "sequence", status: "ACTIVE", mailboxId: "old" },
             data: { mailboxId: "replacement" },

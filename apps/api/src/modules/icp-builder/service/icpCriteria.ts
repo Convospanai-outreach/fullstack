@@ -36,7 +36,7 @@ export function readIcpCriteria(criteria: unknown): IcpFacts {
     const sizeList = first(c, ["size", "companySizes"], 3);
     const size = s && typeof s === "object" && typeof s.min === "number" && typeof s.max === "number" ? `${s.min}-${s.max} employees` : sizeList.length ? sizeList.join(", ") : sizeFromText(c["companySize"]);
     const { industries, roles, geographies } = readIcpProfile(c);
-    return { industries, roles, ...(size ? { size } : {}), geographies };
+    return { industries, roles: roles.slice(0, 6), ...(size ? { size } : {}), geographies };
 }
 
 // What the ICP builder saves for the "Target Markets" box.

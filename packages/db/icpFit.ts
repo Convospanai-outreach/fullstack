@@ -9,7 +9,10 @@
 //
 // A lead is scored only on what the ICP asks for. When the ICP asks for something the lead has no
 // data on, that part is unknown: it counts neither for nor against the lead, and coverage says how
-// much of the ICP could be checked.
+// much of the ICP could be checked. Titles are read by titles.ts and places by places.ts.
+
+import { placeFit } from "./places";
+import { hasPhrase, namesFunction, titleFit, titleList } from "./titles";
 
 /** NetJana's website signals (src/signals/website/catalog.ts in NetJana). Read from the company's own pages. */
 export const SIGNAL_KEYS = [
@@ -94,6 +97,8 @@ const firstList = (c: Record<string, unknown>, keys: string[], max: number): str
     return [];
 };
 
+const firstTitles = (c: Record<string, unknown>, keys: string[]): string[] => keys.map((k) => titleList(c[k])).find((v) => v.length) ?? [];
+
 const num = (value: unknown): number | undefined => {
     if (typeof value === "number" && Number.isFinite(value)) return value;
     // "$" or "," alone is not zero.
@@ -120,28 +125,36 @@ function readRange(value: unknown): Range | undefined {
 
 const ONE_GROUPED_BAND = /^\s*\d{1,3}(,\d{3})+(\s*(-|–|to)\s*\d{1,3}(,\d{3})*|\s*\+)[a-z\s]*$|^\s*\d{1,3}\s*(-|–|to)\s*\d{1,3}(,\d{3})+[a-z\s]*$/i;
 
-/** "50-200", "11-50 employees", "1000+", "1,000 - 5,000". Several bands make one range from the lowest to the highest. */
+const SIZE_WORDS: [RegExp, Range][] = [
+    [/\bstart-?ups?\b/i, { min: 1, max: 50 }],
+    [/\b(smbs?|smes?)\b/i, { min: 1, max: 999 }],
+    [/\bsmall\b/i, { min: 1, max: 99 }],
+    [/\b(mid(dle|market|sized?)?|medium)\b/i, { min: 100, max: 999 }],
+    [/\b(enterprises?|large)\b/i, { min: 1000 }],
+];
+
+/**
+ * "50-200", "11-50 employees", "1000+", "1,000 - 5,000", or a word such as "Enterprise" when there is no
+ * number. Several bands make one range from the lowest to the highest.
+ */
 export function parseSizeBands(bands: string[]): Range | undefined {
     let min: number | undefined;
     let max: number | undefined;
     let open = false;
     let any = false;
+    const add = (lo: number, hi?: number) => {
+        min = min === undefined ? lo : Math.min(min, lo);
+        if (hi === undefined) open = true;
+        else max = max === undefined ? hi : Math.max(max, hi);
+        any = true;
+    };
     for (const band of bands) {
         const text = band.replace(/,/g, "");
         const between = text.match(/(\d+)\s*(?:-|–|to)\s*(\d+)/);
         const plus = text.match(/(\d+)\s*\+/);
-        if (between) {
-            const lo = Number(between[1]);
-            const hi = Number(between[2]);
-            min = min === undefined ? lo : Math.min(min, lo);
-            max = max === undefined ? hi : Math.max(max, hi);
-            any = true;
-        } else if (plus) {
-            const lo = Number(plus[1]);
-            min = min === undefined ? lo : Math.min(min, lo);
-            open = true;
-            any = true;
-        }
+        if (between) add(Number(between[1]), Number(between[2]));
+        else if (plus) add(Number(plus[1]));
+        else for (const [word, range] of SIZE_WORDS) if (word.test(text)) add(range.min!, range.max);
     }
     if (!any) return undefined;
     return { ...(min !== undefined ? { min } : {}), ...(!open && max !== undefined ? { max } : {}) };
@@ -167,7 +180,7 @@ export function readIcpProfile(criteria: unknown): IcpProfile {
     const dealValue = num(c["dealValue"]);
     return {
         industries: firstList(c, ["industries", "industry"], 5),
-        roles: firstList(c, ["buyerTitles", "jobTitles", "role", "titles"], 6),
+        roles: firstTitles(c, ["buyerTitles", "jobTitles", "role", "titles"]),
         geographies: firstList(c, ["geographies", "geography", "regions"], 6),
         ...(employees ? { employees } : {}),
         ...(employeeBands.length > 1 ? { employeeBands } : {}),
@@ -176,7 +189,7 @@ export function readIcpProfile(criteria: unknown): IcpProfile {
         challengeSignals: signalList(c["challengeSignals"]),
         triggerSignals: signalList(c["triggerSignals"]),
         ...(techMaturity ? { techMaturity } : {}),
-        budgetOwners: firstList(c, ["budgetOwners"], 6),
+        budgetOwners: titleList(c["budgetOwners"]),
         ...((DECISION_PROCESSES as readonly unknown[]).includes(decision) ? { decisionProcess: decision as DecisionProcess } : {}),
         ...(dealValue !== undefined && dealValue > 0 ? { dealValue } : {}),
     };
@@ -203,8 +216,11 @@ export interface LeadFacts {
     industry?: string;
     jobTitle?: string;
     seniority?: string;
+    department?: string;
     location?: string;
     employees?: number;
+    /** When only a band is known ("11-50"). */
+    employeesRange?: Range;
     revenue?: number;
     signals?: StoredWebsiteSignals["values"];
     signalRoles?: string[];
@@ -238,20 +254,27 @@ export function leadFactsFrom(lead: { jobTitle?: string | null; location?: strin
     const industry = str(e["industry"]) ?? str(netjanaData["industry"]) ?? str(netjana["industry"]);
     const jobTitle = str(lead.jobTitle);
     const seniority = str(netjanaData["seniority"]);
+    const department = str(netjanaData["department"]);
     const location = str(lead.location);
     // Columns from a NetJana file keep their own headings ("Company Size"), under netjanaData.details.
     const columns = Object.fromEntries(
         Object.entries(obj(netjanaData["details"])).map(([k, v]) => [k.trim().toLowerCase().replace(/[\s-]+/g, "_"), v]),
     );
-    const firstNumber = (...keys: string[]) =>
-        [e, columns].flatMap((from) => keys.map((k) => num(from[k]))).find((n) => n !== undefined);
-    const employees = firstNumber("company_size", "employee_count", "employees");
-    const revenue = firstNumber("annual_revenue", "revenue");
+    const sizeKeys = ["company_size", "employee_count", "employees"];
+    // Of one source an exact count says more than a band; a band of the first source still beats an older column.
+    const [size] = [e, columns].flatMap((from): Pick<LeadFacts, "employees" | "employeesRange">[] => {
+        const employees = sizeKeys.map((k) => num(from[k])).find((n) => n !== undefined);
+        if (employees !== undefined) return [{ employees }];
+        const employeesRange = sizeKeys.map((k) => str(from[k])).map((v) => v && parseSizeBands([v])).find((r) => !!r);
+        return employeesRange ? [{ employeesRange }] : [];
+    });
+    const revenue = [e, columns].flatMap((from) => [num(from["annual_revenue"]), num(from["revenue"])]).find((n) => n !== undefined);
     if (industry) facts.industry = industry;
     if (jobTitle) facts.jobTitle = jobTitle;
     if (seniority) facts.seniority = seniority;
+    if (department) facts.department = department;
     if (location) facts.location = location;
-    if (employees !== undefined) facts.employees = employees;
+    if (size) Object.assign(facts, size);
     if (revenue !== undefined) facts.revenue = revenue;
     if (signals && typeof signals === "object") facts.signals = signals as StoredWebsiteSignals["values"];
     const roles: unknown = website?.targetRoles;
@@ -295,43 +318,34 @@ export interface IcpFit {
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
-const tokens = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-
-/** The phrase's words appear together, as whole words, in the text: "CTO" in "CTO & Co-founder", not in "Director". */
-function hasPhrase(text: string, phrase: string): boolean {
-    const t = tokens(text);
-    const p = tokens(phrase);
-    if (!p.length || p.length > t.length) return false;
-    for (let i = 0; i + p.length <= t.length; i++) {
-        if (p.every((w, j) => t[i + j] === w)) return true;
-    }
-    return false;
-}
 const overlaps = (a: string, b: string) => hasPhrase(a, b) || hasPhrase(b, a);
-
-/** Spellings of one country. Any of them matches any other. */
-const COUNTRY_SPELLINGS: { names: string[]; within?: string[] }[] = [
-    { names: ["us", "usa", "u.s.", "united states"] },
-    { names: ["uk", "united kingdom", "great britain"], within: ["england"] },
-    { names: ["uae", "united arab emirates"], within: ["dubai", "abu dhabi"] },
-];
-
-/** The place as whole words in the location ("India" in "Mumbai, India", not "Indianapolis"), or one of its other spellings. */
-function placeMatches(place: string, location: string): boolean {
-    const country = COUNTRY_SPELLINGS.find((c) => c.names.includes(norm(place)));
-    // A part of the country counts for the whole, not the other way round.
-    return [place, ...(country?.names ?? []), ...(country?.within ?? [])].some((p) => hasPhrase(location, p));
-}
 
 const inRange = (value: number, range: Range) =>
     (range.min === undefined || value >= range.min) && (range.max === undefined || value <= range.max);
 
+/** A headcount, or a band of it, against the bands asked for. A band only partly inside is unknown. */
+function sizeStatus(bands: Range[], facts: LeadFacts): FitStatus {
+    if (facts.employees !== undefined) return bands.some((b) => inRange(facts.employees!, b)) ? "match" : "miss";
+    if (!facts.employeesRange) return "unknown";
+    const ends = (r: Range) => [r.min ?? 0, r.max ?? Infinity] as const;
+    const [lo, hi] = ends(facts.employeesRange);
+    if (bands.map(ends).some(([min, max]) => lo >= min && hi <= max)) return "match";
+    return bands.map(ends).some(([min, max]) => lo <= max && hi >= min) ? "unknown" : "miss";
+}
+
+/** The person's title as titles.ts reads it. */
+export const saidTitle = (facts: LeadFacts): { title?: string; seniority?: string; department?: string } => ({
+    ...(facts.jobTitle ? { title: facts.jobTitle } : {}),
+    ...(facts.seniority ? { seniority: facts.seniority } : {}),
+    ...(facts.department ? { department: facts.department } : {}),
+});
+
 function titleStatus(titles: string[], facts: LeadFacts): FitStatus {
-    if (!facts.jobTitle && !facts.seniority) return "unknown";
-    const said = [facts.jobTitle, facts.seniority].filter((v): v is string => !!v);
-    if (titles.some((t) => said.some((s) => hasPhrase(s, t)))) return "match";
-    // A seniority alone ("Director") cannot rule out a fuller title.
-    return facts.jobTitle ? "miss" : "unknown";
+    const said = saidTitle(facts);
+    const fit = titleFit(titles, said);
+    // "Sr. Manager" does not say of what; words we do not know ("Dietician") do say it is something else.
+    if (fit === "unclear") return namesFunction(said) ? "miss" : "unknown";
+    return fit === "match" ? "match" : "miss";
 }
 
 /** Any chosen signal present: match. Every chosen signal checked and absent: miss. Otherwise unknown. */
@@ -368,13 +382,13 @@ export function scoreIcpFit(profile: IcpProfile, facts: LeadFacts): IcpFit {
     }
     if (profile.employees) {
         const bands = profile.employeeBands ?? [profile.employees];
-        add("employees", facts.employees === undefined ? "unknown" : bands.some((b) => inRange(facts.employees!, b)) ? "match" : "miss");
+        add("employees", sizeStatus(bands, facts));
     }
     if (profile.revenue) {
         add("revenue", facts.revenue === undefined ? "unknown" : inRange(facts.revenue, profile.revenue) ? "match" : "miss");
     }
     if (profile.geographies.length) {
-        add("geography", !facts.location ? "unknown" : profile.geographies.some((g) => placeMatches(g, facts.location!)) ? "match" : "miss");
+        add("geography", placeFit(profile.geographies, facts.location ?? ""));
     }
     if (profile.roles.length) add("role", titleStatus(profile.roles, facts));
     if (profile.budgetOwners.length) add("budgetOwner", titleStatus(profile.budgetOwners, facts));

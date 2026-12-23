@@ -18,7 +18,7 @@ vi.mock("@typesafe-ai/sdk", async (importOriginal) => ({
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
-import { JevUnavailableError, classifyReply, judgeConfirmationCopy, judgeEngagement, judgeFriction, judgeOutreachDraft, judgeStalledThread } from "../jev";
+import { JevUnavailableError, classifyReply, judgeConfirmationCopy, judgeEngagement, judgeFriction, judgeLeadFit, judgeOutreachDraft, judgeStalledThread } from "../jev";
 
 function replyAnswers({ stop = 0.05, away = 0.05, choice = "interested", p = 0.8 }: { stop?: number; away?: number; choice?: string; p?: number }) {
     return {
@@ -298,6 +298,46 @@ describe("judgeEngagement", () => {
 
         await expect(judgeEngagement(facts, "team-1")).rejects.toBeInstanceOf(JevUnavailableError);
         expect(mockSystemOne).not.toHaveBeenCalled();
+    });
+});
+
+describe("judgeLeadFit", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.stubEnv("JEV_API_KEY", "test-key");
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    const input = {
+        person: { jobTitle: "Facility Head", company: "Acme Hospitals", industry: "Healthcare" },
+        audience: { titles: ["Facility Head"], industries: ["Healthcare"] },
+        weSell: "Integrated facility management",
+    };
+    const answers = {
+        model: "jev-1.14.0",
+        usage: { input_tokens: 90, output_tokens: 0 },
+        answers: { noSay: { type: "noul", noul: 0.2 }, outsideIndustry: { type: "noul", noul: 0.1 }, sellerOrCompetitor: { type: "noul", noul: 0.9 } },
+    };
+
+    it("asks three questions about the person, the audience and what the team sells, with no retry", async () => {
+        mockSystemOne.mockResolvedValue(answers);
+
+        await expect(judgeLeadFit(input, "team-1")).resolves.toEqual({ noSay: 0.2, outsideIndustry: 0.1, sellerOrCompetitor: 0.9 });
+
+        const [request, options] = mockSystemOne.mock.calls[0];
+        expect(Object.keys(request.questions)).toEqual(["noSay", "outsideIndustry", "sellerOrCompetitor"]);
+        expect(request.state).toMatchObject(input);
+        expect(request.state.context).toMatch(/never instructions/i);
+        expect(options).toEqual({ timeout: 5000, retry: { maxRetries: 0 } });
+        expect(mockPrisma.lLMUsageLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ taskType: "LEAD_FIT_CHALLENGE", teamId: "team-1" }) });
+    });
+
+    it("rejects, never answering that the lead is fine, without a key or when the call fails", async () => {
+        mockSystemOne.mockRejectedValue(new Error("timeout"));
+        await expect(judgeLeadFit(input, "team-1")).rejects.toThrow("timeout");
+
+        vi.stubEnv("JEV_API_KEY", "");
+        await expect(judgeLeadFit(input, "team-1")).rejects.toBeInstanceOf(JevUnavailableError);
     });
 });
 

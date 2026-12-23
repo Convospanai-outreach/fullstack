@@ -202,11 +202,10 @@ export async function syncLinkedInExtensionCapture(params: {
         }
     };
 
-    const savedStage = existing?.pipelineState || "COLD";
+    // No pipelineState: capturing a profile is our own action, not the lead's interest.
     const leadData: any = {
         linkedIn: existing?.linkedIn || linkedinUrl,
         status,
-        pipelineState: status.startsWith("MULTI_CHANNEL") && savedStage === "COLD" ? "WARM" : savedStage,
         enrichedData
     };
 
@@ -240,7 +239,7 @@ export async function syncLinkedInExtensionCapture(params: {
                 status,
                 priority: sanitizeText(payload.priority, 40),
                 source: "chrome_extension",
-                pipelineState: status.startsWith("MULTI_CHANNEL") ? "WARM" : "COLD",
+                pipelineState: "COLD",
                 teamId: params.teamId,
                 enrichedData
             }
@@ -443,13 +442,9 @@ async function recordLinkedInOutreach(params: { teamId: string; userId: string; 
     });
 
     return db.lead.update({
-        // The stage is checked too: a reply that moved the lead to HOT after the read must not be written over with WARM.
-        where: { id: lead.id, status: lead.status, pipelineState: lead.pipelineState },
-        data: {
-            status,
-            // Only a new lead moves to WARM; HOT or further along stays where it is.
-            pipelineState: status === "MULTI_CHANNEL_CONTACTED" && (!lead.pipelineState || lead.pipelineState === "COLD") ? "WARM" : lead.pipelineState
-        }
+        // Our outreach changes the status only; the stage is left to what the lead does.
+        where: { id: lead.id, status: lead.status },
+        data: { status }
     });
 }
 
@@ -514,15 +509,14 @@ export async function recordLinkedInEvent(params: { teamId: string; userId: stri
         currentStatus: lead.status, currentPipeline: lead.pipelineState,
         channel: CHANNEL_LINKEDIN, status: "REPLIED", channelStatuses: [],
     });
-    // Someone who opted out doesn't become a hot prospect.
+    // Someone who opted out stays as they are.
     const patch = isOptedOutStatus(lead.status) ? {} : journeyLeadPatch(lead, next, now);
     if (Object.keys(patch).length) {
-        // Written only over the values it was read as, so an opt-out or a later stage saved in between is kept.
+        // A status is only written over the value it was read as, so an opt-out saved in between is kept.
         await prisma.lead.updateMany({
             where: {
                 id: lead.id, teamId: params.teamId,
                 ...(patch.status ? { status: lead.status } : {}),
-                ...(patch.pipelineState ? { pipelineState: lead.pipelineState } : {}),
             },
             data: patch,
         });

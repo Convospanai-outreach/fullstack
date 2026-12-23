@@ -74,31 +74,27 @@ export async function POST(
             return NextResponse.json({ success: true, approval: updated });
         }
 
-        if (action === "REJECT") {
-            const updated = await prisma.approvalRequest.update({
-                where: { id },
-                data: {
-                    status: "REJECTED",
-                    reviewerId: ctx.userId,
-                    reviewedAt: new Date(),
-                    reviewNote: reason || "Rejected by reviewer",
-                },
+        // Claims the request first, so approving twice cannot send twice. Null: someone already decided it.
+        const decide = async (data: { status: string; reviewNote?: string }) => {
+            const decided = await prisma.approvalRequest.updateMany({
+                where: { id, teamId: approval.teamId, status: "PENDING" },
+                data: { ...data, reviewerId: ctx.userId, reviewedAt: new Date() },
             });
-            return NextResponse.json({ success: true, approval: updated });
+            return decided.count > 0 ? prisma.approvalRequest.findUnique({ where: { id } }) : null;
+        };
+        const alreadyDecided = () => NextResponse.json({ error: "This request was already decided." }, { status: 409 });
+
+        if (action === "REJECT") {
+            const updated = await decide({ status: "REJECTED", reviewNote: reason || "Rejected by reviewer" });
+            return updated ? NextResponse.json({ success: true, approval: updated }) : alreadyDecided();
         }
 
         // Action === "APPROVE"
         if (await isBlockedSelfApproval(approval, ctx.userId)) {
             return NextResponse.json({ error: "Someone else on your team needs to approve a campaign start you requested." }, { status: 403 });
         }
-        const updated = await prisma.approvalRequest.update({
-            where: { id },
-            data: {
-                status: "APPROVED",
-                reviewerId: ctx.userId,
-                reviewedAt: new Date(),
-            },
-        });
+        const updated = await decide({ status: "APPROVED" });
+        if (!updated) return alreadyDecided();
 
         // Parse payload safely whether stored as raw JSON object or JSON string
         let sendResult: any = null;

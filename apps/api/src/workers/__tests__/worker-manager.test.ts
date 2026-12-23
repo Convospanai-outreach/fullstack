@@ -104,6 +104,10 @@ vi.mock("../handlers/retentionSweep", () => ({
     runRetentionSweep: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock("@/modules/lead-check/leadCheckService", () => ({
+    runLeadChecks: vi.fn().mockResolvedValue({ checked: 0, waiting: 0 }),
+}));
+
 vi.mock("@/lib/serviceHeartbeat", () => ({
     recordHeartbeat: vi.fn().mockResolvedValue(undefined),
     processStats: () => ({ uptimeSec: 1, rssMb: 100, heapUsedMb: 50 }),
@@ -322,5 +326,39 @@ describe("WorkerManager maintenance tick", () => {
 
         expect(runRetentionSweep).toHaveBeenCalledTimes(1);
         expect((manager as any).retentionInterval).toBe(24 * 60 * 60 * 1000);
+    });
+
+    it("checks leads every 5 minutes, and a failing check stops nothing", async () => {
+        const { runLeadChecks } = await import("@/modules/lead-check/leadCheckService");
+        (runLeadChecks as Mock).mockRejectedValueOnce(new Error("db down"));
+        const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+        const manager = new WorkerManager();
+
+        await expect((manager as any).handleMaintenanceTick()).resolves.toBeUndefined();
+        await (manager as any).handleMaintenanceTick();
+
+        expect(runLeadChecks).toHaveBeenCalledTimes(1);
+        expect((manager as any).leadCheckInterval).toBe(5 * 60 * 1000);
+        errorLog.mockRestore();
+    });
+
+    it("does not hold up the job loop while leads are checked, and never runs two checks at once", async () => {
+        const { runLeadChecks } = await import("@/modules/lead-check/leadCheckService");
+        let finish = () => {};
+        (runLeadChecks as Mock).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ checked: 0, waiting: 0 }); }));
+        const manager = new WorkerManager() as any;
+
+        await manager.handleMaintenanceTick();
+        await vi.waitFor(() => expect(runLeadChecks).toHaveBeenCalledTimes(1));
+        manager.lastLeadCheckTick = 0; // due again while the first one still waits for Jev
+        await manager.handleMaintenanceTick();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(runLeadChecks).toHaveBeenCalledTimes(1);
+
+        finish();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        manager.lastLeadCheckTick = 0;
+        await manager.handleMaintenanceTick();
+        await vi.waitFor(() => expect(runLeadChecks).toHaveBeenCalledTimes(2));
     });
 });

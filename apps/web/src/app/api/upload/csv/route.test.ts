@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetCurrentContext, mockPrisma } = vi.hoisted(() => ({
+const { mockGetCurrentContext, mockCheckRole, mockPrisma } = vi.hoisted(() => ({
     mockGetCurrentContext: vi.fn(),
+    mockCheckRole: vi.fn().mockResolvedValue(true),
     mockPrisma: {
         lead: { findFirst: vi.fn(), update: vi.fn(), create: vi.fn(), count: vi.fn() },
         campaign: { findFirst: vi.fn(), update: vi.fn() },
@@ -10,6 +11,7 @@ const { mockGetCurrentContext, mockPrisma } = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
+vi.mock("@/lib/permissions", () => ({ checkTeamPermission: mockCheckRole, TeamRole: { MEMBER: "member" } }));
 const { recordCaptureConsent } = vi.hoisted(() => ({ recordCaptureConsent: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/modules/governance/captureConsent", () => ({ recordCaptureConsent }));
 
@@ -141,6 +143,42 @@ describe("POST /api/upload/csv", () => {
 
         expect(res.status).toBe(401);
         expect(mockPrisma.lead.create).not.toHaveBeenCalled();
+    });
+
+    it("refuses a view-only member", async () => {
+        mockCheckRole.mockResolvedValueOnce(false);
+
+        const res = await POST(csvRequest({ csv: "email\nfoo@example.com" }));
+
+        expect(res.status).toBe(403);
+        expect(mockCheckRole).toHaveBeenCalledWith("user-1", "team-a", "member");
+        expect(mockPrisma.lead.create).not.toHaveBeenCalled();
+    });
+
+    describe("company, industry and size columns", () => {
+        const csv = "Full Name,Company Name,Industry,Company Size,Email\nJane Doe,Acme,Facility Services,51-200,jane@acme.example";
+        const details = { industry: "Facility Services", company_size: "51-200" };
+
+        it("keeps the person's name, the company, its industry and its size", async () => {
+            await POST(csvRequest({ csv }));
+
+            expect(mockPrisma.lead.create.mock.calls[0]![0].data).toMatchObject({ fullName: "Jane Doe", company: "Acme", enrichedData: details });
+        });
+
+        it("writes no company details when the file has none", async () => {
+            await POST(csvRequest({ csv: "email\njane@acme.example" }));
+
+            expect(mockPrisma.lead.create.mock.calls[0]![0].data).not.toHaveProperty("enrichedData");
+        });
+
+        it("adds them to what a saved lead already has", async () => {
+            mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-old", email: "jane@acme.example", enrichedData: { industry: "Old", websiteSignals: { domain: "acme.example" } } });
+            mockPrisma.lead.update.mockResolvedValue({});
+
+            await POST(csvRequest({ csv }));
+
+            expect(mockPrisma.lead.update.mock.calls[0]![0].data.enrichedData).toEqual({ ...details, websiteSignals: { domain: "acme.example" } });
+        });
     });
 });
 

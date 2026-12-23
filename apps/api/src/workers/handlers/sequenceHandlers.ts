@@ -392,7 +392,7 @@ export async function handleSequenceAction(payload: JobPayload) {
 
     const success = result && ((result as any).ok || (result as any).success);
     if (approvedClaim) {
-        await settleMessageApproval(approvedClaim.id, approvedClaim.teamId, success ? "SENT" : "NEEDS_ATTENTION", success ? undefined : "The approved message was not sent.");
+        await settleMessageApproval(approvedClaim.id, approvedClaim.teamId, success ? "SENT" : "NEEDS_ATTENTION", success ? undefined : "The approved message was not confirmed as sent. Check before you send another.");
     }
 
     if (success) {
