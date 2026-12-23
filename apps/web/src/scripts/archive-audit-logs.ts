@@ -6,11 +6,11 @@ const prisma = new PrismaClient();
 /**
  * CraftMyFunnel Audit Log Archival Script
  * 
- * Retention Policy: 90 days (Standard Compliance)
+ * Retention Policy: 60 days
  */
 
 async function archiveLogs() {
-    const retentionDays = 90;
+    const retentionDays = 60;
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 

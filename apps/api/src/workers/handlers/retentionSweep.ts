@@ -42,7 +42,7 @@ export const RETENTION_TARGETS: RetentionTarget[] = [
         table: "Job",
         delegate: () => prisma.job as unknown as RetentionDelegate,
         envVar: "RETENTION_JOB_DAYS",
-        defaultDays: 90,
+        defaultDays: 60,
         where: (cutoff) => ({
             status: { in: [JOB_STATUS.SUCCEEDED, JOB_STATUS.DEAD_LETTERED] },
             completedAt: { lt: cutoff },
@@ -53,7 +53,7 @@ export const RETENTION_TARGETS: RetentionTarget[] = [
         table: "OutboxEvent",
         delegate: () => prisma.outboxEvent as unknown as RetentionDelegate,
         envVar: "RETENTION_OUTBOX_EVENT_DAYS",
-        defaultDays: 30,
+        defaultDays: 60,
         where: (cutoff) => ({ status: "RELAYED", createdAt: { lt: cutoff } }),
     },
     {
@@ -61,28 +61,31 @@ export const RETENTION_TARGETS: RetentionTarget[] = [
         table: "Notification",
         delegate: () => prisma.notification as unknown as RetentionDelegate,
         envVar: "RETENTION_NOTIFICATION_DAYS",
-        defaultDays: 90,
+        defaultDays: 60,
         where: (cutoff) => ({ read: true, createdAt: { lt: cutoff } }),
     },
     {
         table: "LLMUsageLog",
         delegate: () => prisma.lLMUsageLog as unknown as RetentionDelegate,
         envVar: "RETENTION_LLM_USAGE_LOG_DAYS",
-        defaultDays: 365,
+        defaultDays: 60,
         where: (cutoff) => ({ createdAt: { lt: cutoff } }),
     },
     {
         table: "EmailEvent",
         delegate: () => prisma.emailEvent as unknown as RetentionDelegate,
         envVar: "RETENTION_EMAIL_EVENT_DAYS",
-        defaultDays: 365,
-        where: (cutoff) => ({ createdAt: { lt: cutoff } }),
+        // Not below 90: the win-back and silent-contact drip rules look back 90 days.
+        defaultDays: 90,
+        // Unsubscribe tokens hold the address of a deleted lead, so its unsubscribe link keeps working.
+        // An event with an inbox message is how that reply finds its mailbox and subject.
+        where: (cutoff) => ({ type: { not: "UNSUBSCRIBE_TOKEN" }, message: { is: null }, createdAt: { lt: cutoff } }),
     },
     {
         table: "LandingEvent",
         delegate: () => prisma.landingEvent as unknown as RetentionDelegate,
         envVar: "RETENTION_LANDING_EVENT_DAYS",
-        defaultDays: 365,
+        defaultDays: 60,
         where: (cutoff) => ({ createdAt: { lt: cutoff } }),
     },
     {
@@ -90,17 +93,17 @@ export const RETENTION_TARGETS: RetentionTarget[] = [
         table: "ServerError",
         delegate: () => prisma.serverError as unknown as RetentionDelegate,
         envVar: "RETENTION_SERVER_ERROR_DAYS",
-        defaultDays: 30,
+        defaultDays: 60,
         where: (cutoff) => ({ createdAt: { lt: cutoff } }),
     },
     {
         // Partner-link clicks that never led to a new workspace. A click can only be credited
-        // within 60 days, so after 90 it never will be. Credited clicks are kept with their
-        // referral. Partner pages show clicks from the last 90 days.
+        // within 60 days, so after that it never will be. Credited clicks are kept with their
+        // referral.
         table: "ReferralClick",
         delegate: () => prisma.referralClick as unknown as RetentionDelegate,
         envVar: "RETENTION_REFERRAL_CLICK_DAYS",
-        defaultDays: 90,
+        defaultDays: 60,
         where: (cutoff) => ({ referral: null, createdAt: { lt: cutoff } }),
     },
 ];

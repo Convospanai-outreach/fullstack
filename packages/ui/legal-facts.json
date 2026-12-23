@@ -12,43 +12,43 @@
   "retention": [
     {
       "category": "Account and workspace records",
-      "period": "[OWNER TO FILL]"
+      "period": "Kept until you ask us to delete them"
     },
     {
       "category": "Leads, campaigns and messages",
-      "period": "[OWNER TO FILL]"
+      "period": "Kept until you delete them or ask us to delete them"
     },
     {
       "category": "Email events",
-      "period": "[OWNER TO FILL]"
+      "period": "90 days. Records tied to a reply in your inbox, and the one that keeps an unsubscribe link working, are kept longer"
     },
     {
       "category": "Landing page events",
-      "period": "[OWNER TO FILL]"
+      "period": "60 days"
     },
     {
       "category": "Background jobs and delivery queue records",
-      "period": "[OWNER TO FILL]"
+      "period": "60 days for finished jobs and delivered events. Unfinished or undelivered ones are not removed automatically"
     },
     {
       "category": "Notifications",
-      "period": "[OWNER TO FILL]"
+      "period": "Read notifications are removed once they are more than 60 days old. Unread notifications are not removed automatically"
     },
     {
       "category": "AI usage records",
-      "period": "[OWNER TO FILL]"
+      "period": "60 days"
     },
     {
       "category": "Server error records",
-      "period": "[OWNER TO FILL]"
+      "period": "60 days"
     },
     {
       "category": "Partner referral clicks",
-      "period": "[OWNER TO FILL]"
+      "period": "60 days. Clicks that led to a new workspace are kept with that referral"
     },
     {
       "category": "Audit logs",
-      "period": "[OWNER TO FILL]"
+      "period": "At least 60 days. Older records are removed only when we run a manual clean-up"
     }
   ],
   "aiProviders": [
