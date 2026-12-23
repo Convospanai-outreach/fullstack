@@ -11,7 +11,7 @@ import { usesStageRules } from "./leadStage";
 
 const PAGE = 500;
 const AT_ONCE = 10;
-/** The sweep holds up the worker's other work, so it stops here and goes on from the same lead next time. */
+/** The sweep stops here, so it does not take the worker's time for long, and goes on from the same lead next time. */
 const SWEEP_MS = 20_000;
 /** A lead whose move up was not confirmed waits this long, unless its points change. Jev may not have answered. */
 const ASK_AGAIN_MS = 60 * 60_000;

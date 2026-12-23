@@ -412,6 +412,33 @@ describe("LeadScoringService", () => {
             expect(CallerService.ensureQueueEntry).not.toHaveBeenCalled();
         });
 
+        it("neither raises nor queues a lead that opted out while Jev was answering", async () => {
+            given(lead(), twoClicks());
+            (gateStagePromotion as any).mockImplementationOnce(async ({ candidate }: { candidate: string }) => {
+                (prisma.lead.findUnique as any).mockResolvedValue({ status: "UNSUBSCRIBED" });
+                return candidate;
+            });
+
+            await service.scoreAndPersist("lead-1");
+
+            expect(prisma.lead.update).not.toHaveBeenCalled();
+            expect(CallerService.ensureQueueEntry).not.toHaveBeenCalled();
+        });
+
+        it("does not queue a lead that opted out while its new stage was saved", async () => {
+            given(lead(), twoClicks());
+            (prisma.lead.update as any).mockImplementationOnce(async () => {
+                (prisma.lead.findUnique as any).mockResolvedValue({ status: "UNSUBSCRIBED" });
+                return {};
+            });
+
+            await service.scoreAndPersist("lead-1");
+
+            // Raised only over the status it was allowed for.
+            expect((prisma.lead.update as any).mock.calls[0][0].where).toMatchObject({ pipelineState: "COLD", status: "CONTACTED" });
+            expect(CallerService.ensureQueueEntry).not.toHaveBeenCalled();
+        });
+
         it("explains the points without writing anything", async () => {
             given(lead(), twoClicks());
             (prisma.lead.findFirst as any).mockResolvedValue(lead());

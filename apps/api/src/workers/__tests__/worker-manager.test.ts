@@ -375,8 +375,28 @@ describe("WorkerManager maintenance tick", () => {
         await expect((manager as any).handleMaintenanceTick()).resolves.toBeUndefined();
         await (manager as any).handleMaintenanceTick();
 
-        expect(runStageRules).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(runStageRules).toHaveBeenCalledTimes(1));
         expect((manager as any).stageRulesInterval).toBe(5 * 60 * 1000);
         errorLog.mockRestore();
+    });
+
+    it("does not wait for the stage rules, and never runs two passes at once", async () => {
+        const { runStageRules } = await import("@/modules/lead-stage/leadStageRules");
+        let finish = () => {};
+        (runStageRules as Mock).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ scored: 0 }); }));
+        const manager = new WorkerManager() as any;
+
+        await manager.handleMaintenanceTick();
+        await vi.waitFor(() => expect(runStageRules).toHaveBeenCalledTimes(1));
+        manager.lastStageRulesTick = 0;
+        await manager.handleMaintenanceTick();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(runStageRules).toHaveBeenCalledTimes(1);
+
+        finish();
+        await vi.waitFor(() => expect(manager.stageRulesRunning).toBe(false));
+        manager.lastStageRulesTick = 0;
+        await manager.handleMaintenanceTick();
+        await vi.waitFor(() => expect(runStageRules).toHaveBeenCalledTimes(2));
     });
 });

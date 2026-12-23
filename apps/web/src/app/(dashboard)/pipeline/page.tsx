@@ -185,7 +185,7 @@ export default function PipelinePage() {
                                         </div>
                                         <div className="flex items-center gap-2">
                                             {tier === "HOT" && quietDays[lead.id] && (
-                                                <span className="text-[10px] font-bold text-warning bg-warning/10 px-2 py-0.5 rounded" title="Nothing from this lead since then">
+                                                <span className="text-[10px] font-bold text-foreground bg-warning/15 px-2 py-0.5 rounded" title="Nothing from this lead since then">
                                                     Quiet {quietDays[lead.id]} days
                                                 </span>
                                             )}

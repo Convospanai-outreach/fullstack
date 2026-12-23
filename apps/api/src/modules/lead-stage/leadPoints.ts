@@ -36,7 +36,7 @@ const STAGES: readonly EarlyStage[] = ["COLD", "WARM", "HOT"];
 export const WARM_POINTS = 30;
 export const HOT_POINTS = 60;
 const CLICK = 15;
-const CLICKS_AT_MOST = 30;
+const CLICKS_COUNTED = 2;
 const INVITATION = 15;
 const SIGNAL = 25;
 export const MIN_CLICK_SECONDS = 10;
@@ -54,8 +54,10 @@ export function intentOf(points: number): number {
 
 export function countPoints(evidence: Evidence, now: Date): { points: number; parts: PointsPart[] } {
     const emails = evidence.clicks.length;
+    // The newest ones. Counted before they fade: a limit on the faded sum would keep old clicks at full points.
+    const counted = evidence.clicks.map((click) => worth(CLICK, click.at, now)).sort((a, b) => b - a).slice(0, CLICKS_COUNTED);
     const exact = [
-        { name: "Email clicks", value: Math.min(CLICKS_AT_MOST, evidence.clicks.reduce((sum, click) => sum + worth(CLICK, click.at, now), 0)), text: `clicked links in ${emails} ${emails === 1 ? "email" : "emails"}` },
+        { name: "Email clicks", value: counted.reduce((sum, value) => sum + value, 0), text: `clicked links in ${emails} ${emails === 1 ? "email" : "emails"}` },
         { name: "LinkedIn", value: evidence.invitationAt ? worth(INVITATION, evidence.invitationAt, now) : 0, text: "accepted your invitation" },
         { name: "Company signal", value: evidence.signalAt ? worth(SIGNAL, evidence.signalAt, now) : 0, text: "strong buying signal about the company" },
     ];

@@ -76,6 +76,7 @@ export class WorkerManager {
     private leadCheckRunning = false;
     private lastStageRulesTick: number = 0;
     private stageRulesInterval: number = 5 * 60 * 1000;
+    private stageRulesRunning = false;
     private lastRetentionTick: number = 0;
     private retentionInterval: number = 24 * 60 * 60 * 1000; // daily
     private lastRenewalReminderTick: number = 0;
@@ -548,13 +549,15 @@ export class WorkerManager {
         }
 
         // For teams that score leads by points: raises and cools them as points come in and fade (leadStageRules.ts).
-        if (now - this.lastStageRulesTick >= this.stageRulesInterval) {
+        // Not awaited, for the same reason as the lead check.
+        if (!this.stageRulesRunning && now - this.lastStageRulesTick >= this.stageRulesInterval) {
             this.lastStageRulesTick = now;
-            await this.runSweep("StageRules", async () => {
+            this.stageRulesRunning = true;
+            void this.runSweep("StageRules", async () => {
                 const { runStageRules } = await import("@/modules/lead-stage/leadStageRules");
                 const { scored } = await runStageRules(new Date(now));
                 if (scored > 0) console.log(`[Worker] Stage rules: ${scored} leads scored again.`);
-            });
+            }).finally(() => { this.stageRulesRunning = false; });
         }
 
         if (now - this.lastRetentionTick >= this.retentionInterval) {

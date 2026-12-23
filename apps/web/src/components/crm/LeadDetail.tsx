@@ -113,6 +113,7 @@ type LeadDataSourceItem = {
 };
 
 type ScoreDetails = {
+    points?: number;
     factors: { name: string; contribution: number; explanation: string }[];
     /** Null when the lead got its stage before reasons were recorded. */
     stage: { changedAt: string; why: string } | null;
@@ -182,6 +183,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
     const [dataSources, setDataSources] = useState<LeadDataSourceItem[]>([]);
     const { data: scoreAnswer, error: scoreError, mutate: refreshScore } = useSWR<{ data: ScoreDetails }>(`${API_BASE}/scoring/explain/${lead.id}`, fetcher);
     const score = scoreAnswer?.data;
+    const points = score?.points ?? lead.leadScore ?? 0;
 
     const refreshTimeline = async () => {
         try {
@@ -737,16 +739,16 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                             cx="50"
                                             cy="50"
                                             r="40"
-                                            className="transition-all duration-1000 stroke-primary"
+                                            className="transition-all duration-1000 motion-reduce:transition-none stroke-primary"
                                             strokeWidth="8"
                                             fill="transparent"
                                             strokeDasharray="251.2"
-                                            strokeDashoffset={251.2 - (251.2 * (lead.leadScore ?? 0)) / 100}
+                                            strokeDashoffset={251.2 - (251.2 * points) / 100}
                                             strokeLinecap="round"
                                         />
                                     </svg>
                                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                        <span className="text-2xl font-bold text-foreground font-mono">{lead.leadScore ?? 0}</span>
+                                        <span className="text-2xl font-bold text-foreground font-mono">{points}</span>
                                         <span className="text-[10px] text-foreground/50">of 100 points</span>
                                     </div>
                                 </div>
@@ -779,7 +781,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                                 <div className="w-full bg-foreground/10 rounded-full h-1.5">
                                                     <div className="bg-primary/80 h-1.5 rounded-full" style={{ width: `${Math.round(factor.contribution * 100)}%` }} />
                                                 </div>
-                                                <p className="mt-1 text-xs text-foreground/50">{factor.explanation}</p>
+                                                <p className="mt-1 text-xs text-muted-foreground">{factor.explanation}</p>
                                             </div>
                                         ))}
                                     </>

@@ -64,6 +64,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             channelStatuses: lead.channelStatuses || [],
         });
 
+        const leadPatch = journeyLeadPatch(lead, next, now);
+        // Also when the deal was already won, so a missing or wrong value can be put right.
+        if (payload.dealValue !== undefined && payload.status === "CLOSED" && payload.outcome === "WON" && isWon(next)) {
+            leadPatch.value = payload.dealValue;
+        }
+        // A status is only written over the value it was read as, so an opt-out saved in between is kept.
+        const unchanged = leadPatch.status ? { status: lead.status } : {};
+        const closes = next.pipelineState !== (lead.pipelineState || "COLD");
+        if (closes) {
+            // First, so nothing says "closed" about a lead that someone else changed meanwhile.
+            const { moved } = await moveLeadStage(prisma, {
+                leadId: lead.id, teamId, to: next.pipelineState as StageMove["to"], cause: "PERSON", why: "closed by the team", userId,
+                where: unchanged, data: leadPatch,
+            });
+            if (!moved) throw new APIError("The lead changed meanwhile, so it was not closed. Reload the page and try again.", 409, "LEAD_CHANGED");
+        }
+
         await (prisma as any).leadChannelStatus.upsert({
             where: { leadId_channel: { leadId: lead.id, channel: payload.channel } },
             update: { status: payload.status, lastActivityAt: now },
@@ -88,19 +105,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             },
         });
 
-        const leadPatch = journeyLeadPatch(lead, next, now);
-        // Also when the deal was already won, so a missing or wrong value can be put right.
-        if (payload.dealValue !== undefined && payload.status === "CLOSED" && payload.outcome === "WON" && isWon(next)) {
-            leadPatch.value = payload.dealValue;
-        }
-        // A status is only written over the value it was read as, so an opt-out saved in between is kept.
-        const unchanged = leadPatch.status ? { status: lead.status } : {};
-        if (next.pipelineState !== (lead.pipelineState || "COLD")) {
-            await moveLeadStage(prisma, {
-                leadId: lead.id, teamId, to: next.pipelineState as StageMove["to"], cause: "PERSON", why: "closed by the team", userId,
-                where: unchanged, data: leadPatch,
-            });
-        } else if (Object.keys(leadPatch).length) {
+        if (!closes && Object.keys(leadPatch).length) {
             await (prisma as any).lead.updateMany({ where: { id: lead.id, teamId, ...unchanged }, data: leadPatch });
         }
 

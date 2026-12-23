@@ -67,7 +67,7 @@ export async function evidenceFor(leadIds: string[]): Promise<Map<string, Eviden
     for (const email of emails) {
         // clickedAt is the first click of any kind. When that was a mail scanner, a person's click is among the events.
         const sent = email.events.find((event) => event.type === "SENT");
-        const first = [email.clickedAt!, ...email.events.filter((event) => event !== sent).map((event) => event.createdAt)]
+        const first = [email.clickedAt!, ...email.events.filter((event) => event.type !== "SENT").map((event) => event.createdAt)]
             .map((at) => ({ at, secondsAfterSend: secondsAfterSend(at, email, sent) }))
             .filter((click) => click.secondsAfterSend >= MIN_CLICK_SECONDS)
             .sort((a, b) => a.secondsAfterSend - b.secondsAfterSend)[0];

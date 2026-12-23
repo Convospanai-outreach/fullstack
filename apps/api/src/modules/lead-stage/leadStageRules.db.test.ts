@@ -99,6 +99,8 @@ describe.skipIf(!disposable)("the stage rules with a real database", () => {
         await team.click(lead, 1, 7203);
         const email = await prisma.email.findFirstOrThrow({ where: { leadId: lead } });
         await prisma.emailEvent.create({ data: { teamId: team.id, leadId: lead, emailId: email.id, type: "SENT", createdAt: new Date(email.createdAt.getTime() + 7200_000) } });
+        // Logged twice: the second one is not a click either.
+        await prisma.emailEvent.create({ data: { teamId: team.id, leadId: lead, emailId: email.id, type: "SENT", createdAt: new Date(email.createdAt.getTime() + 7800_000) } });
 
         expect((await evidence(lead)).clicks).toEqual([]);
     });

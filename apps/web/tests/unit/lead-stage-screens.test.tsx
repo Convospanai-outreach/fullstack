@@ -87,6 +87,12 @@ describe("screens show the lead's real stage, not one worked out from the score"
         expect(container.textContent).not.toMatch(/\b(40|70)%/);
     });
 
+    it("lead page: shows the points the server counts, also when a company signal did not write them on the lead", async () => {
+        explain = () => json(200, { success: true, data: { ...score, points: 90 } });
+        await render(<LeadDetail lead={{ ...lead, leadScore: 0 }} />);
+        expect(panel().textContent).toContain("Score90of 100 points");
+    });
+
     it("lead page: says nothing about why when no reason was recorded", async () => {
         explain = () => json(200, { success: true, data: { ...score, stage: null } });
         await render(<LeadDetail lead={lead} />);

@@ -1,6 +1,7 @@
 const STAGES: Record<string, { label: string; className: string }> = {
     COLD: { label: "Cold", className: "text-primary border-primary/25 bg-primary/5" },
-    WARM: { label: "Warm", className: "text-warning border-warning/25 bg-warning/5" },
+    // The warning color itself is too pale to read at this size (2.7 to 1 in light mode, 4.5 is needed).
+    WARM: { label: "Warm", className: "text-foreground border-warning/40 bg-warning/15" },
     HOT: { label: "Hot", className: "text-destructive border-destructive/25 bg-destructive/5" },
     COORDINATING: { label: "Coordinating", className: "text-primary border-primary/25 bg-primary/5" },
     MEETING_CONFIRMED: { label: "Meeting Confirmed", className: "text-success border-success/25 bg-success/5" },

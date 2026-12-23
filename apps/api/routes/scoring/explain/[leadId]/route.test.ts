@@ -13,6 +13,7 @@ vi.mock("@/lib/auth", () => ({
 // Mock prisma lead findUnique
 const mockFindUnique = vi.fn();
 const mockLastMove = vi.fn();
+const mockPolicy = vi.fn();
 vi.mock("@/lib/db", () => ({
     prisma: {
         lead: {
@@ -20,6 +21,9 @@ vi.mock("@/lib/db", () => ({
         },
         leadActivity: {
             findFirst: (...args: any[]) => mockLastMove(...args)
+        },
+        organizationPolicy: {
+            findUnique: (...args: any[]) => mockPolicy(...args)
         }
     }
 }));
@@ -71,6 +75,14 @@ describe("GET /api/scoring/explain/[leadId]", () => {
         mockFindUnique.mockResolvedValueOnce({ id: "lead-123", teamId: "team-A", pipelineState: "WARM" });
         return (await (await GET(createRequest(), { params: Promise.resolve({ leadId: "lead-123" }) })).json()).data;
     };
+
+    it.each([[false, 90], [true, 45]])("answers with the points of the score in use (stage rules on: %s)", async (usesStageRules, points) => {
+        // A company signal writes only intentScore while the rules are off.
+        mockPolicy.mockResolvedValueOnce({ usesStageRules });
+        mockFindUnique.mockResolvedValueOnce({ id: "lead-123", teamId: "team-A", pipelineState: "HOT", intentScore: 0.9, leadScore: 45 });
+        const response = await GET(createRequest(), { params: Promise.resolve({ leadId: "lead-123" }) });
+        expect((await response.json()).data).toMatchObject({ points });
+    });
 
     it("answers with the factors and why the lead is in its stage", async () => {
         mockLastMove.mockResolvedValueOnce({ createdAt: changedAt, metadata: { from: "COLD", to: "WARM", cause: "POINTS", why: "30 points" } });

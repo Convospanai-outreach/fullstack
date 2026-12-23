@@ -1,7 +1,7 @@
 
 import type { Prisma } from "@prisma/client";
 import type { EngagementFacts } from "@/lib/ai/jev";
-import { isBlockedOnChannel } from "@/lib/leadOptOut";
+import { isBlockedOnChannel, isDoNotContactStatus } from "@/lib/leadOptOut";
 import { evidenceFor } from "@/modules/lead-stage/leadEvidence";
 import { HOT_POINTS, WARM_POINTS, decideStage, intentOf, type StageDecision } from "@/modules/lead-stage/leadPoints";
 import { moveLeadStage, usesStageRules } from "@/modules/lead-stage/leadStage";
@@ -390,6 +390,11 @@ export class LeadScoringService {
                 : null;
             step = allowed ? { ...step, to: allowed as Tier } : null;
         }
+        // Jev takes seconds, and the lead may have asked us to stop meanwhile.
+        const statusNow = async () => (await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true } }))?.status;
+        const goesUp = rulesOn && step !== null && isUp(currentState, step.to);
+        const status = goesUp ? await statusNow() : undefined;
+        if (goesUp && isDoNotContactStatus(status)) step = null;
         const promotionBlocked = Boolean(scored.step) && !step;
 
         // 1. Churn risk — a rule-based heuristic on score + staleness, not a trained model.
@@ -436,7 +441,7 @@ export class LeadScoringService {
         // Cooling also needs a lead nobody saved since: an interested reply on a Hot lead does not change the stage.
         const coolsDown = step && !isUp(currentState, step.to);
         const moved = step && lead.teamId
-            ? (await moveLeadStage(prisma, { leadId, teamId: lead.teamId, ...step, from: currentState, data, ...(coolsDown ? { where: { updatedAt: lead.updatedAt } } : {}) })).moved
+            ? (await moveLeadStage(prisma, { leadId, teamId: lead.teamId, ...step, from: currentState, data, ...(coolsDown ? { where: { updatedAt: lead.updatedAt } } : goesUp ? { where: { status } } : {}) })).moved
             : false;
         if (!moved && rulesOn) {
             // A faded point is no edit of the lead: it keeps its place in the lists, and its audience check stays valid.
@@ -447,9 +452,9 @@ export class LeadScoringService {
 
         // Auto-enqueue HOT and WARM leads to the caller coordination queue. One that cooled down waits behind the hot ones.
         // Nobody calls a lead that asked us not to.
-        const queueTier = promotionBlocked || isBlockedOnChannel(lead.status, "PHONE") ? null : callerQueueTier(scored.tier, currentState, moved ? step!.to : null);
+        const queueTier = promotionBlocked ? null : callerQueueTier(scored.tier, currentState, moved ? step!.to : null);
         try {
-            if (queueTier) {
+            if (queueTier && !isBlockedOnChannel(await statusNow(), "PHONE")) {
                 const { CallerService } = await import("@/modules/caller/CallerService");
                 await CallerService.ensureQueueEntry(leadId, queueTier);
             } else if (moved && coolsDown) {

@@ -324,6 +324,18 @@ describe("lead journey route", () => {
         expect(mockPrisma.lead.update).toHaveBeenCalledTimes("outcome" in activity ? 1 : 0);
     });
 
+    it("says so when the lead changed meanwhile and could not be closed, and logs nothing", async () => {
+        mockPrisma.lead.findFirst.mockReset().mockResolvedValue({ id: "lead-1", teamId: "team-1", status: "CONTACTED", pipelineState: "WARM", channelStatuses: [] });
+        mockPrisma.lead.update.mockRejectedValueOnce({ code: "P2025" }).mockRejectedValueOnce({ code: "P2025" }).mockRejectedValueOnce({ code: "P2025" });
+        const { POST } = await import("./route");
+
+        const response = await POST(request({ channel: "CALL", status: "CLOSED", outcome: "WON", dealValue: 900 }), params());
+
+        expect(response.status).toBe(409);
+        expect(mockPrisma.leadActivity.create).not.toHaveBeenCalled();
+        expect(mockPrisma.leadChannelStatus.upsert).not.toHaveBeenCalled();
+    });
+
     it("does not overwrite an opt-out saved after the lead was read", async () => {
         const stored = { id: "lead-1", teamId: "team-1", status: "UNSUBSCRIBED", pipelineState: "WARM" };
         mockPrisma.lead.findFirst

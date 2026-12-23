@@ -23,6 +23,10 @@ describe("countPoints", () => {
         expect(all(29)).toBe(70);
         expect(all(30)).toBe(35);
         expect(all(60)).toBe(18);
+        // More clicks than count do not keep the full points any longer.
+        const four = (days: number) => points({ clicks: [click(days), click(days), click(days), click(days)] });
+        expect([four(29), four(30), four(60)]).toEqual([30, 15, 8]);
+        expect(points({ clicks: [click(40), click(40), click(40), click(0)] })).toBe(23);
     });
 
     it("says what the points are for, and leaves out what gave none", () => {
