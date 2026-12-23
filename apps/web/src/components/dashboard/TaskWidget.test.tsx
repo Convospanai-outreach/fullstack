@@ -42,6 +42,20 @@ describe("task list", () => {
         expect(container.querySelector('a[href="/leads/lead-1"]')).not.toBeNull();
     });
 
+    it("links the profile in a task", async () => {
+        fetchMock.mockResolvedValue(json(200, { success: true, data: [task] }));
+        await render();
+        expect(container.querySelector('a[href="https://www.linkedin.com/in/ravi"]')).not.toBeNull();
+    });
+
+    it("warns instead of showing the message when the lead must not be contacted", async () => {
+        fetchMock.mockResolvedValue(json(200, { success: true, data: [{ ...task, lead: { ...task.lead, doNotContact: true } }] }));
+        await render();
+        expect(container.textContent).toContain("Do not contact this lead");
+        expect(container.textContent).not.toContain("Hi Ravi");
+        expect(container.querySelector('a[href*="linkedin.com"]')).toBeNull();
+    });
+
     it("marks a task done and takes it off the list", async () => {
         fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => json(200, { success: true, data: init?.method === "PATCH" || fetchMock.mock.calls.length > 2 ? [] : [task] }));
         await render();
@@ -57,5 +71,14 @@ describe("task list", () => {
         await render();
         expect(container.textContent).toContain("Tasks could not be loaded");
         expect(container.textContent).not.toContain("No open tasks");
+    });
+
+    it("keeps the loaded tasks when a reload fails", async () => {
+        fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => init?.method === "PATCH" || fetchMock.mock.calls.length === 1 ? json(200, { success: true, data: [task] }) : json(500, {}));
+        await render();
+        await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Mark done"]')!.click());
+        await settle();
+        expect(container.textContent).toContain("Tasks could not be loaded");
+        expect(container.textContent).toContain("Hi Ravi");
     });
 });

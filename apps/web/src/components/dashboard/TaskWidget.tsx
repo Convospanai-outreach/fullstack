@@ -118,11 +118,12 @@ export function TaskWidget() {
             )}
 
             <div className="space-y-3 max-h-96 overflow-y-auto">
-                {failed ? (
+                {failed && (
                     <div role="alert" className="py-4 text-center text-sm text-destructive">
                         Tasks could not be loaded. <button onClick={loadTasks} className="underline">Try again</button>
                     </div>
-                ) : tasks.length === 0 ? (
+                )}
+                {tasks.length === 0 ? !failed && (
                     <div className="py-4 text-center text-muted-foreground text-sm">No open tasks.</div>
                 ) : (
                     tasks.map((task) => (
@@ -137,8 +138,14 @@ export function TaskWidget() {
                             </button>
                             <div className="flex-1 min-w-0">
                                 <div className="text-sm font-bold tracking-tight text-foreground">{task.title}</div>
-                                {task.description && (
-                                    <div className="text-xs text-muted-foreground mt-1 whitespace-pre-wrap break-words">{task.description}</div>
+                                {task.lead?.doNotContact ? (
+                                    <div className="text-xs text-destructive mt-1">Do not contact this lead: they opted out. Mark this task done to remove it.</div>
+                                ) : task.description && (
+                                    <div className="text-xs text-muted-foreground mt-1 whitespace-pre-wrap break-words">
+                                        {String(task.description).split(/(https:\/\/\S+)/).map((part, i) => i % 2
+                                            ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{part}</a>
+                                            : part)}
+                                    </div>
                                 )}
                                 <div className="flex items-center gap-4 mt-3 text-xs text-muted-foreground">
                                     {task.user?.name && <span>For {task.user.name}</span>}

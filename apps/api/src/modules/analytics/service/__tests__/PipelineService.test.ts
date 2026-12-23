@@ -217,6 +217,13 @@ describe("PipelineService", () => {
             }));
         });
 
+        // The lead can opt out after the task was made, so this is read with the list.
+        it.each([["DNC", true], ["unsubscribed", true], ["BOUNCED", false], ["NEW", false]])("says whether a lead who is %s may not be contacted", async (status, doNotContact) => {
+            (prisma.task.findMany as any).mockResolvedValue([{ id: "t1", lead: { id: "lead-1", fullName: "Ravi", status } }, { id: "t2", lead: null }]);
+
+            expect(await PipelineService.getTasks("team-1")).toEqual([{ id: "t1", lead: { id: "lead-1", fullName: "Ravi", doNotContact } }, { id: "t2", lead: null }]);
+        });
+
         it("omits leadId from the filter when not provided", async () => {
             (prisma.task.findMany as any).mockResolvedValue([]);
 
