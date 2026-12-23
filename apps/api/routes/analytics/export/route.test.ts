@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { leadTableWithDeletes, pairedLeads } from "@/lib/__tests__/leadTableWithDeletes";
 
 const { mockGetCurrentContext, mockPrisma } = vi.hoisted(() => ({
     mockGetCurrentContext: vi.fn(),
@@ -78,6 +79,17 @@ describe("GET /analytics/export", () => {
         expect(text).toContain(`"'\t=2"`);
         // Numbers are ours, not caller text - left as numbers.
         expect(text).toContain(",-5,");
+    });
+
+    it("exports every lead when the last one of a batch is deleted before the next one is read", async () => {
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-a" });
+        const leads = pairedLeads({ teamId: "team-a", status: "NEW" }).map((row) => ({ ...row, fullName: `Lead ${row.id}` }));
+        const otherTeam = { ...leads[0]!, id: "other-team", fullName: "Other team", teamId: "team-b" };
+        mockPrisma.lead.findMany.mockImplementation(leadTableWithDeletes([...leads, otherTeam]));
+
+        const text = await (await GET(makeRequest())).text();
+
+        expect(text.split("\n").slice(1).map((line) => line.split(",")[0])).toEqual(leads.map((row) => row.fullName).reverse());
     });
 
     it("rejects a caller with no team before querying any leads", async () => {

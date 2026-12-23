@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { leadTableWithDeletes, pairedLeads } from "@/lib/__tests__/leadTableWithDeletes";
 
 const { mockGetCurrentContext, mockAuthorizeRole, mockPrisma } = vi.hoisted(() => ({
     mockGetCurrentContext: vi.fn(),
@@ -79,8 +80,8 @@ describe("GET /api/leads/export", () => {
                 orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             })
         );
-        // First page carries no cursor.
-        expect(mockPrisma.lead.findMany.mock.calls[0][0].cursor).toBeUndefined();
+        // The first page starts from the newest lead.
+        expect(mockPrisma.lead.findMany.mock.calls[0][0].where).toEqual({ teamId: "team-1" });
 
         const lines = text.split("\n");
         expect(lines[0]).toBe("ID,Full Name,Company,Job Title,Location,Email,LinkedIn,Status,Created At");
@@ -102,21 +103,43 @@ describe("GET /api/leads/export", () => {
         await expect(response.text()).rejects.toThrow("db exploded mid-export");
     });
 
-    it("continues to the next page with a cursor when a full batch comes back", async () => {
+    it("continues from the last lead when a full batch comes back, keeping the team and ids filters", async () => {
         mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-1" });
         mockAuthorizeRole.mockResolvedValue(undefined);
         const fullBatch = Array.from({ length: 1000 }, (_, i) => lead(`l${i}`));
         mockPrisma.lead.findMany.mockResolvedValueOnce(fullBatch).mockResolvedValueOnce([]);
         const { GET } = await import("./route");
 
-        const response = await GET(request());
+        const response = await GET(request("?ids=l0,l999"));
         await response.text(); // drain
 
         expect(mockPrisma.lead.findMany).toHaveBeenCalledTimes(2);
-        expect(mockPrisma.lead.findMany.mock.calls[1][0]).toMatchObject({
-            cursor: { id: "l999" },
-            skip: 1,
+        const next = mockPrisma.lead.findMany.mock.calls[1][0];
+        const createdAt = new Date("2026-01-01T00:00:00.000Z");
+        expect(next.where).toEqual({
+            teamId: "team-1",
+            id: { in: ["l0", "l999"] },
+            OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: "l999" } }],
         });
+        expect(next).not.toHaveProperty("cursor");
+        expect(next).not.toHaveProperty("skip");
+    });
+
+    it.each([
+        ["every lead", false],
+        ["only the selected leads", true],
+    ])("exports %s when the last lead of a batch is deleted before the next one is read", async (_case, selected) => {
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-1" });
+        mockAuthorizeRole.mockResolvedValue(undefined);
+        const leads = pairedLeads(lead("", { teamId: "team-1" }));
+        const others = [lead("other-team", { teamId: "team-2" }), ...(selected ? [lead("not-selected", { teamId: "team-1" })] : [])];
+        mockPrisma.lead.findMany.mockImplementation(leadTableWithDeletes([...leads, ...others]));
+        const newestFirst = leads.map((row) => row.id).reverse();
+        const { GET } = await import("./route");
+
+        const text = await (await GET(request(selected ? `?ids=${newestFirst.join(",")}` : ""))).text();
+
+        expect(text.split("\n").slice(1).map((line) => line.split(",")[0])).toEqual(newestFirst.map((id) => `"${id}"`));
     });
 
     it("neutralizes formula-triggering cells so a spreadsheet treats them as text (roadmap 3.5 / S-14)", async () => {

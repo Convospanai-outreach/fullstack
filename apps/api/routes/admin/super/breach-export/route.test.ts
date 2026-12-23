@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { leadTableWithDeletes, pairedLeads } from "@/lib/__tests__/leadTableWithDeletes";
 
 const { mockGetAdminUser, lead, auditLog } = vi.hoisted(() => ({
     mockGetAdminUser: vi.fn(),
@@ -54,6 +55,20 @@ describe("super admin breach export", () => {
         expect(lead.findMany).toHaveBeenCalledWith(expect.objectContaining({
             where: { teamId: TEAM, createdAt: { gte: new Date("2026-11-01T00:00:00Z"), lte: new Date("2026-11-10T00:00:00Z") } },
         }));
+    });
+
+    it("exports every affected lead when the last one of a batch is deleted before the next one is read", async () => {
+        const leads = pairedLeads({ teamId: TEAM });
+        const outside = [
+            { ...leads[0]!, id: "before-window", createdAt: new Date("2026-10-31T00:00:00Z") },
+            { ...leads[0]!, id: "after-window", createdAt: new Date("2026-11-11T00:00:00Z") },
+            { ...leads[0]!, id: "other-team", teamId: "team-2" },
+        ];
+        lead.findMany.mockImplementation(leadTableWithDeletes([...leads, ...outside]));
+
+        const csv = await (await get(GOOD)).text();
+
+        expect(csv.split("\n").slice(1).map((line) => line.split(",")[0])).toEqual(leads.map((row) => `"${row.id}"`));
     });
 
     it("writes an AuditLog row for the team, naming the admin, the window and the count, with no lead data in it", async () => {
