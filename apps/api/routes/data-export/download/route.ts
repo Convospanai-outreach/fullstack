@@ -14,19 +14,23 @@ const csvCell = (value: unknown) => {
     return /[,"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
+// Continues from the last lead's values, not a Prisma cursor: a cursor row deleted between two
+// batches makes Prisma return nothing, which would end the file early without an error.
 async function* leadBatches(teamId: string, select?: Record<string, true>) {
-    let cursorId: string | undefined;
+    let last: { id: string; createdAt: Date } | undefined;
     for (;;) {
         const batch = await prisma.lead.findMany({
-            where: { teamId },
+            where: {
+                teamId,
+                ...(last ? { OR: [{ createdAt: { lt: last.createdAt } }, { createdAt: last.createdAt, id: { lt: last.id } }] } : {}),
+            },
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             take: BATCH_SIZE,
-            ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
             ...(select ? { select } : {}),
         });
         if (batch.length > 0) yield batch;
         if (batch.length < BATCH_SIZE) return;
-        cursorId = batch[batch.length - 1]!.id;
+        last = batch[batch.length - 1];
     }
 }
 

@@ -34,7 +34,7 @@ describe("GET /data-export/download?type=leads", () => {
         expect(response.headers.get("x-stream-body")).toBe("1");
         expect(db.lead.findMany).toHaveBeenCalledTimes(2);
         expect(db.lead.findMany.mock.calls[0]![0]).toMatchObject({ where: { teamId: "team-1" }, take: 1000 });
-        expect(db.lead.findMany.mock.calls[1]![0]).toMatchObject({ where: { teamId: "team-1" }, cursor: { id: "l999" }, skip: 1 });
+        expect(db.lead.findMany.mock.calls[1]![0]).toMatchObject({ where: { teamId: "team-1" }, take: 1000 });
     });
 
     it("writes one valid JSON array across batches", async () => {
@@ -59,6 +59,34 @@ describe("GET /data-export/download?type=leads", () => {
     it.each([["json", "[]"], ["csv", ""]])("gives an empty %s file when there are no leads", async (format, body) => {
         db.lead.findMany.mockResolvedValue([]);
         expect(await (await download(format)).text()).toBe(body);
+    });
+
+    it("keeps the older leads when the last lead of a batch is deleted before the next one is read", async () => {
+        // Newest first. Every two leads share a createdAt, and one such pair is split by the batch boundary.
+        let rows = Array.from({ length: 1501 }, (_, i) => ({
+            ...lead(0),
+            id: String(9999 - i),
+            createdAt: new Date(Date.UTC(2026, 0, 1) - Math.floor((i + 1) / 2) * 1000),
+        }));
+        const matches = (row: any, where: any): boolean => Object.entries(where).every(([key, want]: [string, any]) => {
+            if (key === "teamId") return true;
+            if (key === "OR") return want.some((part: any) => matches(row, part));
+            return want?.lt !== undefined ? row[key] < want.lt : +row[key] === +want;
+        });
+        db.lead.findMany.mockImplementation(async ({ where, cursor, skip = 0, take }: any) => {
+            let found = rows.filter((row) => matches(row, where));
+            if (cursor) {
+                // As Prisma does: a cursor row that no longer exists gives no rows at all.
+                const at = found.findIndex((row) => row.id === cursor.id);
+                found = at === -1 ? [] : found.slice(at);
+            }
+            const batch = found.slice(skip, skip + take);
+            if (batch.length === take) rows = rows.filter((row) => row.id !== batch[take - 1]!.id);
+            return batch;
+        });
+
+        const exported = JSON.parse(await (await download("json")).text()).map((row: any) => row.id);
+        expect(exported).toEqual(Array.from({ length: 1501 }, (_, i) => String(9999 - i)));
     });
 
     it("fails the download when a later batch cannot be read, instead of ending a partial file", async () => {
