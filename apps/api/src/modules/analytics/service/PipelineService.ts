@@ -90,10 +90,12 @@ export class PipelineService {
         });
     }
 
-    static async getTasks(teamId: string, leadId?: string) {
+    static async getTasks(teamId: string, leadId?: string, status?: string) {
         return prisma.task.findMany({
-            where: { teamId, ...(leadId ? { leadId } : {}) },
+            where: { teamId, ...(leadId ? { leadId } : {}), ...(status ? { status } : {}) },
+            include: { lead: { select: { id: true, fullName: true } }, user: { select: { name: true } } },
             orderBy: { createdAt: "desc" },
+            take: 200,
         });
     }
 }

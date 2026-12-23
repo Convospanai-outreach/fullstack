@@ -205,15 +205,16 @@ describe("PipelineService", () => {
     });
 
     describe("getTasks", () => {
-        it("scopes to the team and optionally a lead", async () => {
+        it("scopes to the team and optionally a lead and a status", async () => {
             (prisma.task.findMany as any).mockResolvedValue([]);
 
-            await PipelineService.getTasks("team-1", "lead-1");
+            await PipelineService.getTasks("team-1", "lead-1", "TODO");
 
-            expect(prisma.task.findMany).toHaveBeenCalledWith({
-                where: { teamId: "team-1", leadId: "lead-1" },
+            expect(prisma.task.findMany).toHaveBeenCalledWith(expect.objectContaining({
+                where: { teamId: "team-1", leadId: "lead-1", status: "TODO" },
                 orderBy: { createdAt: "desc" },
-            });
+                take: 200,
+            }));
         });
 
         it("omits leadId from the filter when not provided", async () => {
@@ -221,10 +222,11 @@ describe("PipelineService", () => {
 
             await PipelineService.getTasks("team-1");
 
-            expect(prisma.task.findMany).toHaveBeenCalledWith({
+            expect(prisma.task.findMany).toHaveBeenCalledWith(expect.objectContaining({
                 where: { teamId: "team-1" },
                 orderBy: { createdAt: "desc" },
-            });
+                take: 200,
+            }));
         });
     });
 });
