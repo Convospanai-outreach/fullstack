@@ -29,15 +29,20 @@ export async function executeCampaign(campaignId: string, userId?: string, teamI
     // Fallback: If userId not passed (e.g. older jobs), use campaign owner
     const effectiveUserId = userId || campaign.ownerId;
 
+    // A lead that has an email of this campaign, sent or a draft, does not get a second one.
+    const written = await prisma.email.findMany({ where: { campaignId }, select: { leadId: true }, distinct: ["leadId"] });
+    const hasEmail = new Set(written.map((email) => email.leadId));
+    const leads = campaign.leadList.filter((lead) => !hasEmail.has(lead.id));
+
     logWorker(campaignId, "CAMPAIGN_EXECUTION_START", {
         name: campaign.name,
-        leadCount: campaign.leadList.length,
+        leadCount: leads.length,
         teamId: campaign.teamId
     });
 
     // Enqueue enrichment jobs for each lead
     const enrichmentJobs = [];
-    for (const lead of campaign.leadList) {
+    for (const lead of leads) {
         const job = await JobQueue.enqueue(
             "lead_enrichment",
             {
@@ -61,7 +66,7 @@ export async function executeCampaign(campaignId: string, userId?: string, teamI
     // email-draft batch.
     await prisma.campaign.update({
         where: { id: campaignId },
-        data: { status: "active", enrichmentPending: campaign.leadList.length },
+        data: { status: "active", enrichmentPending: leads.length },
     });
 
     // Trigger Webhook
@@ -73,7 +78,7 @@ export async function executeCampaign(campaignId: string, userId?: string, teamI
 
     return {
         campaignId,
-        leadsProcessed: campaign.leadList.length,
+        leadsProcessed: leads.length,
         enrichmentJobsCreated: enrichmentJobs.length,
         jobIds: enrichmentJobs,
     };

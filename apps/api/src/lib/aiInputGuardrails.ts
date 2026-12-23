@@ -1,6 +1,6 @@
 export type AISurface = "CHAT" | "HELPER" | "EMAIL" | "LANDING" | "GENERIC";
 
-const SURFACE_MAX_PROMPT_CHARS: Record<AISurface, number> = {
+export const SURFACE_MAX_PROMPT_CHARS: Record<AISurface, number> = {
     CHAT: 5000,
     HELPER: 4500,
     EMAIL: 7000,

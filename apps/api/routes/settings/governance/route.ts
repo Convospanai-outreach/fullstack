@@ -58,6 +58,7 @@ export async function PUT(req: Request) {
             requiresWhatsAppApproval,
             requiresLeadCheck,
             usesStageRules,
+            checksMessages,
             mcpShareLeadDetails,
             maskAiPersonalData,
             blockedKeywords,
@@ -77,6 +78,7 @@ export async function PUT(req: Request) {
         if (typeof requiresWhatsAppApproval === 'boolean') updateData.requiresWhatsAppApproval = requiresWhatsAppApproval;
         if (typeof requiresLeadCheck === 'boolean') updateData.requiresLeadCheck = requiresLeadCheck;
         if (typeof usesStageRules === 'boolean') updateData.usesStageRules = usesStageRules;
+        if (typeof checksMessages === 'boolean') updateData.checksMessages = checksMessages;
         if (typeof mcpShareLeadDetails === 'boolean') updateData.mcpShareLeadDetails = mcpShareLeadDetails;
         if (typeof maskAiPersonalData === 'boolean') updateData.maskAiPersonalData = maskAiPersonalData;
         if (Array.isArray(blockedKeywords)) updateData.blockedKeywords = blockedKeywords;

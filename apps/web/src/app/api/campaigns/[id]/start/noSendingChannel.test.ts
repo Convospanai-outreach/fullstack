@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetCurrentContext, mockPrisma, mockEnroll, mockExecute, mockApproval } = vi.hoisted(() => ({
+const { mockGetCurrentContext, mockPrisma, mockEnroll, mockEnqueue, mockApproval } = vi.hoisted(() => ({
     mockGetCurrentContext: vi.fn(),
     mockPrisma: {
         campaign: { findFirst: vi.fn(), update: vi.fn() },
@@ -8,7 +8,7 @@ const { mockGetCurrentContext, mockPrisma, mockEnroll, mockExecute, mockApproval
         connectedMailbox: { count: vi.fn() },
     },
     mockEnroll: vi.fn(),
-    mockExecute: vi.fn(),
+    mockEnqueue: vi.fn(),
     mockApproval: vi.fn(),
 }));
 
@@ -21,7 +21,7 @@ vi.mock("@/lib/permissions", () => ({
 vi.mock("@/lib/campaigns/enrollment", () => ({ enrollCampaignLeads: mockEnroll }));
 vi.mock("@/modules/governance/campaignSendGate", () => ({ summarizeCampaignSendGate: vi.fn().mockResolvedValue({ gateOn: false }) }));
 vi.mock("@/lib/governance/campaignStartApproval", () => ({ checkCampaignStartApproval: mockApproval }));
-vi.mock("@/workers/handlers/campaign-execution-worker", () => ({ handleCampaignExecution: mockExecute }));
+vi.mock("@/lib/queue", () => ({ JobQueue: { enqueue: mockEnqueue } }));
 
 import { POST } from "./route";
 import { hasSendingChannel } from "@/lib/campaigns/sendingChannel";
@@ -46,7 +46,7 @@ describe("starting a campaign needs a connected sending mailbox", () => {
         expect(body).toEqual(expect.objectContaining({ code: "NO_SENDING_CHANNEL", connectUrl: "/settings/mailboxes" }));
         expect(mockApproval).not.toHaveBeenCalled(); // no approval request is filed for a campaign that cannot start
         expect(mockEnroll).not.toHaveBeenCalled();
-        expect(mockExecute).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
         expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
     });
 

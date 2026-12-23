@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetCurrentContext, mockPrisma, mockCheckTeamPermission, mockHandleCampaignExecution, mockCheckCampaignStartApproval } = vi.hoisted(() => ({
+const { mockGetCurrentContext, mockPrisma, mockCheckTeamPermission, mockEnqueue, mockCheckCampaignStartApproval } = vi.hoisted(() => ({
     mockGetCurrentContext: vi.fn(),
     mockPrisma: {
         campaign: { findFirst: vi.fn(), update: vi.fn() },
     },
     mockCheckTeamPermission: vi.fn(),
-    mockHandleCampaignExecution: vi.fn(),
+    mockEnqueue: vi.fn(),
     mockCheckCampaignStartApproval: vi.fn(),
 }));
 
@@ -21,9 +21,7 @@ vi.mock("@/lib/permissions", () => ({
     TeamRole: { OWNER: "OWNER", ADMIN: "ADMIN", MEMBER: "MEMBER", VIEWER: "VIEWER" },
 }));
 vi.mock("@/lib/governance/campaignStartApproval", () => ({ checkCampaignStartApproval: mockCheckCampaignStartApproval }));
-vi.mock("@/workers/handlers/campaign-execution-worker", () => ({
-    handleCampaignExecution: mockHandleCampaignExecution,
-}));
+vi.mock("@/lib/queue", () => ({ JobQueue: { enqueue: mockEnqueue } }));
 
 import { POST } from "./route";
 
@@ -38,7 +36,7 @@ describe("POST /api/campaigns/[id]/run - requires at least MEMBER (OPEN-218)", (
         mockCheckTeamPermission.mockResolvedValue(true);
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1", teamId: "team-1" });
         mockPrisma.campaign.update.mockResolvedValue({ id: "campaign-1", status: "active" });
-        mockHandleCampaignExecution.mockResolvedValue({ enqueued: 1 });
+        mockEnqueue.mockResolvedValue({ id: "job-1" });
         mockCheckCampaignStartApproval.mockResolvedValue({ allowed: true });
     });
 
@@ -49,7 +47,7 @@ describe("POST /api/campaigns/[id]/run - requires at least MEMBER (OPEN-218)", (
 
         expect(res.status).toBe(403);
         expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
-        expect(mockHandleCampaignExecution).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
     it("activates the campaign for a MEMBER-or-above caller", async () => {
@@ -60,7 +58,13 @@ describe("POST /api/campaigns/[id]/run - requires at least MEMBER (OPEN-218)", (
             where: { id: "campaign-1" },
             data: { status: "active" },
         });
-        expect(mockHandleCampaignExecution).toHaveBeenCalled();
+        expect(mockEnqueue).toHaveBeenCalledExactlyOnceWith("campaign_execution", { campaignId: "campaign-1", teamId: "team-1", userId: "user-1" }, { teamId: "team-1", priority: 1 });
+    });
+
+    it("says it started when the job is queued, also when the status is not saved: the worker saves it again", async () => {
+        mockPrisma.campaign.update.mockRejectedValueOnce(new Error("db down"));
+        expect((await POST(new Request("http://localhost") as any, paramsFor("campaign-1"))).status).toBe(200);
+        expect(mockEnqueue).toHaveBeenCalledOnce();
     });
 
     it("files an approval request instead of activating when the team policy requires one", async () => {
@@ -76,6 +80,6 @@ describe("POST /api/campaigns/[id]/run - requires at least MEMBER (OPEN-218)", (
         expect(await res.json()).toMatchObject({ status: "pending_approval", approvalId: "approval-1" });
         expect(mockCheckCampaignStartApproval).toHaveBeenCalledWith({ teamId: "team-1", userId: "user-1", campaignId: "campaign-1" });
         expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
-        expect(mockHandleCampaignExecution).not.toHaveBeenCalled();
+        expect(mockEnqueue).not.toHaveBeenCalled();
     });
 });

@@ -36,8 +36,8 @@ const RENDERED: Record<PromptId, string> = {
     "email.nodeA": buildNodeAPrompt({ ...nodeA, campaign_brief: "brief-x" }, context),
     "email.nodeB": buildNodeBPrompt(followUp, context),
     "email.nodeC": buildNodeCPrompt(followUp, context),
-    "email.legacyDraft": buildLegacyDraftPrompt({ lead: { id: "lead-x" }, icp: { industry: "icp-x" }, knowledgeContext: "kb-x", personalityGuidance: "disc-x" }),
-    "email.legacyBatch": buildLegacyBatchPrompt({ lead: { id: "lead-x" }, icp: { industry: "icp-x" }, personalityGuidance: "disc-x" }),
+    "email.legacyDraft": buildLegacyDraftPrompt({ lead: { id: "lead-x" }, icp: { industry: "icp-x" }, goal: "goal-x", knowledgeContext: "kb-x", personalityGuidance: "disc-x" }),
+    "email.legacyBatch": buildLegacyBatchPrompt({ lead: { id: "lead-x" }, icp: { industry: "icp-x" }, goal: "goal-x", personalityGuidance: "disc-x" }),
     "linkedin.connect": buildConnectionPrompt("profile-x"),
     "linkedin.followUp": buildFollowUpPrompt("context-x", "history-x"),
     "linkedin.critique": buildLinkedinCritiquePrompt("connect", "context-x", "draft-x"),
@@ -62,7 +62,7 @@ describe("prompt registry", () => {
 
     it("names a prompt id@vN", () => {
         expect(promptRef("email.nodeA")).toBe("email.nodeA@v5");
-        expect(allPromptRefs()["email.critique"]).toBe("email.critique@v3");
+        expect(allPromptRefs()["email.critique"]).toBe("email.critique@v4");
         expect(allPromptRefs()["email.critique.rubric"]).toBe("email.critique.rubric@v4");
         expect(Object.keys(allPromptRefs())).toEqual(Object.keys(PROMPT_REGISTRY));
     });

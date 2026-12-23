@@ -21,6 +21,16 @@ afterEach(() => {
     process.env = { ...saved };
 });
 
+describe("screenDraft and the prospect's name", () => {
+    it("passes the name on, so it can be masked before it leaves", async () => {
+        judged(0, 0, 0);
+        await screenDraft(prospect, draft, "team", "Asha Rao");
+        expect(mockJudge.mock.calls[0]![3]).toEqual(["Asha Rao"]);
+        await screenDraft(prospect, draft, "team");
+        expect(mockJudge.mock.calls[1]![3]).toEqual([]);
+    });
+});
+
 describe("screenDraft without a subject (a LinkedIn note)", () => {
     it("sends only the body to Jev and decides the same way", async () => {
         judged(0.1, 0.1, 0.1);
@@ -82,6 +92,6 @@ describe("screenDraft", () => {
         const sent = JSON.parse(mockMask.mock.calls[0][0]);
         expect(sent).toEqual({ prospect, draft });
         expect(mockMask.mock.calls[0][2]).toEqual({ alwaysMask: true, teamId: "team" });
-        expect(mockJudge).toHaveBeenCalledWith({ prospect, draft }, "team");
+        expect(mockJudge).toHaveBeenCalledWith({ prospect, draft }, "team", undefined, []);
     });
 });

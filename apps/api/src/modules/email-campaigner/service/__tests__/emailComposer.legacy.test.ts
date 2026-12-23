@@ -42,6 +42,13 @@ describe("reviewLegacyDraft with the Jev screen", () => {
         mockScreen.mockResolvedValue(true);
         expect(await reviewLegacyDraft(lead, null, draft, "team")).toEqual({ draft, critique: "screened", rubricCritic: false });
         expect(mockAskAI).not.toHaveBeenCalled();
+        expect(mockScreen.mock.calls[0]![3]).toBe("Jane Doe");
+    });
+
+    it("tells the critic what the campaign is for, so a number from it is not a made-up one", async () => {
+        mockAskAI.mockResolvedValue(JSON.stringify({ status: "PASS", critique: "ok" }));
+        await reviewLegacyDraft(lead, null, draft, "team", false, undefined, "Diwali offer: Cut downtime by 30%");
+        expect(mockAskAI.mock.calls[0]![0]).toContain("Diwali offer: Cut downtime by 30%");
     });
 
     it("runs the critic when the draft is not judged clean", async () => {
@@ -74,6 +81,18 @@ describe("reviewLegacyDraft", () => {
     it("keeps the draft and marks it unreviewed when the critic call fails", async () => {
         mockAskAI.mockRejectedValueOnce(new Error("provider down"));
         expect(await reviewLegacyDraft(lead, null, draft, "team")).toMatchObject({ draft, critique: "unreviewed" });
+    });
+
+    it("when the critic must read it: no screen, and a second try when the first answer cannot be used or the call fails", async () => {
+        mockScreenOn.mockReturnValue(true);
+        mockAskAI.mockRejectedValueOnce(new Error("provider down")).mockResolvedValueOnce(JSON.stringify({ status: "PASS", critique: "ok" }));
+        expect(await reviewLegacyDraft(lead, null, draft, "team", true)).toMatchObject({ critique: "passed" });
+        expect(mockScreen).not.toHaveBeenCalled();
+        mockScreenOn.mockReturnValue(false);
+
+        mockAskAI.mockReset().mockResolvedValue("not json");
+        expect(await reviewLegacyDraft(lead, null, draft, "team", true)).toMatchObject({ draft, critique: "unreviewed" });
+        expect(mockAskAI).toHaveBeenCalledTimes(2);
     });
 
     it("does not let a rewrite introduce a number the draft and the lead facts lack", async () => {
