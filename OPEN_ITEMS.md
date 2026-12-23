@@ -6645,13 +6645,15 @@ verify the `Deploy to Oracle VMs` run succeeds after merge.
   - **UI:** Settings > Social > Keyword auto-replies, plus a "Comment keyword → DM" link on live posts in the
     calendar.
 
-- **OPEN-306 (Partly fixed 2026-10-02 — signed JSON webhooks other than Meta DMs get a re-serialized body):**
+- **OPEN-306 (Resolved in code 2026-12-23 — signed JSON webhooks other than Meta DMs got a re-serialized body):**
   `/webhooks/stripe-connect` and `/webhooks/razorpay` now get the exact bytes (OPEN-309, user sign-off 2026-10-02;
-  handler logic unchanged). `/webhooks/whatsapp` too (OPEN-319, 2026-10-03). Still open (checked 2026-12-23):
-  `/webhooks/netjana-contacts`, `/webhooks/netjana-intel`, `/webhooks/scraper-ingest` and the `/edge/nodes` heartbeat check a signature over
-  `req.text()` but are not in `RAW_JSON_BODY_PATHS`. The heartbeat signs Python `json.dumps` output, which has spaces, so that
-  signature cannot match (read from the code, not run). `/webhooks/resend` was fixed 2026-12-21 (OPEN-379); the Stripe webhook
-  routes are no longer in apps/api.
+  handler logic unchanged). `/webhooks/whatsapp` too (OPEN-319, 2026-10-03), `/webhooks/resend` 2026-12-21 (OPEN-379); the
+  Stripe webhook routes are no longer in apps/api. 2026-12-23: the last ones are in `RAW_JSON_BODY_PATHS` -
+  `/webhooks/netjana-contacts`, `/webhooks/netjana-intel` and its `/api` alias, `/webhooks/scraper-ingest`, and the
+  `PUT /edge/nodes` heartbeat (its POST and PATCH stay parsed). The heartbeat signs Python `json.dumps` output, which has
+  spaces: the real client code against the real route gave 403 before and 200 after. Scraper ingest and the heartbeat now
+  answer 400 themselves to a body that is not JSON. Not checked: a real NetJana delivery or edge device after deploy.
+  The text below describes the problem as first found.
   apps/api's Fastify default JSON parser keeps only the parsed object, and `server.ts` `getAdaptedRequestBody` hands
   route handlers `JSON.stringify(request.body)` for `application/json`. Handlers that verify a signature over
   `await req.text()` therefore check a body that isn't byte-identical to what the provider signed whenever the

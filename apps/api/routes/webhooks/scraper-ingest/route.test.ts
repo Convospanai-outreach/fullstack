@@ -107,6 +107,12 @@ describe("POST /webhooks/scraper-ingest", () => {
         },
     );
 
+    // The handler now gets the exact bytes (OPEN-306), so Fastify no longer rejects bad JSON for it.
+    it("answers 400 to a body that is not JSON", async () => {
+        const res = await POST(new Request("http://x/webhooks/scraper-ingest", { method: "POST", body: "{nope" }));
+        expect(res.status).toBe(400);
+    });
+
     it("rejects a request with an invalid compliance hash", async () => {
         const res = await POST(signedRequest({ jobId: "job-1", url: "https://example.com" }, { badHash: true }));
         expect(res.status).toBe(401);
