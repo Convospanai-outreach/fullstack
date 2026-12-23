@@ -59,6 +59,7 @@ interface Lead {
     intentScore?: number;
     leadScore?: number;
     pipelineState?: string;
+    value?: number | null;
     lastScoredAt?: string | Date;
     /** True when the edge node computed the intent score; false when the cloud did; unset when unknown. */
     scoredOnEdge?: boolean | null;
@@ -160,6 +161,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
         channel: "EMAIL",
         status: "CONTACTED",
         outcome: "",
+        dealValue: "",
         notes: "",
     });
     const [journeySaving, setJourneySaving] = useState(false);
@@ -201,6 +203,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
         }
     };
 
+    const markingWon = journeyUpdate.status === "CLOSED" && journeyUpdate.outcome === "WON";
+
     const handleJourneyUpdate = async () => {
         setJourneySaving(true);
         try {
@@ -211,13 +215,14 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     channel: journeyUpdate.channel,
                     status: journeyUpdate.status,
                     outcome: journeyUpdate.outcome || undefined,
+                    dealValue: markingWon && journeyUpdate.dealValue ? Number(journeyUpdate.dealValue) : undefined,
                     notes: journeyUpdate.notes || undefined,
                 }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data?.error || "Journey update failed");
             if (data?.lead) setLead(data.lead);
-            setJourneyUpdate((prev) => ({ ...prev, notes: "", outcome: "" }));
+            setJourneyUpdate((prev) => ({ ...prev, notes: "", outcome: "", dealValue: "" }));
             await Promise.all([refreshLead(), refreshTimeline()]);
         } catch (error) {
             console.error("Failed to update lead journey", error);
@@ -628,6 +633,23 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                     <option value="LOST">Lost</option>
                                     <option value="NOT_RELEVANT">Not relevant</option>
                                 </select>
+                            </div>
+                        )}
+
+                        {markingWon && (
+                            <div>
+                                <label htmlFor="journey-deal-value" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Deal value (USD)</label>
+                                <input
+                                    id="journey-deal-value"
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    value={journeyUpdate.dealValue}
+                                    onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, dealValue: event.target.value }))}
+                                    placeholder={lead.value ? `Currently ${lead.value}` : "e.g. 12000"}
+                                    className="h-10 w-full rounded-lg border border-foreground/10 bg-background px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
+                                />
+                                <p className="mt-1.5 text-xs text-foreground/45">Optional. Counts towards revenue in your reports.</p>
                             </div>
                         )}
 

@@ -15,6 +15,7 @@ const JourneyUpdateSchema = z.object({
     notes: z.string().trim().max(4000).optional(),
     title: z.string().trim().max(160).optional(),
     outcome: z.enum(["WON", "LOST", "NOT_RELEVANT"]).optional(),
+    dealValue: z.number().nonnegative().optional(), // saved only with a win
     nextFollowUpAt: z.string().datetime().optional(),
 });
 
@@ -86,6 +87,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         });
 
         const leadPatch = journeyLeadPatch(lead, next, now);
+        // Also when the deal was already won, so a missing or wrong value can be put right.
+        if (payload.dealValue !== undefined && payload.status === "CLOSED" && payload.outcome === "WON" && next.pipelineState === "CLOSED_WON") {
+            leadPatch.value = payload.dealValue;
+        }
         if (Object.keys(leadPatch).length) {
             // A status is only written over the value it was read as, so an opt-out saved in between is kept.
             const unchanged = leadPatch.status ? { status: lead.status } : {};

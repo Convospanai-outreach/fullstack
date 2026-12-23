@@ -199,6 +199,47 @@ describe("lead journey route", () => {
         });
     });
 
+    describe("deal value", () => {
+        const save = async (body: object, lead: object = {}) => {
+            mockPrisma.lead.findFirst
+                .mockReset()
+                .mockResolvedValueOnce({ id: "lead-1", teamId: "team-1", status: "CONTACTED", pipelineState: "WARM", value: 700, channelStatuses: [], ...lead })
+                .mockResolvedValueOnce({ id: "lead-1" });
+            const { POST } = await import("./route");
+            return POST(request({ channel: "CALL", ...body }), params());
+        };
+        const saved = () => mockPrisma.lead.updateMany.mock.calls[0]?.[0].data;
+
+        it("is saved with the win", async () => {
+            expect((await save({ status: "CLOSED", outcome: "WON", dealValue: 12500.5 })).status).toBe(200);
+            expect(saved()).toMatchObject({ status: "WON", pipelineState: "CLOSED_WON", value: 12500.5 });
+        });
+
+        it("can be filled in on a deal already won, without moving its won date", async () => {
+            await save({ status: "CLOSED", outcome: "WON", dealValue: 900 }, { status: "WON", pipelineState: "CLOSED_WON", wonAt: new Date("2026-11-01") });
+            expect(saved()).toEqual({ value: 900 });
+        });
+
+        it("keeps the saved value when left out", async () => {
+            await save({ status: "CLOSED", outcome: "WON" });
+            expect(saved()).not.toHaveProperty("value");
+        });
+
+        it.each([
+            ["a lost outcome", { status: "CLOSED", outcome: "LOST" }, {}],
+            ["an open activity", { status: "CONTACTED", outcome: "WON" }, {}],
+            ["a lead already lost", { status: "CLOSED", outcome: "WON" }, { status: "LOST", pipelineState: "CLOSED_LOST", lostAt: new Date() }],
+        ])("is ignored for %s", async (_what, body, lead) => {
+            expect((await save({ ...body, dealValue: 900 }, lead)).status).toBe(200);
+            expect(saved() ?? {}).not.toHaveProperty("value");
+        });
+
+        it.each([-1, "900"])("rejects %s and saves nothing", async (dealValue) => {
+            expect((await save({ status: "CLOSED", outcome: "WON", dealValue })).status).toBe(400);
+            expect(mockPrisma.leadActivity.create).not.toHaveBeenCalled();
+        });
+    });
+
     it.each([
         ["DNC", { status: "CONTACTED" }],
         ["DO_NOT_CONTACT", { status: "FOLLOW_UP" }],
