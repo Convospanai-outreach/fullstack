@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockPrisma, mockDecryptCredential } = vi.hoisted(() => ({
+const { mockPrisma, mockDecryptCredential, mockLogger } = vi.hoisted(() => ({
+    mockLogger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
     mockPrisma: {
         facebookLeadSource: { findMany: vi.fn(), update: vi.fn() },
         facebookLeadSyncCursor: { upsert: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
@@ -11,7 +12,7 @@ const { mockPrisma, mockDecryptCredential } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
-vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
+vi.mock("@/lib/logger", () => ({ logger: mockLogger }));
 vi.mock("@/lib/security/credentialVault", () => ({ decryptCredential: mockDecryptCredential }));
 const { recordCaptureConsent } = vi.hoisted(() => ({ recordCaptureConsent: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/modules/governance/captureConsent", () => ({ recordCaptureConsent }));
@@ -106,6 +107,123 @@ describe("syncDueFacebookLeadSources", () => {
             await syncOne([{ name: "phone_number", values: ["+919999999999"] }]);
 
             expect(recordCaptureConsent).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("ad and campaign details", () => {
+        const cursorTime = new Date("2026-08-01T00:00:00Z");
+        const adDetails = {
+            ad_id: "ad-1", ad_name: "Ad one", adset_id: "set-1", adset_name: "Set one",
+            campaign_id: "camp-1", campaign_name: "Campaign one",
+        };
+        const lead = (n: number, extra: Record<string, string> = {}) => ({
+            id: `fb-lead-${n}`, created_time: `2026-09-01T0${n}:00:00+0000`,
+            field_data: [{ name: "email", values: [`lead${n}@example.com`] }], ...extra,
+        });
+        const page = (leads: unknown[], next?: string) => jsonResponse({ data: leads, ...(next ? { paging: { next } } : {}) });
+        const graphError = (code: number) => jsonResponse({ error: { code, message: `graph error ${code}` } }, false);
+        const nextUrl = "https://graph.facebook.com/v26.0/form-1/leads?after=abc";
+
+        // Each test gets its own source id: the fallback warning is logged once per source per process.
+        const run = async (sourceId: string, ...responses: Response[]) => {
+            mockPrisma.facebookLeadSource.findMany.mockResolvedValue([
+                { id: sourceId, teamId: "team-1", pageId: "page-1", encryptedPageAccessToken: {}, lastError: null },
+            ]);
+            mockPrisma.facebookLeadSyncCursor.upsert.mockResolvedValue({ id: "cursor-1", lastCreatedTime: cursorTime });
+            mockPrisma.facebookLeadSyncCursor.updateMany.mockResolvedValue({ count: 1 });
+            mockPrisma.facebookLeadSyncCursor.update.mockResolvedValue({});
+            mockPrisma.lead.findFirst.mockResolvedValue(null);
+            mockPrisma.lead.create.mockResolvedValue({ id: "lead-1" });
+            const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ data: [{ id: "form-1" }] }));
+            for (const response of responses) fetchMock.mockResolvedValueOnce(response);
+            global.fetch = fetchMock as any;
+            const results = await syncDueFacebookLeadSources();
+            const urls = fetchMock.mock.calls.slice(1).map((call) => new URL(call[0] as string));
+            return { results, urls };
+        };
+        const metadata = () => mockPrisma.leadActivity.create.mock.calls.map((call) => call[0].data.metadata);
+        const cursorUpdate = () => mockPrisma.facebookLeadSyncCursor.update.mock.calls[0]![0].data;
+        const basic = "created_time,field_data";
+        const extended = `${basic},ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name`;
+
+        it("asks for the ad, ad set and campaign and saves them on the captured activity", async () => {
+            const { urls } = await run("s-names", page([lead(1, adDetails)]));
+
+            expect(urls[0]!.searchParams.get("fields")).toBe(extended);
+            expect(metadata()).toStrictEqual([{
+                formId: "form-1", facebookLeadId: "fb-lead-1",
+                adId: "ad-1", adName: "Ad one", adsetId: "set-1", adsetName: "Set one",
+                campaignId: "camp-1", campaignName: "Campaign one",
+            }]);
+        });
+
+        it("saves only the details Meta returned", async () => {
+            await run("s-partial", page([lead(1, { ad_id: "ad-1" }), lead(2)]));
+
+            expect(metadata()).toStrictEqual([
+                { formId: "form-1", facebookLeadId: "fb-lead-1", adId: "ad-1" },
+                { formId: "form-1", facebookLeadId: "fb-lead-2" },
+            ]);
+        });
+
+        it.each([10, 100, 200, 270, 299])("still imports the lead when Meta refuses the extra fields (code %i)", async (code) => {
+            const { results, urls } = await run(`s-refused-${code}`, graphError(code), page([lead(1)]));
+
+            expect(urls.map((url) => url.searchParams.get("fields"))).toEqual([extended, basic]);
+            expect(urls[1]!.searchParams.get("filtering")).toBe(urls[0]!.searchParams.get("filtering"));
+            expect(urls[1]!.searchParams.get("filtering")).toContain(String(cursorTime.getTime() / 1000));
+            expect(mockPrisma.lead.create).toHaveBeenCalledTimes(1);
+            expect(results[0]).toMatchObject({ synced: 1 });
+            expect(cursorUpdate()).toMatchObject({ status: "IDLE", lastCreatedTime: new Date("2026-09-01T01:00:00+0000") });
+        });
+
+        it("starts the form again when a later page is refused, so nothing is lost or imported twice", async () => {
+            const { urls } = await run(
+                "s-page2",
+                page([lead(2, adDetails)], nextUrl), graphError(200),
+                page([lead(2)], nextUrl), page([lead(1)]),
+            );
+
+            expect(urls).toHaveLength(4);
+            expect(urls[2]!.searchParams.get("fields")).toBe(basic);
+            expect(metadata().map((m) => m.facebookLeadId)).toEqual(["fb-lead-2", "fb-lead-1"]);
+            expect(cursorUpdate()).toMatchObject({ lastCreatedTime: new Date("2026-09-01T02:00:00+0000") });
+        });
+
+        it.each([190, 102, 1, 2, 4, 17, 341, 368, 613, 80004])("does not retry with fewer fields for code %i, and leaves the cursor alone", async (code) => {
+            const { results, urls } = await run(`s-error-${code}`, page([lead(2)], nextUrl), graphError(code));
+
+            expect(urls).toHaveLength(2);
+            expect(mockPrisma.lead.create).not.toHaveBeenCalled();
+            expect(results[0]).toMatchObject({ synced: 0, error: `graph error ${code}` });
+            expect(cursorUpdate()).toMatchObject({ status: "ERROR", lastError: `graph error ${code}` });
+            expect(cursorUpdate()).not.toHaveProperty("lastCreatedTime");
+        });
+
+        it("does not retry with fewer fields after a timeout", async () => {
+            const timeout = new DOMException("The operation timed out.", "TimeoutError");
+            const { urls } = await run("s-timeout", { ok: true, json: () => Promise.reject(timeout) } as unknown as Response);
+
+            expect(urls).toHaveLength(1);
+            expect(cursorUpdate()).toMatchObject({ status: "ERROR" });
+        });
+
+        it("leaves the cursor alone when the request with today's fields fails too", async () => {
+            const { results, urls } = await run("s-both", graphError(200), page([lead(2)], nextUrl), graphError(200));
+
+            expect(urls).toHaveLength(3);
+            expect(mockPrisma.lead.create).not.toHaveBeenCalled();
+            expect(results[0]).toMatchObject({ synced: 0, error: "graph error 200" });
+            expect(cursorUpdate()).not.toHaveProperty("lastCreatedTime");
+            expect(mockLogger.warn).not.toHaveBeenCalled();
+        });
+
+        it("logs the fallback once for a page, not on every poll, and without token, URL or lead details", async () => {
+            await run("s-once", graphError(100), page([lead(1)]));
+            await run("s-once", graphError(100), page([lead(2)]));
+
+            expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+            expect(JSON.stringify(mockLogger.warn.mock.calls)).not.toMatch(/page-access-token|https:|@example\.com|graph error/);
         });
     });
 
