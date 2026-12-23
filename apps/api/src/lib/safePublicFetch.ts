@@ -173,6 +173,11 @@ export function guardedRequest(
             let total = 0;
             const finish = (truncated: boolean) =>
                 resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString("utf8"), truncated });
+            // A redirect's body is never used; answer as soon as the headers arrive.
+            if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                res.destroy();
+                return finish(false);
+            }
             res.on("data", (chunk: Buffer) => {
                 total += chunk.length;
                 if (total > maxBytes) {
