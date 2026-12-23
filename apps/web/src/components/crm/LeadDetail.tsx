@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import useSWR from "swr";
 import { LeadWorkflowRail } from "@/components/crm/LeadWorkflowRail";
 import {
     WifiOff,
@@ -34,6 +35,8 @@ import { WorkflowEngine } from "@/modules/workflow/workflowEngine";
 import { formatProbability } from "@/lib/formatProbability";
 import { IcpFitBreakdown, fitSummary } from "@/components/leads/IcpFitBreakdown";
 import { NetjanaIntelCard } from "@/components/leads/NetjanaIntelCard";
+import { StageBadge } from "@/components/leads/StageBadge";
+import { fetcher } from "@/lib/fetcher";
 import type { LeadFitView } from "@/lib/icpScoring";
 
 interface Lead {
@@ -56,16 +59,12 @@ interface Lead {
     icpFitScore?: number | null;
     /** Fit breakdown against the campaign's ICP, from GET /api/leads/[id]. */
     icpFitView?: LeadFitView | null;
-    intentScore?: number;
     leadScore?: number;
     pipelineState?: string;
     value?: number | null;
     lastScoredAt?: string | Date;
     /** True when the edge node computed the intent score; false when the cloud did; unset when unknown. */
     scoredOnEdge?: boolean | null;
-    dwellTimeMinutes?: number;
-    emailClicks?: number;
-    socialMentions?: number;
 
     // DPDP Consent
     consentObtained?: boolean;
@@ -111,6 +110,13 @@ type LeadDataSourceItem = {
     value: string;
     confidence: string | null;
     capturedAt: string;
+};
+
+type ScoreDetails = {
+    points?: number;
+    factors: { name: string; contribution: number; explanation: string }[];
+    /** Null when the lead got its stage before reasons were recorded. */
+    stage: { changedAt: string; why: string } | null;
 };
 
 type JourneySuggestion = {
@@ -175,6 +181,9 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
     const [workflowsLoading, setWorkflowsLoading] = useState(false);
     const [runningWorkflowId, setRunningWorkflowId] = useState<string | null>(null);
     const [dataSources, setDataSources] = useState<LeadDataSourceItem[]>([]);
+    const { data: scoreAnswer, error: scoreError, mutate: refreshScore } = useSWR<{ data: ScoreDetails }>(`${API_BASE}/scoring/explain/${lead.id}`, fetcher);
+    const score = scoreAnswer?.data;
+    const points = score?.points ?? lead.leadScore ?? 0;
 
     const refreshTimeline = async () => {
         try {
@@ -231,7 +240,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
             if (!res.ok) throw new Error(data?.error || "Journey update failed");
             if (data?.lead) setLead(data.lead);
             setJourneyUpdate((prev) => ({ ...prev, notes: "", outcome: "", dealValue: "" }));
-            await Promise.all([refreshLead(), refreshTimeline()]);
+            await Promise.all([refreshLead(), refreshTimeline(), refreshScore()]);
         } catch (error) {
             console.error("Failed to update lead journey", error);
             alert(error instanceof Error ? error.message : "Failed to update lead journey");
@@ -352,6 +361,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
             const freshLead = await leadRes.json();
             if (freshLead && !freshLead.error) {
                 setLead(freshLead);
+                void refreshScore();
                 alert("Lead re-scored successfully!");
             }
         } catch (error) {
@@ -704,7 +714,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                         <div className="flex justify-between items-center">
                             <h3 className="text-lg font-semibold text-foreground flex items-center gap-2">
                                 <Flame className="w-5 h-5 text-warning" />
-                                Lead Intent Scoring Breakdown
+                                Stage and score
                             </h3>
                             {typeof lead.scoredOnEdge === "boolean" && (
                                 <Badge className={lead.scoredOnEdge ? "bg-primary/30 text-primary border border-primary/20 text-[10px]" : "bg-foreground/10 text-foreground/60 border border-foreground/10 text-[10px]"}>
@@ -721,7 +731,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
                             {/* Intent Score Indicator Gauge */}
                             <div className="flex flex-col items-center justify-center p-4 bg-foreground/5 rounded-2xl border border-foreground/5 relative">
-                                <span className="text-[10px] uppercase font-bold text-foreground/50 tracking-wider mb-2">Intent Index</span>
+                                <span className="text-[10px] uppercase font-bold text-foreground/50 tracking-wider mb-2">Score</span>
                                 <div className="relative w-28 h-28 flex items-center justify-center">
                                     <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
                                         <circle cx="50" cy="50" r="40" className="stroke-foreground/10" strokeWidth="8" fill="transparent" />
@@ -729,70 +739,54 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                             cx="50"
                                             cy="50"
                                             r="40"
-                                            className={`transition-all duration-1000 ${
-                                                (lead.intentScore || 0) >= 0.7 ? 'stroke-destructive' :
-                                                (lead.intentScore || 0) >= 0.4 ? 'stroke-warning' : 'stroke-primary'
-                                            }`}
+                                            className="transition-all duration-1000 motion-reduce:transition-none stroke-primary"
                                             strokeWidth="8"
                                             fill="transparent"
                                             strokeDasharray="251.2"
-                                            strokeDashoffset={251.2 - (251.2 * (lead.intentScore || 0))}
+                                            strokeDashoffset={251.2 - (251.2 * points) / 100}
                                             strokeLinecap="round"
                                         />
                                     </svg>
                                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                        <span className="text-2xl font-bold text-foreground font-mono">{Math.round((lead.intentScore || 0) * 100)}%</span>
-                                        <span className="text-[9px] uppercase font-bold text-foreground/40 mt-0.5">
-                                            {(lead.intentScore || 0) >= 0.7 ? 'HOT 🔥' :
-                                             (lead.intentScore || 0) >= 0.4 ? 'WARM ⚡' : 'COLD ❄️'}
-                                        </span>
+                                        <span className="text-2xl font-bold text-foreground font-mono">{points}</span>
+                                        <span className="text-[10px] text-foreground/50">of 100 points</span>
                                     </div>
                                 </div>
+                                <div className="mt-2"><StageBadge stage={lead.pipelineState} /></div>
                             </div>
 
-                            {/* Granular Progress Breakdown */}
+                            {/* What the score is made of */}
                             <div className="md:col-span-2 space-y-4">
-                                <div>
-                                    <div className="flex justify-between text-xs text-foreground/60 mb-1">
-                                        <span>Website Dwell Time</span>
-                                        <span className="font-semibold text-foreground">{lead.dwellTimeMinutes || 0} minutes</span>
+                                {scoreError ? (
+                                    <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+                                        The score details did not load.
+                                        <Button variant="outline" size="sm" onClick={() => refreshScore()}>Try again</Button>
                                     </div>
-                                    <div className="w-full bg-foreground/10 rounded-full h-1.5">
-                                        <div
-                                            className="bg-primary/80 h-1.5 rounded-full"
-                                            style={{ width: `${Math.min(100, Math.round(((lead.dwellTimeMinutes || 0) / 10) * 100))}%` }}
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <div className="flex justify-between text-xs text-foreground/60 mb-1">
-                                        <span>Outbound Email Clicks</span>
-                                        <span className="font-semibold text-foreground">{lead.emailClicks || 0} clicks</span>
-                                    </div>
-                                    <div className="w-full bg-foreground/10 rounded-full h-1.5">
-                                        <div
-                                            className="bg-warning/80 h-1.5 rounded-full"
-                                            style={{ width: `${Math.min(100, Math.round(((lead.emailClicks || 0) / 5) * 100))}%` }}
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <div className="flex justify-between text-xs text-foreground/60 mb-1">
-                                        <span>Social Mentions / Interactions</span>
-                                        <span className="font-semibold text-foreground">{lead.socialMentions || 0} mentions</span>
-                                    </div>
-                                    <div className="w-full bg-foreground/10 rounded-full h-1.5">
-                                        <div
-                                            className="bg-primary/80 h-1.5 rounded-full"
-                                            style={{ width: `${Math.min(100, Math.round(((lead.socialMentions || 0) / 3) * 100))}%` }}
-                                        />
-                                    </div>
-                                </div>
+                                ) : !score ? (
+                                    <p role="status" className="text-sm text-foreground/50">Loading the score details…</p>
+                                ) : (
+                                    <>
+                                        {score.stage && (
+                                            <p className="text-sm text-foreground">
+                                                <strong>Why this stage:</strong> {score.stage.why} ({new Date(score.stage.changedAt).toLocaleDateString()})
+                                            </p>
+                                        )}
+                                        {score.factors.length === 0 && <p className="text-sm text-foreground/50">No points yet.</p>}
+                                        {score.factors.map((factor) => (
+                                            <div key={factor.name}>
+                                                <div className="flex justify-between text-xs text-foreground/60 mb-1">
+                                                    <span>{factor.name}</span>
+                                                    <span className="font-semibold text-foreground">{Math.round(factor.contribution * 100)} points</span>
+                                                </div>
+                                                <div className="w-full bg-foreground/10 rounded-full h-1.5">
+                                                    <div className="bg-primary/80 h-1.5 rounded-full" style={{ width: `${Math.round(factor.contribution * 100)}%` }} />
+                                                </div>
+                                                <p className="mt-1 text-xs text-muted-foreground">{factor.explanation}</p>
+                                            </div>
+                                        ))}
+                                    </>
+                                )}
                             </div>
-                        </div>
-
-                        <div className="p-3 bg-foreground/5 rounded-xl border border-foreground/5 text-xs text-foreground/70">
-                            <strong>Formula Confidence Explanation:</strong> A weighted matrix of Engagement (dwell time × 40%), Outreach CTR (clicks × 35%), and Social proof (mentions × 25%). Promo thresholds: 40% WARM, 70% HOT with automated caller handover.
                         </div>
                     </GlassCard>
 
@@ -1036,8 +1030,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                     }`}>Warm Nurture Promoted</p>
                                     <p className="text-xs text-foreground/40">
                                         {lead.pipelineState === "WARM" || lead.pipelineState === "HOT" || lead.pipelineState === "COORDINATING" || lead.pipelineState === "MEETING_CONFIRMED" || lead.pipelineState === "COMPLETED"
-                                            ? `Scored intent >= 40%`
-                                            : 'Requires intent score >= 40%'
+                                            ? 'Reached'
+                                            : 'Not reached yet'
                                         }
                                     </p>
                                 </div>
@@ -1057,8 +1051,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                     }`}>Hot Handover Triggered</p>
                                     <p className="text-xs text-foreground/40">
                                         {lead.hotAt
-                                            ? `Intent reached 70% at ${new Date(lead.hotAt).toLocaleTimeString()}`
-                                            : 'Requires intent score >= 70%'
+                                            ? `Reached on ${new Date(lead.hotAt).toLocaleDateString()}`
+                                            : 'Not reached yet'
                                         }
                                     </p>
                                 </div>

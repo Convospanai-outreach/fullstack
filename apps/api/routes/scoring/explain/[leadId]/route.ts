@@ -7,6 +7,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContextFromRequest } from "@/lib/auth";
+import { usesStageRules } from "@/modules/lead-stage/leadStage";
+import { stageReason } from "@/modules/lead-stage/leadStageRules";
 import { leadScoringService, caseStudyService } from "@/modules/scoring";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
@@ -39,10 +41,9 @@ export async function GET(
                 company: true,
                 jobTitle: true,
                 teamId: true,
-                dwellTimeMinutes: true,
-                emailClicks: true,
-                socialMentions: true,
+                pipelineState: true,
                 intentScore: true,
+                leadScore: true,
                 lastScoredAt: true,
                 clusterLabel: true,
                 churnRisk: true,
@@ -55,11 +56,11 @@ export async function GET(
         }
 
         // Generate score explanation
-        const explanation = leadScoringService.generateExplanation(leadId, {
-            dwellTimeMinutes: lead.dwellTimeMinutes ?? 0,
-            emailClicks: lead.emailClicks ?? 0,
-            socialMentions: lead.socialMentions ?? 0
-        });
+        const [explanation, stage, rulesOn] = await Promise.all([
+            leadScoringService.explainLead(leadId, teamId),
+            stageReason(leadId, lead.pipelineState),
+            usesStageRules(teamId)
+        ]);
 
         // Try to find matching case study if team exists
         let caseStudyMatch = null;
@@ -93,6 +94,9 @@ export async function GET(
         // Build complete explanation response
         const response = {
             ...explanation,
+            // Without the stage rules a company signal writes intentScore only.
+            points: rulesOn ? lead.leadScore : Math.round((lead.intentScore ?? 0) * 100),
+            stage,
             caseStudyMatch,
             predictiveInsights: {
                 clusterLabel: lead.clusterLabel,

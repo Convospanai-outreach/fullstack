@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { NOUL_YES, judgeEngagement, type EngagementFacts } from "@/lib/ai/jev";
+import type { Evidence } from "@/modules/lead-stage/leadPoints";
 
 // Scoring decides a lead *looks* WARM or HOT from counts (clicks, dwell time). A count is not interest: mail
 // scanners click links. So a score may only move the stage after Jev judges the behaviour to be real interest,
@@ -28,6 +29,16 @@ export function buildEngagementFacts(
         socialMentions: lead.socialMentions ?? 0,
         daysSinceFirstEmail: first === null ? null : Math.floor((now.getTime() - first) / 86_400_000),
         stage: lead.pipelineState ?? "COLD",
+    };
+}
+
+/** The facts behind a lead's points: only the clicks that count, and what the counts alone do not show. */
+export function buildPointsFacts(lead: Parameters<typeof buildEngagementFacts>[0], emails: Emails, evidence: Evidence, now = new Date()): EngagementFacts {
+    return {
+        ...buildEngagementFacts(lead, emails, evidence.clicks.length, now),
+        fastestClickSeconds: evidence.clicks.length ? Math.min(...evidence.clicks.map((click) => click.secondsAfterSend)) : null,
+        acceptedInvitation: Boolean(evidence.invitationAt),
+        companySignal: Boolean(evidence.signalAt),
     };
 }
 

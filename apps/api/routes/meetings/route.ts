@@ -83,7 +83,7 @@ export async function POST(_req: NextRequest) {
         if (leadId) {
             try {
                 const { advanceLeadAfterMeetingScheduled } = await import("@/lib/crm/leadStageTransitions");
-                await advanceLeadAfterMeetingScheduled(prisma, { leadId, teamId });
+                await advanceLeadAfterMeetingScheduled(prisma, { leadId, teamId, userId });
             } catch (error) {
                 console.error("Meeting created but lead stage was not advanced:", error);
             }

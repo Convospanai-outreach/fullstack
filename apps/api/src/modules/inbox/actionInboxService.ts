@@ -63,7 +63,7 @@ const isSocialPlatform = (platform: string): platform is (typeof SOCIAL_PLATFORM
 const inboxReplySelect = {
     id: true, leadId: true, content: true, platform: true, isRead: true, sentimentScore: true, createdAt: true,
     lead: { select: {
-        fullName: true, company: true, email: true, replyOutcome: true,
+        fullName: true, company: true, email: true, replyOutcome: true, pipelineState: true, lostAt: true,
         socialContacts: { orderBy: { lastInboundAt: "desc" }, take: 1, select: { handle: true, lastInboundAt: true } },
     } },
     emailEvent: { select: { email: { select: {
@@ -83,6 +83,8 @@ function mapInboxReply(teamId: string, reply: Prisma.MessageGetPayload<{ select:
         company: reply.lead.company,
         email: reply.lead.email,
         outcome: reply.lead.replyOutcome,
+        pipelineState: reply.lead.pipelineState,
+        lostAt: reply.lead.lostAt,
         platform: reply.platform,
         canScheduleReply: reply.platform === "EMAIL" && Boolean(reply.lead.email) && email?.mailbox?.teamId === teamId
             && email.mailbox.status === "CONNECTED" && email.mailbox.provider === "RESEND",
@@ -108,7 +110,7 @@ const inboundWhatsAppWhere = (teamId: string) => ({ teamId, direction: "INBOUND"
 const whatsAppReplySelect = {
     id: true, leadId: true, body: true, isRead: true, createdAt: true,
     lead: { select: {
-        fullName: true, company: true, email: true, phone: true, replyOutcome: true,
+        fullName: true, company: true, email: true, phone: true, replyOutcome: true, pipelineState: true, lostAt: true,
         // The 24-hour window runs from the lead's latest message, not from this one.
         whatsappMessages: { where: { direction: "INBOUND" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
     } },
@@ -123,6 +125,8 @@ function mapWhatsAppReply(reply: Prisma.WhatsAppMessageGetPayload<{ select: type
         company: reply.lead.company,
         email: reply.lead.email,
         outcome: reply.lead.replyOutcome,
+        pipelineState: reply.lead.pipelineState,
+        lostAt: reply.lead.lostAt,
         platform: "WHATSAPP",
         canScheduleReply: false,
         subject: null,
@@ -682,8 +686,8 @@ export async function markReplyOutcome(teamId: string, messageId: string, outcom
     await prisma.lead.update({ where: { id: leadId }, data: { replyOutcome: outcome } });
 
     const transitions = await import("@/lib/crm/leadStageTransitions");
-    if (outcome === "meeting_booked") await transitions.advanceLeadAfterMeetingScheduled(prisma, { leadId, teamId });
-    if (outcome === "not_interested") await transitions.advanceLeadToLost(prisma, { leadId, teamId });
+    if (outcome === "meeting_booked") await transitions.advanceLeadAfterMeetingScheduled(prisma, { leadId, teamId, userId: actorId });
+    if (outcome === "not_interested") await transitions.advanceLeadToLost(prisma, { leadId, teamId, userId: actorId });
 
     const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
     const { stopped } = await SequenceService.stopEnrollmentsForLead(teamId, leadId, `EXIT_REPLY_${outcome.toUpperCase()}`);

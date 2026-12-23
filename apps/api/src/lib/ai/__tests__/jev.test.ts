@@ -293,6 +293,22 @@ describe("judgeEngagement", () => {
         expect(mockPrisma.lLMUsageLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ taskType: "ENGAGEMENT_JUDGMENT", teamId: "team-1" }) });
     });
 
+    it("explains the invitation and the company signal only when it is given them", async () => {
+        mockSystemOne.mockResolvedValue({
+            model: "jev-1.14.0",
+            usage: { input_tokens: 90, output_tokens: 0 },
+            answers: { genuineInterest: { type: "noul", noul: 0.82 }, likelyAutomated: { type: "noul", noul: 0.12 } },
+        });
+
+        await judgeEngagement(facts, "team-1");
+        await judgeEngagement({ ...facts, acceptedInvitation: true, companySignal: false }, "team-1");
+
+        const [without, given] = mockSystemOne.mock.calls.map(([request]: any) => request.state.context);
+        expect(without).not.toContain("acceptedInvitation");
+        expect(given).toContain("`acceptedInvitation`");
+        expect(given).toContain("`companySignal`");
+    });
+
     it("rejects, never answering yes, when no key is configured", async () => {
         vi.stubEnv("JEV_API_KEY", "");
 

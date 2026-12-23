@@ -74,6 +74,9 @@ export class WorkerManager {
     private lastLeadCheckTick: number = 0;
     private leadCheckInterval: number = 5 * 60 * 1000;
     private leadCheckRunning = false;
+    private lastStageRulesTick: number = 0;
+    private stageRulesInterval: number = 5 * 60 * 1000;
+    private stageRulesRunning = false;
     private lastRetentionTick: number = 0;
     private retentionInterval: number = 24 * 60 * 60 * 1000; // daily
     private lastRenewalReminderTick: number = 0;
@@ -543,6 +546,18 @@ export class WorkerManager {
                 const { checked, waiting } = await runLeadChecks(new Date(now));
                 if (checked > 0) console.log(`[Worker] Lead check: ${checked} checked, ${waiting} waiting for Jev.`);
             }).finally(() => { this.leadCheckRunning = false; });
+        }
+
+        // For teams that score leads by points: raises and cools them as points come in and fade (leadStageRules.ts).
+        // Not awaited, for the same reason as the lead check.
+        if (!this.stageRulesRunning && now - this.lastStageRulesTick >= this.stageRulesInterval) {
+            this.lastStageRulesTick = now;
+            this.stageRulesRunning = true;
+            void this.runSweep("StageRules", async () => {
+                const { runStageRules } = await import("@/modules/lead-stage/leadStageRules");
+                const { scored } = await runStageRules(new Date(now));
+                if (scored > 0) console.log(`[Worker] Stage rules: ${scored} leads scored again.`);
+            }).finally(() => { this.stageRulesRunning = false; });
         }
 
         if (now - this.lastRetentionTick >= this.retentionInterval) {

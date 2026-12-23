@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { FILLED_IN_FORM } from "@/modules/lead-stage/leadEvidence";
 import { LEADS_WITH_AUDIENCE, UP_TO_DATE, VERDICT } from "./leadCheckQuery";
 
 // The lead gate. With the team's switch on (OrganizationPolicy.requiresLeadCheck), a lead that is not Pass gets no
@@ -26,11 +27,8 @@ const CONTACTED = Prisma.sql`(
         OR EXISTS (SELECT 1 FROM "Message" m WHERE m."leadId" = l."id" AND m."status" <> 'draft' AND m."platform" <> 'INTERNAL_NOTE')
         OR EXISTS (SELECT 1 FROM "WhatsAppMessage" w WHERE w."leadId" = l."id" AND (w."direction" = 'INBOUND' OR w."status" <> 'failed'))
         OR EXISTS (SELECT 1 FROM "LeadActivity" a WHERE a."leadId" = l."id"
-            AND (a."type" IN ('LINKEDIN_OUTREACH_DONE', 'LINKEDIN_INVITE_ACCEPTED') OR a."type" ~ '_(CONTACTED|REPLIED)$'
-                OR (a."type" = 'LEAD_CAPTURED' AND a."channel" = 'FACEBOOK_LEADS')))
-        OR l."source" = 'landing_page'
-        -- A sign-up by a lead we already had keeps the source it had. The intake matches it by email in the same way.
-        OR EXISTS (SELECT 1 FROM "LandingLead" f WHERE f."teamId" = l."teamId" AND lower(trim(f."email")) = lower(l."email"))
+            AND (a."type" IN ('LINKEDIN_OUTREACH_DONE', 'LINKEDIN_INVITE_ACCEPTED') OR a."type" ~ '_(CONTACTED|REPLIED)$'))
+        OR ${FILLED_IN_FORM}
         -- A step a person did by hand and ticked off has no other record.
         OR EXISTS (SELECT 1 FROM "SequenceStepRun" r JOIN "SequenceStep" s ON s."id" = r."sequenceStepId"
             WHERE r."leadId" = l."id" AND r."status" = 'COMPLETED'

@@ -76,7 +76,7 @@ describe("POST /meetings", () => {
 
         await POST(postRequest(validBody({ leadId: "own-lead" })) as any);
 
-        expect(mockAdvance).toHaveBeenCalledWith(mockPrisma, { leadId: "own-lead", teamId: "team-1" });
+        expect(mockAdvance).toHaveBeenCalledWith(mockPrisma, { leadId: "own-lead", teamId: "team-1", userId: "user-1" });
     });
 
     it("does not touch any lead when the meeting has no leadId", async () => {

@@ -199,6 +199,7 @@ describe("POST /api/leads - adding a lead that already exists keeps its saved da
         await POST(postRequest({ email: "a@acme.example", status: "CONTACTED", pipelineState: "COORDINATING", value: 10 }));
 
         expect(written()).toMatchObject({ status: "CONTACTED", pipelineState: "COORDINATING", value: 10 });
+        expect(written().leadActivities.create).toMatchObject({ type: "STAGE_CHANGED", title: "Hot to Meeting Coordination: set when the lead was added", createdBy: "user-1" });
         // Written only while status and stage are still the ones it read.
         expect(mockPrisma.lead.update.mock.calls[0]![0].where).toEqual({ id: "lead-old", status: "NEW", pipelineState: "HOT" });
     });
@@ -213,6 +214,7 @@ describe("POST /api/leads - adding a lead that already exists keeps its saved da
         await POST(postRequest({ email: "a@acme.example", pipelineState: sent }));
 
         expect(written()).not.toHaveProperty("pipelineState");
+        expect(written()).not.toHaveProperty("leadActivities");
     });
 
     it("does not blank saved details with empty form fields", async () => {
@@ -249,5 +251,17 @@ describe("POST /api/leads - adding a lead that already exists keeps its saved da
         await POST(postRequest({ email: "new@acme.example" }));
 
         expect(mockPrisma.lead.create.mock.calls[0]![0].data).toMatchObject({ status: "NEW", pipelineState: "COLD", value: 0 });
+        expect(mockPrisma.lead.create.mock.calls[0]![0].data).not.toHaveProperty("leadActivities");
+    });
+
+    it("logs who added a new lead at a later stage", async () => {
+        mockPrisma.lead.findFirst.mockResolvedValue(null);
+
+        await POST(postRequest({ email: "new@acme.example", pipelineState: "WARM" }));
+
+        expect(mockPrisma.lead.create.mock.calls[0]![0].data).toMatchObject({
+            pipelineState: "WARM",
+            leadActivities: { create: { title: "Cold to Warm: set when the lead was added", createdBy: "user-1", metadata: { cause: "PERSON" } } },
+        });
     });
 });

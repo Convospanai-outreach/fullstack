@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { ConversationState } from "@prisma/client";
 import { ConversationService } from "@/modules/conversation/ConversationService";
-import { calculateLeadTransition } from "@/lib/crm/leadStageTransitions";
+import { moveLeadStage } from "@/modules/lead-stage/leadStage";
 import { optedOutStatuses } from "@/lib/leadOptOut";
 
 export class CallerService {
@@ -209,13 +209,7 @@ export class CallerService {
             }
 
             // Advance Lead.pipelineState to COORDINATING (Fix #3). A lead with a meeting, or a closed one, stays where it is.
-            await prisma.lead.updateMany({
-                where: { id: leadId, teamId, pipelineState: { in: ["COLD", "WARM", "HOT"] } },
-                data: {
-                    pipelineState: "COORDINATING",
-                    pipelineStateChangedAt: new Date()
-                }
-            });
+            await moveLeadStage(prisma, { leadId, teamId, to: "COORDINATING", cause: "CALLER", why: "claimed by a caller", userId });
         } catch (error) {
             // Back to the pool: a half-made claim could be neither finished nor claimed again.
             await prisma.meetingCoordinationQueue.updateMany({
@@ -262,34 +256,27 @@ export class CallerService {
                 data: { status: "COMPLETED" }
             });
             // Never backwards: a held meeting or a closed deal stays.
-            await prisma.lead.updateMany({
-                where: { id: leadId, teamId, pipelineState: { notIn: ["COMPLETED", "CLOSED_WON", "CLOSED_LOST"] } },
-                data: {
-                    pipelineState: "MEETING_CONFIRMED",
-                    pipelineStateChangedAt: new Date()
-                }
-            });
+            await moveLeadStage(prisma, { leadId, teamId, to: "MEETING_CONFIRMED", cause: "CALLER", why: "caller confirmed a meeting", userId });
         } else if (outcome === ConversationState.CLOSED) {
             // The caller page sends CLOSED for "Not Interested", so this is a lost lead, not a win.
-            const lost = calculateLeadTransition({ id: leadId }, "LOST");
             await prisma.meetingCoordinationQueue.update({
                 where: { leadId },
                 data: { status: "COMPLETED" }
             });
-            const closed = {
-                pipelineState: lost.pipelineState,
-                pipelineStateChangedAt: new Date(),
-                lostAt: lost.lostAt
-            };
+            const lost = { leadId, teamId, to: "CLOSED_LOST", cause: "CALLER", why: "caller marked it lost", userId } as const;
             // An opted-out, bounced or stopped lead keeps that status: LOST would let email send to it again.
             // The check is in the write itself, so an opt-out saved just before this still holds. A won deal stays won.
-            const notWon = { id: leadId, teamId, status: { not: "WON" }, pipelineState: { not: "CLOSED_WON" } };
-            const marked = await prisma.lead.updateMany({
-                where: { ...notWon, NOT: { status: { in: optedOutStatuses(), mode: "insensitive" } } },
-                data: { status: lost.status, ...closed }
-            });
-            if (marked.count === 0) {
-                await prisma.lead.updateMany({ where: notWon, data: closed });
+            const notWon = { status: { not: "WON" } };
+            const maySetLost = { ...notWon, NOT: { status: { in: optedOutStatuses(), mode: "insensitive" as const } } };
+            const { moved, from } = await moveLeadStage(prisma, { ...lost, where: maySetLost, data: { status: "LOST" } });
+            if (!moved && from === "CLOSED_LOST") {
+                // Already lost, so there is no move to log, but its status may still say otherwise.
+                await prisma.lead.updateMany({
+                    where: { id: leadId, teamId, pipelineState: "CLOSED_LOST", ...maySetLost },
+                    data: { status: "LOST", lostAt: new Date() }
+                });
+            } else if (!moved) {
+                await moveLeadStage(prisma, { ...lost, where: notWon });
             }
         }
         // Other outcomes (COORDINATING for VM/callback) — keep queue assigned, no state change

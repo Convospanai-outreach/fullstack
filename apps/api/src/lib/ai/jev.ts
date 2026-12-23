@@ -285,6 +285,9 @@ export type EngagementFacts = {
     socialMentions: number;
     daysSinceFirstEmail: number | null;
     stage: string;
+    // Only for teams that score by points.
+    acceptedInvitation?: boolean;
+    companySignal?: boolean;
 };
 
 export type EngagementJudgment = { genuineInterest: number; likelyAutomated: number };
@@ -299,7 +302,8 @@ export async function judgeEngagement(facts: EngagementFacts, teamId: string): P
         "ENGAGEMENT_JUDGMENT",
         teamId,
         {
-            context: "These are counts of how one outreach lead has behaved, with no message text. We have sent `emailsSent` emails. `emailClicks` links were clicked, the quickest `fastestClickSeconds` seconds after sending (null if none). `dwellTimeMinutes` is time on our pages, `socialMentions` is mentions of us, `daysSinceFirstEmail` is how long we have been in touch, and `stage` is where the lead sits now. The lead has not replied.",
+            context: "These are counts of how one outreach lead has behaved, with no message text. We have sent `emailsSent` emails. `emailClicks` links were clicked, the quickest `fastestClickSeconds` seconds after sending (null if none). `dwellTimeMinutes` is time on our pages, `socialMentions` is mentions of us, `daysSinceFirstEmail` is how long we have been in touch, and `stage` is where the lead sits now. The lead has not replied."
+                + (facts.acceptedInvitation === undefined ? "" : " `acceptedInvitation` says whether they accepted our LinkedIn invitation, which people do by hand. `companySignal` says whether there is recent news that their company is looking to buy."),
             facts
         },
         {
