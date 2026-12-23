@@ -328,7 +328,7 @@ describe("email-worker", () => {
                 (reviewLegacyDraft as any).mockResolvedValue(reviewed);
                 await handleEmailSend(job, "job-6");
                 expect(reviewLegacyDraft).toHaveBeenCalledWith(expect.objectContaining({ id: "lead-1" }), null, expect.any(Object), "team-a", false, "");
-                const provenance = expect.objectContaining({ critique: "corrected", prompts: expect.objectContaining({ critique: "email.critique@v3" }) });
+                const provenance = expect.objectContaining({ critique: "corrected", prompts: expect.objectContaining({ critique: "email.critique@v4" }) });
                 expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ subject: "Fixed subject", body: "Fixed body", copyProvenance: provenance }));
                 expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "Fixed subject", "Fixed body", expect.objectContaining({ copyProvenance: provenance }));
             });

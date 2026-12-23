@@ -25,6 +25,21 @@ describe("first-draft grounding", () => {
         expect(findUngroundedClaims(input, { subject: "Series B", body: "Congrats on the $20M Series B." })).toEqual([]);
     });
 
+    it.each(["B2B teams", "the Q1 plan", "24/7 cover"])("does not take the digits in %s for a claim", (words) => {
+        expect(findUngroundedClaims(input, { subject: `On ${words}`, body: `A thought on ${words}.` })).toEqual([]);
+        expect(findUngroundedClaims(input, { body: `We lifted ${words} by 340%.` })).toEqual(["UNGROUNDED_NUMERIC"]);
+    });
+
+    it("shows the critic what we know, so it can tell an invented fact", async () => {
+        mockAskAI.mockReset();
+        mockAskAI
+            .mockResolvedValueOnce(JSON.stringify({ subject: "Hi Jane", body: "Congrats on the round.", internal_notes: "n" }))
+            .mockResolvedValueOnce(JSON.stringify({ status: "PASS", critique: "ok" }));
+        await composeNodeA(input, "team_1");
+        const asked = JSON.stringify(mockAskAI.mock.calls[1]);
+        for (const fact of ["Announced $20M Series B", "Acme Corp", "VP Sales", "Just raised"]) expect(asked).toContain(fact);
+    });
+
     it("marks a critic-approved draft with an invented statistic as ungrounded, without editing it", async () => {
         const body = "We lifted reply rates by 340% for teams like yours.";
         mockAskAI.mockReset();

@@ -33,16 +33,12 @@ export const hasPlaceholder = (text: string) => PLACEHOLDER.test(text);
 const words = new Intl.Segmenter(undefined, { granularity: "word" });
 const wordCount = (body: string) => [...words.segment(body.replace(/<[^>]*>|&#?\w+;/g, " "))].filter((part) => part.isWordLike).length;
 
-// Names that happen to hold a digit, not claims.
-const NAMES_WITH_DIGITS = /\b[A-Z]\d{1,2}[A-Z]?\b|\b24\/7\b/g;
-
 /** What the writer was given, without our own row ids and row dates: their digits would make a made-up number look known. */
 const withoutRowNoise = (given: unknown) => JSON.parse(JSON.stringify(given, function (this: Record<string, unknown>, key, value) {
     return /^id$|Id$/.test(key) || this[key] instanceof Date ? undefined : value;
 }));
 
-const statesUnknownNumber = (given: unknown, { subject = "", body }: ScreenDraft) =>
-    findUngroundedClaims(withoutRowNoise(given), { subject: subject.replace(NAMES_WITH_DIGITS, ""), body: body.replace(NAMES_WITH_DIGITS, "") }).length > 0;
+const statesUnknownNumber = (given: unknown, draft: ScreenDraft) => findUngroundedClaims(withoutRowNoise(given), draft).length > 0;
 
 const percent = (p: number) => Math.round(p * 100);
 

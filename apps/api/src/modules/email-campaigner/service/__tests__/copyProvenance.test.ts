@@ -8,7 +8,7 @@ describe("buildProvenance", () => {
         expect(buildProvenance(base)).toEqual({
             v: 1,
             node: "A",
-            prompts: { draft: "email.nodeA@v5", system: "email.nodeA.system@v2", critique: "email.critique@v3" },
+            prompts: { draft: "email.nodeA@v5", system: "email.nodeA.system@v2", critique: "email.critique@v4" },
             flags: { retrieval: true, brief: false, rubricCritic: false },
             context: { playbook: 2, examples: 1, brief: false },
             critique: "passed",

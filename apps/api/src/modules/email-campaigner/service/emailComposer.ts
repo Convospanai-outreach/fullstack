@@ -231,18 +231,21 @@ export function buildCritiquePrompt(input: any, draft: any): string {
     ## DRAFT
     Subject: ${draft.subject}
     Body: ${draft.body}
+
+    ## SITUATION AND CONTEXT (compact key:value form)
+${TOON.serializeTabular(input)}
     
     ## CRITIQUE CRITERIA
     1. Generic Vendor Tone: Does it sound like "I want to sell you X"? (Must be peer-to-peer)
     2. Specificity: Is the first sentence truly specific to their signal?
     3. Length: Is it bloated? (Target < 100 words)
     4. Friction: Is the CTA too aggressive? (Must be low-friction)
-    5. Hallucination: Does it mention things NOT in the provided signal/context?
+    5. Hallucination: Does it mention things NOT in the situation and context above?
     6. Masking Violation: Does it contain raw emails/phones? (Tokens like [EMAIL_HASH] are OK).
 ${input?.audience_context ? `    7. Audience: Does it mention the prospect's country, region, nationality, religion or culture when the signal does not, stereotype them, or name or hint at a personality type or profiling? (Must not.)
     ` : ""}
     8. Sounds like AI: em dashes, stock words (delve, leverage, seamless...), "not X, it's Y" reframes, filler transitions or assistant chatter. (Must not.)
-    ${aiTellsForCritic(`${draft?.subject ?? ""}\n\n${draft?.body ?? ""}`).replace(/\n/g, "\n    ")}${typeof input?.campaign_brief === "string" && input.campaign_brief.includes(ANGLE_MARKER) ? `\n    9. ${researchCriterion}\n\n${input.campaign_brief}` : ""}
+    ${aiTellsForCritic(`${draft?.subject ?? ""}\n\n${draft?.body ?? ""}`).replace(/\n/g, "\n    ")}${typeof input?.campaign_brief === "string" && input.campaign_brief.includes(ANGLE_MARKER) ? `\n    9. ${researchCriterion}` : ""}
 
     ## STYLE REQUIREMENTS
     ${buildStyleGuidance(input)}
