@@ -5,7 +5,7 @@ const { mockPrisma, mockSubmit, mockIsDone, mockRead, heldLeads } = vi.hoisted((
         lead: { findMany: vi.fn() },
         campaign: { findUnique: vi.fn() },
         aiDraftBatch: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
-        aiDraftBatchItem: { createMany: vi.fn(), updateMany: vi.fn() },
+        aiDraftBatchItem: { findMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
     },
     mockSubmit: vi.fn(),
     mockIsDone: vi.fn(),
@@ -28,6 +28,7 @@ describe("batchDraftService.submitBatch", () => {
         vi.clearAllMocks();
         mockSubmit.mockResolvedValue({ providerBatchId: "msgbatch_123", model: "m" });
         heldLeads.mockResolvedValue(new Map());
+        mockPrisma.aiDraftBatchItem.findMany.mockResolvedValue([]);
         mockPrisma.campaign.findUnique.mockResolvedValue({ id: "campaign-1", icp: null });
     });
 
@@ -40,7 +41,7 @@ describe("batchDraftService.submitBatch", () => {
         expect(mockSubmit).not.toHaveBeenCalled();
     });
 
-    it("hands the prompts to aiService (which meters and applies the input policy), one per lead with customId == leadId", async () => {
+    it("hands the prompts to aiService (which meters and applies the input policy), one per lead with an id of its own that the saved row carries too", async () => {
         mockPrisma.lead.findMany.mockResolvedValue([
             { id: "lead-1", email: "a@b.com", fullName: "A" },
             { id: "lead-2", email: "b@b.com", fullName: "B" },
@@ -54,8 +55,8 @@ describe("batchDraftService.submitBatch", () => {
         expect(teamId).toBe("team-1");
         expect(options).toMatchObject({ taskType: "EMAIL_DRAFT_BATCH", surface: "EMAIL" });
         expect(requests).toHaveLength(2);
-        expect(requests[0]).toMatchObject({ customId: "lead-1" });
-        expect(requests[1]).toMatchObject({ customId: "lead-2" });
+        const [first, second] = requests.map((request: { customId: string }) => request.customId);
+        expect(new Set([first, second, "lead-1", "lead-2"]).size).toBe(4);
 
         expect(mockPrisma.aiDraftBatch.create).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -71,8 +72,8 @@ describe("batchDraftService.submitBatch", () => {
         expect(mockPrisma.aiDraftBatchItem.createMany).toHaveBeenCalledWith(
             expect.objectContaining({
                 data: [
-                    expect.objectContaining({ batchId: "db-batch-1", leadId: "lead-1", customId: "lead-1" }),
-                    expect.objectContaining({ batchId: "db-batch-1", leadId: "lead-2", customId: "lead-2" }),
+                    expect.objectContaining({ batchId: "db-batch-1", leadId: "lead-1", customId: first }),
+                    expect.objectContaining({ batchId: "db-batch-1", leadId: "lead-2", customId: second }),
                 ],
             })
         );
@@ -86,8 +87,8 @@ describe("batchDraftService.submitBatch", () => {
 
         await expect(submitBatch("campaign-1", "team-1")).resolves.toEqual({ batchId: "db-batch-1", itemCount: 1, heldLeadIds: ["lead-1"] });
         expect(heldLeads).toHaveBeenCalledWith(["lead-1", "lead-2"]);
-        expect(mockSubmit.mock.calls[0][0].map((request: { customId: string }) => request.customId)).toEqual(["lead-2"]);
-        expect(mockPrisma.aiDraftBatchItem.createMany.mock.calls[0][0].data).toHaveLength(1);
+        expect(mockSubmit.mock.calls[0][0]).toHaveLength(1);
+        expect(mockPrisma.aiDraftBatchItem.createMany.mock.calls[0][0].data).toEqual([expect.objectContaining({ leadId: "lead-2" })]);
     });
 
     it("picks only leads that have no email of this campaign yet, and starts no batch when none is left", async () => {
@@ -101,7 +102,7 @@ describe("batchDraftService.submitBatch", () => {
 
         expect(mockPrisma.lead.findMany.mock.calls[0][0].include).toEqual({ emails: { where: { campaignId: "campaign-1" }, select: { id: true }, take: 1 } });
         const [request, ...others] = mockSubmit.mock.calls[0][0];
-        expect(request.customId).toBe("lead-2");
+        expect(mockPrisma.aiDraftBatchItem.createMany.mock.calls[0][0].data).toEqual([expect.objectContaining({ leadId: "lead-2", customId: request.customId })]);
         expect(others).toEqual([]);
         expect(request.prompt).not.toContain("emails");
 

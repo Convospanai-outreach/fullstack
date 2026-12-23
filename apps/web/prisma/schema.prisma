@@ -450,7 +450,7 @@ model AiDraftBatchItem {
   id       String       @id @default(uuid())
   batchId  String
   leadId   String
-  customId String       @unique // provider's per-request id, == leadId
+  customId String       @unique // provider's per-request id
   status   String       @default("pending") // pending | succeeded | failed
   subject  String?
   body     String?

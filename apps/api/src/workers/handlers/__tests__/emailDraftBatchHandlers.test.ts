@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockPrisma, mockJobQueueEnqueue, mockSubmitBatch, mockPollBatch } = vi.hoisted(() => ({
     mockPrisma: {
-        aiDraftBatch: { findUnique: vi.fn() },
+        job: { count: vi.fn() },
+        aiDraftBatch: { findUnique: vi.fn(), findMany: vi.fn() },
         aiDraftBatchItem: { findMany: vi.fn() },
     },
     mockJobQueueEnqueue: vi.fn(),
@@ -26,6 +27,16 @@ import { handleEmailDraftBatchSubmit, handleEmailDraftBatchPoll } from "../email
 describe("handleEmailDraftBatchSubmit", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        mockPrisma.job.count.mockResolvedValue(0);
+        mockPrisma.aiDraftBatch.findMany.mockResolvedValue([{ id: "db-batch-1" }]);
+    });
+
+    it("waits while another submit of the campaign runs", async () => {
+        mockPrisma.job.count.mockImplementation(async ({ where }: any) => (where.type === "EMAIL_DRAFT_BATCH_SUBMIT" ? 2 : 0));
+
+        await expect(handleEmailDraftBatchSubmit({ campaignId: "campaign-1", teamId: "team-1" } as any)).resolves.toEqual({ deferred: true });
+        expect(mockSubmitBatch).not.toHaveBeenCalled();
+        expect(mockJobQueueEnqueue.mock.calls.map(([type]) => type)).toEqual(["EMAIL_DRAFT_BATCH_SUBMIT"]);
     });
 
     it("submits the batch and enqueues the first poll", async () => {
@@ -73,6 +84,7 @@ describe("handleEmailDraftBatchSubmit", () => {
     });
 
     it("polls nothing when every lead is held", async () => {
+        mockPrisma.aiDraftBatch.findMany.mockResolvedValue([]);
         mockSubmitBatch.mockResolvedValue({ batchId: null, itemCount: 0, heldLeadIds: ["lead-1"] });
 
         await expect(handleEmailDraftBatchSubmit({ campaignId: "campaign-1", teamId: "team-1" } as any)).resolves.toEqual({ batchId: null });
@@ -103,9 +115,22 @@ describe("handleEmailDraftBatchPoll", () => {
         expect(result).toMatchObject({ deferred: true });
     });
 
+    it("asks for as long as the provider may take, 24 hours", async () => {
+        vi.useFakeTimers({ now: 0, toFake: ["Date"] });
+        mockPollBatch.mockResolvedValue({ ready: false });
+        let hours = 5 / 60;
+        for (let pollAttempts = 1; hours < 24; pollAttempts++) {
+            mockPrisma.aiDraftBatch.findUnique.mockResolvedValue({ pollAttempts });
+            const { nextPollInMs } = (await handleEmailDraftBatchPoll({ campaignId: "campaign-1", teamId: "team-1", batchId: "db-batch-1" } as any)) as any;
+            expect(nextPollInMs).toBeLessThanOrEqual(3_600_000);
+            hours += nextPollInMs / 3_600_000;
+        }
+        vi.useRealTimers();
+    });
+
     it("gives up after exceeding the max poll attempts", async () => {
         mockPollBatch.mockResolvedValue({ ready: false });
-        mockPrisma.aiDraftBatch.findUnique.mockResolvedValue({ pollAttempts: 4 });
+        mockPrisma.aiDraftBatch.findUnique.mockResolvedValue({ pollAttempts: 30 });
 
         await expect(
             handleEmailDraftBatchPoll({ campaignId: "campaign-1", teamId: "team-1", batchId: "db-batch-1" } as any)
