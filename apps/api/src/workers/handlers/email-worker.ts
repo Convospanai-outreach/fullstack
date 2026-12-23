@@ -4,13 +4,13 @@ import { jsonObject } from "@/modules/overseer/mailboxReputationHold";
 import { aiService } from "@/lib/aiService";
 import { campaignGoal } from "@/lib/ai/legacyDraftPrompt";
 import { logger, logWorker } from "@/lib/logger";
-import { JobPayload } from "@/lib/queue";
+import { JobQueue, type JobPayload } from "@/lib/queue";
 import { advanceLeadAfterEmailSent } from "@/lib/crm/leadStageTransitions";
 import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaigner/service/emailComposer";
 import { legacyProvenance, type CopyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
 import { leadFacts, messageChecksOn } from "@/modules/email-campaigner/service/messageCheck";
 import { KnowledgeOrchestrator } from "@/modules/knowledge/services/knowledgeOrchestrator";
-import { flagNeedsAttention, gateAiMessage, generateWithRetry, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
+import { flagInterruptedSend, flagNeedsAttention, gateAiMessage, generateWithRetry, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
 import { isMailboxQuotaWait, planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 
@@ -23,7 +23,8 @@ import { isMailboxQuotaWait, planRefusedSend } from "@/modules/email-campaigner/
 const resendOpts = (result: unknown): [{ resendable: true }] | [] =>
     (result as { preDispatch?: boolean } | undefined)?.preDispatch === true ? [{ resendable: true }] : [];
 
-export async function handleEmailSend(payload: JobPayload, jobId?: string) {
+export async function handleEmailSend(jobPayload: JobPayload, jobId?: string, claimVersion?: number) {
+    const { sendStartedAt, ...payload } = jobPayload as JobPayload & { sendStartedAt?: string };
     const { leadId, campaignId, teamId } = payload;
 
     if (!leadId || !campaignId) {
@@ -67,6 +68,12 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
     }
     if (teamId && campaign.teamId && campaign.teamId !== teamId) {
         throw new Error(`Campaign ${campaignId} does not belong to team ${teamId}`);
+    }
+
+    // An earlier attempt died while it was sending, and no sent email was saved.
+    if (sendStartedAt && jobId) {
+        await flagInterruptedSend(jobId, { teamId: campaign.teamId || teamId, leadId, requesterHint: campaign.ownerId, job: { jobType: "email_sending", jobPayload: payload } });
+        return { leadId, campaignId, sent: false, held: "needs_attention" };
     }
 
     if (!lead.email) {
@@ -170,6 +177,9 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         copyProvenance = gate.copyProvenance ?? copyProvenance;
     }
 
+    // An approved message is already claimed for one send.
+    if (!approvedMessageId && jobId && claimVersion !== undefined) await JobQueue.markSendStarted({ jobId, version: claimVersion });
+
     // Send email via Email Service
     try {
     const metadata: { leadId?: string; campaignId?: string; teamId?: string; userId?: string; mailboxId?: string; idempotencyKey?: string; copyProvenance?: unknown } = { leadId, campaignId };
@@ -217,7 +227,6 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         if (approvedMessageId && resolvedTeamId) {
             await settleMessageApproval(approvedMessageId, resolvedTeamId, "NEEDS_ATTENTION", "Another contact at this account replied recently. Review after the account cooldown.", ...resendOpts(result));
         } else if (resolvedTeamId) {
-            const { JobQueue } = await import("@/lib/queue");
             await JobQueue.enqueue("email_sending", { ...payload, savedDraft: { ...emailContent, copyProvenance, signals } }, { teamId: resolvedTeamId, processAt: result.retryAt,
                 idempotencyKey: `email_sending_account_hold_${leadId}_${campaignId}_${result.retryAt.getTime()}` });
         }

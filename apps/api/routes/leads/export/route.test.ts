@@ -30,6 +30,8 @@ function lead(id: string, over: Record<string, unknown> = {}) {
     };
 }
 
+const request = (query = "") => new Request(`http://localhost/leads/export${query}`);
+
 describe("GET /api/leads/export", () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -39,7 +41,7 @@ describe("GET /api/leads/export", () => {
         mockGetCurrentContext.mockResolvedValue({ userId: null, teamId: null });
         const { GET } = await import("./route");
 
-        const response = await GET();
+        const response = await GET(request());
 
         expect(response.status).toBe(401);
         expect(mockPrisma.lead.findMany).not.toHaveBeenCalled();
@@ -51,7 +53,7 @@ describe("GET /api/leads/export", () => {
         mockAuthorizeRole.mockRejectedValue(new APIError("Insufficient permissions", 403));
         const { GET } = await import("./route");
 
-        const response = await GET();
+        const response = await GET(request());
 
         expect(response.status).toBe(403);
         expect(mockPrisma.lead.findMany).not.toHaveBeenCalled();
@@ -63,7 +65,7 @@ describe("GET /api/leads/export", () => {
         mockPrisma.lead.findMany.mockResolvedValue([lead("l1"), lead("l2", { email: "b@a.com" })]);
         const { GET } = await import("./route");
 
-        const response = await GET();
+        const response = await GET(request());
         const text = await response.text(); // drain the stream
 
         expect(response.headers.get("x-stream-body")).toBe("1");
@@ -94,7 +96,7 @@ describe("GET /api/leads/export", () => {
         mockPrisma.lead.findMany.mockRejectedValue(new Error("db exploded mid-export"));
         const { GET } = await import("./route");
 
-        const response = await GET();
+        const response = await GET(request());
         // Headers/200 are already sent, so the failure shows up as the stream
         // erroring while the client reads it - not as a clean, complete file.
         await expect(response.text()).rejects.toThrow("db exploded mid-export");
@@ -107,7 +109,7 @@ describe("GET /api/leads/export", () => {
         mockPrisma.lead.findMany.mockResolvedValueOnce(fullBatch).mockResolvedValueOnce([]);
         const { GET } = await import("./route");
 
-        const response = await GET();
+        const response = await GET(request());
         await response.text(); // drain
 
         expect(mockPrisma.lead.findMany).toHaveBeenCalledTimes(2);
@@ -132,7 +134,7 @@ describe("GET /api/leads/export", () => {
         ]);
         const { GET } = await import("./route");
 
-        const text = await (await GET()).text();
+        const text = await (await GET(request())).text();
         const row = text.split("\n")[1];
 
         expect(row).toContain(`"'=HYPERLINK(""http://evil.test"",""x"")"`);
@@ -143,5 +145,19 @@ describe("GET /api/leads/export", () => {
         expect(row).toContain(`"'\r=1"`);
         // Ordinary values are untouched.
         expect(row).toContain(`"j@a.com"`);
+    });
+
+    it.each([
+        ["only the selected leads", "?ids=l2,l5", ["l2", "l5"]],
+        ["nothing for an empty selection, not every lead", "?ids=", []],
+    ])("exports %s, inside the caller's team", async (_case, query, ids) => {
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-1" });
+        mockAuthorizeRole.mockResolvedValue(undefined);
+        mockPrisma.lead.findMany.mockResolvedValue([]);
+        const { GET } = await import("./route");
+
+        await (await GET(request(query))).text();
+
+        expect(mockPrisma.lead.findMany.mock.calls[0][0].where).toEqual({ teamId: "team-1", id: { in: ids } });
     });
 });

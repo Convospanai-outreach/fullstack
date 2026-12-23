@@ -141,6 +141,35 @@ export async function flagNeedsAttention(input: {
     }
 }
 
+// An earlier attempt of this job died while it sent an email (see JobQueue.markSendStarted), so a person must look.
+// Unlike flagNeedsAttention this always gets its own row, one per job: an older notice about the lead would offer to try
+// again without a warning. It throws when the row cannot be saved, so the job runs again; that attempt does not send either.
+export async function flagInterruptedSend(jobId: string, input: {
+    teamId: string | null | undefined;
+    leadId: string;
+    requesterHint?: string | null | undefined;
+    job: { jobType: JobType; jobPayload: JobPayload };
+}) {
+    const reason = "Sending this email was interrupted. It may have been sent, so check before you send another.";
+    const requesterId = input.teamId && await resolveRequesterId(input.teamId, input.requesterHint);
+    if (!input.teamId || !requesterId) throw new Error(reason);
+    await prisma.approvalRequest.upsert({
+        where: { id: jobId },
+        update: {},
+        create: {
+            id: jobId,
+            teamId: input.teamId,
+            requesterId,
+            actionType: MESSAGE_ACTION_TYPE,
+            entityType: "Lead",
+            entityId: entityIdFor(input.leadId, "EMAIL"),
+            status: NEEDS_ATTENTION,
+            reason,
+            payload: { channel: "EMAIL", leadId: input.leadId, ...input.job } as any,
+        },
+    });
+}
+
 // What the holdback rules found in this draft, or "". A draft that cannot be checked is held too.
 async function holdbacksIn(input: GateInput, teamId: string): Promise<string> {
     try {

@@ -223,6 +223,19 @@ describe("job-processor", () => {
             expect(handleEmailSend).toHaveBeenCalledTimes(2);
         });
 
+        it("does not hold an email whose send was interrupted, because it only tells a person", async () => {
+            (leadGate as Mock).mockResolvedValue({ go: false, reason: "LEAD_CHECK_HELD", retryAt });
+            const sendStartedAt = "2026-12-23T09:00:00.000Z";
+            await run("email_sending", { leadId: "lead-1", sendStartedAt });
+            await run("SEQUENCE_ACTION", { leadId: "lead-1", action: "EMAIL", sendStartedAt });
+            expect(handleEmailSend).toHaveBeenCalledOnce();
+            expect(handleSequenceAction).toHaveBeenCalledOnce();
+            // Only emails carry the note, so on anything else it must not open the gate.
+            await run("SEQUENCE_ACTION", { leadId: "lead-1", action: "MESSAGE", sendStartedAt });
+            expect(handleSequenceAction).toHaveBeenCalledOnce();
+            (leadGate as Mock).mockReset();
+        });
+
         it("sends nothing and retries the job when the gate cannot read the database", async () => {
             (leadGate as Mock).mockRejectedValueOnce(new Error("connection lost"));
             await expect(run("email_sending", { leadId: "lead-1" })).rejects.toThrow("connection lost");
