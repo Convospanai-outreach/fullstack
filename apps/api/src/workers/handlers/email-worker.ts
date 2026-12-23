@@ -10,7 +10,7 @@ import { legacyCriticEnabled, reviewLegacyDraft } from "@/modules/email-campaign
 import { legacyProvenance, type CopyProvenance } from "@/modules/email-campaigner/service/copyProvenance";
 import { leadFacts, messageChecksOn } from "@/modules/email-campaigner/service/messageCheck";
 import { KnowledgeOrchestrator } from "@/modules/knowledge/services/knowledgeOrchestrator";
-import { SEND_INTERRUPTED, flagNeedsAttention, gateAiMessage, generateWithRetry, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
+import { flagInterruptedSend, flagNeedsAttention, gateAiMessage, generateWithRetry, requeueApprovedMessage, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 import { checkSendGate } from "@/modules/governance/lawfulBasis";
 import { isMailboxQuotaWait, planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 
@@ -71,8 +71,8 @@ export async function handleEmailSend(jobPayload: JobPayload, jobId?: string, cl
     }
 
     // An earlier attempt died while it was sending, and no sent email was saved.
-    if (sendStartedAt) {
-        await flagNeedsAttention({ teamId: campaign.teamId || teamId, leadId, channel: "EMAIL", reason: SEND_INTERRUPTED, requesterHint: campaign.ownerId, job: { jobType: "email_sending", jobPayload: payload } });
+    if (sendStartedAt && jobId) {
+        await flagInterruptedSend(jobId, { teamId: campaign.teamId || teamId, leadId, requesterHint: campaign.ownerId, job: { jobType: "email_sending", jobPayload: payload } });
         return { leadId, campaignId, sent: false, held: "needs_attention" };
     }
 

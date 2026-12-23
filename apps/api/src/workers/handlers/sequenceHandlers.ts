@@ -16,7 +16,7 @@ import { emailService } from "@/modules/email-campaigner";
 import { planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
 import { isBlockedOnChannel, optedOutStatuses } from "@/lib/leadOptOut";
 import { LEAD_STATUS_PRIORITY } from "@/lib/crm/leadStageTransitions";
-import { SEND_INTERRUPTED, flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
+import { flagInterruptedSend, flagNeedsAttention, gateAiMessage, generateWithRetry, resolveApprovedMessage, settleMessageApproval } from "@/modules/governance/messageApproval";
 
 // ENGAGED and everything after it in the status order, plus the settled statuses outside that order
 // (the same ones extension capture keeps: converted, follow-up needed, engaged or contacted on several channels).
@@ -249,7 +249,7 @@ export async function handleSequenceAction(jobPayload: JobPayload, claim?: JobCl
                     result = { ok: true, alreadySent: true };
                     break;
                 }
-                await flagNeedsAttention({ teamId: emailLeadTeamId, leadId, channel: "EMAIL", reason: SEND_INTERRUPTED, requesterHint: lead?.campaign?.ownerId, job: { jobType: "SEQUENCE_ACTION", jobPayload: payload } });
+                await flagInterruptedSend(claim.jobId, { teamId: emailLeadTeamId, leadId, requesterHint: lead?.campaign?.ownerId, job: { jobType: "SEQUENCE_ACTION", jobPayload: payload } });
                 return { ok: false, held: "needs_attention" };
             }
 

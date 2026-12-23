@@ -82,7 +82,7 @@ describe.skipIf(!disposable)("a worker that dies while it sends an email nobody 
             ? { teamId, leadId: lead.id, campaignId: campaign.id }
             : { teamId, leadId: lead.id, action: "EMAIL", variantId: variant.id };
         const { id } = await JobQueue.enqueue(type, payload, { teamId });
-        return {
+        const mail = {
             id, teamId, payload,
             job: () => prisma.job.findUniqueOrThrow({ where: { id } }),
             emails: () => prisma.email.count({ where: { leadId: lead.id } }),
@@ -92,24 +92,28 @@ describe.skipIf(!disposable)("a worker that dies while it sends an email nobody 
                 const { version } = await prisma.job.update({ where: { id }, data: { status: "running", startedAt: new Date(), attempts: { increment: 1 }, version: { increment: 1 } } });
                 return worker.performJob({ jobId: id, version: version! });
             },
+            /** The worker dies after Resend took the email and before it said so. */
+            dieWhileSending: async () => {
+                await new Promise<void>((died) => {
+                    onAccepted = () => { died(); return new Promise(() => {}); };
+                    void mail.work();
+                });
+                onAccepted = null;
+                await mail.recover();
+            },
             /** The watchdog finds the job still running long after its worker went away. */
             recover: async () => {
                 await prisma.job.update({ where: { id }, data: { status: "running", startedAt: new Date(Date.now() - HOUR) } });
                 await JobQueue.resetStaleJobs();
             },
         };
+        return mail;
     }
 
     describe.each(["email_sending", "SEQUENCE_ACTION"] as const)("%s", (type) => {
         it("does not send again when it died before the answer came, and asks a person", async () => {
             const mail = await queued(type);
-            await new Promise<void>((died) => {
-                onAccepted = () => { died(); return new Promise(() => {}); };
-                void mail.work();
-            });
-            onAccepted = null;
-
-            await mail.recover();
+            await mail.dieWhileSending();
             await mail.work();
 
             expect(delivered).toHaveLength(1);
@@ -118,6 +122,31 @@ describe.skipIf(!disposable)("a worker that dies while it sends an email nobody 
             expect(notices).toEqual([expect.objectContaining({ status: "NEEDS_ATTENTION", reason: expect.stringContaining("may have been sent") })]);
             // "Try again" queues this payload: it must be able to send.
             expect((notices[0]!.payload as any).jobPayload).toEqual(mail.payload);
+        });
+
+        it("tells the person even when the lead has an older notice", async () => {
+            const mail = await queued(type);
+            await prisma.approvalRequest.create({ data: { teamId: mail.teamId, requesterId: userId, actionType: "MESSAGE_SEND", entityType: "Lead", entityId: `${mail.payload.leadId}:EMAIL`, status: "NEEDS_ATTENTION", reason: "An older one" } });
+            await mail.dieWhileSending();
+            await mail.work();
+
+            expect((await mail.notices()).map((notice) => notice.reason)).toEqual(expect.arrayContaining(["An older one", expect.stringContaining("may have been sent")]));
+        });
+
+        it("tries again, without sending, when the notice could not be saved", async () => {
+            const mail = await queued(type);
+            // With no owner and no team member there is nobody to put on the notice.
+            const setOwner = (ownerId: string | null) => prisma.campaign.updateMany({ where: { teamId: mail.teamId }, data: { ownerId } });
+            await setOwner(null);
+            await mail.dieWhileSending();
+            await expect(mail.work()).rejects.toThrow("may have been sent");
+            expect((await mail.job()).status).toBe("queued");
+
+            await setOwner(userId);
+            await mail.work();
+
+            expect(await mail.notices()).toHaveLength(1);
+            expect(delivered).toHaveLength(1);
         });
 
         it("does not send again when the sent email could not be saved", async () => {
