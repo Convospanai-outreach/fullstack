@@ -212,3 +212,40 @@ describe("Google search terms in setup", () => {
         expect(container.textContent).not.toContain("Google Search Console");
     });
 });
+
+describe("the keywords box", () => {
+    const box = () => [...container.querySelectorAll("label")].find((l) => l.textContent?.startsWith("Keywords to find"))!.querySelector("input")!;
+    // One character at a time, each added to what the box shows, as on a keyboard.
+    const type = async (text: string) => {
+        for (const letter of text) {
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box(), box().value + letter);
+                box().dispatchEvent(new Event("input", { bubbles: true }));
+            });
+        }
+    };
+    const clear = () => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box(), "");
+        box().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const leave = () => act(async () => box().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+
+    it("keeps spaces and commas while typing, and saves the separate keywords", async () => {
+        await scan();
+        await clear();
+        await type("cnc machine, lathe, ");
+        expect(box().value).toBe("cnc machine, lathe, ");
+
+        await press("Use search terms from Google");
+        const { step15 } = JSON.parse(Object.values({ ...sessionStorage })[0] as string);
+        expect(step15.profile.campaign_seed.signal_keywords).toEqual(["cnc machine", "lathe"]);
+    });
+
+    it("shows only what is kept once the user leaves the box", async () => {
+        await scan();
+        await type(", one too many");
+        await leave();
+
+        expect(keywords()).toEqual(SCANNED);
+    });
+});

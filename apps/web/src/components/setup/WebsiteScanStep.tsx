@@ -40,6 +40,8 @@ export default function WebsiteScanStep(props: {
   const { apiBase, state, onChange, savedAt, owner, takeGoogleCode } = props;
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The keywords box as typed, until the user leaves it: rebuilding it from the saved list would drop each space and comma.
+  const [typedKeywords, setTypedKeywords] = useState<string | null>(null);
   const profile = state.profile;
 
   async function scan() {
@@ -117,7 +119,12 @@ export default function WebsiteScanStep(props: {
           <label className="block"><span className={labelClass}>Their problem before they buy</span><textarea rows={2} className={inputClass} value={profile.icp_primary.pain_statement} onChange={(e) => setIcp({ pain_statement: e.target.value })} /></label>
           <label className="block"><span className={labelClass}>Opening line for cold emails</span><textarea rows={2} className={inputClass} value={profile.campaign_seed.opening_hook} onChange={(e) => setProfile({ campaign_seed: { ...profile.campaign_seed, opening_hook: e.target.value } })} /></label>
           <label className="block"><span className={labelClass}>Keywords to find warm prospects (comma separated)</span>
-            <input className={inputClass} value={profile.campaign_seed.signal_keywords.join(", ")} onChange={(e) => setKeywords(e.target.value.split(",").map((k) => k.trim()).filter(Boolean))} />
+            <input
+              className={inputClass}
+              value={typedKeywords ?? profile.campaign_seed.signal_keywords.join(", ")}
+              onChange={(e) => { setTypedKeywords(e.target.value); setKeywords(e.target.value.split(",").map((k) => k.trim()).filter(Boolean)); }}
+              onBlur={() => setTypedKeywords(null)}
+            />
           </label>
           <GoogleSearchTerms apiBase={apiBase} maxKeywords={MAX_KEYWORDS} takeCode={takeGoogleCode} onLeave={(authUrl) => leaveForGoogle(authUrl, owner, state)} onAdd={addKeywords} />
           <label className="flex items-start gap-3 text-sm text-foreground/80">
