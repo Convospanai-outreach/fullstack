@@ -22,7 +22,12 @@ beforeEach(() => {
 describe("checkMessage", () => {
     it("says send when the editor read it and the second check finds nothing, and keeps how sure it was", async () => {
         expect(await checkMessage(input())).toEqual({ v: 1, verdict: "SEND", reasons: [], sure: { inventsFact: 5, readsAsPitch: 10, hardAsk: 20 } });
-        expect(judgeDraft).toHaveBeenCalledWith({ company: "Acme" }, { subject: "second plant", body }, "t1", { timeout: 5000, retry: { maxRetries: 2 } });
+        expect(judgeDraft).toHaveBeenCalledWith({ company: "Acme" }, { subject: "second plant", body }, "t1", { timeout: 5000, retry: { maxRetries: 2 } }, undefined);
+    });
+
+    it("tells the second check the lead's name, so it can be masked", async () => {
+        await checkMessage(input({ name: "Asha Rao" }));
+        expect(judgeDraft.mock.calls[0]![4]).toBe("Asha Rao");
     });
 
     it.each([
@@ -109,6 +114,8 @@ describe("checkMessage", () => {
     it("keeps a made-up number found when the draft was written, though a saved draft comes without its facts", async () => {
         const provenance = { ...reviewed("passed"), check: { v: 1 as const, verdict: "HOLD" as const, reasons: ["MADE_UP_NUMBER" as const], sure: { inventsFact: 0, readsAsPitch: 0, hardAsk: 0 } } };
         expect(await checkMessage(input({ provenance }))).toMatchObject({ verdict: "HOLD", reasons: ["MADE_UP_NUMBER"] });
+        // With the facts at hand, what they say now counts: the number may have been filled in since.
+        expect(await checkMessage(input({ provenance, given: { note: "3 plants" } }))).toMatchObject({ verdict: "SEND", reasons: [] });
     });
 });
 

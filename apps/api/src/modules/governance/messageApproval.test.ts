@@ -198,7 +198,7 @@ describe("gateAiMessage", () => {
 
     describe("the message check", () => {
         const body = "Hi Ann, saw that Acme opened a second plant in Pune last month. Teams at that point often lose track of who called which dealer. Do you see that too?";
-        const input = { ...gateInput, body, copyProvenance: legacyProvenance(false, { critique: "passed", rubricCritic: false }), check: { prospect: { company: "Acme" } } };
+        const input = { ...gateInput, body, copyProvenance: legacyProvenance(false, { critique: "passed", rubricCritic: false }), check: { name: "Asha Rao", prospect: { company: "Acme" } } };
         const policy = (checksMessages: boolean, requiresMessageApproval = false) => prismaMock.organizationPolicy.findUnique.mockResolvedValue({ requiresMessageApproval, checksMessages });
         const judged = (readsAsPitch: number) => judgeDraft.mockResolvedValue({ inventsFact: 0, readsAsPitch, hardAsk: 0 });
         const held = () => prismaMock.approvalRequest.create.mock.calls[0]![0].data;
@@ -211,7 +211,7 @@ describe("gateAiMessage", () => {
         it("reads the text that would be sent and gives the verdict back, to be saved with the message", async () => {
             policy(true);
             expect(await gateAiMessage(input)).toEqual({ send: true, copyProvenance: { ...input.copyProvenance, check: { v: 1, verdict: "SEND", reasons: [], sure: { inventsFact: 0, readsAsPitch: 10, hardAsk: 0 } } } });
-            expect(judgeDraft).toHaveBeenCalledWith({ company: "Acme" }, { subject: "Subject", body }, "team-1", { timeout: 5000, retry: { maxRetries: 2 } });
+            expect(judgeDraft).toHaveBeenCalledWith({ company: "Acme" }, { subject: "Subject", body }, "team-1", { timeout: 5000, retry: { maxRetries: 2 } }, "Asha Rao");
         });
 
         it("with the switch off, saves a bad verdict but changes nothing", async () => {

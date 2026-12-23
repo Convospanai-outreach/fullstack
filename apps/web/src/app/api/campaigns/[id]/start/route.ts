@@ -11,6 +11,11 @@ import { summarizeCampaignSendGate } from "@/modules/governance/campaignSendGate
 
 export const dynamic = "force-dynamic";
 
+// What the API worker sets aside per lead. An email prompt has at most 7000 characters, which is 3 credits with the
+// answer (estimateCreditsForPrompt in the API); real use is often less. The AI editor reads the email in a second call.
+const LOOK_UP_CREDITS = 1;
+const AI_CALL_CREDITS = 3;
+
 /**
  * Unified "start outreach" action (roadmap 2.12 / B-12).
  *
@@ -99,21 +104,29 @@ export async function POST(
             );
         }
 
-        // The worker takes 1 credit per lead to look the lead up, and writes nothing for a lead it cannot pay for.
-        if (!(await checkCredits(teamId, leadCount))) {
+        // The worker skips a lead that has an email of this campaign, and writes nothing for a lead it cannot pay for.
+        const [toWrite, policy] = await Promise.all([
+            prisma.lead.count({ where: { campaignId, teamId, emails: { none: { campaignId } } } }),
+            prisma.organizationPolicy.findUnique({ where: { organizationId: teamId }, select: { checksMessages: true } }),
+        ]);
+        const perLead = LOOK_UP_CREDITS + AI_CALL_CREDITS * (policy?.checksMessages ? 2 : 1);
+        const credits = toWrite * perLead;
+        if (!(await checkCredits(teamId, credits))) {
             return NextResponse.json(
-                { error: `Starting this campaign takes ${leadCount} credits, 1 per lead, and your team has fewer. Add credits or assign fewer leads.`, code: "NOT_ENOUGH_CREDITS" },
+                { error: `Starting this campaign can take ${credits} credits, up to ${perLead} per lead, and your team has fewer. Add credits or assign fewer leads.`, code: "NOT_ENOUGH_CREDITS" },
                 { status: 402 },
             );
         }
 
         await JobQueue.enqueue("campaign_execution", { campaignId, teamId, userId }, { teamId, priority: 1 });
-        await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } });
+        // Queued means started. The worker marks the campaign active too, so a status not saved here is no failed start.
+        await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } })
+            .catch((error) => console.error("Campaign status not saved after its start was queued:", campaignId, error));
         return NextResponse.json({
             success: true,
             mode: "launch",
             status: "active",
-            leads: leadCount,
+            leads: toWrite,
             ...blockedNote,
         });
     } catch (error: any) {

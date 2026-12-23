@@ -515,7 +515,7 @@ describe("handleSequenceAction approval gate", () => {
             vi.mocked(aiService.generateConnectionMessage).mockResolvedValueOnce("Draft note" as any);
             vi.mocked(reviewLinkedinDraft).mockResolvedValueOnce({ text: "Better note", critique: "corrected" });
             await handleSequenceAction({ ...linkedInPayload, action: "CONNECT" });
-            expect(reviewLinkedinDraft).toHaveBeenCalledWith("connect", expect.any(String), "Draft note", "team-1", false);
+            expect(reviewLinkedinDraft).toHaveBeenCalledWith("connect", expect.any(String), "Draft note", "team-1", false, undefined);
             const provenance = expect.objectContaining({ critique: "corrected", prompts: expect.objectContaining({ critique: "linkedin.critique@v3" }) });
             expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ body: "Better note", copyProvenance: provenance }));
             expect(prisma.message.create).toHaveBeenCalledWith({ data: expect.objectContaining({ content: "Better note", copyProvenance: provenance }) });
@@ -525,7 +525,7 @@ describe("handleSequenceAction approval gate", () => {
             vi.mocked(aiService.askAI).mockResolvedValueOnce("Draft follow-up" as any);
             vi.mocked(reviewLinkedinDraft).mockResolvedValueOnce({ text: "Draft follow-up", critique: "passed" });
             await handleSequenceAction({ ...linkedInPayload, action: "MESSAGE" });
-            expect(reviewLinkedinDraft).toHaveBeenCalledWith("followUp", expect.any(String), "Draft follow-up", "team-1", false);
+            expect(reviewLinkedinDraft).toHaveBeenCalledWith("followUp", expect.any(String), "Draft follow-up", "team-1", false, undefined);
             expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ copyProvenance: expect.objectContaining({ critique: "passed" }) }));
         });
 
@@ -588,6 +588,13 @@ describe("handleSequenceAction approval gate", () => {
             }
         });
 
+        it.each([["a new email", {}], ["a saved draft", { savedDraft: { subject: "S", body: "B" } }]])("gives the gate the lead's name for %s, so it can be masked", async (_name, extra) => {
+            lead({ ...ownLead, fullName: "Asha Rao" });
+            if (!("savedDraft" in extra)) vi.mocked(composeNodeA).mockResolvedValueOnce({ subject: "S", body: "B" } as any);
+            await handleSequenceAction({ ...email, ...extra } as any);
+            expect(gated().check!.name).toBe("Asha Rao");
+        });
+
         it("asks again for a saved draft, without a list of what the writer was given", async () => {
             lead(ownLead);
             await handleSequenceAction({ ...email, savedDraft: { subject: "S", body: "B", copyProvenance: { check: verdict } } } as any);
@@ -615,19 +622,22 @@ describe("handleSequenceAction approval gate", () => {
         it("with the team's switch on, the critic reads both LinkedIn messages, and the earlier talk with a follow-up", async () => {
             vi.mocked(messageChecksOn).mockResolvedValue(true);
             vi.mocked(reviewLinkedinDraft).mockResolvedValue({ text: "Read note", critique: "passed" });
-            lead({ ...linkedInLead, company: "Acme", enrichedData: { industry: "Steel" } });
+            lead({ ...linkedInLead, fullName: "Asha Rao", company: "Acme", enrichedData: { industry: "Steel" } });
             vi.mocked(aiService.generateConnectionMessage).mockResolvedValueOnce("Draft note" as any);
             await handleSequenceAction({ ...linkedInPayload, action: "CONNECT" });
-            expect(vi.mocked(reviewLinkedinDraft).mock.calls[0]).toEqual(["connect", expect.stringContaining("Steel"), "Draft note", "team-1", true]);
+            expect(vi.mocked(reviewLinkedinDraft).mock.calls[0]).toEqual(["connect", expect.stringContaining("Steel"), "Draft note", "team-1", true, "Asha Rao"]);
             expect(gated()).toMatchObject({ body: "Read note", check: { prospect: { company: "Acme", profile: expect.stringContaining("Steel") }, given: expect.stringContaining("Steel") } });
 
+            expect(gated().check!.name).toBe("Asha Rao");
+
             vi.mocked(gateAiMessage).mockClear();
-            lead(linkedInLead);
+            lead({ ...linkedInLead, fullName: "Asha Rao" });
             vi.mocked(prisma.message.findMany).mockResolvedValueOnce([{ direction: "INBOUND", platform: "EMAIL", content: "Ask me in 90 days", createdAt: new Date("2026-11-20T10:00:00Z") }] as any);
             vi.mocked(aiService.askAI).mockResolvedValueOnce("Draft follow-up" as any);
             await handleSequenceAction({ ...linkedInPayload, action: "MESSAGE" });
-            expect(vi.mocked(reviewLinkedinDraft).mock.calls[1]).toEqual(["followUp", expect.stringContaining("90 days"), "Draft follow-up", "team-1", true]);
-            expect(gated().check).toMatchObject({ prospect: { conversation: expect.stringContaining("90 days") }, given: expect.stringContaining("90 days") });
+            expect(vi.mocked(reviewLinkedinDraft).mock.calls[1]).toEqual(["followUp", expect.stringContaining("90 days"), "Draft follow-up", "team-1", true, "Asha Rao"]);
+            expect(gated().check).toMatchObject({ name: "Asha Rao", prospect: { conversation: expect.stringContaining("90 days") }, given: expect.stringContaining("90 days") });
+            expect(vi.mocked(prisma.lead.findUnique).mock.calls.filter(([query]) => query.select?.fullName)).toHaveLength(2);
         });
 
         describe("an A/B version the team wrote", () => {

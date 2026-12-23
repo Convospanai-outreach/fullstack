@@ -42,6 +42,13 @@ describe("reviewLegacyDraft with the Jev screen", () => {
         mockScreen.mockResolvedValue(true);
         expect(await reviewLegacyDraft(lead, null, draft, "team")).toEqual({ draft, critique: "screened", rubricCritic: false });
         expect(mockAskAI).not.toHaveBeenCalled();
+        expect(mockScreen.mock.calls[0]![3]).toBe("Jane Doe");
+    });
+
+    it("tells the critic what the campaign is for, so a number from it is not a made-up one", async () => {
+        mockAskAI.mockResolvedValue(JSON.stringify({ status: "PASS", critique: "ok" }));
+        await reviewLegacyDraft(lead, null, draft, "team", false, undefined, "Diwali offer: Cut downtime by 30%");
+        expect(mockAskAI.mock.calls[0]![0]).toContain("Diwali offer: Cut downtime by 30%");
     });
 
     it("runs the critic when the draft is not judged clean", async () => {

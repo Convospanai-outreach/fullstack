@@ -203,7 +203,7 @@ export default function CampaignDetailPage({
     // any failure as a toast instead of a swallowed console.warn.
     const handleStart = async () => {
         const confirmed = await confirmAction(
-            "Start outreach for this campaign? If it has a saved sequence, its assigned leads are enrolled and sending begins on schedule; otherwise AI writes one email per lead (1 credit each), which waits in Approvals unless your team turned message approval off. This starts real outbound - there is no undo.",
+            "Start outreach for this campaign? If it has a saved sequence, its assigned leads are enrolled and sending begins on schedule; otherwise AI writes one email per lead (up to 4 credits each, or 7 if your team has every AI message checked), which waits in Approvals unless your team turned message approval off. This starts real outbound - there is no undo.",
             "Start outreach"
         );
         if (!confirmed) return;
@@ -232,6 +232,8 @@ export default function CampaignDetailPage({
                 } else {
                     toast.info("Campaign started - all assigned leads were already enrolled");
                 }
+            } else if (data.leads === 0) {
+                toast.info("Campaign started - every assigned lead already has an email from it");
             } else {
                 toast.success(
                     `Campaign started - AI is writing to ${data.leads} lead${data.leads === 1 ? "" : "s"}. Emails that need your yes show up in Approvals.`

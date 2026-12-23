@@ -36,12 +36,12 @@ describe("legacyProvenance", () => {
         expect(legacyProvenance(false)).toEqual({
             v: 1,
             node: "legacy",
-            prompts: { draft: "email.legacyDraft@v3", system: "none", critique: "none" },
+            prompts: { draft: "email.legacyDraft@v4", system: "none", critique: "none" },
             flags: { retrieval: false, brief: false, rubricCritic: false },
             context: { playbook: 0, examples: 0, brief: false },
             critique: "unreviewed",
         });
-        expect(legacyProvenance(true).prompts.draft).toBe("email.legacyBatch@v3");
+        expect(legacyProvenance(true).prompts.draft).toBe("email.legacyBatch@v4");
     });
 
     it("reads back like any other provenance", () => {
@@ -52,7 +52,7 @@ describe("legacyProvenance", () => {
 describe("legacyProvenance with a critic", () => {
     it("names the critic prompt and the outcome", () => {
         const p = legacyProvenance(false, { critique: "passed", rubricCritic: true });
-        expect(p).toMatchObject({ critique: "passed", prompts: { draft: "email.legacyDraft@v3", critique: "email.critique.rubric@v4" }, flags: { rubricCritic: true } });
+        expect(p).toMatchObject({ critique: "passed", prompts: { draft: "email.legacyDraft@v4", critique: "email.critique.rubric@v4" }, flags: { rubricCritic: true } });
     });
 });
 

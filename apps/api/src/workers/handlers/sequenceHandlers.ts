@@ -110,7 +110,7 @@ export async function handleSequenceAction(payload: JobPayload) {
             // Generate smart message based on lead context
             const connectLead = leadId ? await prisma.lead.findUnique({
                 where: { id: leadId },
-                select: { enrichedData: true, jobTitle: true, company: true, location: true, teamId: true, status: true, campaign: { select: { teamId: true, ownerId: true } } }
+                select: { fullName: true, enrichedData: true, jobTitle: true, company: true, location: true, teamId: true, status: true, campaign: { select: { teamId: true, ownerId: true } } }
             }) : null;
             // The step may have waited in the queue since the person opted out.
             if (connectLead && isBlockedOnChannel(connectLead.status, "SOCIAL")) return { ok: false, skipped: "do_not_contact" };
@@ -144,7 +144,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                 message = fitLinkedinText(message, "connect");
                 const connectChecksOn = await messageChecksOn(connectTeamId || "");
                 if (connectChecksOn || linkedinCriticEnabled()) {
-                    const review = await reviewLinkedinDraft("connect", connectContext, message, connectTeamId || "", connectChecksOn);
+                    const review = await reviewLinkedinDraft("connect", connectContext, message, connectTeamId || "", connectChecksOn, connectLead?.fullName);
                     message = review.text;
                     connectProvenance = linkedinProvenance("connect", review);
                 }
@@ -152,7 +152,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                 const gate = await gateAiMessage({
                     teamId: connectTeamId, leadId, channel: "CONNECT", jobType: "SEQUENCE_ACTION", jobPayload: payload,
                     body: message, requesterHint: connectLead?.campaign?.ownerId, copyProvenance: connectProvenance,
-                    check: { prospect: leadFacts(connectLead ?? {}), given: connectContext },
+                    check: { name: connectLead?.fullName, prospect: leadFacts(connectLead ?? {}), given: connectContext },
                 });
                 if (!gate.send) return { ok: false, held: gate.held };
                 linkedinSent = { content: message, provenance: gate.copyProvenance ?? connectProvenance };
@@ -171,7 +171,7 @@ export async function handleSequenceAction(payload: JobPayload) {
             // Follow up message - Personalized via lead context
             const followUpLead = leadId ? await prisma.lead.findUnique({
                 where: { id: leadId },
-                select: { enrichedData: true, jobTitle: true, company: true, location: true, teamId: true, status: true, campaign: { select: { teamId: true, ownerId: true } } }
+                select: { fullName: true, enrichedData: true, jobTitle: true, company: true, location: true, teamId: true, status: true, campaign: { select: { teamId: true, ownerId: true } } }
             }) : null;
             if (followUpLead && isBlockedOnChannel(followUpLead.status, "SOCIAL")) return { ok: false, skipped: "do_not_contact" };
             const followUpLeadTeamId = followUpLead?.teamId ?? followUpLead?.campaign?.teamId;
@@ -207,7 +207,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                 const followUpGiven = [followUpHistory, followUpContext].filter(Boolean).join("\n");
                 const followUpChecksOn = await messageChecksOn(followUpTeamId || "");
                 if (followUpChecksOn || linkedinCriticEnabled()) {
-                    const review = await reviewLinkedinDraft("followUp", followUpGiven, followUpMessage, followUpTeamId || "", followUpChecksOn);
+                    const review = await reviewLinkedinDraft("followUp", followUpGiven, followUpMessage, followUpTeamId || "", followUpChecksOn, followUpLead?.fullName);
                     followUpMessage = review.text;
                     followUpProvenance = linkedinProvenance("followUp", review);
                 }
@@ -215,7 +215,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                 const gate = await gateAiMessage({
                     teamId: followUpTeamId, leadId, channel: "MESSAGE", jobType: "SEQUENCE_ACTION", jobPayload: payload,
                     body: followUpMessage, requesterHint: followUpLead?.campaign?.ownerId, copyProvenance: followUpProvenance,
-                    check: { prospect: { ...leadFacts(followUpLead ?? {}), conversation: followUpHistory }, given: followUpGiven },
+                    check: { name: followUpLead?.fullName, prospect: { ...leadFacts(followUpLead ?? {}), conversation: followUpHistory }, given: followUpGiven },
                 });
                 if (!gate.send) return { ok: false, held: gate.held };
                 linkedinSent = { content: followUpMessage, provenance: gate.copyProvenance ?? followUpProvenance };
@@ -298,7 +298,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                         teamId: emailApprovalTeamId, leadId, channel: "EMAIL", jobType: "SEQUENCE_ACTION", jobPayload: payload,
                         subject: savedDraft.subject, body: savedDraft.body, requesterHint: campaign.ownerId,
                         ...(savedDraft.copyProvenance ? { copyProvenance: savedDraft.copyProvenance } : {}),
-                        check: { prospect: { ...leadFacts(lead), ...facts } },
+                        check: { name: lead.fullName, prospect: { ...leadFacts(lead), ...facts } },
                     });
                     if (!gate.send) return { ok: false, held: gate.held };
                     emailSubject = savedDraft.subject;
@@ -358,7 +358,7 @@ export async function handleSequenceAction(payload: JobPayload) {
                         protectedTexts: [buildNodeASystemPrompt(nodeAInput)],
                         ...(draft.ungrounded?.length ? { holdForReview: "AI-written email states a number, link or address that is not in the lead or campaign data. Check it before sending." } : {}),
                         ...(draft.provenance ? { copyProvenance: draft.provenance } : {}),
-                        check: { prospect: { ...leadFacts(lead), ...facts }, given: written },
+                        check: { name: lead.fullName, prospect: { ...leadFacts(lead), ...facts }, given: written },
                     });
                     if (!gate.send) return { ok: false, held: gate.held };
 

@@ -1261,7 +1261,8 @@ export class AIService {
     }
 
     // knowledge: the buyer signals to write from, when the caller has already read them.
-    async generateEmailDraft(lead: any, icp: any, teamId?: string, knowledge?: string): Promise<{ subject: string; body: string }> {
+    // goal: what the campaign is for (campaignGoal).
+    async generateEmailDraft(lead: any, icp: any, teamId?: string, knowledge?: string, goal = ""): Promise<{ subject: string; body: string }> {
         // Dynamic import (not a static one) deliberately: vectorStore.ts imports this same
         // aiService module, so a static import of KnowledgeOrchestrator here would create an
         // aiService -> knowledgeOrchestrator -> vectorStore -> aiService cycle. Deferring to
@@ -1284,7 +1285,7 @@ export class AIService {
             // Best-effort - a draft without personality guidance is still better than no draft.
         }
 
-        const prompt = buildLegacyDraftPrompt({ lead, icp, knowledgeContext, personalityGuidance });
+        const prompt = buildLegacyDraftPrompt({ lead, icp, goal, knowledgeContext, personalityGuidance });
         const safePrompt = enforceAIPromptPolicy(prompt, { surface: "EMAIL", label: "Email generation prompt" });
         const result = await callLLM(safePrompt, {
             teamId,

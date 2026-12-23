@@ -81,9 +81,11 @@ export function nodeAFacts(input: NodeAInput): Facts {
 }
 
 /** Never throws. `on` is the team's switch: with it the critic must have read the text, and Jev is asked again when it fails. */
-export async function checkMessage({ draft, channel, prospect, given, provenance, teamId, on }: {
+export async function checkMessage({ draft, channel, name, prospect, given, provenance, teamId, on }: {
     draft: ScreenDraft;
     channel: string;
+    /** Who the message is for: kept from Jev when the team has masking on. */
+    name?: string | null | undefined;
     /** What we know about the person, for Jev. */
     prospect: Facts;
     /** Everything the writer was given: a number or link that is not in it was made up. Missing for a saved sequence email. */
@@ -95,7 +97,7 @@ export async function checkMessage({ draft, channel, prospect, given, provenance
     const before = provenance?.check;
     const reasons: CheckReason[] = [];
     // A saved draft may come back without what it was written from, so what was found then still counts.
-    if ((given !== undefined && statesUnknownNumber(given, draft)) || before?.reasons.includes("MADE_UP_NUMBER")) reasons.push("MADE_UP_NUMBER");
+    if (given !== undefined ? statesUnknownNumber(given, draft) : before?.reasons.includes("MADE_UP_NUMBER")) reasons.push("MADE_UP_NUMBER");
     if (hasPlaceholder(`${draft.subject ?? ""}\n${draft.body}`)) reasons.push("PLACEHOLDER");
     if (channel === "EMAIL") {
         const count = wordCount(draft.body);
@@ -108,7 +110,7 @@ export async function checkMessage({ draft, channel, prospect, given, provenance
     let sure = before?.sure;
     if (!sure) {
         try {
-            const judged = await judgeDraft(prospect, draft, teamId, { timeout: TIMEOUT_MS, retry: { maxRetries: on ? RETRIES : 0 } });
+            const judged = await judgeDraft(prospect, draft, teamId, { timeout: TIMEOUT_MS, retry: { maxRetries: on ? RETRIES : 0 } }, name);
             sure = { inventsFact: percent(judged.inventsFact), readsAsPitch: percent(judged.readsAsPitch), hardAsk: percent(judged.hardAsk) };
         } catch (error) {
             console.warn("[MessageCheck] Jev did not answer", error instanceof Error ? error.message : String(error));

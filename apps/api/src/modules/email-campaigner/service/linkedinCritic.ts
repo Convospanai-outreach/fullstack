@@ -77,13 +77,15 @@ export async function reviewLinkedinDraft(
     teamId: string,
     // The team's message checks are on: the critic reads every message, and is asked again when its answer cannot be used.
     mustReview = false,
+    // Who the message is for: masked when the team has masking on.
+    name?: string | null,
 ): Promise<{ text: string; critique: CopyProvenance["critique"] }> {
-    if (!mustReview && jevScreenEnabled() && text.length <= LINKEDIN_LIMITS[kind] && await screenDraft({ profile: context.slice(0, CONTEXT_CHARS) }, { body: text }, teamId)) {
+    if (!mustReview && jevScreenEnabled() && text.length <= LINKEDIN_LIMITS[kind] && await screenDraft({ profile: context.slice(0, CONTEXT_CHARS) }, { body: text }, teamId, name)) {
         return { text, critique: "screened" };
     }
     for (let tries = mustReview ? 2 : 1; tries > 0; tries--) {
         try {
-            const raw = await aiService.askAI(buildLinkedinCritiquePrompt(kind, context, text), teamId, { taskType: "CRITIQUE", surface: "HELPER", expectsJson: true, disableGuardrails: true });
+            const raw = await aiService.askAI(buildLinkedinCritiquePrompt(kind, context, text), teamId, { taskType: "CRITIQUE", surface: "HELPER", expectsJson: true, disableGuardrails: true, ...(name ? { piiNames: [name] } : {}) });
             const verdict = readVerdict(raw);
             if (verdict?.status === "PASS") return { text, critique: "passed" };
             const rewrite = verdict?.status === "FAIL" ? guardRewrite(verdict.correction, kind, context, text) : null;

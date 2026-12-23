@@ -43,7 +43,7 @@ type GateInput = HeldMessage & {
     // (e.g. it states a fact the writer was never given). Held as a pending approval.
     holdForReview?: string;
     // For text the AI wrote: what we know about the person, and everything the writer was given (see checkMessage).
-    check?: { prospect: Facts; given?: unknown };
+    check?: { name?: string | null | undefined; prospect: Facts; given?: unknown };
 };
 
 export type GateResult =

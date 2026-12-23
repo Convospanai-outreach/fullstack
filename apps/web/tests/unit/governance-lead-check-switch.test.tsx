@@ -104,6 +104,8 @@ describe("the message check report", () => {
         ]);
         expect([...container.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual(["/leads/lead-1"]);
         expect(text).not.toContain("not set up");
+        // The list scrolls, so the keyboard must reach it.
+        expect(container.querySelector('[role="region"][aria-label="Newest messages that did not pass"]')?.getAttribute("tabindex")).toBe("0");
     });
 
     it("says how many failed once the switch is on, also for a single message", async () => {

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { emailService } from "@/modules/email-campaigner";
 import { jsonObject } from "@/modules/overseer/mailboxReputationHold";
 import { aiService } from "@/lib/aiService";
+import { campaignGoal } from "@/lib/ai/legacyDraftPrompt";
 import { logger, logWorker } from "@/lib/logger";
 import { JobPayload } from "@/lib/queue";
 import { advanceLeadAfterEmailSent } from "@/lib/crm/leadStageTransitions";
@@ -95,6 +96,7 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
     const savedDraft = payload["savedDraft"] as { subject?: string; body?: string; copyProvenance?: CopyProvenance; signals?: string } | undefined;
     // Buyer signals the live writer was given: the critic and the check need them too, also for a draft that had to wait.
     let signals = savedDraft?.signals;
+    const goal = campaignGoal(campaign);
     const resolvedTeamId = campaign.teamId || teamId;
     const approvedMessageId = typeof payload["approvedMessageId"] === "string" ? payload["approvedMessageId"] : undefined;
     let emailContent: { subject: string; body: string };
@@ -124,7 +126,8 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
                 lead,
                 campaign.icp?.criteria ?? null,
                 campaign.teamId || undefined,
-                knowledge
+                knowledge,
+                goal
             ));
         }
         if (!draft) {
@@ -139,7 +142,7 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
         const checksOn = await messageChecksOn(resolvedTeamId || "");
         const read = copyProvenance?.critique === "passed" || copyProvenance?.critique === "corrected";
         if (checksOn ? !read : legacyCriticEnabled() && !batchDraft && !isSaved) {
-            const review = await reviewLegacyDraft(lead, campaign.icp?.criteria ?? null, draft, resolvedTeamId || "", checksOn, signals);
+            const review = await reviewLegacyDraft(lead, campaign.icp?.criteria ?? null, draft, resolvedTeamId || "", checksOn, signals, goal);
             emailContent = review.draft;
             copyProvenance = legacyProvenance(batchDraft, review);
         }
@@ -155,8 +158,9 @@ export async function handleEmailSend(payload: JobPayload, jobId?: string) {
             requesterHint: campaign.ownerId,
             copyProvenance,
             check: {
-                prospect: { ...leadFacts(lead), buyer_signals: signals },
-                given: { lead, icp: campaign.icp?.criteria, signals },
+                name: lead.fullName,
+                prospect: { ...leadFacts(lead), buyer_signals: signals, brief: goal },
+                given: { lead, icp: campaign.icp?.criteria, signals, goal },
             },
         });
         if (!gate.send) {

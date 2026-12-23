@@ -61,6 +61,12 @@ describe("POST /api/campaigns/[id]/run - requires at least MEMBER (OPEN-218)", (
         expect(mockEnqueue).toHaveBeenCalledExactlyOnceWith("campaign_execution", { campaignId: "campaign-1", teamId: "team-1", userId: "user-1" }, { teamId: "team-1", priority: 1 });
     });
 
+    it("says it started when the job is queued, also when the status is not saved: the worker saves it again", async () => {
+        mockPrisma.campaign.update.mockRejectedValueOnce(new Error("db down"));
+        expect((await POST(new Request("http://localhost") as any, paramsFor("campaign-1"))).status).toBe(200);
+        expect(mockEnqueue).toHaveBeenCalledOnce();
+    });
+
     it("files an approval request instead of activating when the team policy requires one", async () => {
         mockCheckCampaignStartApproval.mockResolvedValue({
             allowed: false,

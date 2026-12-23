@@ -514,6 +514,7 @@ export async function composeNodeA(
         { title: input.prospect_title, company: input.prospect_company, signal_type: input.signal_type, signal: input.extracted_signal, pain: input.pain_context, hypothesis: input.hypothesis },
         draft,
         teamId,
+        input.prospect_name,
     )) {
         return { ...withGrounding(input, normalizeNodeAOutput(draft)), provenance: provenance("screened") };
     }
@@ -620,9 +621,9 @@ export function legacyCriticEnabled(): boolean {
 // What the critic and the rewrite guard may know about the prospect: the fields the draft was written
 // from, not the whole Lead row. enrichedData is clipped so one large row cannot bloat the critic call.
 const LEGACY_FACTS_CHARS = 3000;
-function legacyCriticInput(lead: any, icp: unknown, signals?: string) {
+function legacyCriticInput(lead: any, icp: unknown, signals?: string, goal?: string) {
     const facts = lead?.enrichedData ? TOON.serializeTabular(lead.enrichedData).slice(0, LEGACY_FACTS_CHARS) : undefined;
-    return { prospect_name: lead?.fullName, prospect_title: lead?.jobTitle, prospect_company: lead?.company, facts, icp, ...(signals ? { knowledge_context: signals } : {}) };
+    return { prospect_name: lead?.fullName, prospect_title: lead?.jobTitle, prospect_company: lead?.company, facts, icp, ...(signals ? { knowledge_context: signals } : {}), ...(goal ? { campaign_brief: goal } : {}) };
 }
 
 // One critique call on a draft from the older path. Never throws: a critic that fails or answers
@@ -636,13 +637,16 @@ export async function reviewLegacyDraft(
     mustReview = false,
     // The buyer signals the draft was written from, when it was.
     signals?: string,
+    // What the campaign is for (campaignGoal).
+    goal?: string,
 ): Promise<{ draft: { subject: string; body: string }; critique: CopyProvenance["critique"]; rubricCritic: boolean }> {
     const rubric = loadCriticRubric();
-    const input = legacyCriticInput(lead, icp, signals);
+    const input = legacyCriticInput(lead, icp, signals, goal);
     if (!mustReview && jevScreenEnabled() && await screenDraft(
         { title: input.prospect_title, company: input.prospect_company, facts: input.facts },
         draft,
         teamId,
+        input.prospect_name,
     )) {
         return { draft, critique: "screened", rubricCritic: false };
     }

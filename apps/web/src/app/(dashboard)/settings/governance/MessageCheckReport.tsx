@@ -64,7 +64,7 @@ export function MessageCheckReport() {
             ) : null}
 
             {data.samples.length ? (
-                <div className="max-h-96 overflow-auto">
+                <div role="region" aria-label="Newest messages that did not pass" tabIndex={0} className="max-h-96 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">
                     <table className="min-w-full divide-y divide-border">
                         <thead><tr>{["Lead", "Message", "Why"].map((title) => <th key={title} scope="col" className={TH}>{title}</th>)}</tr></thead>
                         <tbody className="divide-y divide-border">

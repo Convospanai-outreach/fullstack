@@ -178,6 +178,7 @@ describe("email-worker", () => {
             expect.anything(),
             { personaHook: "loves automation" },
             "team-a",
+            "",
             ""
         );
     });
@@ -303,14 +304,14 @@ describe("email-worker", () => {
 
         it("records which prompt wrote a live draft, on the held message and on the sent email", async () => {
             await handleEmailSend(job, "job-3");
-            const expected = expect.objectContaining({ node: "legacy", prompts: expect.objectContaining({ draft: "email.legacyDraft@v3" }) });
+            const expected = expect.objectContaining({ node: "legacy", prompts: expect.objectContaining({ draft: "email.legacyDraft@v4" }) });
             expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ copyProvenance: expected }));
             expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", expect.anything(), expect.anything(), expect.objectContaining({ copyProvenance: expected }));
         });
 
         it("names the batch prompt for a precomputed draft", async () => {
             await handleEmailSend({ ...job, precomputedDraft: { subject: "S", body: "B" } }, "job-4");
-            expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "S", "B", expect.objectContaining({ copyProvenance: expect.objectContaining({ prompts: expect.objectContaining({ draft: "email.legacyBatch@v3" }) }) }));
+            expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "S", "B", expect.objectContaining({ copyProvenance: expect.objectContaining({ prompts: expect.objectContaining({ draft: "email.legacyBatch@v4" }) }) }));
         });
 
         it("carries the provenance of an approved message through to the send", async () => {
@@ -327,7 +328,7 @@ describe("email-worker", () => {
                 (legacyCriticEnabled as any).mockReturnValue(true);
                 (reviewLegacyDraft as any).mockResolvedValue(reviewed);
                 await handleEmailSend(job, "job-6");
-                expect(reviewLegacyDraft).toHaveBeenCalledWith(expect.objectContaining({ id: "lead-1" }), null, expect.any(Object), "team-a", false, "");
+                expect(reviewLegacyDraft).toHaveBeenCalledWith(expect.objectContaining({ id: "lead-1" }), null, expect.any(Object), "team-a", false, "", "");
                 const provenance = expect.objectContaining({ critique: "corrected", prompts: expect.objectContaining({ critique: "email.critique@v4" }) });
                 expect(gateAiMessage).toHaveBeenCalledWith(expect.objectContaining({ subject: "Fixed subject", body: "Fixed body", copyProvenance: provenance }));
                 expect(emailService.sendEmail).toHaveBeenCalledWith("a@b.com", "Fixed subject", "Fixed body", expect.objectContaining({ copyProvenance: provenance }));
@@ -363,6 +364,23 @@ describe("email-worker", () => {
                 expect((aiService.generateEmailDraft as any).mock.calls[0][3]).toBe("- Acme (2026-12-01): 3 new plants");
                 expect(gated().check.prospect).toMatchObject({ title: "COO", company: "Acme", buyer_signals: "- Acme (2026-12-01): 3 new plants" });
                 expect(JSON.stringify(gated().check.given)).toMatch(/COO.*3 new plants/);
+            });
+
+            it("tells the writer, the critic and the gate what the campaign is for", async () => {
+                (messageChecksOn as any).mockResolvedValue(true);
+                (prisma.campaign.findUnique as any).mockResolvedValue({ id: "campaign-1", teamId: "team-a", name: "Diwali offer", description: "Cut downtime by 30%" });
+                await handleEmailSend(job, "job-1");
+                const goal = "Diwali offer: Cut downtime by 30%";
+                expect((aiService.generateEmailDraft as any).mock.calls[0][4]).toBe(goal);
+                expect((reviewLegacyDraft as any).mock.calls[0][6]).toBe(goal);
+                expect(gated().check.prospect).toMatchObject({ brief: goal });
+                expect(JSON.stringify(gated().check.given)).toContain(goal);
+            });
+
+            it("gives the gate the lead's name, so it can be masked for a team that wants that", async () => {
+                (prisma.lead.findUnique as any).mockResolvedValue({ id: "lead-1", teamId: "team-a", email: "a@b.com", fullName: "Asha Rao" });
+                await handleEmailSend(job, "job-1");
+                expect(gated().check.name).toBe("Asha Rao");
             });
 
             it("does not count buyer signals as given for a bulk draft, whose writer never saw them", async () => {

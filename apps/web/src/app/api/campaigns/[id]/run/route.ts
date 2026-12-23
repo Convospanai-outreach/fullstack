@@ -42,10 +42,11 @@ export async function POST(
         }
 
         await JobQueue.enqueue("campaign_execution", { campaignId, teamId, userId }, { teamId, priority: 1 });
+        // Queued means started. The worker marks the campaign active too, so a status not saved here is no failed start.
         await prisma.campaign.update({
             where: { id: campaignId },
             data: { status: "active" },
-        });
+        }).catch((error) => console.error("Campaign status not saved after its start was queued:", campaignId, error));
 
         return NextResponse.json({
             success: true,

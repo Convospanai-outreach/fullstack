@@ -16,6 +16,7 @@ const {
     mockPrisma: {
         campaign: { findFirst: vi.fn(), update: vi.fn() },
         lead: { count: vi.fn() },
+        organizationPolicy: { findUnique: vi.fn() },
     },
     mockEnrollCampaignLeads: vi.fn(),
     mockEnqueue: vi.fn(),
@@ -56,6 +57,7 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1", teamId: "team-1" });
         mockPrisma.campaign.update.mockResolvedValue({});
         mockPrisma.lead.count.mockResolvedValue(3);
+        mockPrisma.organizationPolicy.findUnique.mockResolvedValue(null);
         mockCheckCampaignStartApproval.mockResolvedValue({ allowed: true });
         mockSummarizeGate.mockResolvedValue({ gateOn: false });
         mockCheckCredits.mockResolvedValue(true);
@@ -149,15 +151,37 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         expect(mockPrisma.campaign.update).toHaveBeenCalledWith({ where: { id: "campaign-1" }, data: { status: "active" } });
     });
 
-    it("without a sequence, starts nothing when the team cannot pay the 1 credit per lead", async () => {
+    it("says it started when the job is queued, also when the status is not saved: the worker saves it again", async () => {
         mockEnrollCampaignLeads.mockResolvedValue({ ok: false, code: "NO_SEQUENCE", error: "no sequence" });
+        mockPrisma.campaign.update.mockRejectedValueOnce(new Error("db down"));
+        const res = await call();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ success: true, mode: "launch" });
+        expect(mockEnqueue).toHaveBeenCalledOnce();
+    });
+
+    // Looking the lead up is 1 credit, writing its email up to 3, and the AI editor up to 3 more when the team has it on.
+    it.each([[false, 12, "up to 4 per lead"], [true, 21, "up to 7 per lead"]])("without a sequence, starts nothing when the team cannot pay for the whole work (message checks on: %s)", async (checksMessages, credits, perLead) => {
+        mockEnrollCampaignLeads.mockResolvedValue({ ok: false, code: "NO_SEQUENCE", error: "no sequence" });
+        mockPrisma.organizationPolicy.findUnique.mockResolvedValue({ checksMessages });
         mockCheckCredits.mockResolvedValue(false);
         const res = await call();
         expect(res.status).toBe(402);
-        expect(await res.json()).toMatchObject({ code: "NOT_ENOUGH_CREDITS", error: expect.stringContaining("3 credits") });
-        expect(mockCheckCredits).toHaveBeenCalledWith("team-1", 3);
+        const body = await res.json();
+        expect(body.code).toBe("NOT_ENOUGH_CREDITS");
+        expect(body.error).toContain(`${credits} credits`);
+        expect(body.error).toContain(perLead);
+        expect(mockCheckCredits).toHaveBeenCalledWith("team-1", credits);
         expect(mockEnqueue).not.toHaveBeenCalled();
-        expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
+    });
+
+    it("without a sequence, asks no credits for leads that already have an email of this campaign", async () => {
+        mockEnrollCampaignLeads.mockResolvedValue({ ok: false, code: "NO_SEQUENCE", error: "no sequence" });
+        mockPrisma.lead.count.mockImplementation(async ({ where }: any) => (where.emails ? 1 : 3));
+        const res = await call();
+        expect(mockPrisma.lead.count).toHaveBeenCalledWith({ where: { campaignId: "campaign-1", teamId: "team-1", emails: { none: { campaignId: "campaign-1" } } } });
+        expect(mockCheckCredits).toHaveBeenCalledWith("team-1", 4);
+        expect(await res.json()).toMatchObject({ mode: "launch", leads: 1 });
     });
 
     it("leaves the campaign a draft when the job cannot be queued", async () => {

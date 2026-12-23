@@ -36,6 +36,7 @@ describe("POST /api/orchestrator/run (web)", () => {
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1", teamId: "team-a" });
         mockCheckCampaignStartApproval.mockResolvedValue({ allowed: true });
         mockEnqueue.mockResolvedValue({ id: "job-1" });
+        mockPrisma.campaign.update.mockResolvedValue({});
         mockHasSendingChannel.mockResolvedValue(true);
     });
 
@@ -80,6 +81,12 @@ describe("POST /api/orchestrator/run (web)", () => {
         mockEnqueue.mockRejectedValueOnce(new Error("queue down"));
         expect((await run()).status).toBe(500);
         expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
+    });
+
+    it("says it started when the job is queued, also when the status is not saved: the worker saves it again", async () => {
+        mockPrisma.campaign.update.mockRejectedValueOnce(new Error("db down"));
+        expect((await run()).status).toBe(200);
+        expect(mockEnqueue).toHaveBeenCalledOnce();
     });
 
     it("starts nothing without a connected mailbox", async () => {

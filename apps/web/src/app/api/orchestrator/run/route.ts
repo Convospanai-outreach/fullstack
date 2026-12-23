@@ -51,10 +51,11 @@ export async function POST(request: Request) {
         // 2. The API worker writes, checks and sends the emails, now or on the chosen day
         await JobQueue.enqueue("campaign_execution", { campaignId, teamId, userId }, { teamId, priority: 1, ...(processAt ? { processAt } : {}) });
         const status = processAt ? "scheduled" : "active";
+        // Queued means started. The worker marks the campaign active too, so a status not saved here is no failed start.
         await prisma.campaign.update({
             where: { id: campaignId },
             data: { status, ...(processAt ? { scheduledStart: processAt } : {}) },
-        });
+        }).catch((error) => console.error("Campaign status not saved after its start was queued:", campaignId, error));
 
         return NextResponse.json({
             success: true,
