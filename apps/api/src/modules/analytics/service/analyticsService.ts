@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 // leadStageTransitions.ts). Older rows may carry either spelling, so both fields count.
 export const WON_WHERE = { OR: [{ status: { in: ["WON", "CLOSED_WON"] } }, { pipelineState: "CLOSED_WON" }] };
 type StageFields = { status?: string | null; pipelineState?: string | null };
-const isWon = (l: StageFields) => l.status === "WON" || l.status === "CLOSED_WON" || l.pipelineState === "CLOSED_WON";
+export const isWon = (l: StageFields) => l.status === "WON" || l.status === "CLOSED_WON" || l.pipelineState === "CLOSED_WON";
 const isLost = (l: StageFields) => l.status === "LOST" || l.status === "CLOSED_LOST" || l.pipelineState === "CLOSED_LOST";
 
 class AnalyticsService {

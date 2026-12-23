@@ -5,6 +5,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { APIError, handleAPIError } from "@/lib/apiResponse";
 import { journeyLeadPatch, resolveOverallState } from "@/lib/crm/journeyState";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
+import { isWon } from "@/modules/analytics/service/analyticsService";
 
 const CHANNELS = ["EMAIL", "LINKEDIN", "WHATSAPP", "CALL"] as const;
 const CHANNEL_STATUSES = ["NOT_STARTED", "CAPTURED", "DRAFTED", "CONTACTED", "REPLIED", "FOLLOW_UP", "CLOSED"] as const;
@@ -88,7 +89,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
         const leadPatch = journeyLeadPatch(lead, next, now);
         // Also when the deal was already won, so a missing or wrong value can be put right.
-        if (payload.dealValue !== undefined && payload.status === "CLOSED" && payload.outcome === "WON" && next.pipelineState === "CLOSED_WON") {
+        if (payload.dealValue !== undefined && payload.status === "CLOSED" && payload.outcome === "WON" && isWon(next)) {
             leadPatch.value = payload.dealValue;
         }
         if (Object.keys(leadPatch).length) {

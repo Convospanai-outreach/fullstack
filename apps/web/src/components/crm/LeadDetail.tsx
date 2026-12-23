@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { LeadWorkflowRail } from "@/components/crm/LeadWorkflowRail";
 import {
@@ -164,6 +164,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
         dealValue: "",
         notes: "",
     });
+    const dealValueRef = useRef<HTMLInputElement>(null);
+    const [dealValueInvalid, setDealValueInvalid] = useState(false);
     const [journeySaving, setJourneySaving] = useState(false);
     const [suggestionsOpen, setSuggestionsOpen] = useState(false);
     const [suggestionsLoading, setSuggestionsLoading] = useState(false);
@@ -206,6 +208,12 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
     const markingWon = journeyUpdate.status === "CLOSED" && journeyUpdate.outcome === "WON";
 
     const handleJourneyUpdate = async () => {
+        // Ask the input, not our state: the browser reports text it can't read as an empty value.
+        if (markingWon && dealValueRef.current && !dealValueRef.current.validity.valid) {
+            setDealValueInvalid(true);
+            dealValueRef.current.focus();
+            return;
+        }
         setJourneySaving(true);
         try {
             const res = await fetch(`${API_BASE}/leads/${lead.id}/journey`, {
@@ -625,7 +633,10 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Outcome</label>
                                 <select
                                     value={journeyUpdate.outcome}
-                                    onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, outcome: event.target.value }))}
+                                    onChange={(event) => {
+                                        setDealValueInvalid(false);
+                                        setJourneyUpdate((prev) => ({ ...prev, outcome: event.target.value }));
+                                    }}
                                     className="h-10 w-full rounded-lg border border-foreground/10 bg-background px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
                                 >
                                     <option value="">No outcome yet</option>
@@ -638,18 +649,26 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
                         {markingWon && (
                             <div>
-                                <label htmlFor="journey-deal-value" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Deal value (USD)</label>
+                                <label htmlFor="journey-deal-value" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Deal value (USD)</label>
                                 <input
                                     id="journey-deal-value"
+                                    ref={dealValueRef}
+                                    aria-describedby="journey-deal-value-hint"
+                                    aria-invalid={dealValueInvalid}
                                     type="number"
                                     min="0"
                                     step="any"
                                     value={journeyUpdate.dealValue}
-                                    onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, dealValue: event.target.value }))}
+                                    onChange={(event) => {
+                                        setDealValueInvalid(false);
+                                        setJourneyUpdate((prev) => ({ ...prev, dealValue: event.target.value }));
+                                    }}
                                     placeholder={lead.value ? `Currently ${lead.value}` : "e.g. 12000"}
-                                    className="h-10 w-full rounded-lg border border-foreground/10 bg-background px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
+                                    className="h-10 w-full rounded-lg border border-foreground/10 bg-background px-3 text-sm text-foreground transition focus:border-primary/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive"
                                 />
-                                <p className="mt-1.5 text-xs text-foreground/45">Optional. Counts towards revenue in your reports.</p>
+                                <p id="journey-deal-value-hint" role={dealValueInvalid ? "alert" : undefined} className={`mt-1.5 text-xs ${dealValueInvalid ? "text-destructive" : "text-muted-foreground"}`}>
+                                    {dealValueInvalid ? "Enter a number that is 0 or more, or leave it blank." : "Optional. Counts towards revenue in your reports."}
+                                </p>
                             </div>
                         )}
 

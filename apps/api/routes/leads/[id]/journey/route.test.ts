@@ -220,6 +220,11 @@ describe("lead journey route", () => {
             expect(saved()).toEqual({ value: 900 });
         });
 
+        it("can be filled in on an older win whose stage never moved to won", async () => {
+            await save({ status: "CLOSED", outcome: "WON", dealValue: 900 }, { status: "WON", pipelineState: "HOT", hotAt: new Date() });
+            expect(saved()).toEqual({ value: 900 });
+        });
+
         it("keeps the saved value when left out", async () => {
             await save({ status: "CLOSED", outcome: "WON" });
             expect(saved()).not.toHaveProperty("value");
