@@ -93,6 +93,7 @@ export async function submitBatch(campaignId: string, teamId: string): Promise<{
 export async function pollBatch(batchId: string): Promise<{ ready: boolean }> {
     const batch = await prisma.aiDraftBatch.findUnique({ where: { id: batchId } });
     if (!batch) throw new Error(`AiDraftBatch ${batchId} not found`);
+    if (batch.status === "completed") return { ready: true };
 
     if (!(await aiService.isMessageBatchDone(batch.providerBatchId, batch.teamId))) {
         await prisma.aiDraftBatch.update({

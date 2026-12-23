@@ -191,6 +191,15 @@ describe("batchDraftService.pollBatch", () => {
         expect(mockRead).not.toHaveBeenCalled();
     });
 
+    it("does not read a completed batch again, which would log its usage twice", async () => {
+        mockPrisma.aiDraftBatch.findUnique.mockResolvedValue({ id: "db-batch-1", teamId: "team-1", providerBatchId: "msgbatch_123", status: "completed" });
+        mockIsDone.mockResolvedValue(true);
+        mockRead.mockResolvedValue([]);
+
+        await expect(pollBatch("db-batch-1")).resolves.toEqual({ ready: true });
+        expect(mockRead).not.toHaveBeenCalled();
+    });
+
     it("writes each succeeded item's parsed draft and marks the batch completed", async () => {
         mockIsDone.mockResolvedValue(true);
         mockRead.mockResolvedValue([
