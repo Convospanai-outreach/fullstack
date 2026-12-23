@@ -157,4 +157,24 @@ describe.skipIf(!disposable)("a batch campaign with a real database", () => {
         expect(submitMessageBatch).toHaveBeenCalledOnce();
         expect(await jobs(POLL, "queued")).toHaveLength(1);
     });
+
+    it.each([["before its first answer", 0], ["after it answered that the batch runs", 1]])("reads a paid batch on the next Start when its reader failed for good %s", async (_when, polls) => {
+        const { teamId, lead, start, lookUpEnds, run, jobs } = await newTeam();
+        const id = await lead("a@example.com");
+        await start();
+        await lookUpEnds(id, "succeeded");
+        await run(SUBMIT);
+        isMessageBatchDone.mockResolvedValue(false);
+        for (let i = 0; i < polls; i++) await run(POLL);
+        await prisma.job.updateMany({ where: { teamId, type: POLL, status: "queued" }, data: { status: "dead_lettered" } });
+
+        await start();
+        await run(SUBMIT);
+        expect(await jobs(POLL, "queued")).toHaveLength(1);
+        // One reader is enough.
+        await start();
+        await run(SUBMIT);
+        expect(await jobs(POLL, "queued")).toHaveLength(1);
+        expect(submitMessageBatch).toHaveBeenCalledOnce();
+    });
 });

@@ -11,13 +11,13 @@ const MAX_POLL_ATTEMPTS = 28;
 /** One email per lead and campaign: a retry of the submit can find a lead Pass that got its own job the first time. */
 const sendKey = (campaignId: string, leadId: string) => `batch_email_${campaignId}_${leadId}`;
 
+const OPEN_JOB = { in: [JOB_STATUS.QUEUED, JOB_STATUS.PENDING, JOB_STATUS.RUNNING, JOB_STATUS.PROCESSING] };
+
 /** True while a look-up of the campaign can still end, or another submit of it runs. A look-up that failed for good is not waited for. */
 async function mustWait(campaignId: string, teamId: string) {
     const ofCampaign = { teamId, payload: { path: ["campaignId"], equals: campaignId } };
     const [lookUps, submits] = await Promise.all([
-        prisma.job.count({
-            where: { ...ofCampaign, type: "lead_enrichment", status: { in: [JOB_STATUS.QUEUED, JOB_STATUS.PENDING, JOB_STATUS.RUNNING, JOB_STATUS.PROCESSING] } },
-        }),
+        prisma.job.count({ where: { ...ofCampaign, type: "lead_enrichment", status: OPEN_JOB } }),
         prisma.job.count({ where: { ...ofCampaign, type: "EMAIL_DRAFT_BATCH_SUBMIT", status: JOB_STATUS.RUNNING } }),
     ]);
     // This job is one of the running submits.
@@ -42,13 +42,15 @@ export async function handleEmailDraftBatchSubmit(payload: JobPayload) {
         await JobQueue.enqueue("email_sending", { leadId, campaignId, teamId }, { teamId, idempotencyKey: sendKey(campaignId, leadId) });
     }
 
-    // Every batch nobody has read yet, not only the new one: a try that broke after it paid for a batch left one here.
-    const unread = await prisma.aiDraftBatch.findMany({ where: { campaignId, status: "submitted" }, select: { id: true } });
+    // Every paid batch without a reader, not only the new one: a submit or a poll that failed for good leaves one behind.
+    const unread = await prisma.aiDraftBatch.findMany({ where: { campaignId, status: { not: "completed" } }, select: { id: true } });
     for (const batch of unread) {
+        const readers = await prisma.job.count({ where: { teamId, type: "EMAIL_DRAFT_BATCH_POLL", status: OPEN_JOB, payload: { path: ["batchId"], equals: batch.id } } });
+        if (readers > 0) continue;
         await JobQueue.enqueue(
             "EMAIL_DRAFT_BATCH_POLL",
             { campaignId, teamId, batchId: batch.id },
-            { processAt: new Date(Date.now() + POLL_BACKOFF_MS[0]), teamId, idempotencyKey: `batch_poll_${batch.id}` }
+            { processAt: new Date(Date.now() + POLL_BACKOFF_MS[0]), teamId }
         );
     }
 
