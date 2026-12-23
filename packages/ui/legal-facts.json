@@ -20,7 +20,7 @@
     },
     {
       "category": "Email events",
-      "period": "90 days. The record that keeps an unsubscribe link working is kept longer"
+      "period": "90 days. Records tied to a reply in your inbox, and the one that keeps an unsubscribe link working, are kept longer"
     },
     {
       "category": "Landing page events",
@@ -32,7 +32,7 @@
     },
     {
       "category": "Notifications",
-      "period": "60 days, once read. Unread notifications are not removed automatically"
+      "period": "Read notifications are removed once they are more than 60 days old. Unread notifications are not removed automatically"
     },
     {
       "category": "AI usage records",

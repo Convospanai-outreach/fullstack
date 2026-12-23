@@ -15,7 +15,7 @@ Each default below is a code default that an env var overrides, not a published 
 | Background jobs and delivery queue records | OutboxEvent | Relayed | 60 days | 60 days |
 | Notifications | Notification | Read | 60 days | 60 days |
 | AI usage records | LLMUsageLog | All | 60 days | 60 days |
-| Email events | EmailEvent | All but unsubscribe tokens | 90 days | 90 days |
+| Email events | EmailEvent | All but unsubscribe tokens and events with an inbox message | 90 days | 90 days |
 | Landing page events | LandingEvent | All | 60 days | 60 days |
 | Server error records | ServerError | All | 60 days | 60 days |
 | Partner referral clicks | ReferralClick | Not linked to a referral | 60 days | 60 days |

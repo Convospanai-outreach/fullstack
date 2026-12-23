@@ -78,7 +78,8 @@ export const RETENTION_TARGETS: RetentionTarget[] = [
         // Not below 90: the win-back and silent-contact drip rules look back 90 days.
         defaultDays: 90,
         // Unsubscribe tokens hold the address of a deleted lead, so its unsubscribe link keeps working.
-        where: (cutoff) => ({ type: { not: "UNSUBSCRIBE_TOKEN" }, createdAt: { lt: cutoff } }),
+        // An event with an inbox message is how that reply finds its mailbox and subject.
+        where: (cutoff) => ({ type: { not: "UNSUBSCRIBE_TOKEN" }, message: { is: null }, createdAt: { lt: cutoff } }),
     },
     {
         table: "LandingEvent",

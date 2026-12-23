@@ -27,6 +27,7 @@ function matches(row: Row, where: Record<string, any>): boolean {
             if ("in" in condition) return condition.in.includes(value);
             if ("lt" in condition) return value instanceof Date && value < condition.lt;
             if ("not" in condition) return value !== condition.not;
+            if ("is" in condition) return (value ?? null) === condition.is;
             throw new Error(`Unsupported where operator on ${field}: ${JSON.stringify(condition)}`);
         }
         return value === condition;
@@ -64,9 +65,9 @@ function seedTables() {
     mockPrisma.outboxEvent = fakeTable([
         { id: "outbox-relayed-old", status: "RELAYED", createdAt: daysAgo(61) },
         { id: "outbox-relayed-recent", status: "RELAYED", createdAt: daysAgo(59) },
-        { id: "outbox-pending-old", status: "PENDING", createdAt: daysAgo(60) },
-        { id: "outbox-processing-old", status: "PROCESSING", createdAt: daysAgo(60) },
-        { id: "outbox-failed-old", status: "FAILED", createdAt: daysAgo(60) },
+        { id: "outbox-pending-old", status: "PENDING", createdAt: daysAgo(400) },
+        { id: "outbox-processing-old", status: "PROCESSING", createdAt: daysAgo(400) },
+        { id: "outbox-failed-old", status: "FAILED", createdAt: daysAgo(400) },
     ]);
     mockPrisma.notification = fakeTable([
         { id: "notif-read-old", read: true, createdAt: daysAgo(120) },
@@ -85,6 +86,8 @@ function seedTables() {
         { id: "emailEvent-recent", type: "OPEN", createdAt: daysAgo(89) },
         // Keeps the address for the unsubscribe link of a deleted lead.
         { id: "emailEvent-unsubscribe-token", type: "UNSUBSCRIBE_TOKEN", createdAt: daysAgo(400) },
+        // An inbox reply reads its mailbox and subject through this event.
+        { id: "emailEvent-with-inbox-message", type: "REPLY_RECEIVED", message: { id: "msg-1" }, createdAt: daysAgo(400) },
     ]);
     mockPrisma.referralClick = fakeTable([
         { id: "click-uncredited-old", referral: null, createdAt: daysAgo(61) },
@@ -191,10 +194,10 @@ describe("runRetentionSweep", () => {
             expect(mockPrisma.referralClick.ids()).toEqual(["click-credited-old", "click-uncredited-recent"]);
         });
 
-        it("keeps 90 days of EmailEvent rows, and unsubscribe tokens however old", async () => {
+        it("keeps 90 days of EmailEvent rows, plus unsubscribe tokens and inbox replies however old", async () => {
             await runRetentionSweep(NOW);
 
-            expect(mockPrisma.emailEvent.ids()).toEqual(["emailEvent-recent", "emailEvent-unsubscribe-token"]);
+            expect(mockPrisma.emailEvent.ids()).toEqual(["emailEvent-recent", "emailEvent-unsubscribe-token", "emailEvent-with-inbox-message"]);
         });
 
         it("never reads or deletes Activity or AuditLog", async () => {
@@ -230,7 +233,7 @@ describe("runRetentionSweep", () => {
 
             expect(mockPrisma.job.ids()).not.toContain("job-succeeded-recent");
             expect(mockPrisma.notification.ids()).toContain("notif-read-recent");
-            expect(mockPrisma.emailEvent.ids()).toEqual(["emailEvent-recent", "emailEvent-unsubscribe-token"]);
+            expect(mockPrisma.emailEvent.ids()).toEqual(["emailEvent-recent", "emailEvent-unsubscribe-token", "emailEvent-with-inbox-message"]);
             const days = Object.fromEntries(results.map((result) => [result.table, result.days]));
             expect(days).toMatchObject({ Job: 7, Notification: 60, EmailEvent: 90 });
         });
