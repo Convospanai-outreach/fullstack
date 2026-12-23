@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { APIError } from "@/lib/apiResponse";
 import { prisma } from "@/lib/db";
 import { AuditService } from "@/modules/audit/auditService";
 import { namesValue } from "../../../../../packages/db/leadCheck";
@@ -25,7 +26,9 @@ export interface LeadDecision {
 }
 
 /**
- * Puts the answer on the audience, or takes it off. One statement, so two people deciding at once both count.
+ * Puts the answer on the audience, or takes it off. One statement, so two people deciding at once both count. The
+ * first answer for a label stands until it is undone: a different one is refused, else the leads there now would keep
+ * the first and later ones get the second.
  * updatedAt stays: a new one would send every lead of the audience back to be checked.
  */
 async function remember({ teamId, icpId, label }: LeadDecision, answer: RememberedDecision | null): Promise<boolean> {
@@ -33,10 +36,18 @@ async function remember({ teamId, icpId, label }: LeadDecision, answer: Remember
         ? Prisma.sql`
             UPDATE "ICP" SET "leadDecisions" = "leadDecisions" || jsonb_build_object(${label}::text, ${JSON.stringify(answer)}::jsonb)
             WHERE "id" = ${icpId} AND "teamId" = ${teamId}
-              AND ("leadDecisions" -> ${label}::text IS NOT NULL OR (SELECT COUNT(*) FROM jsonb_object_keys("leadDecisions")) < ${REMEMBERED_MAX})`
+              AND CASE WHEN "leadDecisions" -> ${label}::text IS NOT NULL THEN "leadDecisions" -> ${label}::text ->> 'decision' = ${answer.decision}
+                       ELSE (SELECT COUNT(*) FROM jsonb_object_keys("leadDecisions")) < ${REMEMBERED_MAX} END`
         : Prisma.sql`
             UPDATE "ICP" SET "leadDecisions" = "leadDecisions" - ${label}::text
             WHERE "id" = ${icpId} AND "teamId" = ${teamId} AND "leadDecisions" -> ${label}::text IS NOT NULL`);
+    if (answer && !changed) {
+        const icp = await prisma.iCP.findFirst({ where: { id: icpId, teamId }, select: { leadDecisions: true } });
+        const given = (icp?.leadDecisions as Record<string, RememberedDecision> | undefined)?.[label];
+        if (given && given.decision !== answer.decision) {
+            throw new APIError("Someone already gave another answer for this group. Reload the page. To change it, undo it under Decided first.", 409, "ALREADY_DECIDED");
+        }
+    }
     return changed > 0;
 }
 

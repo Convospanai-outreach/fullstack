@@ -391,7 +391,30 @@ describe.skipIf(!disposable)("the lead gate with a real database", () => {
         await runLeadChecks();
         await expect(team.decide({})).resolves.toEqual({ changed: 1, remembered: false });
         expect(await goes(lead)).toBe("go");
-        await expect(team.decide({ label: labels[0]! })).resolves.toEqual({ changed: 0, remembered: true });
+        await expect(team.decide({ label: labels[0]!, decision: "REJECT" })).resolves.toEqual({ changed: 0, remembered: true });
+    }, 60_000);
+
+    it("keeps the first of two different answers for a group, for its leads and for later ones", async () => {
+        const team = await newTeam();
+        const now = await team.lead("Sr. Manager");
+        await runLeadChecks();
+
+        const answers = await Promise.allSettled([team.decide({}), team.decide({ decision: "REJECT" })]);
+        expect(answers.map((a) => a.status).sort()).toEqual(["fulfilled", "rejected"]);
+        expect(answers.find((a) => a.status === "rejected")).toMatchObject({ reason: { statusCode: 409 } });
+
+        // One who still sees the group on an old page.
+        const first = answers[0]!.status === "fulfilled" ? "PASS" as const : "REJECT" as const;
+        const other = first === "PASS" ? "REJECT" as const : "PASS" as const;
+        await expect(team.decide({ decision: other })).rejects.toMatchObject({ statusCode: 409 });
+
+        const later = await team.lead("Sr. Manager");
+        await runLeadChecks();
+        const decisions = await prisma.leadCheck.findMany({ where: { leadId: { in: [now, later] } }, select: { decision: true } });
+        expect(decisions).toEqual([{ decision: first }, { decision: first }]);
+
+        await team.decide({ decision: null });
+        await expect(team.decide({ decision: other })).resolves.toEqual({ changed: 2, remembered: true });
     }, 60_000);
 
     it("makes only the held work of a passed lead due, jobs without a team too", async () => {

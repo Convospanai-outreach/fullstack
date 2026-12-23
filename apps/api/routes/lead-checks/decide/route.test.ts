@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const { db, getCurrentContext, authorizeRole, wakeHeldWork, log } = vi.hoisted(() => ({
-    db: { $queryRaw: vi.fn(), $executeRaw: vi.fn() }, getCurrentContext: vi.fn(), authorizeRole: vi.fn(), wakeHeldWork: vi.fn(), log: vi.fn(),
+    db: { $queryRaw: vi.fn(), $executeRaw: vi.fn(), iCP: { findFirst: vi.fn() } }, getCurrentContext: vi.fn(), authorizeRole: vi.fn(), wakeHeldWork: vi.fn(), log: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
 vi.mock("@/lib/auth", () => ({ getCurrentContext }));
@@ -57,6 +57,16 @@ describe("POST /api/lead-checks/decide", () => {
         db.$queryRaw.mockResolvedValue([]);
         await expect(answer({ icpId: "icp-of-team-b", label, decision: "PASS" })).resolves.toEqual({ changed: 0, remembered: false });
         expect(log).not.toHaveBeenCalled();
+    });
+
+    it("answers 409 to a different answer for a group that has one, and lets nothing go", async () => {
+        db.$executeRaw.mockResolvedValue(0);
+        db.iCP.findFirst.mockResolvedValue({ leadDecisions: { [label]: { decision: "REJECT", byId: "u2", at: "2026-12-23T00:00:00Z" } } });
+        const res = await post({ icpId: "icp-1", label, decision: "PASS" });
+        expect(res.status).toBe(409);
+        await expect(res.json()).resolves.toMatchObject({ code: "ALREADY_DECIDED" });
+        expect(db.$queryRaw).not.toHaveBeenCalled();
+        expect(wakeHeldWork).not.toHaveBeenCalled();
     });
 
     it.each([
