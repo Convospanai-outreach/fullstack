@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLeadRules } from "../../../../../packages/db/leadCheck";
+import { checkLeadRules, namesTitle, namesValue } from "../../../../../packages/db/leadCheck";
 
 // Role 15, geography 10, industry 15, employees 10, revenue 10 (FIT_DIMENSIONS weights).
 const audience = { buyerTitles: ["Facility Head"], geographies: ["India"] };
@@ -41,6 +41,26 @@ describe("checkLeadRules", () => {
 
     it("sends a title without a function to review, named so equal titles group together", () => {
         expect(check(audience, { ...right, jobTitle: "Sr.  Manager" })).toEqual({ verdict: "REVIEW", reason: "role_unclear", label: 'Title has no function: "Sr. Manager"' });
+    });
+
+    it("does not say a title has no function when it names one we do not know", () => {
+        expect(check(audience, { ...right, jobTitle: "Campus Manager" })).toEqual({ verdict: "REVIEW", reason: "role_unknown", label: 'We do not know this title: "Campus Manager"' });
+    });
+
+    // The ICP Builder ticks these signs by itself, and most leads never had their website read.
+    it("does not count website signs: they say why a company may buy now, not whether this is the right person", () => {
+        const built = { ...audience, challengeSignals: ["no_online_booking", "blog_stale"], triggerSignals: ["running_ads"], techMaturity: { min: 5 } };
+        expect(checkLeadRules(built, right)).toMatchObject({ verdict: "PASS", known: 2, specified: 2 });
+        const signs = Object.fromEntries(["no_online_booking", "blog_stale", "running_ads"].map((key) => [key, { present: false }]));
+        const read = { ...right, domain: "acme.in", enrichedData: { websiteSignals: { domain: "acme.in", checkedAt: "2026-12-01", values: signs } } };
+        expect(checkLeadRules(built, read)).toMatchObject({ verdict: "PASS", score: 100 });
+    });
+
+    it("rejects on industry only when both industries are known to be different", () => {
+        const criteria = { ...audience, industries: ["Healthcare"], mustHaves: ["industry"] };
+        const from = (industry: string) => check(criteria, { ...right, enrichedData: { industry } });
+        expect(from("Hospitals").verdict).toBe("PASS");
+        expect(from("Glassblowing")).toEqual({ verdict: "REVIEW", reason: "industry_unclear", label: 'Cannot tell from the industry: "Glassblowing"' });
     });
 
     it("sends the right department one level lower to review with its own reason", () => {
@@ -103,5 +123,30 @@ describe("checkLeadRules", () => {
     it("clips a very long title in the label and never throws on odd criteria", () => {
         expect(check(audience, { ...right, jobTitle: `Software Engineer ${"x".repeat(500)}` }).label.length).toBeLessThan(120);
         for (const odd of [null, undefined, "text", 4, [], { buyerTitles: 5, mustHaves: "role" }]) expect(checkLeadRules(odd, right).verdict).toBe("NOT_READY");
+    });
+});
+
+describe("namesValue", () => {
+    it("is true for a label that quotes the title or place, so a decision on it can stand for later leads", () => {
+        expect(namesValue(check(audience, { ...right, jobTitle: "Sr. Manager" }).label)).toBe(true);
+        expect(namesValue('Jev: this title has no say in buying: "Intern"')).toBe(true);
+    });
+
+    it("is false for a title that is cut off, because another long title can start the same way", () => {
+        const [one, two] = ["Pune", "Delhi"].map((city) => check(audience, { ...right, jobTitle: `Software Engineer ${"x".repeat(80)} ${city}` }).label);
+        expect(one).toBe(two);
+        expect(namesValue(one!)).toBe(false);
+    });
+
+    it("is false for a label that covers all kinds of leads", () => {
+        for (const label of ["Too little known about the lead", "No job title", "Fit score 40 to 69", "Wrong company size", "Jev: may be a seller, supplier or competitor", ""]) expect(namesValue(label)).toBe(false);
+    });
+});
+
+describe("namesTitle", () => {
+    it("says whether the audience names a job title, the buyer's or the budget owner's", () => {
+        expect(namesTitle(audience)).toBe(true);
+        expect(namesTitle({ budgetOwners: ["CFO"] })).toBe(true);
+        for (const criteria of [{ industries: ["SaaS"] }, { buyerTitles: [] }, {}, null, undefined]) expect(namesTitle(criteria)).toBe(false);
     });
 });

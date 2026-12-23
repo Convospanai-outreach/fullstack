@@ -214,6 +214,23 @@ export default function GovernancePage() {
                         />
                     </div>
 
+                    <div className="flex items-center justify-between p-4 bg-success/20 rounded-xl border border-success/10">
+                        <div className="flex items-center gap-4">
+                            <div className="bg-success/10 p-2 rounded-lg text-success">
+                                <Users className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-foreground font-medium">Check leads before the first message</div>
+                                <div className="text-xs text-muted-foreground">A lead that is not Pass in the lead check gets no first message until someone says yes. Leads who wrote to you or filled in your form are never held. When you switch this off, waiting messages go out within a day. Off by default. <Link href="/leads/checks" className="text-primary underline">Read 50 checks first: at least 45 should match your own call</Link></div>
+                            </div>
+                        </div>
+                        <Toggle
+                            label="Check leads before the first message"
+                            checked={policy.requiresLeadCheck === true}
+                            onChange={(val) => handleUpdate("requiresLeadCheck", val)}
+                        />
+                    </div>
+
                     <div className="flex items-center justify-between p-4 bg-warning/20 rounded-xl border border-warning/10">
                         <div className="flex items-center gap-4">
                             <div className="bg-warning/10 p-2 rounded-lg text-warning">
@@ -371,12 +388,13 @@ export default function GovernancePage() {
     );
 }
 
-function Toggle({ checked, onChange }: { checked: boolean, onChange: (val: boolean) => void }) {
+function Toggle({ checked, onChange, label }: { checked: boolean, onChange: (val: boolean) => void, label?: string }) {
     return (
         <label className="relative inline-flex items-center cursor-pointer">
             <input
                 type="checkbox"
                 className="sr-only peer"
+                aria-label={label}
                 checked={checked}
                 onChange={(e) => onChange(e.target.checked)}
             />

@@ -11,6 +11,7 @@ const mockDb: any = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
+vi.mock("@/modules/lead-check/leadGate", () => ({ leadGate: async () => ({ go: true }) }));
 vi.mock("@/modules/email-campaigner", () => ({ emailService: { sendEmail: vi.fn() } }));
 vi.mock("../googleMailboxService", () => ({
     assertMailboxCanSend: vi.fn(),

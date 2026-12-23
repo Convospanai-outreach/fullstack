@@ -4,6 +4,7 @@ import { aiService, extractJsonBlock } from "@/lib/aiService";
 import { CrystalService } from "@/modules/crystal-knows/service/crystalService";
 import { buildLegacyBatchPrompt } from "@/lib/ai/legacyDraftPrompt";
 import { clampGeneratedText, enforceAIPromptPolicy } from "@/lib/aiInputGuardrails";
+import { heldLeads } from "@/modules/lead-check/leadGate";
 
 const GUIDANCE_CONCURRENCY = 10;
 const BATCH_TASK_TYPE = "EMAIL_DRAFT_BATCH";
@@ -14,17 +15,23 @@ function buildDraftPrompt(lead: unknown, icp: unknown, personalityGuidance: stri
     return enforceAIPromptPolicy(buildLegacyBatchPrompt({ lead, icp, personalityGuidance }), { surface: "EMAIL", label: "Email generation prompt" });
 }
 
-export async function submitBatch(campaignId: string, teamId: string): Promise<{ batchId: string; itemCount: number }> {
-    const [leads, campaign] = await Promise.all([
+/** `heldLeadIds`: leads the lead check does not let have a first message yet. No draft is paid for them; batchId is null when that is all. */
+export async function submitBatch(campaignId: string, teamId: string): Promise<{ batchId: string | null; itemCount: number; heldLeadIds: string[] }> {
+    const [enriched, campaign] = await Promise.all([
         prisma.lead.findMany({
             where: { campaignId, teamId, isEnriched: true, email: { not: null } },
         }),
         prisma.campaign.findUnique({ where: { id: campaignId }, include: { icp: true } }),
     ]);
 
-    if (leads.length === 0) {
+    if (enriched.length === 0) {
         throw new Error(`No enriched leads with an email found for campaign ${campaignId}`);
     }
+
+    const held = await heldLeads(enriched.map((lead) => lead.id));
+    const heldLeadIds = [...held.keys()];
+    const leads = enriched.filter((lead) => !held.has(lead.id));
+    if (leads.length === 0) return { batchId: null, itemCount: 0, heldLeadIds };
 
     const icp = campaign?.icp?.criteria ?? null;
 
@@ -69,7 +76,7 @@ export async function submitBatch(campaignId: string, teamId: string): Promise<{
 
     logger.info(`[BatchDraft] Submitted batch ${messageBatch.providerBatchId} for campaign ${campaignId} (${leads.length} leads)`);
 
-    return { batchId: batch.id, itemCount: leads.length };
+    return { batchId: batch.id, itemCount: leads.length, heldLeadIds };
 }
 
 export async function pollBatch(batchId: string): Promise<{ ready: boolean }> {

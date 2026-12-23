@@ -533,7 +533,7 @@ export class WorkerManager {
         }
 
         // Works out Pass, Review or Reject for leads that are new or changed (leadCheckService.ts).
-        // A test run: it only saves the verdict. Nothing is blocked or sent because of it.
+        // With the team's switch on, a first message waits for Pass (leadGate.ts); this sweep makes it due again.
         // Not awaited: Jev can take half a minute, and this loop also starts the jobs.
         if (!this.leadCheckRunning && now - this.lastLeadCheckTick >= this.leadCheckInterval) {
             this.lastLeadCheckTick = now;

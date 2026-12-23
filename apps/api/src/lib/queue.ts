@@ -316,7 +316,7 @@ export class JobQueue {
     static async defer(
         jobId: string,
         claimVersion: number,
-        options: { processAt: Date; reason: "MAILBOX_LEASE_CONTENDED" | "MAILBOX_REPUTATION_HOLD" | "TEAM_SENDING_HOLD" | "GROWTH_CAP" | "REPLY_SUBSEQUENCE_HELD" | "POSTAL_ADDRESS_NOT_SET" | "SEND_WAIT"; payload?: JobPayload }
+        options: { processAt: Date; reason: "MAILBOX_LEASE_CONTENDED" | "MAILBOX_REPUTATION_HOLD" | "TEAM_SENDING_HOLD" | "GROWTH_CAP" | "REPLY_SUBSEQUENCE_HELD" | "POSTAL_ADDRESS_NOT_SET" | "SEND_WAIT" | "LEAD_CHECK"; payload?: JobPayload }
     ) {
         const deferred = await prisma.job.updateMany({
             where: {
