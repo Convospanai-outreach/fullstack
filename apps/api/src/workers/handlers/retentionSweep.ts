@@ -75,8 +75,8 @@ export const RETENTION_TARGETS: RetentionTarget[] = [
         table: "EmailEvent",
         delegate: () => prisma.emailEvent as unknown as RetentionDelegate,
         envVar: "RETENTION_EMAIL_EVENT_DAYS",
-        // Not 60: the win-back and silent-contact drip rules look back 90 days.
-        defaultDays: 365,
+        // Not below 90: the win-back and silent-contact drip rules look back 90 days.
+        defaultDays: 90,
         // Unsubscribe tokens hold the address of a deleted lead, so its unsubscribe link keeps working.
         where: (cutoff) => ({ type: { not: "UNSUBSCRIBE_TOKEN" }, createdAt: { lt: cutoff } }),
     },

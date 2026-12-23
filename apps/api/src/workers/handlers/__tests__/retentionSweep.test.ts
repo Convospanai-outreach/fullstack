@@ -80,8 +80,9 @@ function seedTables() {
         ]);
     }
     mockPrisma.emailEvent = fakeTable([
-        { id: "emailEvent-old", type: "OPEN", createdAt: daysAgo(400) },
-        { id: "emailEvent-recent", type: "OPEN", createdAt: daysAgo(300) },
+        { id: "emailEvent-old", type: "OPEN", createdAt: daysAgo(91) },
+        // The 90-day drip rules still need this one.
+        { id: "emailEvent-recent", type: "OPEN", createdAt: daysAgo(89) },
         // Keeps the address for the unsubscribe link of a deleted lead.
         { id: "emailEvent-unsubscribe-token", type: "UNSUBSCRIBE_TOKEN", createdAt: daysAgo(400) },
     ]);
@@ -190,7 +191,7 @@ describe("runRetentionSweep", () => {
             expect(mockPrisma.referralClick.ids()).toEqual(["click-credited-old", "click-uncredited-recent"]);
         });
 
-        it("keeps a year of EmailEvent rows, and unsubscribe tokens however old", async () => {
+        it("keeps 90 days of EmailEvent rows, and unsubscribe tokens however old", async () => {
             await runRetentionSweep(NOW);
 
             expect(mockPrisma.emailEvent.ids()).toEqual(["emailEvent-recent", "emailEvent-unsubscribe-token"]);
@@ -231,7 +232,7 @@ describe("runRetentionSweep", () => {
             expect(mockPrisma.notification.ids()).toContain("notif-read-recent");
             expect(mockPrisma.emailEvent.ids()).toEqual(["emailEvent-recent", "emailEvent-unsubscribe-token"]);
             const days = Object.fromEntries(results.map((result) => [result.table, result.days]));
-            expect(days).toMatchObject({ Job: 7, Notification: 60, EmailEvent: 365 });
+            expect(days).toMatchObject({ Job: 7, Notification: 60, EmailEvent: 90 });
         });
 
         it("deletes in bounded batches and stops at the per-tick cap", async () => {
