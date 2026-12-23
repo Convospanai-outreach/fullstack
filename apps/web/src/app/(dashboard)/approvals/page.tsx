@@ -504,7 +504,7 @@ export default function ApprovalsPage() {
                 <div className="space-y-3">
                     <SectionHeader
                         title="Needs attention"
-                        subtitle="These messages were not sent. The AI could not write them or an approval ran out. Nothing went out. Retry the draft, write it yourself, or skip the step."
+                        subtitle="These messages wait for you. Most were not sent, but some may have been, so read the reason first. Then retry the draft, write it yourself, or skip the step."
                     />
                     <div className="grid gap-3">
                         {needsAttention.map((item) => (
