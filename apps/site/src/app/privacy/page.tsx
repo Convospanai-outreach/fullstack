@@ -31,7 +31,7 @@ export default function PrivacyPolicyPage() {
             Google mailbox data is used only to provide requested product functionality such as connecting a sender mailbox, sending approved emails, detecting replies to sent campaign emails, checking mailbox connection status, and displaying relevant sending and reply activity. Google user data is not used for advertising.
           </p>
           <p>
-            If a user chooses to use search terms from Google during setup, CraftMyFunnel reads their Google Search Console websites and search terms with read-only access. That access is not saved. Only the terms the user adds are saved, as keywords in their company profile and ideal customer profile, and they may be included when AI features draft content for the user.
+            If a user chooses to use search terms from Google during setup, CraftMyFunnel reads their Google Search Console websites and search terms with read-only access. That access is not saved. Only the terms the user adds are saved, as keywords in their company profile, and in an ideal customer profile if the user chooses to create one, and they may be included when AI features draft content for the user.
           </p>
 
           <h2>CraftMyFunnel Chrome extension</h2>

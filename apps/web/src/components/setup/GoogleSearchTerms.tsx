@@ -6,6 +6,8 @@ import { Loader2, Search } from "lucide-react";
 type Term = { term: string; clicks: number; impressions: number };
 type Connection = { sites: string[]; sealed: string };
 
+const buttonClass = "inline-flex items-center gap-2 rounded-lg border border-foreground/10 bg-card px-4 py-2.5 text-sm font-semibold text-foreground outline-none transition hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50";
+
 const siteName = (site: string) => site.replace(/^sc-domain:/, "");
 
 /**
@@ -80,7 +82,7 @@ export default function GoogleSearchTerms(props: {
           type="button"
           onClick={() => onLeave(authUrl)}
           disabled={busy}
-          className="inline-flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-50"
+          className={buttonClass}
         >
           <Search className="h-4 w-4" />
           {connection ? "Use another Google account" : "Use search terms from Google"}
@@ -107,8 +109,11 @@ export default function GoogleSearchTerms(props: {
         </label>
       )}
 
-      {busy && <p role="status" className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Reading from Google.</p>}
-      {message && <p role="alert" className="mt-3 text-sm text-warning">{message}</p>}
+      {/* Always on the page, so a screen reader announces the change when the terms arrive. */}
+      <p role="status" className={busy ? "mt-3 flex items-center gap-2 text-sm text-muted-foreground" : "sr-only"}>
+        {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Reading from Google.</> : terms.length > 0 && `${terms.length} search terms found.`}
+      </p>
+      {message && <p role="alert" className="mt-3 text-sm text-destructive">{message}</p>}
 
       {terms.length > 0 && (
         <fieldset className="mt-4">
@@ -136,7 +141,7 @@ export default function GoogleSearchTerms(props: {
             type="button"
             disabled={ticked.length === 0}
             onClick={() => { onAdd(ticked); setTicked([]); }}
-            className="mt-3 rounded-lg bg-card px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-50"
+            className={`mt-3 ${buttonClass}`}
           >
             Add {ticked.length} to keywords
           </button>

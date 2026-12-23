@@ -23,7 +23,7 @@ const profile = {
 };
 // Made-up values that must never leave the page's memory.
 const status = {
-    hasAccount: true, isEmailVerified: true, leadCount: 0, campaignCount: 0, branding: {}, teamName: "Team",
+    teamId: "team-1", userId: "user-1", hasAccount: true, isEmailVerified: true, leadCount: 0, campaignCount: 0, branding: {}, teamName: "Team",
     aiConfig: { apiKey: "made-up-ai-key", smtpConfig: { user: "sender@acme.test" } },
 };
 
@@ -31,13 +31,14 @@ let authUrl: string | null;
 let sites: string[];
 let terms: { term: string; clicks: number; impressions: number }[];
 let connectFails: boolean;
+let signedInAs: { teamId?: string; userId?: string };
 const sent = vi.fn();
 const container = document.createElement("div");
 let root: Root | null = null;
 
 const json = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 422, json: async () => body });
 const server = async (url: string, init?: RequestInit) => {
-    if (url.endsWith("/setup/status")) return json(status);
+    if (url.endsWith("/setup/status")) return json({ ...status, ...signedInAs });
     if (url.endsWith("/setup/scan")) return json({ profile });
     if (!url.endsWith("/setup/google-terms")) return json({ mailboxes: [] });
     if (init?.method !== "POST") return json({ authUrl });
@@ -81,6 +82,7 @@ beforeEach(() => {
     sites = ["sc-domain:acme.test"];
     terms = [{ term: "cnc machine", clicks: 3, impressions: 40 }, { term: "lathe", clicks: 0, impressions: 9 }];
     connectFails = false;
+    signedInAs = {};
     document.body.appendChild(container);
     vi.stubGlobal("fetch", vi.fn(server));
 });
@@ -104,6 +106,8 @@ describe("Google search terms in setup", () => {
         expect(container.querySelector("h2")?.textContent).toBe("Scan Your Website");
         expect(keywords()).toEqual(SCANNED);
         expect(sent.mock.calls.map(([body]) => body)).toEqual([{ code: "made-up-code" }, { sealed: "sealed", site: "sc-domain:acme.test" }]);
+
+        expect([...container.querySelectorAll('[role="status"]')].map((s) => s.textContent)).toContain("2 search terms found.");
 
         await tick("lathe");
         await press("Add 1 to keywords");
@@ -153,6 +157,30 @@ describe("Google search terms in setup", () => {
         await open("/setup");
 
         expect(container.querySelector("h2")?.textContent).toBe("Launch Brief");
+    });
+
+    it.each([
+        ["too late", () => vi.setSystemTime(Date.now() + 15 * 60 * 1000 + 1)],
+        ["after the saved scan is gone", () => sessionStorage.clear()],
+    ])("takes Google's code out of the address when the user comes back %s", async (_name, arrange) => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        const state = await leaveForGoogle();
+        arrange();
+        await open(`/setup?state=${state}&code=made-up-code`);
+
+        expect(window.location.search).toBe("");
+        expect(sent).not.toHaveBeenCalled();
+    });
+
+    it.each([{ teamId: "team-2" }, { userId: "user-2" }])("restores and connects nothing when the user comes back as %o", async (other) => {
+        const state = await leaveForGoogle();
+        signedInAs = other;
+        await open(`/setup?state=${state}&code=made-up-code`);
+
+        expect(container.querySelector("h2")?.textContent).toBe("Scan Your Website");
+        expect(keywords()).toBeUndefined();
+        expect(sent).not.toHaveBeenCalled();
+        expect(window.location.search).toBe("");
     });
 
     it("says what went wrong and leaves typing keywords possible", async () => {

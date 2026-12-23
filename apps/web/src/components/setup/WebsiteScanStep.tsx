@@ -33,9 +33,11 @@ export default function WebsiteScanStep(props: {
   state: WebsiteScanState;
   onChange: (next: WebsiteScanState) => void;
   savedAt?: string | null;
+  /** The signed-in person and workspace. */
+  owner: string;
   takeGoogleCode: () => string | null;
 }) {
-  const { apiBase, state, onChange, savedAt, takeGoogleCode } = props;
+  const { apiBase, state, onChange, savedAt, owner, takeGoogleCode } = props;
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const profile = state.profile;
@@ -117,7 +119,7 @@ export default function WebsiteScanStep(props: {
           <label className="block"><span className={labelClass}>Keywords to find warm prospects (comma separated)</span>
             <input className={inputClass} value={profile.campaign_seed.signal_keywords.join(", ")} onChange={(e) => setKeywords(e.target.value.split(",").map((k) => k.trim()).filter(Boolean))} />
           </label>
-          <GoogleSearchTerms apiBase={apiBase} maxKeywords={MAX_KEYWORDS} takeCode={takeGoogleCode} onLeave={(authUrl) => leaveForGoogle(authUrl, state)} onAdd={addKeywords} />
+          <GoogleSearchTerms apiBase={apiBase} maxKeywords={MAX_KEYWORDS} takeCode={takeGoogleCode} onLeave={(authUrl) => leaveForGoogle(authUrl, owner, state)} onAdd={addKeywords} />
           <label className="flex items-start gap-3 text-sm text-foreground/80">
             <input type="checkbox" className="mt-1" checked={state.createIcp} onChange={(e) => onChange({ ...state, createIcp: e.target.checked })} />
             <span>Also create an ideal customer profile from this, so I can use it for campaigns.</span>

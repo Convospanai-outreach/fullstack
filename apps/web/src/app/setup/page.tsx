@@ -50,6 +50,8 @@ import { HourglassBuddy } from "@/components/setup/HourglassBuddy";
 import { SetupIntro } from "@/components/setup/SetupIntro";
 
 type SetupStatus = {
+  teamId: string;
+  userId: string;
   hasAccount: boolean;
   isEmailVerified: boolean;
   brandingComplete: boolean;
@@ -129,6 +131,8 @@ const STEPS = [
 const inputClass = "w-full rounded-lg border border-foreground/10 bg-background/70 px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary/70";
 const labelClass = "mb-2 block text-xs font-semibold uppercase tracking-wide text-muted-foreground";
 const panelClass = "rounded-lg border border-foreground/10 bg-background/60 p-5";
+
+const ownerOf = (status: SetupStatus) => `${status.teamId}:${status.userId}`;
 
 export default function SetupWizardPage() {
   const router = useRouter();
@@ -270,6 +274,11 @@ export default function SetupWizardPage() {
     // old Clerk flow there's no async-webhook race to guard against here.
     Promise.all([loadStatus(), loadMailboxes()])
       .then(([statusData, mailboxList]: [SetupStatus | null, Mailbox[]]) => {
+        const sameOwner = back && statusData && back.owner === ownerOf(statusData);
+        if (back && !sameOwner) {
+          googleReturn.current = null;
+          if (statusData) setActionMessage("Your workspace or account changed while you were at Google. Scan your website again here.");
+        }
         // loadStatus() always defaults step3.provider to "SMTP" since the
         // backend doesn't track a single "selected provider" - detect the
         // provider a returning team actually has connected so revisiting this
@@ -283,7 +292,7 @@ export default function SetupWizardPage() {
             : statusData?.hasSmtpConfig
               ? "SMTP"
               : "SMTP";
-        setFormData((prev: any) => ({ ...prev, step3: { ...prev.step3, provider: detectedProvider }, ...(back && { step15: back.step15 }) }));
+        setFormData((prev: any) => ({ ...prev, step3: { ...prev.step3, provider: detectedProvider }, ...(sameOwner && { step15: back.step15 }) }));
       })
       .finally(() => setLoading(false));
   }, []);
@@ -627,6 +636,7 @@ export default function SetupWizardPage() {
                 state={formData.step15 ?? { url: "", profile: null, createIcp: false }}
                 onChange={(next) => setFormData({ ...formData, step15: next })}
                 savedAt={(status.aiConfig as { companyProfile?: { confirmedAt?: string } } | null)?.companyProfile?.confirmedAt ?? null}
+                owner={ownerOf(status)}
                 takeGoogleCode={() => {
                   const code = googleReturn.current?.code ?? null;
                   if (googleReturn.current) googleReturn.current.code = null;
