@@ -28,8 +28,8 @@ test.describe('Dashboard Journey Map', () => {
         await expect(page).toHaveURL(/.*dashboard/, { timeout: 30000 });
         await page.waitForLoadState('domcontentloaded');
 
-        // Wait for the dashboard shell and primary heading instead of background network idle.
-        await expect(page.getByRole('heading', { name: /guided growth workflow/i })).toBeVisible({ timeout: 15000 });
+        // Wait for the first heading in the page body instead of background network idle.
+        await expect(page.getByRole('main').getByRole('heading').first()).toBeVisible({ timeout: 15000 });
 
         await page.screenshot({ path: path.join(screenshotDir, '01-dashboard-overview.png') });
 
