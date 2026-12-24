@@ -59,6 +59,9 @@ function formatAction(action: string) {
     return action.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** Unread replies of these teams. Also used by the Growth Pulse, so both mean the same replies. */
+export const unreadRepliesWhere = (teamIds: string[]) => ({ direction: "INBOUND", isRead: false, lead: { teamId: { in: teamIds } } });
+
 type ApprovalRow = { actionType: string; entityId: string; payload: unknown; autoDenyAt: Date | null };
 
 async function draftFor(request: ApprovalRow, teamIds: string[], now: Date): Promise<NeedsYouDraft | null> {
@@ -87,7 +90,7 @@ async function draftFor(request: ApprovalRow, teamIds: string[], now: Date): Pro
 export async function collectNeedsYou(teamIds: string[], now = new Date(), options: { includeDraft?: boolean } = {}): Promise<NeedsYouItem[]> {
     const inTeams = { in: teamIds };
     const today = localDayRange(now, 0);
-    const unreadWhere = { direction: "INBOUND", isRead: false, lead: { teamId: inTeams } };
+    const unreadWhere = unreadRepliesWhere(teamIds);
     const approvalsWhere = { teamId: inTeams, status: "PENDING" };
     const approvedWhere = { lead: { teamId: inTeams }, status: APPROVED_NOT_SENT_STATUS };
     const nudgesWhere = { teamId: inTeams, status: "OPEN" };

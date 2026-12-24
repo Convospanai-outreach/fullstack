@@ -5,6 +5,7 @@ import { localDate, localDayRange } from "@/modules/inbox/localDay";
 export type Period = { from: Date; to: Date };
 
 const WEEK_DAYS = 7;
+const WEEK_MS = WEEK_DAYS * 24 * 60 * 60 * 1000;
 
 function weekStart(date: Date) {
     const daysSinceMonday = (localDate(date).getUTCDay() + 6) % WEEK_DAYS;
@@ -18,6 +19,26 @@ export function thisWeekSoFar(now: Date): Period {
 export function lastWeek(now: Date): Period {
     const to = weekStart(now);
     return { from: localDayRange(to, -WEEK_DAYS).start, to };
+}
+
+/**
+ * The week a YYYY-MM-DD date falls in, on the India calendar. No date means the last full week. This week stops at now.
+ * Null when it is not a real date or has not come yet.
+ */
+export function parseWeek(date: string | null, now: Date): Period | null {
+    if (date === null) return lastWeek(now);
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00.000Z`) : null;
+    // 30 February reads as an invalid date or as 2 March.
+    if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date) return null;
+    if (day > localDate(now)) return null;
+    const from = weekStart(day); // midnight UTC is 5:30 the same morning in India
+    const to = new Date(from.getTime() + WEEK_MS);
+    return { from, to: to > now ? now : to };
+}
+
+/** The same part of each of the four weeks before, newest first. For a whole week that is the four whole weeks before it. */
+export function fourWeeksBefore({ from, to }: Period): Period[] {
+    return [1, 2, 3, 4].map((weeks) => ({ from: new Date(from.getTime() - weeks * WEEK_MS), to: new Date(to.getTime() - weeks * WEEK_MS) }));
 }
 
 /**

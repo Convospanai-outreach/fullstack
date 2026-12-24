@@ -4,14 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import useSWR from "swr";
 import type { HiddenFeatureKey } from "@/lib/productFlags";
-import { isLinkActive, sectionForPath } from "@/lib/navSections";
+import { isLinkActive, sectionForPath, visibleTabs, type PlatformSwitches } from "@/lib/navSections";
 import { featureLock, type FeatureLock, type FeatureStatus } from "@/lib/featureLock";
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
+/** Every menu reads the same address, so they share one request. */
+export function useMenuStatus() {
+    return useSWR<{ features: FeatureStatus[] } & PlatformSwitches>("/api/settings/hidden-features", fetcher).data;
+}
+
 function useFeatureStatuses(): FeatureStatus[] | undefined {
-    const { data } = useSWR<{ features: FeatureStatus[] }>("/api/settings/hidden-features", fetcher);
-    return data?.features;
+    return useMenuStatus()?.features;
 }
 
 /** HIDDEN_FEATURES keys that are both built and enabled for this workspace. */
@@ -41,12 +45,13 @@ export function FeatureLockChip({ lock }: { lock: FeatureLock }) {
 export function SectionTabs() {
     const pathname = usePathname() ?? "";
     const lockFor = useFeatureLocks();
+    const switches = useMenuStatus();
     const section = sectionForPath(pathname);
     if (!section || section.tabs.length < 2) return null;
 
     return (
         <nav aria-label={`${section.label} pages`} className="-mx-4 -mt-4 mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-[#C2A36B]/30 px-4 [background:var(--sidebar-bg)] lg:-mx-12 lg:-mt-8 lg:px-12">
-            {section.tabs.map((tab) => {
+            {visibleTabs(section, switches).map((tab) => {
                 const active = isLinkActive(tab, pathname);
                 const lock = lockFor(tab.feature);
                 return (

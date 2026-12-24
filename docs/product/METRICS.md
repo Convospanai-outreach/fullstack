@@ -36,8 +36,9 @@ Leads created in the month that have a signal **and** a campaign, divided by all
 
 # Growth metrics
 
-Read-only, per team. On for everyone, unlike the signal metrics above. Code: `apps/api/src/modules/growth/`.
-API: `GET /analytics/channels?from=&to=`. Page: `/analytics/channels`. New growth reports use these definitions.
+Read-only, per team. Code: `apps/api/src/modules/growth/`. New growth reports use these definitions.
+The channel report is on for everyone: `GET /analytics/channels?from=&to=`, page `/analytics/channels`. The Growth Pulse is
+behind a switch and has its own section below.
 
 ## Periods
 
@@ -55,7 +56,7 @@ API: `GET /analytics/channels?from=&to=`. Page: `/analytics/channels`. New growt
 - **This period's new leads:** leads created in the period, and what they reached before it ended. Both periods stop at
   their own end, so their leads had the same time to get somewhere.
 
-The channel report shows the second kind. A report must say which it shows.
+The channel report shows the second kind, and the Growth Pulse shows both. A report must say which it shows.
 
 ## Definitions
 
@@ -107,6 +108,52 @@ data for a rate". Percentages in the channel report are of the channel's new lea
 | Not recorded | Empty |
 | Other | Anything else |
 
+## Growth Pulse
+
+One week on one page: what changed, where leads are lost and what to do next. Behind the platform switch `growth_pulse`,
+default off. API: `GET /analytics/pulse?week=YYYY-MM-DD` (viewer role). Page: `/analytics/pulse`. Counting is in
+`growthPulse.ts`, wording and rules in `pulseRules.ts`. With the switch off there is no tab, Measure opens ROI, and the page and
+the API answer not found.
+
+**Week.** Any date means the Monday to Sunday week it falls in, India time. No date means the last full week. A date that is not
+real or has not come yet is refused.
+
+**Headline.** One fixed sentence, picked by conditions checked in order: nothing recorded, then new leads and meetings, then wins,
+then replies, then no change. A change always shows both numbers. No AI, and it never says why something changed.
+
+**Four numbers** happened in the week, whoever the lead is: leads created, leads that replied (each once), meetings booked
+(`Meeting` rows by `createdAt`, as in the Home goal), and deals won by `wonAt`.
+
+**Where leads are lost** follows the week's new leads only. The steps are nested: a lead that reached a later step counts for the
+earlier ones too, so Contacted here can be higher than in the channel report. Percentages are of the step before. The step that
+loses the most leads is marked only with 20 or more new leads.
+
+**The usual rate** is the four weeks before the week shown, each week's leads followed only to the end of their own week, added
+together. For this week so far, each earlier week is cut at the same point. Under 20 at the bottom there is no usual rate.
+
+**Actions**, three at most. "Usual" is the four weeks above.
+
+| Action | Shown when | Size |
+|---|---|---|
+| Leads not contacted | A new lead of the week still has no contact now | Those leads times usual meetings per contacted lead |
+| Replies waiting | Home's unread replies, over 24 hours old, without AI agents' notes | The number of unread messages |
+| Biggest drop-off | Both bottoms are 20 or more, the step's rate is under 0.8 of usual, and 5 or more leads are missing | Missing leads times usual meetings per lead at that step. For the Won step, the missing leads |
+| Channel falling | New leads are down 30% or more, from 20 or more the week before. Not for Not recorded or Other | The leads fewer |
+| Behind on meeting goal | Home's monthly goal is behind pace | The meetings behind |
+
+- Not contacted leaves out leads that wrote first, booked, were called or were marked as contacted by hand, are won or lost, or
+  must not be contacted: opted out or bounced, on the suppression list, consent withdrawn, or rejected in the lead check.
+- Replies waiting and the meeting goal are about now. They are left out when the week shown is older than the last full week.
+- The drop-off at Contacted is left out when leads are still not contacted, because those are the same leads.
+- Sizes in meetings come first, largest first, and ties go by key. Then replies waiting, channel falling, leads not contacted and
+  drop-off, with those that cannot be sized last. A size taken from a usual rate needs 20 at its bottom and at least one usual meeting.
+- With no action the page says "Nothing needs to change this week".
+
+**What we could not see** names only what is true for the team (wins with no date, leads with no source, LinkedIn marks, phone
+calls, unread WhatsApp messages, no meeting goal), and always that ad spend is not connected.
+
+**A team that never had a lead** sees setup steps and no numbers.
+
 ## Limits
 
 - **LinkedIn depends on people marking it.** Outreach (connection requests too) and replies are read from the marks made in the
@@ -121,3 +168,6 @@ data for a rate". Percentages in the channel report are of the channel's new lea
 - Email events are deleted after 90 days. Sends older than that are dated by when the email row was made.
 - Deleted leads are gone, so past numbers can change. Orders of a deleted lead move to the separate amount.
 - The landing page funnel (`/landing-agent/funnel`) dates first contact by when the email row was made, so its counts can differ.
+- In the Growth Pulse, a sequence step done by hand and only ticked off is not seen as contact.
+- "Leads not contacted" opens the leads in the Cold stage. That list also has other weeks' leads and cold leads already contacted.
+- The Growth Pulse and Home can differ on unread replies: Home also counts AI agents' notes.

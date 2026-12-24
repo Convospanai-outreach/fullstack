@@ -91,6 +91,13 @@ export const FEATURE_DEFINITIONS: Record<string, FeatureDefinition> = {
         layer: CapabilityLayer.ADVANCED_OPS,
         defaultValue: false
     },
+    // Platform-wide switch, read directly: the weekly Growth Pulse page (docs/product/METRICS.md).
+    "growth_pulse": {
+        key: "growth_pulse",
+        description: "Growth Pulse page: what changed this week, where leads are lost and what to do next",
+        layer: CapabilityLayer.ADVANCED_OPS,
+        defaultValue: false
+    },
     // Platform-wide switch, read directly: plans priced per seat (Razorpay in India, Dodo elsewhere)
     // and invites checked against the seats a team has paid for.
     "per_seat_billing": {
