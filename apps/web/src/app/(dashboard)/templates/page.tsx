@@ -79,9 +79,9 @@ export default function TemplatesPage() {
 
             {isEditing ? (
                 <div className="max-w-2xl">
-                    <h3 className="text-lg font-semibold text-foreground mb-4">
+                    <h2 className="text-lg font-semibold text-foreground mb-4">
                         {currentTemplate ? "Edit Template" : "New Template"}
-                    </h3>
+                    </h2>
                     <TemplateEditor
                         template={currentTemplate}
                         onSave={handleSave}

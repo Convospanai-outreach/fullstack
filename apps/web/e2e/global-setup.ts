@@ -19,15 +19,27 @@ async function globalSetup(config: FullConfig) {
       data: { email, name, emailVerified: new Date(), settings: { create: { theme: 'dark' } } },
     });
   }
+  // The dashboard redirects to /complete-profile until profileCompletedAt is set (ProfileCompletionGate).
+  if (!user.profileCompletedAt) {
+    user = await prisma.user.update({ where: { id: user.id }, data: { profileCompletedAt: new Date() } });
+  }
 
-  const membership = await prisma.teamMember.findFirst({ where: { userId: user.id, status: 'active' } });
+  let membership = await prisma.teamMember.findFirst({ where: { userId: user.id, status: 'active' }, orderBy: { createdAt: 'asc' } });
   if (!membership) {
-    await prisma.team.create({
+    const team = await prisma.team.create({
       data: {
         name: `${name}'s Team`,
         members: { create: { userId: user.id, email, role: 'owner', status: 'active' } },
       },
+      include: { members: true },
     });
+    membership = team.members[0];
+  }
+  // /dashboard redirects to /setup until the team has answered the outreach-mode question.
+  const team = await prisma.team.findUnique({ where: { id: membership.teamId }, select: { aiConfig: true } });
+  const aiConfig = (team?.aiConfig ?? {}) as Record<string, unknown>;
+  if (aiConfig['outreachMode'] !== 'personal' && aiConfig['outreachMode'] !== 'company') {
+    await prisma.team.update({ where: { id: membership.teamId }, data: { aiConfig: { ...aiConfig, outreachMode: 'personal' } } });
   }
 
   const sessionToken = await encode({
