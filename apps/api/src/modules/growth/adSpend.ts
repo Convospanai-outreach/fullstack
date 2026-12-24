@@ -33,7 +33,7 @@ async function planAgainstSaved(client: Client, teamId: string, rows: SpendRow[]
     return planSpend(rows, await savedSpend(client, teamId, first, last));
 }
 
-// One save at a time per team. No unique rule can catch an overlap, so a save has to see what the one before it wrote.
+// One change at a time per team. No unique rule can catch an overlap, so a save has to see what the change before it wrote.
 function inTurn<T>(teamId: string, work: (tx: Transaction) => Promise<T>): Promise<T> {
     return prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(7404, hashtext(${teamId}))`;
@@ -88,7 +88,7 @@ export async function editSpend(teamId: string, id: string, input: SpendInput): 
 }
 
 export async function deleteSpend(teamId: string, id: string): Promise<void> {
-    const { count } = await prisma.adSpend.deleteMany({ where: { id, teamId } });
+    const { count } = await inTurn(teamId, (tx) => tx.adSpend.deleteMany({ where: { id, teamId } }));
     if (count === 0) throw new APIError(NOT_FOUND, 404, "NOT_FOUND");
 }
 

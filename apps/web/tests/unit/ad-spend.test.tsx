@@ -76,6 +76,54 @@ afterEach(async () => {
 });
 
 describe("Ad spend on the Channels page", () => {
+    it("says that it is loading", async () => {
+        replies["GET /analytics/ad-spend"] = () => new Promise<Reply>(() => {});
+        await show();
+        expect(container.querySelector("[role=status]")!.textContent).toBe("Loading ad spend");
+    });
+
+    it("lets a keyboard user scroll both cost tables", async () => {
+        const campaigns = { rows: [{ campaignName: "Diwali", currency: "INR", spend: 700_000, isPart: false, leads: 2, costPerLead: 350_000 }], leads: 5, leadsWithoutCampaign: 2, leadsWithoutSpend: 1 };
+        replies["GET /analytics/ad-spend"] = { body: report({ campaigns }) };
+        await show();
+        const tables = Array.from(container.querySelectorAll("table")).map(({ parentElement }) => parentElement!);
+        expect(tables.map((box) => [box.getAttribute("role"), box.tabIndex, box.getAttribute("aria-label")])).toEqual([
+            ["region", 0, "Cost by channel"], ["region", 0, "Cost by campaign"],
+        ]);
+    });
+
+    it("names the entry on its Edit and Delete buttons", async () => {
+        replies["GET /analytics/ad-spend/entries"] = { body: { entries: [ENTRY], total: 1 } };
+        await show();
+        await click("See all entries");
+        const entry = "31,000.5 INR for Facebook and Instagram ads, Diwali, 1 Dec 2026 to 31 Dec 2026";
+        expect(button("Edit").getAttribute("aria-label")).toBe(`Edit ${entry}`);
+        expect(button("Delete").getAttribute("aria-label")).toBe(`Delete ${entry}`);
+    });
+
+    it("can check a file again when the first check got no answer, but not when the file is wrong", async () => {
+        let status = 503;
+        replies["POST /analytics/ad-spend/import"] = () => status === 200
+            ? { body: { needs: [], lines: [], refused: [{ row: 2, reason: "There is no amount." }], saved: false } }
+            : { status, body: { error: "The file has no rows." } };
+        await show();
+        await click("Add ad spend");
+        await click("Import a CSV file instead");
+        await choose("a,b");
+        status = 200;
+        await click("Check the file");
+        expect(container.textContent).toContain("There is no amount.");
+        expect(button("Check the file")).toBeUndefined();
+        status = 400;
+        await choose("a,b");
+        expect(container.textContent).toContain("The file has no rows.");
+        expect(button("Check the file")).toBeUndefined();
+        replies["POST /analytics/ad-spend/import"] = { status: 413, body: null };
+        await choose("a,b");
+        expect(container.textContent).toContain("The file is too large.");
+        expect(button("Check the file")).toBeUndefined();
+    });
+
     it("asks for the dates the page shows", async () => {
         await show();
         expect(new URLSearchParams(calls[0]!.url.split("?")[1]).get("from")).toBe(PERIOD.from);

@@ -25,6 +25,7 @@ type Campaigns = {
 type Report = SpendOptions & { hasSpend: boolean; canEdit: boolean; lines: Line[]; campaigns: Campaigns | null };
 
 const FIRST_COLUMN = "min-w-[130px] pr-4 max-md:sticky max-md:left-0 max-md:bg-card md:min-w-[165px]";
+const SCROLL_BOX = "overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function AdSpend({ period: { from, to } }: { period: { from: string; to: string } }) {
     const [report, setReport] = useState<Report | null>(null);
@@ -58,7 +59,7 @@ export function AdSpend({ period: { from, to } }: { period: { from: string; to: 
             </div>
         );
     }
-    if (!report) return <div aria-label="Loading ad spend"><Skeleton className="h-20 rounded-2xl" /></div>;
+    if (!report) return <div role="status"><span className="sr-only">Loading ad spend</span><Skeleton className="h-20 rounded-2xl" /></div>;
 
     const editor = panel && (
         panel === "form"
@@ -117,7 +118,7 @@ function Costs({ lines, campaigns }: { lines: Line[]; campaigns: Campaigns | nul
     const hasShare = lines.some(({ current, previous }) => current.isPart || previous.isPart) || campaigns?.rows.some(({ isPart }) => isPart);
     return (
         <>
-            <div className="overflow-x-auto">
+            <div role="region" aria-label="Cost by channel" tabIndex={0} className={SCROLL_BOX}>
                 <table className="w-full min-w-[720px] border-collapse text-left">
                     <thead>
                         <Headers names={["Channel", "Spend", "New leads", "Cost per lead", "Meeting booked", "Cost per meeting"]} />
@@ -159,7 +160,7 @@ function CampaignCosts({ campaigns }: { campaigns: Campaigns | null }) {
     return (
         <div className="space-y-3">
             <h3 className="text-sm font-medium">Facebook and Instagram ads by campaign</h3>
-            <div className="overflow-x-auto">
+            <div role="region" aria-label="Cost by campaign" tabIndex={0} className={SCROLL_BOX}>
                 <table className="w-full min-w-[480px] border-collapse text-left">
                     <thead><Headers names={["Campaign", "Spend", "New leads", "Cost per lead"]} /></thead>
                     <tbody className="text-sm">

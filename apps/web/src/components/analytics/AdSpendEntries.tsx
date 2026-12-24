@@ -35,9 +35,10 @@ export function AdSpendEntries({ options, canEdit, version, onChanged }: { optio
     }, [skip, version, attempt]);
 
     const labelOf = (key: string) => options.channels.find((channel) => channel.key === key)?.label ?? key;
+    const nameOf = (entry: SpendEntry) =>
+        `${amountText(entry.amount, entry.currency)} for ${[labelOf(entry.channel), entry.campaignName, datesText(entry)].filter(Boolean).join(", ")}`;
     const remove = async (entry: SpendEntry) => {
-        const name = [labelOf(entry.channel), entry.campaignName, datesText(entry)].filter(Boolean).join(", ");
-        if (!(await confirmAction(`Delete ${amountText(entry.amount, entry.currency)} for ${name}? This can't be undone.`, "Delete"))) return;
+        if (!(await confirmAction(`Delete ${nameOf(entry)}? This can't be undone.`, "Delete"))) return;
         const answer = await sendSpend("DELETE", `/${encodeURIComponent(entry.id)}`);
         if (!answer.ok) {
             toast.error(reasonFrom(answer, "Could not delete. This is usually temporary, so try again."));
@@ -64,8 +65,8 @@ export function AdSpendEntries({ options, canEdit, version, onChanged }: { optio
                                     <span className="mr-2 tabular-nums text-foreground">{amountText(entry.amount, entry.currency)}</span>
                                     {canEdit && (
                                         <>
-                                            <Button size="sm" variant="ghost" onClick={() => setEditing(entry.id)}>Edit</Button>
-                                            <Button size="sm" variant="ghost" onClick={() => remove(entry)}>Delete</Button>
+                                            <Button size="sm" variant="ghost" aria-label={`Edit ${nameOf(entry)}`} onClick={() => setEditing(entry.id)}>Edit</Button>
+                                            <Button size="sm" variant="ghost" aria-label={`Delete ${nameOf(entry)}`} onClick={() => remove(entry)}>Delete</Button>
                                         </>
                                     )}
                                 </div>

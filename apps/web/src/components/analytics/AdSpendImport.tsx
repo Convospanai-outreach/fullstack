@@ -21,6 +21,7 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
     const [plan, setPlan] = useState<Plan | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [canRetry, setCanRetry] = useState(false);
 
     const send = async (file: string, picks: typeof picked, save: boolean) => {
         setError(null);
@@ -30,6 +31,8 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
         const answer = await sendSpend("POST", "/import", body);
         setBusy(false);
         const result = answer.body as Plan | null;
+        // A 4xx answer means the file is wrong, and sending it again would not help.
+        setCanRetry(answer.status < 400 || answer.status >= 500);
         if (!answer.ok || !result) {
             return setError(answer.status === 413 ? TOO_LARGE : reasonFrom(answer, `Could not ${save ? "save" : "check"} the file. This is usually temporary, so try again.`));
         }
@@ -43,6 +46,7 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
         setNeeds([]);
         setPicked({});
         setError(null);
+        setCanRetry(false);
         setCsv(null);
         if (!file) return;
         const text = await file.text().catch(() => null);
@@ -123,7 +127,7 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
             <div className="flex flex-wrap items-center gap-2">
                 {plan?.saved ? <Button type="button" size="sm" onClick={onClose}>Done</Button> : (
                     <>
-                        {csv !== null && needs.length > 0 && !plan && (
+                        {csv !== null && (needs.length > 0 || canRetry) && !plan && (
                             <Button type="button" size="sm" disabled={busy || needs.some((need) => !picked[need])} onClick={() => send(csv, picked, false)}>Check the file</Button>
                         )}
                         {csv !== null && toSave > 0 && (

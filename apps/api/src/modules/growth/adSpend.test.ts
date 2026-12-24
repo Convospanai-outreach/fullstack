@@ -19,7 +19,7 @@ const { calls, saved, tx } = vi.hoisted(() => {
 const transaction = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({ prisma: { $transaction: transaction, adSpend: tx.adSpend } }));
 
-import { editSpend, previewSpend, saveSpend } from "./adSpend";
+import { deleteSpend, editSpend, previewSpend, saveSpend } from "./adSpend";
 
 const LOCK = "SELECT pg_advisory_xact_lock(7404, hashtex team-1";
 const input = { channel: "meta_ads", campaignName: "Diwali", startDate: "2026-12-01", endDate: "2026-12-31", amount: "5", currency: "INR" };
@@ -38,6 +38,11 @@ describe("saving ad spend", () => {
         calls.length = 0;
         await expect(editSpend("team-1", "spend-1", input)).rejects.toMatchObject({ statusCode: 404 });
         expect(calls).toEqual([LOCK, "read one"]);
+    });
+
+    it("takes the team's turn to delete, so a save can't be told it changed an entry that is gone", async () => {
+        await deleteSpend("team-1", "spend-1");
+        expect(calls).toEqual([LOCK, "delete"]);
     });
 
     it("writes nothing in a preview", async () => {
