@@ -28,7 +28,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { prisma } from "@/lib/db";
-import { analyticsService } from "../analyticsService";
+import { analyticsService, SENT_EMAIL_WHERE } from "../analyticsService";
 
 describe("analyticsService", () => {
     beforeEach(() => {
@@ -83,6 +83,33 @@ describe("analyticsService", () => {
                 select: { value: true },
             });
             expect(stats).toEqual({ outreach: 50, replied: 5, meetings: 3, deals: 2, revenue: 1500 });
+        });
+
+        it("counts only sent emails, not drafts", async () => {
+            expect(SENT_EMAIL_WHERE?.status.in).toContain("sent");
+            (prisma.email.count as any).mockResolvedValue(0);
+            (prisma.lead.findMany as any).mockResolvedValue([]);
+
+            await analyticsService.getFunnelStats("team-1");
+
+            expect((prisma.email.count as any).mock.calls.map(([args]: any) => args.where)).toEqual([
+                { campaign: { teamId: "team-1" }, ...SENT_EMAIL_WHERE },
+                { campaign: { teamId: "team-1" }, ...SENT_EMAIL_WHERE, repliedAt: { not: null } },
+            ]);
+        });
+    });
+
+    describe("getCampaignStats", () => {
+        it("counts and charts only sent emails", async () => {
+            expect(SENT_EMAIL_WHERE?.status.in).toContain("sent");
+            (prisma.email.count as any).mockResolvedValue(0);
+            (prisma.email.findMany as any).mockResolvedValue([]);
+
+            await analyticsService.getCampaignStats("campaign-1");
+
+            for (const [args] of (prisma.email.count as any).mock.calls) expect(args.where).toMatchObject({ campaignId: "campaign-1", ...SENT_EMAIL_WHERE });
+            expect((prisma.email.count as any).mock.calls).toHaveLength(4);
+            expect((prisma.email.findMany as any).mock.calls[0][0].where).toEqual({ campaignId: "campaign-1", ...SENT_EMAIL_WHERE });
         });
     });
 
