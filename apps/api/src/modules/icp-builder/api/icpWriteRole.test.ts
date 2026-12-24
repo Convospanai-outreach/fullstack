@@ -46,6 +46,9 @@ describe("ICP writes need the member role", () => {
         expect((await POST(req("POST"))).status).toBe(200);
         expect((await PUT(req("PUT"), PARAMS)).status).toBe(200);
         expect((await DELETE(req("DELETE"), PARAMS)).status).toBe(200);
-        expect(mockRole).toHaveBeenCalledWith("u1", "t1", "member");
+        expect(mockRole).toHaveBeenCalledTimes(3);
+        expect(mockRole).toHaveBeenNthCalledWith(1, "u1", "t1", "member");
+        expect(mockRole).toHaveBeenNthCalledWith(2, "u1", "t1", "member");
+        expect(mockRole).toHaveBeenNthCalledWith(3, "u1", "t1", "member");
     });
 });
