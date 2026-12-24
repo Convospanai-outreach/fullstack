@@ -53,6 +53,7 @@ function weeksFrom(weekStart: string, weeks: number) {
 export function GrowthPulse() {
     // Null is the last full week, which the server works out.
     const [week, setWeek] = useState<string | null>(null);
+    const [lastFullWeek, setLastFullWeek] = useState<string | null>(null);
     const [pulse, setPulse] = useState<Pulse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
@@ -68,6 +69,7 @@ export function GrowthPulse() {
                 // A server fault has no message worth reading. A refused date or role does.
                 if (!res.ok || !body) throw new Error((res.status < 500 && body?.error) || "Could not load the Growth Pulse");
                 setPulse(body);
+                if (!week) setLastFullWeek(body.weekStart);
             })
             .catch((err) => {
                 if (!ctrl.signal.aborted) setError(err?.message || "Could not load the Growth Pulse");
@@ -75,16 +77,32 @@ export function GrowthPulse() {
         return () => ctrl.abort();
     }, [week, attempt]);
 
+    // From the week asked for, not the one on screen, so the buttons keep working and keep the focus while a week loads.
+    const from = week ?? lastFullWeek;
+    const atThisWeek = !!from && !!lastFullWeek && from > lastFullWeek;
+    const said = error ? "" : !pulse ? "Loading the Growth Pulse"
+        : pulse.isNewTeam ? "The Growth Pulse has loaded. There are no leads yet." : `${periodText(pulse.period)}. ${pulse.headline}`;
+
     return (
         <>
             <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                 <div>
                     <h1 className="text-[40px] leading-[1.15] font-medium text-foreground mb-1">Growth Pulse</h1>
                     <p className="text-muted-foreground max-w-xl">What changed in a week, where leads are lost, and what to do next.</p>
+                    <p role="status" className="sr-only">{said}</p>
                 </div>
                 <div className="flex gap-2">
-                    <Button size="sm" variant="outline" disabled={!pulse} onClick={() => pulse && setWeek(weeksFrom(pulse.weekStart, -1))}>Previous week</Button>
-                    <Button size="sm" variant="outline" disabled={!pulse || pulse.soFar} onClick={() => pulse && setWeek(weeksFrom(pulse.weekStart, 1))}>Next week</Button>
+                    <Button size="sm" variant="outline" disabled={!from} onClick={() => from && setWeek(weeksFrom(from, -1))}>Previous week</Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="aria-disabled:cursor-default aria-disabled:opacity-50"
+                        disabled={!from}
+                        aria-disabled={atThisWeek}
+                        onClick={() => from && !atThisWeek && setWeek(weeksFrom(from, 1))}
+                    >
+                        Next week
+                    </Button>
                 </div>
             </div>
 
@@ -95,7 +113,7 @@ export function GrowthPulse() {
                     <Button size="sm" variant="outline" onClick={() => setAttempt(attempt + 1)}>Retry</Button>
                 </div>
             ) : !pulse ? (
-                <div aria-label="Loading the Growth Pulse" className="space-y-6">
+                <div aria-hidden="true" className="space-y-6">
                     <Skeleton className="h-16" />
                     <Skeleton className="h-24" />
                     <Skeleton className="h-72" />
@@ -155,7 +173,7 @@ function Results({ pulse }: { pulse: Filled }) {
                             Only the week&apos;s new leads, and how many got at least this far before it ended. A later step counts for the earlier ones
                             too. The four numbers above count every lead, old or new, so the two can differ.
                         </p>
-                        <Table head={["Step", "Leads", "Of the step before", "Four weeks before"]}>
+                        <Table label="Where leads are lost" head={["Step", "Leads", "Of the step before", "Four weeks before"]}>
                             {funnel.map(({ key, label, count, percent, usualPercent, losesMost }, index) => (
                                 <Row key={key} label={label} note={losesMost ? "Most leads are lost here" : undefined}>
                                     <Cell>{shown(count)}</Cell>
@@ -170,7 +188,7 @@ function Results({ pulse }: { pulse: Filled }) {
 
             <Panel title="New leads by channel">
                 {channels.length === 0 ? <Empty>No new leads in either week.</Empty> : (
-                    <Table head={["Channel", "New leads", "Meeting booked"]}>
+                    <Table label="New leads by channel" head={["Channel", "New leads", "Meeting booked"]}>
                         {channels.slice(0, CHANNELS_SHOWN).map(({ key, label, current, previous }) => (
                             <Row key={key} label={label}>
                                 <Cell>{shown(current.leads)}<Small nowrap>{changeText(current.leads, previous.leads)}</Small></Cell>
@@ -234,14 +252,14 @@ function Empty({ children }: { children: ReactNode }) {
     );
 }
 
-function Table({ head, children }: { head: string[]; children: ReactNode }) {
+function Table({ label, head, children }: { label: string; head: string[]; children: ReactNode }) {
     return (
-        <div className="overflow-x-auto">
+        <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <table className="w-full border-collapse text-left text-sm">
                 <thead>
                     <tr className="text-xs text-muted-foreground">
-                        {head.map((label, index) => (
-                            <th key={label} scope="col" className={`pb-2 align-bottom font-medium ${index === 0 ? "pl-2" : "pl-2 pr-2 text-right"}`}>{label}</th>
+                        {head.map((title, index) => (
+                            <th key={title} scope="col" className={`pb-2 align-bottom font-medium ${index === 0 ? "pl-2" : "pl-2 pr-2 text-right"}`}>{title}</th>
                         ))}
                     </tr>
                 </thead>

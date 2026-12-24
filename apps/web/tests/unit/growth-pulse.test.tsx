@@ -157,16 +157,42 @@ describe("Growth Pulse page", () => {
         expect(new Set(fetched).size).toBe(1);
     });
 
-    it("moves a week at a time, by the Monday the server gave, and not past this week", async () => {
+    it("moves a week at a time from the last full week, and not past this week", async () => {
         await show();
         await act(async () => { button("Previous week").click(); });
         expect(fetched.at(-1)).toBe("/api/proxy/analytics/pulse?week=2026-12-07");
+        await act(async () => { button("Next week").click(); });
+        expect(fetched.at(-1)).toBe("/api/proxy/analytics/pulse?week=2026-12-14");
         vi.stubGlobal("fetch", answer(200, { ...BUSY, weekStart: "2026-12-21", soFar: true, period: { from: "2026-12-20T18:30:00.000Z", to: "2026-12-24T08:45:00.000Z" } }));
         await act(async () => { button("Next week").click(); });
-        // The answer above still said 14 Dec, so next is the 21st.
         expect(fetched.at(-1)).toBe("/api/proxy/analytics/pulse?week=2026-12-21");
         expect(container.textContent).toContain("This week so far: 21 Dec to 24 Dec, 2:15 pm");
-        expect(button("Next week").disabled).toBe(true);
+        expect(button("Next week").getAttribute("aria-disabled")).toBe("true");
+        const asked = fetched.length;
+        await act(async () => { button("Next week").click(); });
+        expect(fetched).toHaveLength(asked);
+    });
+
+    it("keeps the keyboard on the week buttons while a week loads and at the last one", async () => {
+        await show();
+        vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+        const next = button("Next week");
+        next.focus();
+        await act(async () => { next.click(); });
+        expect(container.querySelector("[role=status]")!.textContent).toBe("Loading the Growth Pulse");
+        expect(next.disabled).toBe(false);
+        expect(document.activeElement).toBe(next);
+        const previous = button("Previous week");
+        previous.focus();
+        await act(async () => { previous.click(); });
+        expect(document.activeElement).toBe(previous);
+    });
+
+    it("tells a screen reader when the week has loaded, and lets the keyboard scroll the tables", async () => {
+        await show();
+        expect(container.querySelector("[role=status]")!.textContent).toBe(`14 Dec to 20 Dec. ${BUSY.headline}`);
+        expect(Array.from(container.querySelectorAll("[role=region][tabindex='0']")).map((item) => item.getAttribute("aria-label")))
+            .toEqual(["Where leads are lost", "New leads by channel"]);
     });
 
     it("shows no error for a request it dropped itself", async () => {

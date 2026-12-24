@@ -146,7 +146,7 @@ together. For this week so far, each earlier week is cut at the same point. Unde
 - Replies waiting and the meeting goal are about now. They are left out when the week shown is older than the last full week.
 - The drop-off at Contacted is left out when leads are still not contacted, because those are the same leads.
 - Sizes in meetings come first, largest first, and ties go by key. Then replies waiting, channel falling, leads not contacted and
-  drop-off, with those that cannot be sized last. A size needs 20 at the bottom of its usual rate and at least one usual meeting.
+  drop-off, with those that cannot be sized last. A size taken from a usual rate needs 20 at its bottom and at least one usual meeting.
 - With no action the page says "Nothing needs to change this week".
 
 **What we could not see** names only what is true for the team (wins with no date, leads with no source, LinkedIn marks, phone
