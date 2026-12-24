@@ -262,6 +262,22 @@ describe("getThread", () => {
         ]);
     });
 
+    // OPEN-362: only what we sent has a delivery state to report.
+    it("passes on the delivery state of sent WhatsApp messages only", async () => {
+        mockDb.lead.findFirst.mockResolvedValue({ id: "lead-1" });
+        mockDb.message.findMany.mockResolvedValue([]);
+        mockDb.email.findMany.mockResolvedValue([]);
+        mockDb.whatsAppMessage.findMany.mockResolvedValueOnce([
+            { id: "w1", body: "Hi", direction: "OUTBOUND", status: "read", createdAt: new Date("2026-09-29T09:00:00Z") },
+            { id: "w2", body: "Hello", direction: "INBOUND", status: "received", createdAt: new Date("2026-09-29T10:00:00Z") },
+        ]);
+
+        const thread = await getThread("team-a", "lead-1");
+
+        expect(mockDb.whatsAppMessage.findMany).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ status: true }) }));
+        expect(thread.messages.map((m: any) => m.deliveryStatus)).toEqual(["read", undefined]);
+    });
+
     it("places a WhatsApp message by Meta's send time when its webhook arrived late", async () => {
         mockDb.lead.findFirst.mockResolvedValue({ id: "lead-1" });
         mockDb.message.findMany.mockResolvedValue([]);
