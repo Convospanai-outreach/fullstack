@@ -62,8 +62,8 @@ The channel report shows the second kind. A report must say which it shows.
 | Number | Rule |
 |---|---|
 | Lead | Dated by `Lead.createdAt` |
-| Contacted | The lead has a sent email, an outbound message that is not a draft, or an outbound WhatsApp message that did not fail, at or after the lead was created |
-| Replied | The lead has an inbound message (email, LinkedIn, Instagram, Facebook or WhatsApp) or an email with `repliedAt`. AI agents' internal notes are saved as inbound messages and do not count |
+| Contacted | The lead has a sent email, an outbound message that is not a draft, an outbound WhatsApp message that did not fail, or LinkedIn outreach or a LinkedIn reply marked by a person, at or after the lead was created |
+| Replied | The lead has an inbound message (email, LinkedIn, Instagram, Facebook or WhatsApp), an email with `repliedAt`, or a LinkedIn reply marked by a person. AI agents' internal notes are saved as inbound messages and do not count |
 | Meeting | The lead has a meeting, dated by `Meeting.createdAt`, the day it was booked |
 | Won | Matches `WON_WHERE` (`analyticsService.ts`), dated by `wonAt`, at or after the lead was created. With no `wonAt` it is listed as undated and left out. `updatedAt` is not a win date |
 | Lost | Status or stage says lost, in either spelling, dated by `lostAt`. With no `lostAt` it is undated. Not reported yet |
@@ -77,6 +77,10 @@ A lead counts once in each column, however many emails, replies, meetings or ord
 **Sent email.** Statuses `sent`, `delivered`, `opened`, `clicked`, `replied`, `bounced`, `complained` and `unsubscribed`
 (`SENT_EMAIL_STATUSES`). Left out: `draft`, `draft_ready`, `queued` and `failed`. An email is dated by its `SENT` event, or by
 `Email.createdAt` when it has none, because the row can be a draft written earlier.
+
+**LinkedIn marks.** `LeadActivity` types `LINKEDIN_OUTREACH_DONE`, `LINKEDIN_CONTACTED` and `LINKEDIN_REPLIED` count as contacted, and
+`LINKEDIN_REPLIED` as replied, dated by `createdAt`. The Home overview uses the same types. Captured profiles, accepted
+invitations and opt-outs do not count.
 
 **Order revenue by channel.** An order counts for a channel when its lead was created in the same period, even if checkout
 started first: a buyer the team did not know becomes a lead when the payment arrives. Every other paid order in the period
@@ -105,8 +109,9 @@ data for a rate". Percentages in the channel report are of the channel's new lea
 
 ## Limits
 
-- **LinkedIn is under-counted.** Outreach and replies marked in the browser extension are saved as lead activity, not as
-  messages, so they are not in Contacted or Replied. Phone calls are not either.
+- **LinkedIn depends on people marking it.** Outreach (connection requests too) and replies are read from the marks made in the
+  browser extension or on the lead page. Unmarked ones are missing.
+- Phone calls are not in Contacted or Replied.
 - In WhatsApp, Instagram and Facebook, a new lead's own first message counts as a reply.
 - **Not recorded** holds leads added by hand, through the public API, by the older CSV upload when the row has an email, and by
   the older LinkedIn capture routes, which keep their source in `enrichedData` only.

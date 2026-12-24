@@ -13,6 +13,11 @@ export const RATE_MINIMUM = 20;
 const COUNTS = ["leads", "contacted", "replied", "meetings", "won", "dealValue"] as const;
 const REACHED = ["contacted", "replied", "meetings", "won"] as const;
 
+// LinkedIn has no message record of its own: a person marks outreach and replies in the extension or on the lead page.
+// Same rule as the Home overview (apps/web/src/app/api/dashboard/overview/route.ts): a marked reply is contact too.
+const LINKEDIN_REPLIED = "LINKEDIN_REPLIED";
+const LINKEDIN_CONTACTED = ["LINKEDIN_OUTREACH_DONE", "LINKEDIN_CONTACTED", LINKEDIN_REPLIED];
+
 /** `amount` is in the currency's smallest unit (paise, cents). */
 export type Money = { currency: string; amount: number };
 export type ChannelNumbers = Record<(typeof COUNTS)[number], number> & {
@@ -44,7 +49,7 @@ export function rate(part: number, whole: number): number | null {
 const CSV_IMPORTED = Prisma.sql`(COALESCE(trim(l.source), '') = '' AND EXISTS (
     SELECT 1 FROM "LeadDataSource" d WHERE d."leadId" = l.id AND d.source = 'CSV_IMPORT'))`;
 
-// The tables without a team column (Email, Message, LeadDataSource) are only read through a lead of this team.
+// The tables without a team column (Email, Message, LeadActivity, LeadDataSource) are only read through a lead of this team.
 function leadRows(teamId: string, { from, to }: Period) {
     // Only what happened from the moment the lead was created until the period ended counts.
     const inTime = (column: Prisma.Sql) => Prisma.sql`${column} >= l."createdAt" AND ${column} < ${to}`;
@@ -70,6 +75,9 @@ function leadRows(teamId: string, { from, to }: Period) {
                    ) OR EXISTS (
                        SELECT 1 FROM "WhatsAppMessage" w
                        WHERE w."leadId" = l.id AND w.direction = 'OUTBOUND' AND w.status <> 'failed' AND ${inTime(Prisma.sql`w."createdAt"`)}
+                   ) OR EXISTS (
+                       SELECT 1 FROM "LeadActivity" a
+                       WHERE a."leadId" = l.id AND a.type IN (${Prisma.join(LINKEDIN_CONTACTED)}) AND ${inTime(Prisma.sql`a."createdAt"`)}
                    ) AS contacted,
                    EXISTS (
                        SELECT 1 FROM "Email" e WHERE e."leadId" = l.id AND ${inTime(Prisma.sql`e."repliedAt"`)}
@@ -81,6 +89,9 @@ function leadRows(teamId: string, { from, to }: Period) {
                        -- Dated by createdAt: Meta's own timestamp is from before the first message created the lead.
                        SELECT 1 FROM "WhatsAppMessage" w
                        WHERE w."leadId" = l.id AND w.direction = 'INBOUND' AND ${inTime(Prisma.sql`w."createdAt"`)}
+                   ) OR EXISTS (
+                       SELECT 1 FROM "LeadActivity" a
+                       WHERE a."leadId" = l.id AND a.type = ${LINKEDIN_REPLIED} AND ${inTime(Prisma.sql`a."createdAt"`)}
                    ) AS replied,
                    EXISTS (
                        SELECT 1 FROM "Meeting" m WHERE m."leadId" = l.id AND m."teamId" = ${teamId} AND ${inTime(Prisma.sql`m."createdAt"`)}

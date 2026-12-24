@@ -172,7 +172,8 @@ function Results({ report }: { report: Report }) {
                 </CardHeader>
                 <CardContent>
                     <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-                        <li>Contacted means an email, message or WhatsApp was sent. Phone calls, and LinkedIn outreach or replies marked in the browser extension, are not counted.</li>
+                        <li>Contacted means an email, message or WhatsApp was sent. Phone calls are not counted.</li>
+                        <li>LinkedIn outreach (connection requests too) and replies count when your team marks them in the browser extension or on the lead. Unmarked ones are missing.</li>
                         <li>In WhatsApp, Instagram and Facebook messages, a new lead&apos;s own first message counts as a reply.</li>
                         <li>Deal value is what your team typed in on won leads. It has no currency and is not money received.</li>
                         <li>Order revenue is paid checkout orders, dated by when checkout started. Refunds are not taken off.</li>
