@@ -456,3 +456,8 @@
 .animation-delay-300 { animation-delay: 300ms; }
 .animation-delay-400 { animation-delay: 400ms; }
 .animation-delay-500 { animation-delay: 500ms; }
+
+/* Sonner's light error toast text (#e60000 on pink) is 4.3:1; this is 5.8:1. */
+[data-sonner-toaster][data-sonner-theme="light"] [data-sonner-toast][data-type="error"] {
+  --error-text: hsl(0, 100%, 38%);
+}

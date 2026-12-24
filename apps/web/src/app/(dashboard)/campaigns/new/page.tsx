@@ -198,7 +198,7 @@ export default function NewCampaignPage() {
                                 Target ICP <span className="text-destructive">*</span>
                             </label>
                             {!loadingIcps && icps.length === 0 ? (
-                                <p className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-2.5 text-sm text-warning">
+                                <p className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-2.5 text-sm text-foreground">
                                     You need a saved ICP before creating a campaign.{" "}
                                     <Link href="/icp-builder" className="underline font-semibold">Create one first</Link>.
                                 </p>

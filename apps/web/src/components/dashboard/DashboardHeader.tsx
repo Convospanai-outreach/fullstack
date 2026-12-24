@@ -56,8 +56,8 @@ export function DashboardHeader({ onToggleSidebar, collapsed = false, onToggleCo
 
       {/* Center: single search trigger */}
       <button
-        className="glass flex items-center gap-2 px-3 h-9 rounded-[3px] text-[13px] text-muted-foreground
-                   focus-visible:ring-2 focus-visible:ring-ring transition-colors flex-1 max-w-[300px]"
+        className="glass flex items-center justify-center sm:justify-start gap-2 w-9 sm:w-auto px-0 sm:px-3 h-9 rounded-[3px] text-[13px] text-muted-foreground
+                   focus-visible:ring-2 focus-visible:ring-ring transition-colors sm:flex-1 max-w-[300px]"
         onClick={() => {
           // Open the Omnibox — uses the same ⌘K shortcut mechanism
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
@@ -65,14 +65,16 @@ export function DashboardHeader({ onToggleSidebar, collapsed = false, onToggleCo
         aria-label="Search leads, campaigns… (⌘K)"
       >
         <Search className="w-3.5 h-3.5 flex-shrink-0" />
-        <span className="flex-1 text-left truncate">Search leads, campaigns…</span>
+        <span className="hidden sm:inline flex-1 text-left truncate">Search leads, campaigns…</span>
         <kbd className="ml-auto text-[11px] border border-border rounded-[3px] px-1.5 hidden sm:inline">⌘K</kbd>
       </button>
 
       {/* Right zone: status dropdown + theme toggle + bell + help */}
       <div className="ml-auto flex items-center gap-2">
-        <EdgeStatusChip />
-        <ConnectionStatusBar inline />
+        <div className="hidden sm:flex items-center gap-2">
+          <EdgeStatusChip />
+          <ConnectionStatusBar inline />
+        </div>
         <ThemeToggle />
 
         <NotificationBell />

@@ -80,7 +80,8 @@ export default function WelcomeTour() {
         if (!visible) return;
         const step = TOUR_STEPS[stepIndex]!;
         const el = document.querySelector(step.target);
-        if (el) {
+        // A target inside the closed phone menu is hidden: skip it like a missing one.
+        if (el && getComputedStyle(el).visibility !== "hidden") {
             setTargetRect(el.getBoundingClientRect());
             el.scrollIntoView({ behavior: "smooth", block: "center" });
         } else {
@@ -124,7 +125,7 @@ export default function WelcomeTour() {
     // Keep the tooltip on-screen for header targets sitting near the right edge.
     const tooltipWidth = 264; // w-64
     if (typeof window !== "undefined") {
-        left = Math.min(left, window.innerWidth - tooltipWidth - 16);
+        left = Math.max(16, Math.min(left, window.innerWidth - tooltipWidth - 16));
         // And above the bottom edge for targets low in the sidebar, like Settings.
         // First-time visitors usually still have the cookie dialog open, which would cover the Next button.
         const cookieDialog = document.querySelector("[role='dialog'][aria-label='Analytics cookie preferences']");

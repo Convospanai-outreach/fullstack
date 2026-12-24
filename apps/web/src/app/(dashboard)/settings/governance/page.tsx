@@ -144,6 +144,7 @@ export default function GovernancePage() {
                                 <span className="text-foreground">Allow Web Scraping</span>
                             </div>
                             <Toggle
+                                label="Allow Web Scraping"
                                 checked={policy.allowScraping}
                                 onChange={(val) => handleUpdate("allowScraping", val)}
                             />
@@ -154,6 +155,7 @@ export default function GovernancePage() {
                                 <span className="text-foreground">Allow CSV Uploads</span>
                             </div>
                             <Toggle
+                                label="Allow CSV Uploads"
                                 checked={policy.allowUploads}
                                 onChange={(val) => handleUpdate("allowUploads", val)}
                             />
@@ -184,6 +186,7 @@ export default function GovernancePage() {
                             </div>
                         </div>
                         <Toggle
+                            label="Require Approval for Campaign Launch"
                             checked={policy.requiresApprovalForCampaign}
                             onChange={(val) => handleUpdate("requiresApprovalForCampaign", val)}
                         />
@@ -200,6 +203,7 @@ export default function GovernancePage() {
                             </div>
                         </div>
                         <Toggle
+                            label="Review AI-written messages before they are sent"
                             checked={policy.requiresMessageApproval !== false}
                             onChange={(val) => handleUpdate("requiresMessageApproval", val)}
                         />
@@ -216,6 +220,7 @@ export default function GovernancePage() {
                             </div>
                         </div>
                         <Toggle
+                            label="Review WhatsApp messages before they are sent"
                             checked={policy.requiresWhatsAppApproval === true}
                             onChange={(val) => handleUpdate("requiresWhatsAppApproval", val)}
                         />
@@ -285,6 +290,7 @@ export default function GovernancePage() {
                             </div>
                         </div>
                         <Toggle
+                            label="Share lead details with connected AI apps"
                             checked={policy.mcpShareLeadDetails === true}
                             onChange={(val) => handleUpdate("mcpShareLeadDetails", val)}
                         />
@@ -303,6 +309,7 @@ export default function GovernancePage() {
                         </div>
                         {policy.aiMaskingPurchased === true || policy.maskAiPersonalData === true ? (
                             <Toggle
+                                label="Hide personal data from AI models"
                                 checked={policy.maskAiPersonalData === true}
                                 onChange={(val) => handleUpdate("maskAiPersonalData", val)}
                             />
