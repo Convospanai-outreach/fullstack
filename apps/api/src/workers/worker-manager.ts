@@ -74,6 +74,7 @@ export class WorkerManager {
     private lastLeadCheckTick: number = 0;
     private leadCheckInterval: number = 5 * 60 * 1000;
     private leadCheckRunning = false;
+    private weeklyPulseRunning = false;
     private lastStageRulesTick: number = 0;
     private stageRulesInterval: number = 5 * 60 * 1000;
     private stageRulesRunning = false;
@@ -481,6 +482,19 @@ export class WorkerManager {
                 }
             } catch (error) {
                 console.error(`[Worker] Daily digest failed (${safeErrorType(error)}): ${safeErrorMessage(error)}`);
+            }
+
+            // Weekly Growth Pulse email: sends on Monday from 9:00 to 12:59 local, once per person and team (WeeklyPulseLog).
+            // Not awaited: the emails go out one after another, and this loop also starts the jobs.
+            if (!this.weeklyPulseRunning) {
+                this.weeklyPulseRunning = true;
+                void this.runSweep("WeeklyPulse", async () => {
+                    const { runWeeklyPulse } = await import("@/modules/growth/weeklyPulseService");
+                    const result = await runWeeklyPulse(new Date(now));
+                    if (result.sent > 0 || result.alreadySent > 0 || result.failed > 0) {
+                        console.log(`[Worker] Weekly growth email: sent ${result.sent}, already sent ${result.alreadySent}, failed ${result.failed}, skipped ${result.skippedTeams} team(s) with nothing to report.`);
+                    }
+                }).finally(() => { this.weeklyPulseRunning = false; });
             }
 
             // activation_first_campaign_sent (productEvents.ts); never throws.

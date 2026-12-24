@@ -7526,3 +7526,8 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-388 (In review 2026-12-25 - weekly reply mood, behind the Growth Pulse switch):** the Growth Pulse page and `GET /analytics/pulse` show what replies said over eight weeks, as counts from the labels already saved:
   interested, question, not interested, asked to stop and not read by AI, with automatic away messages left out. Definitions are in `docs/product/METRICS.md`. No schema change, no new AI call. Known limits: email, Instagram and
   Facebook messages only (the WhatsApp label is not saved, LinkedIn replies have none); no screen lets a person correct a label yet, though a saved correction is used.
+
+- **OPEN-389 (In review 2026-12-25 - Growth Pulse by email on Monday):** active members get last week's Growth Pulse by email, one per team, on Monday between 9:00 and 12:59 India time, only while the
+  `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
+  (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
+  that email for the week, as in the daily one; links open the team used last, since no link can choose a team. A live Resend answer for a reused idempotency key was not checked.

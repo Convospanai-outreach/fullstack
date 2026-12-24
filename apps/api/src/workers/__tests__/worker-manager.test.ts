@@ -112,6 +112,14 @@ vi.mock("@/modules/lead-stage/leadStageRules", () => ({
     runStageRules: vi.fn().mockResolvedValue({ scored: 0 }),
 }));
 
+vi.mock("@/modules/inbox/dailyDigestService", () => ({
+    runDailyDigest: vi.fn().mockResolvedValue({ considered: 0, sent: 0, skippedEmpty: 0, failed: 0 }),
+}));
+
+vi.mock("@/modules/growth/weeklyPulseService", () => ({
+    runWeeklyPulse: vi.fn().mockResolvedValue({ sent: 0, alreadySent: 0, skippedTeams: 0, failed: 0 }),
+}));
+
 vi.mock("@/lib/serviceHeartbeat", () => ({
     recordHeartbeat: vi.fn().mockResolvedValue(undefined),
     processStats: () => ({ uptimeSec: 1, rssMb: 100, heapUsedMb: 50 }),
@@ -364,6 +372,59 @@ describe("WorkerManager maintenance tick", () => {
         manager.lastLeadCheckTick = 0;
         await manager.handleMaintenanceTick();
         await vi.waitFor(() => expect(runLeadChecks).toHaveBeenCalledTimes(2));
+    });
+
+    it("asks for the daily and the weekly email once per UTC clock hour, and neither failing stops the other", async () => {
+        const { runDailyDigest } = await import("@/modules/inbox/dailyDigestService");
+        const { runWeeklyPulse } = await import("@/modules/growth/weeklyPulseService");
+        const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+        const clock = vi.spyOn(Date, "now");
+        const manager = new WorkerManager() as any;
+        const tickAt = async (time: string) => {
+            clock.mockReturnValue(Date.parse(time));
+            await manager.handleMaintenanceTick();
+        };
+
+        (runDailyDigest as Mock).mockRejectedValueOnce(new Error("db down"));
+        // A UTC hour begins at half past in India: this one is 9:30 to 10:29 there.
+        await tickAt("2026-12-21T04:05:00Z");
+        await tickAt("2026-12-21T04:55:00Z");
+        await vi.waitFor(() => expect(runWeeklyPulse).toHaveBeenCalledTimes(1));
+        expect(runWeeklyPulse).toHaveBeenCalledWith(new Date("2026-12-21T04:05:00Z"));
+
+        (runWeeklyPulse as Mock).mockRejectedValueOnce(new Error("db down"));
+        await tickAt("2026-12-21T05:00:00Z");
+        await vi.waitFor(() => expect(runWeeklyPulse).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(manager.weeklyPulseRunning).toBe(false));
+        await tickAt("2026-12-21T06:00:00Z");
+        await vi.waitFor(() => expect(runWeeklyPulse).toHaveBeenCalledTimes(3));
+        expect(runDailyDigest).toHaveBeenCalledTimes(3);
+        clock.mockRestore();
+        errorLog.mockRestore();
+    });
+
+    it("does not hold up the job loop while the weekly emails go out, and never sends two batches at once", async () => {
+        const { runWeeklyPulse } = await import("@/modules/growth/weeklyPulseService");
+        let finish = () => {};
+        (runWeeklyPulse as Mock).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ sent: 0, alreadySent: 0, skippedTeams: 0, failed: 0 }); }));
+        const clock = vi.spyOn(Date, "now");
+        const manager = new WorkerManager() as any;
+        const tickAt = async (time: string) => {
+            clock.mockReturnValue(Date.parse(time));
+            await manager.handleMaintenanceTick();
+        };
+
+        await tickAt("2026-12-21T04:05:00Z"); // comes back although the emails are not out yet
+        await vi.waitFor(() => expect(runWeeklyPulse).toHaveBeenCalledTimes(1));
+        await tickAt("2026-12-21T05:05:00Z");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(runWeeklyPulse).toHaveBeenCalledTimes(1);
+
+        finish();
+        await vi.waitFor(() => expect(manager.weeklyPulseRunning).toBe(false));
+        await tickAt("2026-12-21T06:05:00Z");
+        await vi.waitFor(() => expect(runWeeklyPulse).toHaveBeenCalledTimes(2));
+        clock.mockRestore();
     });
 
     it("applies the stage rules every 5 minutes, and a failing pass stops nothing", async () => {

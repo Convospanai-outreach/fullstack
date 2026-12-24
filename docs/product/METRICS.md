@@ -194,6 +194,22 @@ calls, unread WhatsApp messages, no meeting goal), and always that ad spend is n
 
 **A team that never had a lead** sees setup steps and no numbers.
 
+**Monday email.** The same pulse by email, for the last full week. Code: `growth/weeklyPulseService.ts` (who and when) and
+`growth/pulseEmail.ts` (text). It counts nothing itself: the numbers, headline, marked step and actions are the page's, and words
+that both write are in `lib/growth/pulseCopy.ts`.
+
+- **When:** Monday, only from 9:00 to 12:59 India time. The worker's clock hours are UTC, so the tries come at about 9:30, 10:30, 11:30 and 12:30. Only while `growth_pulse` is on, read at every try.
+- **Who:** active members of the team with any team role, one email per team. Not suspended people, and not people whose account
+  role is Caller or CMS editor, because the app does not open this page for them.
+- **Off switch:** "Weekly growth summary" in notification settings (`weeklyPulseEnabled`), on by default. It started off for people
+  who had the daily email off. `emailGlobal` off stops it too.
+- **Skipped teams:** one that never had a lead, and one with no new leads, replies, meetings or wins in both weeks.
+- **Once:** `WeeklyPulseLog` holds one row per person, team and week, saved before sending and removed when sending fails. Every
+  try uses the same Resend idempotency key, so an email whose answer was lost is not sent again.
+- Replies waiting and the meeting goal are as of when the email was sent, and the email says so.
+- The most lost step is named only when the page marks one. What we could not see and the channel table are only on the page.
+- Links open the team the person used last. With more than one team, the email names its team and says how to switch.
+
 ## Limits
 
 - **LinkedIn depends on people marking it.** Outreach (connection requests too) and replies are read from the marks made in the
