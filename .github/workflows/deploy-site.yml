@@ -22,6 +22,8 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # Above the longest wait below, so a stuck step cannot hold up later deploys.
+    timeout-minutes: 60
     steps:
       - name: Deploy, wait until it runs, purge the CDN
         env:
@@ -53,7 +55,7 @@ jobs:
               exit 1
             fi
 
-            curl --fail --silent --show-error -X POST "${HOOK}&ref=${SHA}"
+            curl --fail --silent --show-error --max-time 30 -X POST "${HOOK}&ref=${SHA}"
 
             # The hook only starts a deploy. Purging before the new build answers would cache the old pages
             # again, so wait for it. Waits at least 30 minutes.
@@ -66,14 +68,16 @@ jobs:
               echo "::error::Render did not put ${SHA} live. See the service's deploy log in Render." >&2
               exit 1
             fi
-            # The old instance can still answer while it shuts down, and any page it answers after the
-            # purge would be kept for a day. Let it go first.
-            sleep 90
           fi
+
+          # The old instance can still answer while it shuts down, and any page it answers after the
+          # purge would be kept for a day. Let it go first: it may be there even when this run deployed
+          # nothing, just after a deploy started elsewhere.
+          sleep 90
 
           # The purge takes a moment to reach the edge; check the public page and purge again if it is old.
           for _ in 1 2 3 4 5; do
-            curl --fail --silent --show-error -X POST "https://api.cloudflare.com/client/v4/zones/${ZONE}/purge_cache" \
+            curl --fail --silent --show-error --max-time 30 -X POST "https://api.cloudflare.com/client/v4/zones/${ZONE}/purge_cache" \
               -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
               --data '{"hosts":["craftmyfunnel.live"]}'
             echo
