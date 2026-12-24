@@ -24,14 +24,15 @@ export async function buildSendGateReport(db: Db): Promise<TeamGateReport[]> {
         const settings = team.sendSafety && typeof team.sendSafety === "object" ? (team.sendSafety as Record<string, unknown>) : null;
         const row: TeamGateReport = { teamId: team.id, teamName: team.name, gateOn: settings?.["DPDP_SEND_GATE"] === true, leads: 0, blockedEmail: 0, blockedWhatsapp: 0 };
 
-        let cursor: string | undefined;
+        // Continues from the last lead's id, not a Prisma cursor: a cursor lead deleted between two pages makes
+        // Prisma return nothing, which would leave the remaining leads out of the counts without an error.
+        let lastId: string | undefined;
         for (;;) {
             const leads = await db.lead.findMany({
-                where: { teamId: team.id },
+                where: { teamId: team.id, ...(lastId ? { id: { gt: lastId } } : {}) },
                 select: { id: true, lawfulBasis: true, sourceUrl: true, publishedBySubject: true },
                 orderBy: { id: "asc" },
                 take: PAGE,
-                ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
             });
             if (leads.length === 0) break;
 
@@ -48,7 +49,7 @@ export async function buildSendGateReport(db: Db): Promise<TeamGateReport[]> {
                 if (!canContact(lead, "EMAIL", ledger)) row.blockedEmail += 1;
                 if (!canContact(lead, "WHATSAPP", ledger)) row.blockedWhatsapp += 1;
             }
-            cursor = leads[leads.length - 1]!.id;
+            lastId = leads[leads.length - 1]!.id;
             if (leads.length < PAGE) break;
         }
         report.push(row);
