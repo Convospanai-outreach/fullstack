@@ -386,6 +386,18 @@ describe("importing a CSV", () => {
         expect(sent("GET")).toHaveLength(2);
     });
 
+    it("does not say saved when a new row was refused since the check and only old rows are left", async () => {
+        const now = { ...PLAN, seen: "p2", lines: [PLAN.lines[2]], refused: [{ row: 2, reason: "Overlaps spend already saved." }] };
+        replies["POST /analytics/ad-spend/import"] = (call) => ({ body: call.body!.seen ? now : { ...PLAN, lines: [PLAN.lines[0], PLAN.lines[2]] } });
+        await open();
+        await choose("the file");
+        await click("Save 1 entry");
+        expect(container.querySelector("[role=alert]")!.textContent).toContain("nothing was saved");
+        expect(container.textContent).not.toContain("Saved: ");
+        expect(button("Done")).toBeUndefined();
+        expect(sent("GET")).toHaveLength(1);
+    });
+
     it("holds the channel and currency still while the file is checked", async () => {
         let answer!: (reply: Reply) => void;
         replies["POST /analytics/ad-spend/import"] = (call) => call.body!.channel ? new Promise<Reply>((done) => { answer = done; }) : { body: { needs: ["channel"], lines: [], refused: [], saved: false } };

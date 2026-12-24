@@ -37,8 +37,9 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
             return setError(answer.status === 413 ? TOO_LARGE : reasonFrom(answer, `Could not ${seen ? "save" : "check"} the file. This is usually temporary, so try again.`));
         }
         if (result.needs.length > 0) return setNeeds(result.needs);
-        // The save went through before, but its answer was lost.
-        const isSaved = result.saved || (!!seen && result.lines.length > 0 && result.lines.every(({ outcome }) => outcome === "unchanged"));
+        // Every row the person approved is saved already: an earlier save went through and its answer was lost.
+        const allThere = result.lines.length === plan?.lines.length && result.lines.every(({ outcome }) => outcome === "unchanged");
+        const isSaved = result.saved || (!!seen && allThere);
         setPlan({ ...result, saved: isSaved });
         if (!seen) return;
         if (isSaved) onSaved();
