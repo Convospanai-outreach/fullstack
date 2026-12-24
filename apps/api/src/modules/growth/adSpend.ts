@@ -1,5 +1,4 @@
 // Saves, edits, deletes and lists a team's ad spend. Every query is limited to the team.
-import type { Prisma } from "@prisma/client";
 import { APIError } from "@/lib/apiResponse";
 import { prisma } from "@/lib/db";
 import type { SpendRow } from "./adSpendCsv";
@@ -14,7 +13,8 @@ const NOT_FOUND = "This spend entry was not found. It may have been deleted.";
 const toDate = (date: string) => new Date(`${date}T00:00:00Z`);
 const toText = (date: Date) => date.toISOString().slice(0, 10);
 
-type Client = Pick<Prisma.TransactionClient, "adSpend">;
+type Client = Pick<typeof prisma, "adSpend">;
+type Transaction = Pick<typeof prisma, "adSpend" | "$executeRaw">;
 
 /** Saved entries that touch any of the dates from `first` to `last`. */
 export async function savedSpend(client: Client, teamId: string, first: string, last: string): Promise<SavedSpend[]> {
@@ -34,7 +34,7 @@ async function planAgainstSaved(client: Client, teamId: string, rows: SpendRow[]
 }
 
 // One save at a time per team. No unique rule can catch an overlap, so a save has to see what the one before it wrote.
-function inTurn<T>(teamId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+function inTurn<T>(teamId: string, work: (tx: Transaction) => Promise<T>): Promise<T> {
     return prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(7404, hashtext(${teamId}))`;
         return work(tx);
