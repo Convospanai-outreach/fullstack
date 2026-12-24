@@ -88,7 +88,7 @@ ${actions.length ? block("Do this next", `${actionsHtml}${rightNow ? line(rightN
 ${whichTeam ? line(whichTeam, "margin:12px 0 0;font-size:13px;line-height:1.45;color:#64748b") : ""}
 </td></tr>
 </table>
-<p style="max-width:560px;margin:12px auto 0;font-size:12px;color:#64748b">${why} <a href="${settingsUrl}" style="color:#64748b">Turn it off in notification settings</a>.</p>
+<p style="max-width:560px;margin:12px auto 0;font-size:12px;color:#475569">${why} <a href="${settingsUrl}" style="color:#475569">Turn it off in notification settings</a>.</p>
 </td></tr></table>
 </body></html>`;
 
