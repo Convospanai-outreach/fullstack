@@ -11,7 +11,12 @@ export interface NavLink {
     match?: string;
     /** Only shown once this HIDDEN_FEATURES key is built and enabled for the workspace. */
     feature?: HiddenFeatureKey;
+    /** Left out of the menus, not greyed out, unless this platform switch is on. */
+    platformSwitch?: keyof PlatformSwitches;
 }
+
+/** Platform switches the menus follow. They come with GET /api/settings/hidden-features. */
+export type PlatformSwitches = { growthPulse?: boolean };
 
 export interface NavSection {
     key: string;
@@ -94,6 +99,7 @@ export const NAV_SECTIONS: NavSection[] = [
         key: "measure",
         label: "Measure",
         tabs: [
+            { label: "Growth Pulse", href: "/analytics/pulse", platformSwitch: "growthPulse" },
             { label: "ROI", href: "/analytics/roi" },
             { label: "Channels", href: "/analytics/channels" },
             { label: "Journey", href: "/analytics/journey" },
@@ -187,6 +193,11 @@ export function matchesPath(prefix: string, pathname: string): boolean {
 
 export function isLinkActive(link: NavLink, pathname: string): boolean {
     return matchesPath(link.match ?? link.href, pathname);
+}
+
+/** The section's tabs, without those whose platform switch is off or not known yet. */
+export function visibleTabs(section: NavSection, switches: PlatformSwitches | undefined): NavLink[] {
+    return section.tabs.filter((tab) => !tab.platformSwitch || switches?.[tab.platformSwitch] === true);
 }
 
 export function sectionForPath(pathname: string): NavSection | undefined {

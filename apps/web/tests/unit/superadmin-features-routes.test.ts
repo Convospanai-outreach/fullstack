@@ -5,7 +5,7 @@ const { getSuperAdminUserId, prisma, resolveEnabledFeatureKeys, getCurrentContex
     prisma: {
         user: { findUnique: vi.fn() },
         superAdminAuditLog: { create: vi.fn() },
-        featureFlag: { findMany: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
+        featureFlag: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
         team: { findUnique: vi.fn(), update: vi.fn() },
         $executeRaw: vi.fn(),
         organizationPolicy: { findUnique: vi.fn(), upsert: vi.fn() },
@@ -111,6 +111,25 @@ describe("team-side feature settings", () => {
         const res = await settingsRoute.PUT(json("PUT", { enabledFeatures: ["workflows"] }));
         expect(res.status).toBe(403);
         expect(prisma.team.update).not.toHaveBeenCalled();
+    });
+
+    it("tells the menus whether the Growth Pulse is on, and treats a failed read as off", async () => {
+        const { resolveEnabledFeatureKeysFromContext, loadFeatureContext, resolveReadiness } = await import("@/lib/hiddenFeaturesReadiness");
+        vi.mocked(loadFeatureContext).mockResolvedValue({ platformDisabled: new Set() } as never);
+        vi.mocked(resolveEnabledFeatureKeysFromContext).mockReturnValue(new Set());
+        vi.mocked(resolveReadiness).mockReturnValue({ ready: true } as never);
+        const growthPulse = async () => {
+            const body = await (await settingsRoute.GET()).json();
+            expect(body.degraded).toBeUndefined();
+            return body.growthPulse;
+        };
+        prisma.featureFlag.findUnique.mockResolvedValue({ isEnabled: true });
+        expect(await growthPulse()).toBe(true);
+        expect(prisma.featureFlag.findUnique).toHaveBeenCalledWith({ where: { key: "growth_pulse" }, select: { isEnabled: true } });
+        prisma.featureFlag.findUnique.mockResolvedValue(null);
+        expect(await growthPulse()).toBe(false);
+        prisma.featureFlag.findUnique.mockRejectedValue(new Error("down"));
+        expect(await growthPulse()).toBe(false);
     });
 
     it("keeps the team's choice for a platform-disabled feature but leaves it out of the cookie", async () => {
