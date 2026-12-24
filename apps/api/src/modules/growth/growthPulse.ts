@@ -11,6 +11,7 @@ import { DECISION } from "@/modules/lead-check/leadCheckQuery";
 import { IS_WON, contactedSql, getChannelReport, metSql, repliedLeadsSql, repliedSql, sinceCreated } from "./channelReport";
 import { fourWeeksBefore, lastWeek, previousPeriod, thisWeekSoFar, type Period } from "./period";
 import { actionsFor, funnelFor, headlineFor, notSeen, type PulseFacts, type Steps, type WeekNumbers } from "./pulseRules";
+import { getReplyMood, type ReplyMoodWeek } from "./replyMood";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -110,10 +111,11 @@ async function readRightNow(teamId: string, now: Date) {
 }
 
 /** Null for a team that never had a lead: there is nothing to count yet. */
-export async function getPulseFacts(teamId: string, period: Period, now: Date): Promise<PulseFacts | null> {
-    if (!(await prisma.lead.findFirst({ where: { teamId }, select: { id: true } }))) return null;
+export async function getPulseFacts(teamId: string, period: Period, now: Date): Promise<(PulseFacts & { replyMood: ReplyMoodWeek[] }) | null> {
+    const firstLead = await prisma.lead.findFirst({ where: { teamId }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+    if (!firstLead) return null;
 
-    const [events, current, usual, notContacted, report, callsLogged, rightNow] = await Promise.all([
+    const [events, current, usual, notContacted, report, callsLogged, rightNow, replyMood] = await Promise.all([
         countEvents(teamId, period, previousPeriod(period, now)),
         countSteps(teamId, [period]),
         countSteps(teamId, fourWeeksBefore(period)),
@@ -124,6 +126,7 @@ export async function getPulseFacts(teamId: string, period: Period, now: Date): 
         }),
         // An older week is history: what is waiting now says nothing about it.
         period.from >= lastWeek(now).from ? readRightNow(teamId, now) : null,
+        getReplyMood(teamId, period, firstLead.createdAt),
     ]);
     return {
         numbers: events.numbers,
@@ -132,6 +135,7 @@ export async function getPulseFacts(teamId: string, period: Period, now: Date): 
         notContacted,
         rightNow,
         missing: { undatedWins: events.undatedWins, callsLogged },
+        replyMood,
     };
 }
 
@@ -160,5 +164,6 @@ export async function getGrowthPulse(teamId: string, period: Period, now: Date) 
         channels: facts.channels,
         actions: actionsFor(facts),
         notSeen: notSeen(facts),
+        replyMood: facts.replyMood,
     };
 }

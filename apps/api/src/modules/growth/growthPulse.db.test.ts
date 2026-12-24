@@ -5,7 +5,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fourWeeksBefore, lastWeek, parseWeek, thisWeekSoFar } from "./period";
-import type { PulseFacts } from "./pulseRules";
 
 const DISPOSABLE = ["/craftmyfunnel_api_ci", "/cmf_mcp_review"];
 const target = (() => { try { return new URL(process.env["DATABASE_URL"] ?? ""); } catch { return null; } })();
@@ -35,7 +34,7 @@ describe.skipIf(!disposable)("the Growth Pulse counts with a real database", () 
     const teams: string[] = [];
     let teamA: Awaited<ReturnType<typeof newTeam>>;
     let teamB: Awaited<ReturnType<typeof newTeam>>;
-    let facts: PulseFacts;
+    let facts: NonNullable<Awaited<ReturnType<typeof getPulseFacts>>>;
     let left = 0;
 
     async function newTeam(monthlyMeetingGoal: number | null = null) {
@@ -201,6 +200,12 @@ describe.skipIf(!disposable)("the Growth Pulse counts with a real database", () 
 
     it("says what is missing from the week", () => {
         expect(facts.missing).toEqual({ undatedWins: 2, callsLogged: 2 });
+    });
+
+    it("counts the week's replies that get a label, and every week since the first lead", () => {
+        // Messages, not leads: `before` on Monday 00:00 and three from `old`. No WhatsApp, no internal note. None has a label.
+        expect(facts.replyMood[0]).toMatchObject({ counts: { interested: 0, notRead: 4 }, total: 4, away: 0, rates: null });
+        expect(facts.replyMood.map(({ total }) => total)).toEqual([4, 1, 0, 0, 0, 0, 0, 0]);
     });
 
     it("leaves out what is about now when an older week is shown, and follows this week only so far", async () => {

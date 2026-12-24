@@ -17,9 +17,10 @@ const ZERO = { leads: 0, replies: 0, won: 0 };
 describe("getGrowthPulse", () => {
     beforeEach(() => {
         count.mockReset().mockResolvedValue(0);
-        findFirst.mockReset().mockResolvedValue({ id: "lead" });
+        findFirst.mockReset().mockResolvedValue({ createdAt: new Date("2026-12-01T06:00:00.000Z") });
         queryRaw.mockReset().mockImplementation(async ({ sql }: { sql: string }) => {
             if (sql.includes("undatedWins") && sql.includes("json_build_object")) return [{ current: ZERO, previous: ZERO, undatedWins: 0 }];
+            if (sql.includes('AS "perPeriod"')) return []; // reply mood
             if (sql.includes("UNION ALL") || sql.includes(") new_leads")) return [{ leads: 0, contacted: 0, replied: 0, meetings: 0, won: 0 }];
             return sql.includes("AS count") ? [{ count: 0 }] : [];
         });
@@ -34,6 +35,13 @@ describe("getGrowthPulse", () => {
             headline: "Nothing was recorded in either week: no new leads, replies, meetings or wins.",
             actions: [],
         });
+    });
+
+    it("carries the reply mood of the weeks since the team's first lead", async () => {
+        const pulse = await getGrowthPulse("team", lastWeek(NOW), NOW);
+        // The first lead came on Tuesday 1 December, in the week of Monday 30 November.
+        expect(pulse).toMatchObject({ replyMood: [{ ...lastWeek(NOW), total: 0 }, { total: 0 }, { from: new Date("2026-11-29T18:30:00.000Z") }] });
+        expect(findFirst).toHaveBeenCalledWith({ where: { teamId: "team" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
     });
 
     it("says when the week is not over", async () => {

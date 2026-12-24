@@ -6,6 +6,7 @@ import { NO_ACTIONS, NUMBERS_COVER, PULSE_NUMBERS, sizeText } from "@/lib/growth
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
+import { ReplyMood, type ReplyMoodWeek } from "./ReplyMood";
 import { changeText, periodText } from "./channelReportCopy";
 
 // One week of growth in plain words (GET /analytics/pulse, docs/product/METRICS.md). The sentences and the actions come
@@ -28,6 +29,8 @@ type Filled = Week & {
     channels: Array<{ key: string; label: string } & Compared<{ leads: number; meetings: number }>>;
     actions: Action[];
     notSeen: string[];
+    /** Missing while the API is older than this page. */
+    replyMood?: ReplyMoodWeek[] | undefined;
 };
 type Pulse = (Week & { isNewTeam: true }) | Filled;
 
@@ -212,6 +215,8 @@ function Results({ pulse }: { pulse: Filled }) {
                     </ol>
                 )}
             </Panel>
+
+            {pulse.replyMood && <Panel title="Reply mood"><ReplyMood weeks={pulse.replyMood} /></Panel>}
 
             <Panel title="What we could not see">
                 <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
