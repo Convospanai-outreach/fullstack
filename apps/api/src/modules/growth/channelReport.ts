@@ -71,21 +71,27 @@ export const contactedSql = (teamId: string, inTime: InTime) => Prisma.sql`(
                        WHERE a."leadId" = l.id AND a.type IN (${Prisma.join(LINKEDIN_CONTACTED)}) AND ${inTime(Prisma.sql`a."createdAt"`)}
                    ))`;
 
-export const repliedSql = (inTime: InTime) => Prisma.sql`(
-                   EXISTS (
-                       SELECT 1 FROM "Email" e WHERE e."leadId" = l.id AND ${inTime(Prisma.sql`e."repliedAt"`)}
-                   ) OR EXISTS (
-                       -- AI agents save their notes as inbound messages; those are not replies.
-                       SELECT 1 FROM "Message" m
-                       WHERE m."leadId" = l.id AND m.direction = 'INBOUND' AND m.platform <> 'INTERNAL_NOTE' AND ${inTime(Prisma.sql`m."createdAt"`)}
-                   ) OR EXISTS (
-                       -- Dated by createdAt: Meta's own timestamp is from before the first message created the lead.
-                       SELECT 1 FROM "WhatsAppMessage" w
-                       WHERE w."leadId" = l.id AND w.direction = 'INBOUND' AND ${inTime(Prisma.sql`w."createdAt"`)}
-                   ) OR EXISTS (
-                       SELECT 1 FROM "LeadActivity" a
-                       WHERE a."leadId" = l.id AND a.type = ${LINKEDIN_REPLIED} AND ${inTime(Prisma.sql`a."createdAt"`)}
-                   ))`;
+// Every place a reply is saved, with its date.
+const REPLIES = [
+    { table: Prisma.sql`"Email"`, date: Prisma.sql`r."repliedAt"`, is: Prisma.sql`TRUE` },
+    // AI agents save their notes as inbound messages; those are not replies.
+    { table: Prisma.sql`"Message"`, date: Prisma.sql`r."createdAt"`, is: Prisma.sql`r.direction = 'INBOUND' AND r.platform <> 'INTERNAL_NOTE'` },
+    // Dated by createdAt: Meta's own timestamp is from before the first message created the lead.
+    { table: Prisma.sql`"WhatsAppMessage"`, date: Prisma.sql`r."createdAt"`, is: Prisma.sql`r.direction = 'INBOUND'` },
+    { table: Prisma.sql`"LeadActivity"`, date: Prisma.sql`r."createdAt"`, is: Prisma.sql`r.type = ${LINKEDIN_REPLIED}` },
+];
+
+export const repliedSql = (inTime: InTime) => Prisma.sql`(${Prisma.join(
+    REPLIES.map(({ table, date, is }) => Prisma.sql`EXISTS (SELECT 1 FROM ${table} r WHERE r."leadId" = l.id AND ${is} AND ${inTime(date)})`),
+    " OR ",
+)})`;
+
+/** The team's leads that replied in a period, each once. Starts from the replies: asking every lead the team ever had is slow. */
+export const repliedLeadsSql = (teamId: string, inPeriod: InTime) => Prisma.join(
+    REPLIES.map(({ table, date, is }) => Prisma.sql`
+        SELECT l.id FROM ${table} r JOIN "Lead" l ON l.id = r."leadId" AND l."teamId" = ${teamId} WHERE ${is} AND ${inPeriod(date)}`),
+    " UNION ",
+);
 
 export const metSql = (teamId: string, inTime: InTime) => Prisma.sql`EXISTS (
                        SELECT 1 FROM "Meeting" m WHERE m."leadId" = l.id AND m."teamId" = ${teamId} AND ${inTime(Prisma.sql`m."createdAt"`)}

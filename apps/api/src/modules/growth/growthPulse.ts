@@ -8,7 +8,7 @@ import { localDate } from "@/modules/inbox/localDay";
 import { getMeetingGoal } from "@/modules/inbox/meetingGoalService";
 import { unreadRepliesWhere } from "@/modules/inbox/needsYouService";
 import { DECISION } from "@/modules/lead-check/leadCheckQuery";
-import { IS_WON, contactedSql, getChannelReport, metSql, repliedSql, sinceCreated } from "./channelReport";
+import { IS_WON, contactedSql, getChannelReport, metSql, repliedLeadsSql, repliedSql, sinceCreated } from "./channelReport";
 import { fourWeeksBefore, lastWeek, previousPeriod, thisWeekSoFar, type Period } from "./period";
 import { actionsFor, funnelFor, headlineFor, notSeen, type PulseFacts, type Steps, type WeekNumbers } from "./pulseRules";
 
@@ -20,7 +20,7 @@ async function countEvents(teamId: string, current: Period, previous: Period) {
         const inPeriod = (column: Prisma.Sql) => Prisma.sql`${column} >= ${from} AND ${column} < ${to}`;
         return Prisma.sql`json_build_object(
             'leads', COUNT(*) FILTER (WHERE ${inPeriod(Prisma.sql`l."createdAt"`)}),
-            'replies', COUNT(*) FILTER (WHERE ${repliedSql(inPeriod)}),
+            'replies', (SELECT COUNT(*) FROM (${repliedLeadsSql(teamId, inPeriod)}) replied),
             'won', COUNT(*) FILTER (WHERE ${IS_WON} AND ${inPeriod(Prisma.sql`l."wonAt"`)}))`;
     };
     const booked = ({ from, to }: Period) => prisma.meeting.count({ where: { teamId, createdAt: { gte: from, lt: to } } });
