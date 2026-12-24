@@ -29,7 +29,7 @@ describe("leads not contacted", () => {
         expect(action.what).toBe("Contact the 12 new leads nobody has reached yet");
         expect(action.why).toContain("12 of the week's 30 new leads");
         expect(action.worth).toEqual({ value: 3, unit: "meetings", how: "12 leads, at the rate of the four weeks before: 20 meetings from 80 contacted leads" });
-        expect(action.href).toBe("/leads?status=NEW");
+        expect(action.href).toBe("/leads?pipelineState=COLD");
     });
 
     it("stays quiet when everyone was contacted", () => {

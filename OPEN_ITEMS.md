@@ -7518,4 +7518,4 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   Not changed: the landing page funnel still dates first contact by `Email.createdAt` and counts unsent drafts.
 - **OPEN-386 (In review 2026-12-24 - Growth Pulse, switched off):** Measure has a Growth Pulse page and `GET /analytics/pulse?week=` (viewer role) for one India-time week: what changed, where new leads are lost, and up to
   three next actions from fixed rules. Platform switch `growth_pulse`, default off: no tab, page and API answer not found. Definitions are in `docs/product/METRICS.md`. No schema change. Known limits: ad spend is not connected;
-  `/leads?status=NEW` lists every New lead, not only the week's; Home's unread count includes AI agents' internal notes and the pulse leaves them out (Home not changed).
+  "leads not contacted" opens every lead in the Cold stage, not only the week's uncontacted ones; Home's unread count includes AI agents' internal notes and the pulse leaves them out (Home not changed).

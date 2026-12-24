@@ -30,6 +30,8 @@ export type PulseAction = {
 };
 
 const ACTIONS_AT_MOST = 3;
+// By stage, not status: enriching a lead or adding it to a campaign takes it out of status NEW before anyone contacts it.
+const COLD_LEADS = "/leads?pipelineState=COLD";
 const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 
 const STEPS = [
@@ -55,7 +57,7 @@ function leadsNotContacted({ notContacted, steps: { current, usual } }: PulseFac
                 how: `${plural(notContacted, "lead")}, at the rate of the four weeks before: ${plural(usual.meetings, "meeting")} from ${usual.contacted.toLocaleString("en-US")} contacted leads`,
             }
             : null,
-        href: "/leads?status=NEW",
+        href: COLD_LEADS,
     };
 }
 
@@ -74,7 +76,7 @@ function repliesWaiting({ rightNow }: PulseFacts): PulseAction | null {
 
 // Rule 3. What to do about each step, and how to say its numbers.
 const DROP_OFF = {
-    contacted: { what: "Contact new leads in the week they come in", href: "/leads?status=NEW", from: "new leads", got: "were contacted" },
+    contacted: { what: "Contact new leads in the week they come in", href: COLD_LEADS, from: "new leads", got: "were contacted" },
     replied: { what: "Look again at the messages your new leads get", href: "/campaigns", from: "contacted leads", got: "replied" },
     meetings: { what: "Offer a meeting to the leads who replied", href: "/inbox", from: "leads who replied", got: "booked a meeting" },
     won: { what: "Follow up with the leads who booked a meeting", href: "/pipeline", from: "leads with a meeting", got: "were won" },

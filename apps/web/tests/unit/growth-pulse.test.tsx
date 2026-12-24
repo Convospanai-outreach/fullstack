@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from "react";
+import { act, StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -169,16 +169,26 @@ describe("Growth Pulse page", () => {
         expect(button("Next week").disabled).toBe(true);
     });
 
-    it("ignores a request that was dropped for another week while its answer was still arriving", async () => {
-        await show();
-        let dropFirst: (reason: Error) => void = () => {};
-        const answers = [() => new Promise((_, reject) => { dropFirst = reject; }), async () => BUSY];
-        vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: answers.shift() }) as unknown as Response));
-        await act(async () => { button("Previous week").click(); });
-        await act(async () => { root.render(<div />); });
-        await act(async () => { dropFirst(new DOMException("Aborted", "AbortError")); });
-        await render(await GrowthPulsePage());
+    it("shows no error for a request it dropped itself", async () => {
+        // Strict mode runs the effect twice on one page: the first request is dropped, the second one is kept.
+        let failFirst: (reason: Error) => void = () => {};
+        const dropped = new Promise<Response>((_, reject) => { failFirst = reject; });
+        const load = vi.fn().mockReturnValueOnce(dropped).mockImplementation(answer(200, BUSY));
+        vi.stubGlobal("fetch", load);
+        await render(<StrictMode>{await GrowthPulsePage()}</StrictMode>);
+        expect(load).toHaveBeenCalledTimes(2);
+        expect(container.textContent).toContain(BUSY.headline);
+        await act(async () => { failFirst(new DOMException("Aborted", "AbortError")); });
         expect(container.querySelector("[role=alert]")).toBeNull();
+        expect(container.textContent).toContain(BUSY.headline);
+    });
+
+    it("does not let a dropped request's late answer replace the newer one", async () => {
+        let answerFirst: (body: unknown) => void = () => {};
+        const answers = [() => new Promise((resolve) => { answerFirst = resolve; }), async () => BUSY];
+        vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: answers.shift() }) as unknown as Response));
+        await render(<StrictMode>{await GrowthPulsePage()}</StrictMode>);
+        await act(async () => { answerFirst(QUIET); });
         expect(container.textContent).toContain(BUSY.headline);
     });
 });
