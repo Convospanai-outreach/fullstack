@@ -75,9 +75,9 @@ interface ConnectionStatusBarProps {
 function StatusPillSkeleton({ inline }: { inline?: boolean }) {
     return (
         <div className={inline ? "relative z-40" : "fixed top-4 right-6 z-50"}>
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-card/60 backdrop-blur border border-foreground/10 shadow-sm animate-pulse">
+            <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1 rounded-full bg-card/60 backdrop-blur border border-foreground/10 shadow-sm animate-pulse">
                 <div className="w-2.5 h-2.5 rounded-full bg-secondary" />
-                <div className="h-3 w-24 rounded bg-secondary" />
+                <div className="hidden sm:block h-3 w-24 rounded bg-secondary" />
             </div>
         </div>
     );
@@ -193,7 +193,7 @@ export function ConnectionStatusBar({ inline = false, onlyWhenUnhealthy = false 
 
             {/* Expanded Card */}
             {expanded && (
-                <div className="mt-2 bg-background/95 backdrop-blur-xl border border-foreground/10 rounded-2xl p-4 shadow-2xl w-72 animate-in slide-in-from-top-2 duration-200">
+                <div className={`${inline ? "absolute right-0 top-full" : ""} mt-2 bg-background/95 backdrop-blur-xl border border-foreground/10 rounded-2xl p-4 shadow-2xl w-72 max-w-[calc(100vw-2rem)] animate-in slide-in-from-top-2 duration-200`}>
                     <div className="flex items-center justify-between mb-3 border-b border-foreground/5 pb-2">
                         <div className="flex items-center gap-2">
                             <h3 className="text-sm font-semibold text-foreground">System Connections</h3>

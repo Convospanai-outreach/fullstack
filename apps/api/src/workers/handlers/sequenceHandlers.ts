@@ -12,6 +12,7 @@ import { buildFollowUpPrompt } from "@/lib/ai/linkedinDraftPrompt";
 import { loadLeadConversation } from "@/lib/ai/leadConversation";
 import { fitLinkedinText } from "@/lib/ai/linkedinLength";
 import { linkedinCriticEnabled, reviewLinkedinDraft } from "@/modules/email-campaigner/service/linkedinCritic";
+import { resolveMessageTokens } from "@/modules/email-campaigner/service/messageTokens";
 import { hasPlaceholder, holdReason, leadFacts, messageChecksOn, nodeAFacts, type Facts } from "@/modules/email-campaigner/service/messageCheck";
 import { emailService } from "@/modules/email-campaigner";
 import { planRefusedSend } from "@/modules/email-campaigner/service/refusedSend";
@@ -293,8 +294,18 @@ export async function handleSequenceAction(jobPayload: JobPayload, claim?: JobCl
                 } else if (variant) {
                     // The selected A/B variant's own template IS the drafted content -
                     // composeNodeA would silently overwrite the operator's chosen copy.
-                    emailSubject = variant.subject;
-                    emailBody = variant.body;
+                    // Merge fields such as {{firstName}} are filled in as in a sequence step. One that has no value
+                    // for this lead, or is mistyped, would show as typed, so the email waits for a person instead.
+                    const subjectTokens = resolveMessageTokens(variant.subject, lead);
+                    const bodyTokens = resolveMessageTokens(variant.body, lead, { html: true });
+                    const unfilled = new Map<string, string>();
+                    for (const m of [...subjectTokens.missing, ...bodyTokens.missing]) unfilled.set(m.token, m.advice);
+                    if (unfilled.size > 0) {
+                        await flagNeedsAttention({ teamId: emailApprovalTeamId, leadId, channel: "EMAIL", reason: `This A/B version has merge fields that cannot be filled for this lead. ${[...unfilled.values()].join(" ")}`, requesterHint: campaign.ownerId, job: { jobType: "SEQUENCE_ACTION", jobPayload: payload } });
+                        return { ok: false, held: "needs_attention" };
+                    }
+                    emailSubject = subjectTokens.text;
+                    emailBody = bodyTokens.text;
                     // A person wrote it, so the AI checks do not apply; versions are sent as written, so a placeholder would show.
                     if (hasPlaceholder(`${emailSubject}\n${emailBody}`) && await messageChecksOn(emailApprovalTeamId || "")) {
                         const gate = await gateAiMessage({
