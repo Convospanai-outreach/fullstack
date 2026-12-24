@@ -10,15 +10,17 @@ const buttonClass = "inline-flex items-center gap-2 rounded-lg border border-for
 
 const siteName = (site: string) => site.replace(/^sc-domain:/, "");
 
-/** "https://www.acme.com/pricing", "acme.com" and "sc-domain:acme.com" are all "acme.com". */
-function hostOf(address: string) {
+function fullHost(address: string) {
   const bare = siteName(address.trim());
   try {
-    return new URL(/^https?:\/\//i.test(bare) ? bare : `https://${bare}`).hostname.replace(/^www\./, "");
+    return new URL(/^https?:\/\//i.test(bare) ? bare : `https://${bare}`).hostname;
   } catch {
     return "";
   }
 }
+
+/** "https://www.acme.com/pricing", "acme.com" and "sc-domain:acme.com" are all "acme.com". */
+const hostOf = (address: string) => fullHost(address).replace(/^www\./, "");
 
 /**
  * The account's entries for the scanned website: its own domain entry (it has every version), else its own
@@ -30,8 +32,9 @@ function sameWebsite(sites: string[], website: string) {
   const domain = own.find((s) => s.startsWith("sc-domain:"));
   if (domain) return [domain];
   if (own.length) return own;
-  const parents = sites.filter((s) => s.startsWith("sc-domain:") && host.endsWith(`.${hostOf(s)}`));
-  return parents.sort((a, b) => hostOf(b).length - hostOf(a).length).slice(0, 1);
+  // A parent keeps its "www.": the entry for www.acme.com says nothing about blog.acme.com.
+  const parents = sites.filter((s) => s.startsWith("sc-domain:") && host.endsWith(`.${fullHost(s)}`));
+  return parents.sort((a, b) => fullHost(b).length - fullHost(a).length).slice(0, 1);
 }
 
 /**

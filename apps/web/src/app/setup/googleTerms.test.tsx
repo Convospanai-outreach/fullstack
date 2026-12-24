@@ -60,13 +60,15 @@ const press = (label: string) => act(async () => button(label)!.click());
 const keywords = () => [...container.querySelectorAll("label")].find((l) => l.textContent?.startsWith("Keywords to find"))?.querySelector("input")?.value.split(", ");
 const tick = (term: string) => act(async () => [...container.querySelectorAll("li label")].find((l) => l.textContent?.startsWith(term))!.querySelector("input")!.click());
 
+const typeWebsite = (address: string) => act(async () => {
+    const website = container.querySelector<HTMLInputElement>('input[placeholder="yourcompany.com"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(website, address);
+    website.dispatchEvent(new Event("input", { bubbles: true }));
+});
+
 async function scan(address = "acme.test") {
     await open("/setup?step=15");
-    const website = container.querySelector<HTMLInputElement>('input[placeholder="yourcompany.com"]')!;
-    await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(website, address);
-        website.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    await typeWebsite(address);
     await press("Scan my website");
 }
 
@@ -166,6 +168,24 @@ describe("Google search terms in setup", () => {
         expect(sitesRead()).toEqual([]);
         expect(container.querySelector("select")).toBeNull();
         expect(container.textContent).not.toContain("other.test");
+    });
+
+    it("does not treat a www domain entry as covering other subdomains", async () => {
+        sites = ["sc-domain:www.acme.test"];
+        await signIn("blog.acme.test");
+
+        expect(sitesRead()).toEqual([]);
+        expect(container.querySelector('[role="alert"]')?.textContent).toContain("blog.acme.test is not in Google Search Console");
+    });
+
+    it("drops the old website's terms once another one is scanned, not while its address is typed", async () => {
+        await signIn();
+        await typeWebsite("other.test");
+        expect(button("Add 0 to keywords")).toBeDefined();
+
+        await press("Scan again");
+        expect(button("Add 0 to keywords")).toBeUndefined();
+        expect(button("Use search terms from Google")).toBeDefined();
     });
 
     it("asks which entry when the scanned website has several", async () => {

@@ -42,6 +42,8 @@ export default function WebsiteScanStep(props: {
   const [error, setError] = useState<string | null>(null);
   // The keywords box as typed, until the user leaves it: rebuilding it from the saved list would drop each space and comma.
   const [typedKeywords, setTypedKeywords] = useState<string | null>(null);
+  // The address last scanned. state.url follows each keystroke, so it is not yet the website on screen.
+  const [scannedUrl, setScannedUrl] = useState(state.url);
   const profile = state.profile;
 
   async function scan() {
@@ -56,6 +58,7 @@ export default function WebsiteScanStep(props: {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "The scan did not work. Try again.");
       onChange({ ...state, profile: data.profile });
+      setScannedUrl(state.url);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The scan did not work. Try again.");
     } finally {
@@ -126,7 +129,7 @@ export default function WebsiteScanStep(props: {
               onBlur={() => setTypedKeywords(null)}
             />
           </label>
-          <GoogleSearchTerms apiBase={apiBase} website={state.url} maxKeywords={MAX_KEYWORDS} takeCode={takeGoogleCode} onLeave={(authUrl) => leaveForGoogle(authUrl, owner, state)} onAdd={addKeywords} />
+          <GoogleSearchTerms key={scannedUrl} apiBase={apiBase} website={scannedUrl} maxKeywords={MAX_KEYWORDS} takeCode={takeGoogleCode} onLeave={(authUrl) => leaveForGoogle(authUrl, owner, state)} onAdd={addKeywords} />
           <label className="flex items-start gap-3 text-sm text-foreground/80">
             <input type="checkbox" className="mt-1" checked={state.createIcp} onChange={(e) => onChange({ ...state, createIcp: e.target.checked })} />
             <span>Also create an ideal customer profile from this, so I can use it for campaigns.</span>
