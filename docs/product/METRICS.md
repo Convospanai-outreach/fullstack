@@ -155,7 +155,7 @@ calls, unread WhatsApp messages, no meeting goal), and always that ad spend is n
 **Reply mood** shows what replies said, as counts, for the week shown and the seven before it (`growth/replyMood.ts`).
 
 - It counts messages, not leads: every inbound `Message` of the team's leads on email, Instagram or Facebook, dated by
-  `Message.createdAt`, the day the reply came. "Leads who replied" counts each lead once and has more channels, so the two differ.
+  `Message.createdAt`, when the reply reached the app. "Leads who replied" counts each lead once and has more channels, so the two differ.
 - WhatsApp and LinkedIn replies are not in it, because no label is saved for them. AI agents' notes and sent messages are not replies.
 - The label is a person's correction (`ReplyTracker.humanCorrection`), or the AI's label when there is none. A message with several
   label rows counts once: a corrected row wins, then the newest.

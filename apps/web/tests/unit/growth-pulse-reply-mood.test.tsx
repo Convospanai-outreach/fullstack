@@ -83,8 +83,8 @@ describe("reply mood on the Growth Pulse page", () => {
     });
 
     it("shows automatic away messages apart, only when there are any", async () => {
-        expect((await show(EIGHT))!.textContent).toContain("Left out: 4 automatic away messages in the weeks above.");
-        expect((await show([week(0, [1, 0, 0, 0, 0], { away: 1 })]))!.textContent).toContain("Left out: 1 automatic away message in the week above.");
+        expect((await show(EIGHT))!.textContent).toContain("Left out: 4 automatic away messages in these weeks.");
+        expect((await show([week(0, [1, 0, 0, 0, 0], { away: 1 })]))!.textContent).toContain("Left out: 1 automatic away message in this week.");
         expect((await show([week(0, [1, 0, 0, 0, 0])]))!.textContent).not.toContain("away");
     });
 
@@ -118,7 +118,8 @@ describe("reply mood on the Growth Pulse page", () => {
         // Away messages are not replies, so they do not bring the table back.
         const onlyAway = (await show([week(0, NONE, { away: 2 }), week(1, NONE)]))!;
         expect(onlyAway.querySelector("table")).toBeNull();
-        expect(onlyAway.textContent).toContain("Left out: 2 automatic away messages");
+        expect(onlyAway.textContent).toContain("Left out: 2 automatic away messages in these weeks.");
+        expect(onlyAway.textContent).not.toContain("not listed");
     });
 
     it("gives the week its own line on a phone, so every column fits", async () => {

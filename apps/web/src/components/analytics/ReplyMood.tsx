@@ -53,12 +53,12 @@ export function ReplyMood({ weeks }: { weeks: ReplyMoodWeek[] }) {
                         Shares are of the week&apos;s total. With under 20 replies there is not enough data for a rate. Not read by AI means it could
                         not tell what the reply says, or has not read it.
                     </p>
+                    {weeks.length < WEEKS && <p>Weeks from before your first lead are not listed.</p>}
                 </>
             )}
             {away > 0 && (
-                <p>Left out: {shown(away)} automatic away {away === 1 ? "message" : "messages"} in the {weeks.length === 1 ? "week" : "weeks"} above.</p>
+                <p>Left out: {shown(away)} automatic away {away === 1 ? "message" : "messages"} in {weeks.length === 1 ? "this week" : "these weeks"}.</p>
             )}
-            {weeks.length < WEEKS && <p>Weeks from before your first lead are not listed.</p>}
         </div>
     );
 }
