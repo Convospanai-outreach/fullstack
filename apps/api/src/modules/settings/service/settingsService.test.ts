@@ -63,6 +63,14 @@ describe("settingsService.updateNotifications - drops unallowlisted fields (OPEN
         expect(call.data.settingsId).toBeUndefined();
         expect(call.data.userId).toBeUndefined();
     });
+
+    it("saves the weekly growth email's own switch, and leaves it alone when it is not sent", async () => {
+        await settingsService.updateNotifications("user-1", { weeklyPulseEnabled: false });
+        expect(mockPrisma.notificationSettings.update.mock.calls[0][0].data).toMatchObject({ weeklyPulseEnabled: false, digestEnabled: undefined });
+
+        await settingsService.updateNotifications("user-1", { digestEnabled: false });
+        expect(mockPrisma.notificationSettings.update.mock.calls[1][0].data).toMatchObject({ weeklyPulseEnabled: undefined, digestEnabled: false });
+    });
 });
 
 describe("settingsService secret fields", () => {
