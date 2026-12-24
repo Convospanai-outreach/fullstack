@@ -16,17 +16,20 @@ export async function GET(_req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
-        // Stream in id-stable batches (cursor pagination) so the full lead set is
-        // never materialized at once. Order matches the previous export (newest
-        // first) with id as the stable cursor tiebreaker.
+        // Stream in batches so the full lead set is never materialized at once, newest
+        // first with id as the tiebreaker. Each batch continues from the last lead's values,
+        // not a Prisma cursor: a cursor lead deleted between two batches makes Prisma return
+        // nothing, which would end the file early without an error.
         async function* chunks() {
-            let cursorId: string | undefined;
+            let last: { id: string; createdAt: Date } | undefined;
             for (;;) {
                 const batch = await prisma.lead.findMany({
-                    where: { teamId },
+                    where: {
+                        teamId,
+                        ...(last ? { OR: [{ createdAt: { lt: last.createdAt } }, { createdAt: last.createdAt, id: { lt: last.id } }] } : {}),
+                    },
                     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
                     take: EXPORT_BATCH_SIZE,
-                    ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
                     select: {
                         id: true,
                         fullName: true,
@@ -57,7 +60,7 @@ export async function GET(_req: NextRequest) {
                 yield Papa.unparse(rows, { header: false, columns: COLUMNS as unknown as string[], newline: "\n", escapeFormulae: CSV_FORMULA_PREFIX });
 
                 if (batch.length < EXPORT_BATCH_SIZE) break;
-                cursorId = batch[batch.length - 1]!.id;
+                last = batch[batch.length - 1]!;
             }
         }
 

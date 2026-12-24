@@ -44,14 +44,18 @@ export async function GET(req: Request) {
 
         const clean = (text: string | null) => (text ? `"${neutralizeCsvFormula(text).replace(/"/g, '""')}"` : "");
 
+        // Each batch continues from the last lead's values, not a Prisma cursor: a cursor lead deleted between two
+        // batches makes Prisma return nothing, which would end the file early without an error.
         async function* chunks() {
-            let cursorId: string | undefined;
+            let last: { id: string; createdAt: Date } | undefined;
             for (;;) {
                 const batch = await prisma.lead.findMany({
-                    where,
+                    where: {
+                        ...where,
+                        ...(last ? { OR: [{ createdAt: { gt: last.createdAt } }, { createdAt: last.createdAt, id: { gt: last.id } }] } : {}),
+                    },
                     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
                     take: EXPORT_BATCH_SIZE,
-                    ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
                     select: { id: true, fullName: true, email: true, phone: true, company: true, source: true, createdAt: true },
                 });
                 if (batch.length === 0) break;
@@ -63,7 +67,7 @@ export async function GET(req: Request) {
                     .join("\n");
 
                 if (batch.length < EXPORT_BATCH_SIZE) break;
-                cursorId = batch[batch.length - 1]!.id;
+                last = batch[batch.length - 1]!;
             }
         }
 

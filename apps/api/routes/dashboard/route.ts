@@ -47,20 +47,17 @@ export async function GET() {
 
         // Revenue series (last 30 days) based on closed-won leads. Bound the load
         // to the window the series actually reads instead of every closed-won lead
-        // ever (I-04). A lead contributes via `wonAt || updatedAt`, so match on
-        // either; the cutoff is 32 days (wider than the 30-day window) so the
-        // pre-existing local-vs-UTC day-key skew can't clip an edge row.
+        // ever (I-04). A lead with no wonAt has no win date and is left out; the
+        // cutoff is 32 days (wider than the 30-day window) so the pre-existing
+        // local-vs-UTC day-key skew can't clip an edge row.
         const revenueCutoff = new Date();
         revenueCutoff.setDate(revenueCutoff.getDate() - 32);
         const leads = await prisma.lead.findMany({
             where: {
                 teamId,
-                AND: [
-                    WON_WHERE,
-                    { OR: [{ wonAt: { gte: revenueCutoff } }, { wonAt: null, updatedAt: { gte: revenueCutoff } }] },
-                ],
+                AND: [WON_WHERE, { wonAt: { gte: revenueCutoff } }],
             },
-            select: { value: true, wonAt: true, updatedAt: true }
+            select: { value: true, wonAt: true }
         });
 
         const today = new Date();
@@ -68,7 +65,7 @@ export async function GET() {
             const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (29 - i));
             const dayKey = day.toISOString().slice(0, 10);
             const total = leads.reduce((acc, lead) => {
-                const date = lead.wonAt || lead.updatedAt;
+                const date = lead.wonAt;
                 if (!date) return acc;
                 const leadKey = new Date(date).toISOString().slice(0, 10);
                 if (leadKey === dayKey) {

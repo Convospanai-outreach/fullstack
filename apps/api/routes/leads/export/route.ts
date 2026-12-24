@@ -20,17 +20,21 @@ export async function GET(req: Request) {
 
         const clean = (text: string | null) => text ? `"${neutralizeCsvFormula(text).replace(/"/g, '""')}"` : "";
 
-        // Stream in id-stable batches (cursor pagination) so the whole lead table
-        // is never held in memory at once. Order matches the previous non-streamed
-        // export (newest first), with id as the stable tiebreaker for the cursor.
+        // Stream in batches so the whole lead table is never held in memory at once, newest
+        // first with id as the tiebreaker. Each batch continues from the last lead's values,
+        // not a Prisma cursor: a cursor lead deleted between two batches makes Prisma return
+        // nothing, which would end the file early without an error.
         async function* chunks() {
-            let cursorId: string | undefined;
+            let last: { id: string; createdAt: Date } | undefined;
             for (;;) {
                 const batch = await prisma.lead.findMany({
-                    where: { teamId, ...(ids ? { id: { in: ids } } : {}) },
+                    where: {
+                        teamId,
+                        ...(ids ? { id: { in: ids } } : {}),
+                        ...(last ? { OR: [{ createdAt: { lt: last.createdAt } }, { createdAt: last.createdAt, id: { lt: last.id } }] } : {}),
+                    },
                     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
                     take: EXPORT_BATCH_SIZE,
-                    ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
                     select: {
                         id: true,
                         fullName: true,
@@ -58,7 +62,7 @@ export async function GET(req: Request) {
                 ].join(",")).join("\n");
 
                 if (batch.length < EXPORT_BATCH_SIZE) break;
-                cursorId = batch[batch.length - 1]!.id;
+                last = batch[batch.length - 1]!;
             }
         }
 
