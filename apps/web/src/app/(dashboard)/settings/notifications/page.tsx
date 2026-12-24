@@ -5,6 +5,7 @@ import useSWR, { mutate } from "swr";
 import { toast } from "sonner";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { useMenuStatus } from "@/components/dashboard/SectionTabs";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
@@ -17,6 +18,7 @@ export default function NotificationsPage() {
         emailCampaign: true,
         emailLeads: true,
         digestEnabled: true,
+        weeklyPulseEnabled: true,
         inAppGlobal: true
     });
 
@@ -27,10 +29,15 @@ export default function NotificationsPage() {
                 emailCampaign: settings.notifications.emailCampaign,
                 emailLeads: settings.notifications.emailLeads,
                 digestEnabled: settings.notifications.digestEnabled ?? true,
+                weeklyPulseEnabled: settings.notifications.weeklyPulseEnabled ?? true,
                 inAppGlobal: settings.notifications.inAppGlobal
             });
         }
     }, [settings]);
+
+    // The email is sent only while the Growth Pulse is on. An API older than this page does not return the setting, and would
+    // answer OK without saving it.
+    const showWeeklyPulse = useMenuStatus()?.growthPulse === true && typeof settings?.notifications?.weeklyPulseEnabled === "boolean";
 
     const handleToggle = async (key: string, value: boolean) => {
         const newToggles = { ...toggles, [key]: value };
@@ -83,6 +90,14 @@ export default function NotificationsPage() {
                             checked={toggles.digestEnabled}
                             onChange={(v) => handleToggle("digestEnabled", v)}
                         />
+                        {showWeeklyPulse && (
+                            <Toggle
+                                label="Weekly growth summary"
+                                desc="Each Monday: what changed last week, where leads are lost, and what to do next"
+                                checked={toggles.weeklyPulseEnabled}
+                                onChange={(v) => handleToggle("weeklyPulseEnabled", v)}
+                            />
+                        )}
                     </div>
                 </div>
 
