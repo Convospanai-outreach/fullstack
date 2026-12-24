@@ -306,6 +306,24 @@ export async function rejectMessageSend(requestId: string, teamId: string, revie
     });
 }
 
+// An earlier attempt claimed the approval and never wrote back what happened, most likely because its worker died.
+// Nothing is sent again: it ends as sent when the email was saved, else a person must look. Only a row still in EXECUTING
+// changes, and an attempt that was merely slow still writes its own outcome over this one.
+async function settleInterruptedSend(approvalId: string, teamId: string, payload: unknown) {
+    const channel = readHeld(payload)?.channel;
+    const saved = channel === "EMAIL"
+        && await prisma.email.findFirst({ where: { idempotencyKey: `approved_message_${approvalId}` }, select: { id: true } });
+    // LinkedIn text only becomes a task for a person, so sending it again is safe.
+    const isTask = channel === "CONNECT" || channel === "MESSAGE";
+    const interrupted = isTask
+        ? { reviewNote: "This was interrupted before it finished. If you do not see a LinkedIn task for this lead, send it again.", payload: { ...(payload as object), resendable: true } }
+        : { reviewNote: "Sending this message was interrupted. It may have been sent, so check before you send another." };
+    await prisma.approvalRequest.updateMany({
+        where: { id: approvalId, teamId, actionType: MESSAGE_ACTION_TYPE, status: EXECUTING },
+        data: saved ? { status: SENT } : { status: NEEDS_ATTENTION, ...interrupted },
+    });
+}
+
 // The re-run job claims the approval (APPROVED to EXECUTING) before it sends, so a duplicate or
 // late run finds nothing to claim. Past its 48 hours the message is held, not sent.
 export async function resolveApprovedMessage(approvalId: string, teamId: string): Promise<ApprovedMessage> {
@@ -320,6 +338,7 @@ export async function resolveApprovedMessage(approvalId: string, teamId: string)
     if (!request) return { state: "not_approved" };
 
     if (claimed.count === 0) {
+        if (request.status === EXECUTING) await settleInterruptedSend(approvalId, teamId, request.payload);
         if (request.status === EXECUTING || request.status === SENT) return { state: "already_handled" };
         if (request.status === "APPROVED") {
             await settleMessageApproval(approvalId, teamId, "NEEDS_ATTENTION", "The approval expired before the message could be sent.");

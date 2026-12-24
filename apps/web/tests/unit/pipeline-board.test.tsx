@@ -32,6 +32,7 @@ describe("pipeline board", () => {
             if (init?.method === "PATCH") return json(409, { error: "This lead is already further along." });
             if (url.endsWith("/lead-stages/quiet")) return quiet();
             if (url.endsWith("/leads")) return json(200, { data: { leads: [lead("hot-quiet", "HOT", 0.2), lead("hot-active", "HOT"), lead("warm-lead", "WARM", 0.9)] } });
+            if (url.includes("/pipeline/tasks")) return json(200, { data: [] });
             return json(200, { data: { totalValue: 5 } });
         });
     });

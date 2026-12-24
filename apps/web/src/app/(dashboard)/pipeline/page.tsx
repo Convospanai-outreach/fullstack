@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
+import { TaskWidget } from "@/components/dashboard/TaskWidget";
 
 const STAGES = ["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED"];
 
@@ -31,6 +32,7 @@ export default function PipelinePage() {
     const [loading, setLoading] = useState(true);
     const [aiSuggestions, setAiSuggestions] = useState<any[]>([]);
     const [aiSuggestionsLeadId, setAiSuggestionsLeadId] = useState<string | null>(null);
+    const [tasksAdded, setTasksAdded] = useState(0);
     const [acceptingIndex, setAcceptingIndex] = useState<number | null>(null);
     const [movingLeadId, setMovingLeadId] = useState<string | null>(null);
     const [quietDays, setQuietDays] = useState<Record<string, number>>({});
@@ -99,6 +101,7 @@ export default function PipelinePage() {
             });
             if (!res.ok) throw new Error("Failed to create task");
             toast.success("Task created");
+            setTasksAdded(n => n + 1);
             setAiSuggestions(prev => prev.filter((_, i) => i !== index));
         } catch (error) {
             toast.error("Failed to accept suggestion");
@@ -150,6 +153,9 @@ export default function PipelinePage() {
                     </div>
                 </div>
             </div>
+
+            {/* The key reloads the list when a suggestion was accepted. */}
+            <TaskWidget key={tasksAdded} />
 
             {/* Pipeline Board */}
             <div className="flex gap-6 overflow-x-auto pb-8 custom-scrollbar min-h-[70vh]">

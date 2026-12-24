@@ -94,7 +94,7 @@ function db(): SequencePrisma {
 // Who gets the task for a step a person has to do: the campaign owner, else the team owner,
 // else the earliest admin, so a campaign without an owner can't leave the sequence waiting
 // on a task nobody has. Null only when the team has no owner or admin with an account.
-async function manualStepAssignee(teamId: string, campaignOwnerId?: string | null): Promise<string | null> {
+export async function manualStepAssignee(teamId: string, campaignOwnerId?: string | null): Promise<string | null> {
     if (campaignOwnerId) return campaignOwnerId;
     const admins: Array<{ userId: string | null; role: string }> = await prisma.teamMember.findMany({
         where: { teamId, userId: { not: null }, role: { in: ["OWNER", "owner", "ADMIN", "admin"] } },

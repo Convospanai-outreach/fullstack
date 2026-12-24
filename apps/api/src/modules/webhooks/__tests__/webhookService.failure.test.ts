@@ -2,8 +2,9 @@ import { vi, Mock } from 'vitest';
 import { lookup } from "node:dns/promises";
 import { webhookService, assertSafeWebhookUrl } from "../service/webhookService";
 import { prisma } from "@/lib/db";
+import { guardedRequest } from "@/lib/safePublicFetch";
 
-// Mock prisma and fetch
+// Mock prisma and the guarded request
 vi.mock("@/lib/db", () => ({
     prisma: {
         webhook: {
@@ -21,7 +22,13 @@ vi.mock("node:dns/promises", () => ({
     lookup: vi.fn(),
 }));
 
-global.fetch = vi.fn() as Mock;
+// Delivery goes through guardedRequest, which checks the address it connects to.
+// It is mocked here; webhookService.redirect.test.ts runs the real one.
+vi.mock("@/lib/safePublicFetch", async (importActual) => ({
+    ...(await importActual<typeof import("@/lib/safePublicFetch")>()),
+    guardedRequest: vi.fn(),
+}));
+const reply = (status: number, body = "") => ({ status, headers: {}, body, truncated: false });
 
 describe("WebhookService Failure scenarios", () => {
     const webhookId = "wh_123";
@@ -41,11 +48,7 @@ describe("WebhookService Failure scenarios", () => {
             secret: "shhh",
         });
 
-        (global.fetch as Mock).mockResolvedValue({
-            ok: false,
-            status: 500,
-            text: () => Promise.resolve("Internal Server Error"),
-        });
+        (guardedRequest as Mock).mockResolvedValue(reply(500, "Internal Server Error"));
 
         await expect(webhookService.processDelivery(webhookId, event, payload))
             .rejects.toThrow("Target returned 500");
@@ -67,7 +70,7 @@ describe("WebhookService Failure scenarios", () => {
             isActive: true,
         });
 
-        (global.fetch as Mock).mockRejectedValue(new Error("DNS Resolution Failed"));
+        (guardedRequest as Mock).mockRejectedValue(new Error("DNS Resolution Failed"));
 
         await expect(webhookService.processDelivery(webhookId, event, payload))
             .rejects.toThrow("DNS Resolution Failed");
@@ -89,7 +92,7 @@ describe("WebhookService Failure scenarios", () => {
 
         await webhookService.processDelivery(webhookId, event, payload);
 
-        expect(global.fetch).not.toHaveBeenCalled();
+        expect(guardedRequest).not.toHaveBeenCalled();
         expect(prisma.webhookLog.create).not.toHaveBeenCalled();
     });
 
@@ -104,7 +107,7 @@ describe("WebhookService Failure scenarios", () => {
         await expect(webhookService.processDelivery(webhookId, event, payload))
             .rejects.toThrow("Webhook URL resolves to a non-public address");
 
-        expect(global.fetch).not.toHaveBeenCalled();
+        expect(guardedRequest).not.toHaveBeenCalled();
     });
 
     test("should abort delivery once the timeout elapses", async () => {
@@ -115,8 +118,8 @@ describe("WebhookService Failure scenarios", () => {
         });
 
         let passedSignal: AbortSignal | undefined;
-        (global.fetch as Mock).mockImplementation((_url: string, init: RequestInit) => {
-            passedSignal = init.signal as AbortSignal;
+        (guardedRequest as Mock).mockImplementation((_url: string, init: { signal?: AbortSignal }) => {
+            passedSignal = init.signal;
             return Promise.reject(new Error("aborted"));
         });
 
@@ -146,7 +149,7 @@ describe("WebhookService.processDelivery teamId scoping (OPEN-162)", () => {
             where: { id: webhookId, teamId: "team-a" },
         });
         expect(prisma.webhook.findUnique).not.toHaveBeenCalled();
-        expect(global.fetch).not.toHaveBeenCalled();
+        expect(guardedRequest).not.toHaveBeenCalled();
     });
 
     test("delivers when the webhook belongs to the supplied teamId", async () => {
@@ -156,15 +159,11 @@ describe("WebhookService.processDelivery teamId scoping (OPEN-162)", () => {
             isActive: true,
             teamId: "team-a",
         });
-        (global.fetch as Mock).mockResolvedValue({
-            ok: true,
-            status: 200,
-            text: () => Promise.resolve("ok"),
-        });
+        (guardedRequest as Mock).mockResolvedValue(reply(200, "ok"));
 
         await webhookService.processDelivery(webhookId, event, payload, "team-a");
 
-        expect(global.fetch).toHaveBeenCalled();
+        expect(guardedRequest).toHaveBeenCalled();
     });
 
     test("falls back to an unscoped lookup when no teamId is supplied", async () => {

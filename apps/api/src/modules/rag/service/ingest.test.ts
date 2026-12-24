@@ -9,11 +9,14 @@ vi.mock("@/modules/webhooks/service/webhookService", () => ({
     assertSafeWebhookUrl: mockAssertSafeWebhookUrl,
 }));
 
+vi.mock("@/lib/safePublicFetch", () => ({ guardedRequest: vi.fn() }));
+
 vi.mock("./vectorStore", () => ({
     vectorStore: { addDocument: mockAddDocument },
 }));
 
 import { ingestService } from "./ingest";
+import { guardedRequest } from "@/lib/safePublicFetch";
 
 describe("IngestService.ingestUrl - SSRF guard", () => {
     beforeEach(() => {
@@ -34,17 +37,15 @@ describe("IngestService.ingestUrl - SSRF guard", () => {
     it("proceeds to fetch and ingest a URL that passes the safety check", async () => {
         mockAssertSafeWebhookUrl.mockResolvedValueOnce(undefined);
         mockAddDocument.mockResolvedValue({ id: "doc-1" });
-        const fetchMock = vi.fn().mockResolvedValue(
-            new Response("<html><body>" + "Real page content here. ".repeat(10) + "</body></html>")
-        );
-        vi.stubGlobal("fetch", fetchMock);
+        vi.mocked(guardedRequest).mockResolvedValue({
+            status: 200, headers: {}, truncated: false,
+            body: "<html><body>" + "Real page content here. ".repeat(10) + "</body></html>",
+        });
 
         const result = await ingestService.ingestUrl("https://example.com/page", "kb-1");
 
         expect(mockAssertSafeWebhookUrl).toHaveBeenCalledWith("https://example.com/page");
-        expect(fetchMock).toHaveBeenCalled();
+        expect(guardedRequest).toHaveBeenCalled();
         expect(result.length).toBeGreaterThan(0);
-
-        vi.unstubAllGlobals();
     });
 });
