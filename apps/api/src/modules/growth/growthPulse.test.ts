@@ -20,6 +20,7 @@ describe("getGrowthPulse", () => {
         findFirst.mockReset().mockResolvedValue({ createdAt: new Date("2026-12-01T06:00:00.000Z") });
         queryRaw.mockReset().mockImplementation(async ({ sql }: { sql: string }) => {
             if (sql.includes("undatedWins") && sql.includes("json_build_object")) return [{ current: ZERO, previous: ZERO, undatedWins: 0 }];
+            if (sql.includes('AS "perPeriod"')) return []; // reply mood
             if (sql.includes("UNION ALL") || sql.includes(") new_leads")) return [{ leads: 0, contacted: 0, replied: 0, meetings: 0, won: 0 }];
             return sql.includes("AS count") ? [{ count: 0 }] : [];
         });
