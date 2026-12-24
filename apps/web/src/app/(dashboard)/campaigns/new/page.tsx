@@ -204,6 +204,7 @@ export default function NewCampaignPage() {
                                 </p>
                             ) : (
                                 <select
+                                    aria-label="Ideal customer profile"
                                     required
                                     value={icpId}
                                     onChange={(e) => setIcpId(e.target.value)}
@@ -222,7 +223,7 @@ export default function NewCampaignPage() {
                             <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                                 Campaign Name <span className="text-destructive">*</span>
                             </label>
-                            <input
+                            <input aria-label="Campaign Name"
                                 type="text"
                                 required
                                 value={name}
@@ -236,7 +237,7 @@ export default function NewCampaignPage() {
                             <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                                 Description / Objective <span className="text-muted-foreground">(Optional)</span>
                             </label>
-                            <textarea
+                            <textarea aria-label="Description / Objective"
                                 rows={3}
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
@@ -266,7 +267,7 @@ export default function NewCampaignPage() {
                             <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                                 Draft generation
                             </label>
-                            <select
+                            <select aria-label="Draft generation"
                                 value={draftGenerationMode}
                                 onChange={(e) => setDraftGenerationMode(e.target.value as "REALTIME" | "BATCH")}
                                 className="w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary/30"
@@ -293,7 +294,7 @@ export default function NewCampaignPage() {
                                         <label className="block text-xs font-semibold text-muted-foreground mb-1">
                                             Funnel stage
                                         </label>
-                                        <select
+                                        <select aria-label="Funnel stage"
                                             value={stage}
                                             onChange={(e) => setStage(e.target.value)}
                                             className="w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary/30"
@@ -309,7 +310,7 @@ export default function NewCampaignPage() {
                                         <label className="block text-xs font-semibold text-muted-foreground mb-1">
                                             Account domain <span className="text-muted-foreground">(optional)</span>
                                         </label>
-                                        <input
+                                        <input aria-label="Account domain"
                                             type="text"
                                             value={domain}
                                             onChange={(e) => setDomain(e.target.value)}

@@ -91,6 +91,7 @@ export function LeadTable({ leads = [] }: LeadTableProps) {
                             <tr>
                                 <th className="px-4 py-3 w-10">
                                     <input
+                                        aria-label="Select all leads"
                                         type="checkbox"
                                         checked={leads.length > 0 && selectedIds.length === leads.length}
                                         onChange={toggleSelectAll}
@@ -113,6 +114,7 @@ export function LeadTable({ leads = [] }: LeadTableProps) {
                                     <tr key={lead.id} className={`border-b border-border transition ${selectedIds.includes(lead.id) ? 'bg-primary/10' : 'hover:bg-accent'}`}>
                                         <td className="px-4 py-3">
                                             <input
+                                                aria-label="Select lead"
                                                 type="checkbox"
                                                 checked={selectedIds.includes(lead.id)}
                                                 onChange={() => toggleSelect(lead.id)}

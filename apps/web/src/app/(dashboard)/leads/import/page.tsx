@@ -170,6 +170,7 @@ export default function ImportLeadsPage() {
                                         {header}
                                     </label>
                                     <select
+                                        aria-label={`Field for ${header}`}
                                         value={fieldMapping[header] || ""}
                                         onChange={(e) =>
                                             setFieldMapping({

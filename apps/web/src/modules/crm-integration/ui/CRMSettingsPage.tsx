@@ -157,7 +157,7 @@ export default function CRMSettingsPage() {
                             </div>
                             <div className="space-y-2">
                                 <label className="text-xs text-muted-foreground font-medium">Private App Access Token</label>
-                                <input
+                                <input aria-label="Private App Access Token"
                                     type="password"
                                     value={apiKey}
                                     onChange={(e) => setApiKey(e.target.value)}
@@ -294,6 +294,7 @@ function MappingItem({ label, value, onChange }: any) {
             <div className="flex-1 text-[10px] font-bold text-muted-foreground uppercase tracking-widest">{label}</div>
             <ArrowRight className="w-3 h-3 text-foreground" />
             <input
+                aria-label={`${label} mapping`}
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 className="w-32 bg-transparent text-xs text-primary font-mono focus:outline-none focus:text-primary"
