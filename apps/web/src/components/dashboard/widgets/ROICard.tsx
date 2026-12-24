@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 interface ROICardProps {
     title: string;
     value: string | number;
-    trend: { value: number; isUp: boolean };
+    trend?: { value: number; isUp: boolean };
     status?: 'success' | 'warning' | 'danger';
     description?: string;
     prefix?: string;
@@ -49,16 +49,18 @@ export function ROICard({ title, value, trend, status = 'success', description, 
                 <div className="text-2xl font-bold">
                     {prefix}{value}{suffix}
                 </div>
-                <div className="text-xs flex items-center mt-1">
-                    <span className={cn(
-                        "flex items-center font-medium",
-                        trend.isUp ? "text-success" : "text-destructive"
-                    )}>
-                        {trend.isUp ? <ArrowUpRight className="h-4 w-4 mr-1" /> : <ArrowDownRight className="h-4 w-4 mr-1" />}
-                        {Math.abs(trend.value)}%
-                    </span>
-                    <span className="text-muted-foreground ml-2">vs last month</span>
-                </div>
+                {trend && (
+                    <div className="text-xs flex items-center mt-1">
+                        <span className={cn(
+                            "flex items-center font-medium",
+                            trend.isUp ? "text-success" : "text-destructive"
+                        )}>
+                            {trend.isUp ? <ArrowUpRight className="h-4 w-4 mr-1" /> : <ArrowDownRight className="h-4 w-4 mr-1" />}
+                            {Math.abs(trend.value)}%
+                        </span>
+                        <span className="text-muted-foreground ml-2">vs last month</span>
+                    </div>
+                )}
                 {description && (
                     <p className="text-[10px] text-muted-foreground mt-2 border-t pt-2 border-border/50">
                         {description}

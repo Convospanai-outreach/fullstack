@@ -21,13 +21,14 @@ export async function GET() {
 
         const totalSent = await prisma.systemEvent.count({
             where: { teamId, name: "EMAIL_SENT" }
-        }) || 100;
+        });
 
         const totalReplies = await prisma.systemEvent.count({
             where: { teamId, name: "REPLY_RECEIVED" }
         });
 
-        const engagementRate = Math.round((totalReplies / totalSent) * 100);
+        // null when nothing was sent: there is no rate to give.
+        const engagementRate = totalSent > 0 ? Math.round((totalReplies / totalSent) * 100) : null;
         
         const topCampaign = await prisma.campaign.findFirst({
             where: { teamId, status: "ACTIVE" },
@@ -43,13 +44,13 @@ export async function GET() {
             Stats:
             - Active Campaigns: ${activeCampaigns}
             - Pending Governance Approvals: ${pendingApprovals}
-            - Current Engagement Rate: ${engagementRate}%
+            - Current Engagement Rate: ${engagementRate === null ? "not enough data" : `${engagementRate}%`}
             - Top Campaign: ${campaignName}
             
             Focus on actionability and a premium "Growth Leader" tone.
         `;
 
-        let narrative = `Your AI agents have been busy. ${activeCampaigns} campaigns are active with a ${engagementRate}% engagement rate. You have ${pendingApprovals} actions awaiting your approval in the Governance Gate.`;
+        let narrative = `Your AI agents have been busy. ${activeCampaigns} campaigns are active ${engagementRate === null ? "and there is not enough data for an engagement rate yet" : `with a ${engagementRate}% engagement rate`}. You have ${pendingApprovals} actions awaiting your approval in the Governance Gate.`;
 
         try {
             const aiSummary = await modelGateway.generate({
@@ -66,7 +67,6 @@ export async function GET() {
         return NextResponse.json({
             activeCampaigns,
             engagementRate,
-            improvement: 12,
             pendingApprovals,
             campaignName,
             narrative

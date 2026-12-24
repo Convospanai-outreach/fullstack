@@ -4,6 +4,9 @@ import { prisma } from "@/lib/db";
 // Moving a lead to won or lost writes status WON/LOST and pipelineState CLOSED_WON/CLOSED_LOST (see
 // leadStageTransitions.ts). Older rows may carry either spelling, so both fields count.
 export const WON_WHERE = { OR: [{ status: { in: ["WON", "CLOSED_WON"] } }, { pipelineState: "CLOSED_WON" }] };
+// An Email row can also be an unsent draft, queued or failed. These are the statuses of mail that went
+// out, including what a sent row later turns into (reply, bounce, unsubscribe).
+export const SENT_EMAIL_WHERE = { status: { in: ["sent", "delivered", "opened", "clicked", "replied", "bounced", "complained", "unsubscribed"] } };
 type StageFields = { status?: string | null; pipelineState?: string | null };
 export const isWon = (l: StageFields) => l.status === "WON" || l.status === "CLOSED_WON" || l.pipelineState === "CLOSED_WON";
 const isLost = (l: StageFields) => l.status === "LOST" || l.status === "CLOSED_LOST" || l.pipelineState === "CLOSED_LOST";
@@ -50,8 +53,8 @@ class AnalyticsService {
         if (!teamId) return { outreach: 0, replied: 0, meetings: 0, deals: 0, revenue: 0 };
 
         const [outreach, replied, meetings, wonLeads] = await Promise.all([
-            prisma.email.count({ where: { campaign: { teamId } } }),
-            prisma.email.count({ where: { campaign: { teamId }, repliedAt: { not: null } } }),
+            prisma.email.count({ where: { campaign: { teamId }, ...SENT_EMAIL_WHERE } }),
+            prisma.email.count({ where: { campaign: { teamId }, ...SENT_EMAIL_WHERE, repliedAt: { not: null } } }),
             prisma.meeting.count({ where: { teamId } }),
             prisma.lead.findMany({ where: { teamId, ...WON_WHERE }, select: { value: true } })
         ]);
@@ -67,14 +70,14 @@ class AnalyticsService {
 
     async getCampaignStats(campaignId: string) {
         const [sent, opened, clicked, replied] = await Promise.all([
-            prisma.email.count({ where: { campaignId } }),
-            prisma.email.count({ where: { campaignId, openedAt: { not: null } } }),
-            prisma.email.count({ where: { campaignId, clickedAt: { not: null } } }),
-            prisma.email.count({ where: { campaignId, repliedAt: { not: null } } })
+            prisma.email.count({ where: { campaignId, ...SENT_EMAIL_WHERE } }),
+            prisma.email.count({ where: { campaignId, ...SENT_EMAIL_WHERE, openedAt: { not: null } } }),
+            prisma.email.count({ where: { campaignId, ...SENT_EMAIL_WHERE, clickedAt: { not: null } } }),
+            prisma.email.count({ where: { campaignId, ...SENT_EMAIL_WHERE, repliedAt: { not: null } } })
         ]);
 
         const timelineRows = await prisma.email.findMany({
-            where: { campaignId },
+            where: { campaignId, ...SENT_EMAIL_WHERE },
             select: { createdAt: true, openedAt: true }
         });
         const timelineByDay = new Map<string, { date: string; sent: number; opened: number }>();

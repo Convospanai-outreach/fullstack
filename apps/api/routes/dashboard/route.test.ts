@@ -31,21 +31,27 @@ describe("dashboard route - revenue series query bound (I-04)", () => {
         mockPrisma.lead.findMany.mockResolvedValue([]);
     });
 
-    it("bounds the CLOSED_WON load to the last ~month via wonAt/updatedAt, not all-time", async () => {
+    it("bounds the CLOSED_WON load to the last ~month by wonAt, not all-time", async () => {
         await GET();
 
         const where = mockPrisma.lead.findMany.mock.calls[0][0].where;
         expect(where.teamId).toBe("team-1");
         expect(where.AND[0]).toEqual(WON_WHERE);
-        const window = where.AND[1].OR;
 
         // The cutoff must be at least 30 days back so it never clips the window.
-        const cutoff: Date = window[0].wonAt.gte;
+        const cutoff: Date = where.AND[1].wonAt.gte;
         const daysBack = (Date.now() - cutoff.getTime()) / (24 * 60 * 60 * 1000);
         expect(daysBack).toBeGreaterThanOrEqual(30);
-        // Fallback branch covers leads with no wonAt.
-        expect(window[1]).toMatchObject({ wonAt: null });
-        expect(window[1].updatedAt.gte).toBeInstanceOf(Date);
+        // updatedAt is not a win date: editing an old deal must not move it into the window.
+        expect(where.AND).toEqual([WON_WHERE, { wonAt: { gte: cutoff } }]);
+    });
+
+    it("leaves a won lead with no wonAt out of the series", async () => {
+        mockPrisma.lead.findMany.mockResolvedValue([{ value: 500, wonAt: null, updatedAt: new Date() }]);
+
+        const body = await (await GET()).json();
+
+        expect(body.revenueSeries.reduce((sum: number, d: { value: number }) => sum + d.value, 0)).toBe(0);
     });
 
     it("still sums a won lead's value into its day bucket (behavior preserved)", async () => {
