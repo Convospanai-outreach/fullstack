@@ -10,6 +10,8 @@ interface StatCardProps {
     trend?: {
         value: number;
         isUp: boolean;
+        /** The change is neither good nor bad, so it gets no green or red. */
+        neutral?: boolean;
     } | undefined;
     description?: string | undefined;
 }
@@ -52,7 +54,7 @@ export function StatCard({ label, value, icon: Icon, trend, description }: StatC
                     <Icon className="w-5 h-5" />
                 </div>
                 {trend && (
-                    <div className={`flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-[2px] ${trend.isUp ? 'bg-success/[.14] text-success' : 'bg-destructive/[.12] text-destructive'}`}>
+                    <div className={`flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-[2px] ${trend.neutral ? 'bg-muted text-muted-foreground' : trend.isUp ? 'bg-success/[.14] text-success' : 'bg-destructive/[.12] text-destructive'}`}>
                         {trend.isUp ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
                         {trend.value}%
                     </div>

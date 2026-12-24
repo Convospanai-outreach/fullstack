@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { WON_WHERE } from "@/modules/analytics/service/analyticsService";
+import { SENT_EMAIL_WHERE, WON_WHERE } from "@/modules/analytics/service/analyticsService";
+import { localDate, localDayRange, localMonth } from "@/modules/inbox/localDay";
+
+// The default in workers/handlers/retentionSweep.ts, which deletes older AI usage records.
+const AI_USAGE_KEPT_MS = 60 * 24 * 60 * 60 * 1000;
 
 export async function GET(req: Request) {
     const { teamId } = await getCurrentContext();
@@ -17,17 +21,21 @@ export async function GET(req: Request) {
     try {
         // 3. Pipeline History window (last N months, default 6). Built first so the
         // history queries below can be bounded to exactly this window instead of
-        // loading every lead/usage-log ever (I-04). The reduce compares Date values
-        // directly, so months[0].start is an exact lower bound (no padding needed).
+        // loading every lead/usage-log ever (I-04). Months are [start, end) in India time.
         const now = new Date();
-        const months: { key: string; start: Date; end: Date }[] = [];
-        for (let i = monthsBack - 1; i >= 0; i -= 1) {
-            const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
-            const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59, 999);
-            const key = start.toISOString().slice(0, 7);
-            months.push({ key, start, end });
-        }
-        const historyCutoff = months[0]!.start;
+        const current = localMonth(now);
+        const previous = localMonth(new Date(current.start.getTime() - 1));
+        const months = [current];
+        while (months.length < monthsBack) months.unshift(localMonth(new Date(months[0]!.start.getTime() - 1)));
+
+        // This month so far is compared with the same days last month, or all of it when it is shorter.
+        const currentRange = { start: current.start, end: localDayRange(now).end };
+        const previousRange = {
+            start: previous.start,
+            end: localDayRange(previous.start, Math.min(current.dayOfMonth, previous.daysInMonth) - 1).end,
+        };
+        // Last month is needed even when the chart shows only this one.
+        const historyCutoff = new Date(Math.min(months[0]!.start.getTime(), previous.start.getTime()));
 
         // All-time funnel/financial figures come from count/aggregate (computed in
         // the DB) instead of loading every row and reducing in memory. The two
@@ -44,6 +52,7 @@ export async function GET(req: Request) {
             spendAgg,
             historyLeads,
             historyUsage,
+            undatedWins,
         ] = await Promise.all([
             prisma.campaign.findMany({
                 where: { teamId },
@@ -52,7 +61,7 @@ export async function GET(req: Request) {
                     _count: {
                         select: {
                             leadList: true,
-                            emails: true
+                            emails: { where: SENT_EMAIL_WHERE }
                         }
                     }
                 }
@@ -61,27 +70,23 @@ export async function GET(req: Request) {
             prisma.lead.count({ where: { teamId, status: { in: ['INTERESTED', 'MEETING_BOOKED', 'NEGOTIATION'] } } }),
             prisma.lead.count({ where: { teamId, ...WON_WHERE } }),
             prisma.lead.aggregate({ where: { teamId, ...WON_WHERE }, _sum: { value: true } }),
-            prisma.lLMUsageLog.aggregate({ where: { teamId }, _sum: { cost: true } }),
+            prisma.lLMUsageLog.aggregate({ where: { teamId }, _sum: { cost: true }, _min: { createdAt: true } }),
+            // Dated by wonAt only: updatedAt moves whenever an old deal is edited.
             prisma.lead.findMany({
-                where: {
-                    teamId,
-                    AND: [
-                        WON_WHERE,
-                        { OR: [{ wonAt: { gte: historyCutoff } }, { wonAt: null, updatedAt: { gte: historyCutoff } }] },
-                    ],
-                },
-                select: { value: true, wonAt: true, updatedAt: true },
+                where: { teamId, AND: [WON_WHERE, { wonAt: { gte: historyCutoff } }] },
+                select: { value: true, wonAt: true },
             }),
             prisma.lLMUsageLog.findMany({
                 where: { teamId, createdAt: { gte: historyCutoff } },
                 select: { cost: true, createdAt: true },
             }),
+            prisma.lead.count({ where: { teamId, ...WON_WHERE, wonAt: null } }),
         ]);
 
         // 1. Calculate Funnel Metrics
         const totalSent = campaigns.reduce((acc, c) => acc + c._count.emails, 0); // Assuming 1 email per lead per campaign roughly
 
-        // Marketing Spend based on recorded LLM usage costs
+        // AI usage cost, from recorded LLM usage. The field is still called `spend`.
         const marketingSpend = spendAgg._sum.cost || 0;
 
         // Revenue Calculation (Closed Won)
@@ -94,8 +99,8 @@ export async function GET(req: Request) {
         // 2. Campaign Comparison Data
         const campaignPerformance = campaigns.map(c => {
             const sent = c._count.emails;
-            const openRate = c.variants.length > 0 ? (c.variants.reduce((acc, v) => acc + v.openCount, 0) / (sent || 1)) * 100 : 0;
-            const replyRate = c.variants.length > 0 ? (c.variants.reduce((acc, v) => acc + v.replyCount, 0) / (sent || 1)) * 100 : 0;
+            const openRate = sent > 0 ? (c.variants.reduce((acc, v) => acc + v.openCount, 0) / sent) * 100 : 0;
+            const replyRate = sent > 0 ? (c.variants.reduce((acc, v) => acc + v.replyCount, 0) / sent) * 100 : 0;
 
             return {
                 id: c.id,
@@ -107,25 +112,27 @@ export async function GET(req: Request) {
             };
         });
 
-        // 3. Pipeline History (months window built above). historyLeads is already
-        // filtered to won leads in the window, so the reduce only buckets by date.
+        // 3. Pipeline History. historyLeads is already filtered to won leads with a date.
+        const totalsFor = ({ start, end }: { start: Date; end: Date }) => ({
+            dealValue: historyLeads.reduce((acc, l) => (l.wonAt && l.wonAt >= start && l.wonAt < end ? acc + (l.value || 0) : acc), 0),
+            aiCost: historyUsage.reduce((acc, u) => (u.createdAt >= start && u.createdAt < end ? acc + (u.cost || 0) : acc), 0),
+        });
+        const day = (date: Date) => localDate(date).toISOString().slice(0, 10);
+        const comparisonFor = (range: { start: Date; end: Date }) => ({
+            from: day(range.start),
+            to: day(new Date(range.end.getTime() - 1)),
+            ...totalsFor(range),
+        });
+
+        // On the 30th and 31st, the first records of last month can already be deleted, so its total would be too low.
+        const oldestUsage = spendAgg._min.createdAt;
+        const previousAiCostIncomplete = oldestUsage !== null && oldestUsage > previousRange.start
+            && previousRange.start.getTime() < now.getTime() - AI_USAGE_KEPT_MS;
+        const previousPeriod = comparisonFor(previousRange);
+
         const pipelineHistory = months.map((m) => {
-            const revenueForMonth = historyLeads.reduce((acc, l) => {
-                const wonAt = l.wonAt || l.updatedAt;
-                if (wonAt && wonAt >= m.start && wonAt <= m.end) {
-                    return acc + (l.value || 0);
-                }
-                return acc;
-            }, 0);
-
-            const spendForMonth = historyUsage.reduce((acc, u) => {
-                if (u.createdAt >= m.start && u.createdAt <= m.end) {
-                    return acc + (u.cost || 0);
-                }
-                return acc;
-            }, 0);
-
-            return { date: m.key, revenue: revenueForMonth, spend: spendForMonth };
+            const { dealValue, aiCost } = totalsFor(m);
+            return { date: day(m.start).slice(0, 7), revenue: dealValue, spend: aiCost };
         });
 
         return NextResponse.json({
@@ -143,7 +150,13 @@ export async function GET(req: Request) {
                 profit
             },
             campaigns: campaignPerformance,
-            history: pipelineHistory
+            history: pipelineHistory,
+            comparison: {
+                current: comparisonFor(currentRange),
+                previous: previousAiCostIncomplete ? { ...previousPeriod, aiCost: null } : previousPeriod
+            },
+            undatedWins,
+            aiCostSince: oldestUsage && day(oldestUsage)
         });
 
     } catch (error) {
