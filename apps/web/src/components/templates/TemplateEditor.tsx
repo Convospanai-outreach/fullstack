@@ -44,7 +44,7 @@ export default function TemplateEditor({ template, onSave, onCancel }: TemplateE
         <form onSubmit={handleSubmit} className="space-y-4">
             <div>
                 <label className="block text-sm font-medium text-foreground/80 mb-1">Template Name</label>
-                <input
+                <input aria-label="Template Name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -56,7 +56,7 @@ export default function TemplateEditor({ template, onSave, onCancel }: TemplateE
 
             <div>
                 <label className="block text-sm font-medium text-foreground/80 mb-1">Subject Line</label>
-                <input
+                <input aria-label="Subject Line"
                     type="text"
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
@@ -68,7 +68,7 @@ export default function TemplateEditor({ template, onSave, onCancel }: TemplateE
 
             <div>
                 <label className="block text-sm font-medium text-foreground/80 mb-1">Email Body</label>
-                <textarea
+                <textarea aria-label="Email Body"
                     value={body}
                     onChange={(e) => setBody(e.target.value)}
                     className="w-full bg-foreground/5 border border-foreground/10 rounded px-3 py-2 text-foreground focus:outline-none focus:border-primary/30 h-64"

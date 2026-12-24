@@ -204,6 +204,7 @@ export default function ImportWizard({ onClose }: { onClose: () => void }) {
 
                                     <div className="mt-4 text-xs uppercase tracking-[0.18em] text-muted-foreground">Map to</div>
                                     <select
+                                        aria-label={`Map ${header} to`}
                                         className="mt-2 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary/30"
                                         value={mapping[header] || ""}
                                         onChange={(event) => setMapping({ ...mapping, [header]: event.target.value })}

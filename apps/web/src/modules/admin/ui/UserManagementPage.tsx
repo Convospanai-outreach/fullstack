@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialogA11y } from "@/hooks/useDialogA11y";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -9,6 +10,7 @@ export default function UserManagementPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [showCreate, setShowCreate] = useState(false);
+    const createDialogRef = useDialogA11y<HTMLDivElement>(showCreate, () => setShowCreate(false));
     const [latestInviteLink, setLatestInviteLink] = useState("");
     const [newUser, setNewUser] = useState({
         email: "",
@@ -140,7 +142,7 @@ export default function UserManagementPage() {
                     <div className="mb-6 rounded-xl border border-success/20 bg-success/10 p-4 text-success">
                         <div className="mb-2 text-sm font-semibold">Invite link</div>
                         <div className="flex gap-2">
-                            <input readOnly value={latestInviteLink} className="min-w-0 flex-1 rounded-lg border border-foreground/10 bg-foreground/30 px-3 py-2 text-sm text-foreground" />
+                            <input aria-label="Invite link" readOnly value={latestInviteLink} className="min-w-0 flex-1 rounded-lg border border-foreground/10 bg-foreground/30 px-3 py-2 text-sm text-foreground" />
                             <button onClick={() => navigator.clipboard.writeText(latestInviteLink)} className="rounded-lg bg-success px-3 py-2 text-sm text-primary-foreground hover:bg-success">
                                 Copy
                             </button>
@@ -151,12 +153,12 @@ export default function UserManagementPage() {
                 {/* Create User Modal */}
                 {showCreate && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/50 backdrop-blur-sm">
-                        <div className="bg-background border border-foreground/10 p-8 rounded-xl w-full max-w-md">
-                            <h3 className="text-xl font-bold text-foreground mb-6">Invite User</h3>
+                        <div ref={createDialogRef} role="dialog" aria-modal="true" aria-labelledby="invite-user-title" className="bg-background border border-foreground/10 p-8 rounded-xl w-full max-w-md">
+                            <h3 id="invite-user-title" className="text-xl font-bold text-foreground mb-6">Invite User</h3>
                             <form onSubmit={handleCreate} className="space-y-4">
                                 <div>
                                     <label className="block text-sm text-muted-foreground mb-1">Email</label>
-                                    <input
+                                    <input aria-label="Email"
                                         type="email"
                                         value={newUser.email}
                                         onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
@@ -166,7 +168,7 @@ export default function UserManagementPage() {
                                 </div>
                                 <div>
                                     <label className="block text-sm text-muted-foreground mb-1">Enterprise Role</label>
-                                    <select
+                                    <select aria-label="Enterprise Role"
                                         value={newUser.enterpriseRole}
                                         onChange={(e) => setNewUser({ ...newUser, enterpriseRole: e.target.value })}
                                         className="w-full bg-foreground/5 border border-foreground/10 rounded-lg px-4 py-2 text-foreground"
@@ -226,6 +228,7 @@ export default function UserManagementPage() {
                                     </td>
                                     <td className="px-6 py-4">
                                         <select
+                                            aria-label={`Role for ${user.email}`}
                                             value={roleEdits[user.id]?.role || user.role || "user"}
                                             onChange={(e) =>
                                                 setRoleEdits((prev) => ({
@@ -247,6 +250,7 @@ export default function UserManagementPage() {
                                     </td>
                                     <td className="px-6 py-4">
                                         <select
+                                            aria-label={`Enterprise role for ${user.email}`}
                                             value={roleEdits[user.id]?.enterpriseRole || user.enterpriseRole || "SALES_USER"}
                                             onChange={(e) =>
                                                 setRoleEdits((prev) => ({

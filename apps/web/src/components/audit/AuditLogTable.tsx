@@ -49,6 +49,7 @@ export function AuditLogTable({ apiUrl = getBrowserApiBase() + "/settings/audit"
                 <h3 className="text-xl font-bold gradient-text">System Activity Logs</h3>
                 <div className="flex gap-2">
                     <select
+                        aria-label="Filter activity logs"
                         className="bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-foreground text-sm focus:outline-none focus:border-primary/30"
                         value={filter}
                         onChange={(e) => setFilter(e.target.value)}

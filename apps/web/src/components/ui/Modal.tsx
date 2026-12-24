@@ -2,6 +2,7 @@
 
 import { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 
 interface ModalProps {
     open: boolean;
@@ -13,6 +14,7 @@ interface ModalProps {
 
 export function Modal({ open, onClose, title, children, footer }: ModalProps) {
     const titleId = useId();
+    const dialogRef = useDialogA11y<HTMLDivElement>(open, onClose);
     useEffect(() => {
         if (open) {
             document.body.style.overflow = 'hidden';
@@ -29,6 +31,7 @@ export function Modal({ open, onClose, title, children, footer }: ModalProps) {
     return (
         <div className="fixed inset-0 bg-[rgba(26,20,20,.6)] backdrop-blur-[4px] flex items-center justify-center z-50 p-4">
             <div
+                ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}

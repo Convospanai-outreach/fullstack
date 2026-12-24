@@ -46,7 +46,7 @@ export default function NotificationSettings() {
                     <div className="text-foreground">Global Email</div>
                     <div className="text-xs text-muted-foreground">Enable/Disable all email notifications</div>
                 </div>
-                <Toggle checked={prefs.emailGlobal} onChange={(v) => handleToggle("emailGlobal", v)} />
+                <Toggle label="Global email" checked={prefs.emailGlobal} onChange={(v) => handleToggle("emailGlobal", v)} />
             </div>
 
             <div className={`space-y-4 pl-4 border-l border-border ml-2 transition-opacity ${!prefs.emailGlobal ? 'opacity-50 pointer-events-none' : ''}`}>
@@ -55,7 +55,7 @@ export default function NotificationSettings() {
                         <div className="text-foreground">Campaign Updates</div>
                         <div className="text-xs text-muted-foreground">When a campaign starts or finishes</div>
                     </div>
-                    <Toggle checked={prefs.emailCampaign} onChange={(v) => handleToggle("emailCampaign", v)} />
+                    <Toggle label="Campaign update emails" checked={prefs.emailCampaign} onChange={(v) => handleToggle("emailCampaign", v)} />
                 </div>
 
                 <div className="flex items-center justify-between">
@@ -63,7 +63,7 @@ export default function NotificationSettings() {
                         <div className="text-foreground">New Leads</div>
                         <div className="text-xs text-muted-foreground">When a lead replies or is enriched</div>
                     </div>
-                    <Toggle checked={prefs.emailLeads} onChange={(v) => handleToggle("emailLeads", v)} />
+                    <Toggle label="New lead emails" checked={prefs.emailLeads} onChange={(v) => handleToggle("emailLeads", v)} />
                 </div>
             </div>
 
@@ -73,15 +73,19 @@ export default function NotificationSettings() {
                     <div className="text-foreground">Global In-App</div>
                     <div className="text-xs text-muted-foreground">Show notifications in the dashboard bell</div>
                 </div>
-                <Toggle checked={prefs.inAppGlobal} onChange={(v) => handleToggle("inAppGlobal", v)} />
+                <Toggle label="Global in-app notifications" checked={prefs.inAppGlobal} onChange={(v) => handleToggle("inAppGlobal", v)} />
             </div>
         </div>
     );
 }
 
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
     return (
         <button
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            aria-label={label}
             onClick={() => onChange(!checked)}
             className={`w-11 h-6 rounded-full transition-colors flex items-center px-1 ${checked ? "bg-primary" : "bg-muted"
                 }`}

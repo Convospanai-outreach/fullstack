@@ -144,7 +144,7 @@ export default function SsoSettingsPage() {
                                 </div>
                                 <div className="space-y-2">
                                     <label className="text-sm text-muted-foreground">Public Certificate (X.509)</label>
-                                    <textarea
+                                    <textarea aria-label="Public Certificate (X.509)"
                                         value={config.certificate}
                                         onChange={(e) => handleUpdate("certificate", e.target.value)}
                                         placeholder="-----BEGIN CERTIFICATE----- ... ----END CERTIFICATE-----"
