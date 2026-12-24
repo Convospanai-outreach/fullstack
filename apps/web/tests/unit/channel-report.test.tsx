@@ -126,6 +126,18 @@ describe("Channels page", () => {
         expect(container.querySelector("table")).toBeNull();
     });
 
+    it("ignores a request that was dropped for new dates while its answer was still arriving", async () => {
+        let dropFirst: (reason: Error) => void = () => {};
+        const answers = [() => new Promise((_, reject) => { dropFirst = reject; }), async () => REPORT];
+        vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: answers.shift() }) as unknown as Response));
+        await act(async () => { root.render(<ChannelsPage />); });
+        const lastWeek = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Last week")!;
+        await act(async () => { lastWeek.click(); });
+        await act(async () => { dropFirst(new DOMException("Aborted", "AbortError")); });
+        expect(container.textContent).not.toContain("Could not load");
+        expect(cells("Landing pages")).not.toBeNull();
+    });
+
     it("loads the same dates again on Retry", async () => {
         await show(500, { error: "Something went wrong" });
         const retry = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Retry")!;

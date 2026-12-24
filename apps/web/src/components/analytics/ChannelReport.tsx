@@ -51,11 +51,12 @@ export function ChannelReport() {
         fetch(getBrowserApiUrl(`/analytics/channels?${periodQuery(period, new Date())}`), { signal: ctrl.signal })
             .then(async (res) => {
                 const body = await res.json().catch(() => null);
+                if (ctrl.signal.aborted) return;
                 if (!res.ok || !body) throw new Error(body?.error || `Could not load the channel report (HTTP ${res.status})`);
                 setReport(body);
             })
             .catch((err) => {
-                if (err?.name !== "AbortError") setError(err?.message || "Could not load the channel report");
+                if (!ctrl.signal.aborted) setError(err?.message || "Could not load the channel report");
             });
         return () => ctrl.abort();
     }, [period, attempt]);
