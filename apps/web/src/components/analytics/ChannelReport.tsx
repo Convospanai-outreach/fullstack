@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { money } from "@/components/content/ContentRoi";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
+import { AdSpend } from "./AdSpend";
 import { PERIODS, changeText, periodQuery, periodText, type PeriodKey } from "./channelReportCopy";
 
 // New leads by channel, against the period before (GET /analytics/channels, docs/product/METRICS.md).
@@ -162,6 +163,8 @@ function Results({ report }: { report: Report }) {
                     </Card>
                 </>
             )}
+
+            <AdSpend period={report.period} />
 
             <Card>
                 <CardHeader>

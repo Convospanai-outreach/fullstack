@@ -31,13 +31,17 @@ const REPORT = {
     otherOrderRevenue: { current: [inr(15_000)], previous: [] },
 };
 
+// Ad spend is its own section with its own request (ad-spend.test.tsx). Here it always fails, and the page has to work.
+const stubReport = (answer: (url: string) => unknown) =>
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("/ad-spend") ? { ok: false, status: 404, json: async () => ({ error: "Not Found" }) } : answer(url)) as Response));
+
 let container: HTMLDivElement;
 let root: Root;
 let fetched: string[];
 
 const show = async (status = 200, body: unknown = REPORT) => {
     fetched = [];
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => { fetched.push(url); return { ok: status === 200, status, json: async () => body } as Response; }));
+    stubReport((url) => { fetched.push(url); return { ok: status === 200, status, json: async () => body }; });
     await act(async () => { root.render(<ChannelsPage />); });
     await act(async () => { await Promise.resolve(); });
     return container.textContent ?? "";
@@ -63,6 +67,19 @@ describe("Channels page", () => {
         const text = await show();
         expect(container.querySelector('a[href^="/analytics/"]')).toBeNull();
         expect(text).toContain("21 Dec to 24 Dec, 2:15 pm, compared with 14 Dec to 17 Dec, 2:15 pm");
+    });
+
+    it("keeps the channel table when ad spend can't load, with a Retry for ad spend alone", async () => {
+        await show();
+        await act(async () => { await Promise.resolve(); });
+        expect(cells("Landing pages")).not.toBeNull();
+        expect(container.querySelector("[role=alert]")!.textContent).toBe("Could not load ad spend.This is usually temporary.Retry");
+    });
+
+    it("asks for ad spend for the dates of the table", async () => {
+        await show();
+        const url = vi.mocked(fetch).mock.calls.map(([url]) => String(url)).find((url) => url.includes("/ad-spend"))!;
+        expect(Object.fromEntries(new URLSearchParams(url.split("?")[1]))).toEqual(REPORT.period);
     });
 
     it("shows each number beside the one before, with rates once there are 20 leads", async () => {
@@ -129,22 +146,22 @@ describe("Channels page", () => {
     it("ignores a request that was dropped for new dates while its answer was still arriving", async () => {
         let dropFirst: (reason: Error) => void = () => {};
         const answers = [() => new Promise((_, reject) => { dropFirst = reject; }), async () => REPORT];
-        vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: answers.shift() }) as unknown as Response));
+        stubReport(() => ({ ok: true, status: 200, json: answers.shift() }));
         await act(async () => { root.render(<ChannelsPage />); });
         const lastWeek = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Last week")!;
         await act(async () => { lastWeek.click(); });
         await act(async () => { dropFirst(new DOMException("Aborted", "AbortError")); });
-        expect(container.textContent).not.toContain("Could not load");
+        expect(container.textContent).not.toContain("Could not load the channel report");
         expect(cells("Landing pages")).not.toBeNull();
     });
 
     it("loads the same dates again on Retry", async () => {
         await show(500, { error: "Something went wrong" });
         const retry = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Retry")!;
-        vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => REPORT }) as Response));
+        stubReport(() => ({ ok: true, status: 200, json: async () => REPORT }));
         await act(async () => { retry.click(); });
         await act(async () => { await Promise.resolve(); });
-        expect(container.querySelector("[role=alert]")).toBeNull();
+        expect(container.textContent).not.toContain("Something went wrong");
         expect(cells("Landing pages")![1]).toBe("40up from 25");
     });
 });

@@ -39,7 +39,7 @@ const BUSY = {
         { key: "leads_not_contacted", what: "Contact the 12 new leads nobody has reached yet", why: "12 of the week's 64 new leads still have no contact recorded.", worth: { value: 0.4, unit: "meetings", how: "12 leads" }, href: "/leads?status=NEW" },
         { key: "channel_falling", what: "Compare Channel D with your other channels", why: "Channel D: 0 new leads, down from 9.", worth: null, href: "/analytics/channels" },
     ],
-    notSeen: ["Ad spend is not connected yet, so there is no cost per lead."],
+    notSeen: ["Ad spend is not on this page yet. The Channels page shows cost per lead for spend you enter there."],
 };
 const zero = { leads: 0, replies: 0, meetings: 0, won: 0 };
 const QUIET = {
@@ -129,7 +129,7 @@ describe("Growth Pulse page", () => {
         expect(items[0]!.textContent).toContain("Size: about 9 meetings (17 fewer replied)");
         expect(items[1]!.textContent).toContain("Size: less than 1 meeting (12 leads)");
         expect(items[2]!.textContent).toContain("Too early to size");
-        expect(section("What we could not see")!.textContent).toContain("Ad spend is not connected yet");
+        expect(section("What we could not see")!.textContent).toContain("Ad spend is not on this page yet");
     });
 
     it("says nothing needs to change in a quiet week", async () => {

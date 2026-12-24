@@ -7512,6 +7512,10 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-384 (In review 2026-12-23 - save the ad and campaign on Facebook leads):** the lead-ad poll now asks Meta for the ad, ad set and campaign ids and names and keeps those returned in the
   `LEAD_CAPTURED` activity metadata. If Meta refuses them (codes 10, 100, 200-299) the form is fetched again with the earlier fields, so leads still import, with one warning per page per process.
   Earlier leads are not backfilled. Meta's guide asks for `ads_management` to read ad fields; the Lead Ads connect does not request it, so live leads may arrive without them. Not checked against Meta.
+- **OPEN-387 (In review 2026-12-25 - ad spend and cost per lead):** the Channels page takes ad spend, typed in or from a CSV (our columns or an Ads Manager export), and shows cost per lead and per meeting by
+  channel, per currency, against the period before, and cost by campaign for Facebook and Instagram ads. New table `AdSpend` (migration `20261225000000_ad_spend`, additive). Rules are in
+  `docs/product/METRICS.md`. Entries that would count the same money twice are refused on save. Until the migration is applied, the ad spend section shows an error with Retry and the rest of the page works.
+  Known limits: spend is not read from ad accounts; currencies without two decimals are not accepted; files over about 1 MB must be split. The column names of an Ads Manager export were not checked against a live export.
 - **OPEN-385 (In review 2026-12-24 - new leads by channel):** Measure has a Channels page and `GET /analytics/channels?from=&to=` (viewer role, 90 days at most): new leads, contacted, replied, meetings, won, deal value and
   order revenue per currency for each channel, against the period before. Definitions and limits are in `docs/product/METRICS.md`. No schema change. Known limits: LinkedIn outreach and
   replies count only when a person marks them (extension or lead page); phone calls are not counted; two older LinkedIn capture routes (`/extension/leads`, scraper bridge) save no `Lead.source`, so their leads show as Not recorded; refunds are not taken off.

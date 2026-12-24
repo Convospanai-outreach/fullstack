@@ -811,6 +811,26 @@ model Order {
   @@index([status, abandonHandledAt])
 }
 
+// What a team spent on ads, typed in or imported on the Channels page. Rules: apps/api/src/modules/growth/adSpendRules.ts.
+model AdSpend {
+  id           String   @id @default(uuid())
+  teamId       String
+  channel      String // a key from growth/channels.ts
+  campaignName String   @default("") // empty = the channel's total, or not known
+  startDate    DateTime @db.Date // India dates, both included
+  endDate      DateTime @db.Date
+  amount       Int // smallest unit of the currency, like Order.amount
+  currency     String
+  entry        String // MANUAL | CSV
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, channel, campaignName, startDate, endDate, currency])
+}
+
 model Job {
   id             String    @id @default(uuid())
   type           String
@@ -1569,6 +1589,7 @@ model Team {
   paymentAccounts            PaymentAccount[]
   products                   Product[]
   orders                     Order[]
+  adSpend                    AdSpend[]
   approvalRequests           ApprovalRequest[]
   caseStudies                CaseStudy[]
   agentTasks                 AgentTask[]

@@ -232,6 +232,6 @@ export function notSeen({ channels, rightNow, missing }: PulseFacts): string[] {
         !!rightNow && rightNow.whatsAppWaiting > 0
             && `Right now ${plural(rightNow.whatsAppWaiting, "WhatsApp message has", "WhatsApp messages have")} been unread for more than a day. ${rightNow.whatsAppWaiting === 1 ? "It is" : "They are"} not in the replies waiting.`,
         !!rightNow && !rightNow.meetingGoal.goal && "No monthly meeting goal is set, so the pulse cannot say whether you are on pace.",
-        "Ad spend is not connected yet, so there is no cost per lead.",
+        "Ad spend is not on this page yet. The Channels page shows cost per lead for spend you enter there.",
     ].filter((line): line is string => typeof line === "string");
 }
