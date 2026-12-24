@@ -10,18 +10,47 @@ const buttonClass = "inline-flex items-center gap-2 rounded-lg border border-for
 
 const siteName = (site: string) => site.replace(/^sc-domain:/, "");
 
+function fullHost(address: string) {
+  const bare = siteName(address.trim());
+  try {
+    return new URL(/^https?:\/\//i.test(bare) ? bare : `https://${bare}`).hostname;
+  } catch {
+    return "";
+  }
+}
+
+/** "https://www.acme.com/pricing", "acme.com" and "sc-domain:acme.com" are all "acme.com". */
+const hostOf = (address: string) => fullHost(address).replace(/^www\./, "");
+
+/**
+ * The account's entries for the scanned website: its own domain entry (it has every version), else its own
+ * addresses. Failing both, the domain entry of the closest parent.
+ */
+function sameWebsite(sites: string[], website: string) {
+  const host = hostOf(website);
+  const own = sites.filter((s) => hostOf(s) === host);
+  const domain = own.find((s) => s.startsWith("sc-domain:"));
+  if (domain) return [domain];
+  if (own.length) return own;
+  // A parent keeps its "www.": the entry for www.acme.com says nothing about blog.acme.com.
+  const parents = sites.filter((s) => s.startsWith("sc-domain:") && host.endsWith(`.${fullHost(s)}`));
+  return parents.sort((a, b) => fullHost(b).length - fullHost(a).length).slice(0, 1);
+}
+
 /**
  * Lets the user pick keywords from what people really typed into Google before their website came up.
  * `takeCode` hands over Google's one-time code after signing in there, and only once.
  */
 export default function GoogleSearchTerms(props: {
   apiBase: string;
+  /** The address that was scanned. Only its search terms are offered, not the account's other websites. */
+  website: string;
   maxKeywords: number;
   takeCode: () => string | null;
   onLeave: (authUrl: string) => void;
   onAdd: (terms: string[]) => void;
 }) {
-  const { apiBase, maxKeywords, takeCode, onLeave, onAdd } = props;
+  const { apiBase, website, maxKeywords, takeCode, onLeave, onAdd } = props;
   const url = `${apiBase}/setup/google-terms`;
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [connection, setConnection] = useState<Connection | null>(null);
@@ -65,9 +94,10 @@ export default function GoogleSearchTerms(props: {
     const code = takeCode();
     if (!code) return;
     void ask<Connection>({ code }, async (found) => {
-      setConnection(found);
-      if (found.sites.length === 0) setMessage("This Google account has no website in Google Search Console. Add your website there first, or use another account.");
-      if (found.sites.length === 1) await readTerms(found.sites[0]!, found.sealed);
+      const sites = sameWebsite(found.sites, website);
+      setConnection({ ...found, sites });
+      if (sites.length === 0) setMessage(`${hostOf(website)} is not in Google Search Console for this Google account. Add it there first, or use another account.`);
+      if (sites.length === 1) await readTerms(sites[0]!, found.sealed);
     });
     // Runs once: Google's code works a single time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,14 +126,14 @@ export default function GoogleSearchTerms(props: {
 
       {connection && connection.sites.length > 1 && (
         <label className="mt-4 block text-sm text-foreground/80">
-          Your website
+          Which version of your website?
           <select
             value={site}
             onChange={(e) => void readTerms(e.target.value, connection.sealed)}
             disabled={busy}
             className="mt-2 w-full rounded-lg border border-foreground/10 bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/70"
           >
-            <option value="">Choose a website</option>
+            <option value="">Choose one</option>
             {connection.sites.map((item) => <option key={item} value={item}>{siteName(item)}</option>)}
           </select>
         </label>
