@@ -31,8 +31,8 @@ describe("workflow card on the home page", () => {
         [1, ["Import leads →"]],
         [2, ["Generate drafts →"]],
         [3, ["Review approvals →"]],
-        [4, ["Open approvals →", "View all drafts"]],
-    ] as const)("step %i offers only links that lead somewhere", (step, labels) => {
+        [4, ["Open approvals →"]],
+    ] as const)("step %i offers one link and no dead button", (step, labels) => {
         act(() => root.render(<WorkflowSection data={onStep[step]} />));
 
         expect([...container.querySelectorAll("a[href]")].map((a) => a.textContent)).toEqual(labels);
