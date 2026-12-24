@@ -84,6 +84,15 @@ describe("PredictiveService", () => {
             expect(result.confidence).toBe(0.4);
         });
 
+        // OPEN-72: a saved hour is shown to reps as "best time to reach".
+        it("does not save a made-up hour when there are no opened emails", async () => {
+            (prisma.lead.findUnique as any).mockResolvedValue({ id: "lead-1", emails: [], optimalSendHour: null });
+
+            await service.calculateOptimalSendTime("lead-1");
+
+            expect(prisma.lead.update).not.toHaveBeenCalled();
+        });
+
         it("averages the hours emails were actually opened", async () => {
             (prisma.lead.findUnique as any).mockResolvedValue({
                 id: "lead-1",
