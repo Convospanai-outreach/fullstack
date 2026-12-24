@@ -1,5 +1,5 @@
 """Optional heartbeat client: tells the cloud "this node is alive" so the
-dashboard's connection status (HardwareService, /dashboard/settings/compliance)
+dashboard's connection status (HardwareService, the /edge page)
 reflects reality instead of a hardcoded single-node URL.
 
 Entirely opt-in. If EDGE_CLOUD_API_URL isn't set, nothing in this module runs -

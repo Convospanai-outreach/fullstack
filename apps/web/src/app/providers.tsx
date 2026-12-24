@@ -11,7 +11,7 @@ export function Providers({ children, session }: any) {
         "/login", "/signup", "/privacy", "/terms",
         "/security", "/support", "/data-deletion",
         "/google-api-disclosure", "/trust", "/funnel", "/industries", "/regions", "/help", "/faq",
-        "/verify-email", "/forgot-password", "/magic-link",
+        "/verify-email", "/forgot-password",
     ];
 
     const disableSessionProvider = sessionFreePrefixes.some(
