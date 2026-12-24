@@ -20,7 +20,8 @@ export type CompanyProfile = {
   campaign_seed: { opening_hook: string; signal_keywords: string[]; subject_line_variants: string[] };
   [key: string]: unknown;
 };
-export type WebsiteScanState = { url: string; profile: CompanyProfile | null; createIcp: boolean };
+/** `url` follows the address box keystroke by keystroke; `scannedUrl` is the address the profile came from. */
+export type WebsiteScanState = { url: string; scannedUrl?: string; profile: CompanyProfile | null; createIcp: boolean };
 
 /** What the wizard sends to /setup/save for this step; null means nothing was scanned, so nothing is saved. */
 export function websiteScanPayload(state: WebsiteScanState | undefined) {
@@ -42,9 +43,8 @@ export default function WebsiteScanStep(props: {
   const [error, setError] = useState<string | null>(null);
   // The keywords box as typed, until the user leaves it: rebuilding it from the saved list would drop each space and comma.
   const [typedKeywords, setTypedKeywords] = useState<string | null>(null);
-  // The address last scanned. state.url follows each keystroke, so it is not yet the website on screen.
-  const [scannedUrl, setScannedUrl] = useState(state.url);
   const profile = state.profile;
+  const scannedUrl = state.scannedUrl ?? state.url;
 
   async function scan() {
     setScanning(true);
@@ -57,8 +57,7 @@ export default function WebsiteScanStep(props: {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "The scan did not work. Try again.");
-      onChange({ ...state, profile: data.profile });
-      setScannedUrl(state.url);
+      onChange({ ...state, profile: data.profile, scannedUrl: state.url });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The scan did not work. Try again.");
     } finally {

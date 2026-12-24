@@ -188,6 +188,18 @@ describe("Google search terms in setup", () => {
         expect(button("Use search terms from Google")).toBeDefined();
     });
 
+    it("reads the scanned website, not an address typed afterwards and never scanned", async () => {
+        sites = ["sc-domain:acme.test", "sc-domain:other.test"];
+        await scan();
+        await typeWebsite("other.test");
+        await press("Use search terms from Google");
+        const state = new URL(goTo.mock.calls[0]![0]).searchParams.get("state")!;
+        await open(`/setup?state=${state}&code=made-up-code`);
+
+        expect(sitesRead()).toEqual(["sc-domain:acme.test"]);
+        expect(container.querySelector<HTMLInputElement>('input[placeholder="yourcompany.com"]')!.value).toBe("other.test");
+    });
+
     it("asks which entry when the scanned website has several", async () => {
         sites = ["https://acme.test/", "https://www.acme.test/", "sc-domain:other.test"];
         const state = await leaveForGoogle();
