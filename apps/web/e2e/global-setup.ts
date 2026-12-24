@@ -24,7 +24,7 @@ async function globalSetup(config: FullConfig) {
     user = await prisma.user.update({ where: { id: user.id }, data: { profileCompletedAt: new Date() } });
   }
 
-  let membership = await prisma.teamMember.findFirst({ where: { userId: user.id, status: 'active' } });
+  let membership = await prisma.teamMember.findFirst({ where: { userId: user.id, status: 'active' }, orderBy: { createdAt: 'asc' } });
   if (!membership) {
     const team = await prisma.team.create({
       data: {

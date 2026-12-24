@@ -32,7 +32,7 @@ export default function TemplateList({ templates, onSelect, onDelete, onCreate }
                     <GlassCard key={template.id} className="p-4 hover:bg-foreground/5 transition-colors cursor-pointer group relative" onClick={() => onSelect(template)}>
                         <div className="flex justify-between items-start">
                             <div>
-                                <h4 className="font-medium text-foreground">{template.name}</h4>
+                                <h3 className="font-medium text-foreground">{template.name}</h3>
                                 <p className="text-sm text-muted-foreground mt-1 truncate w-64">{template.subject}</p>
                             </div>
                             <button

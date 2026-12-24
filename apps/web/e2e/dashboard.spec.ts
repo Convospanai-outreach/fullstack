@@ -28,8 +28,8 @@ test.describe('Dashboard Journey Map', () => {
         await expect(page).toHaveURL(/.*dashboard/, { timeout: 30000 });
         await page.waitForLoadState('domcontentloaded');
 
-        // Wait for the first heading in the page body instead of background network idle.
-        await expect(page.getByRole('main').getByRole('heading').first()).toBeVisible({ timeout: 15000 });
+        // Wait for the dashboard's funnel region (absent on the error page) instead of background network idle.
+        await expect(page.getByRole('region', { name: 'Funnel journey' })).toBeVisible({ timeout: 15000 });
 
         await page.screenshot({ path: path.join(screenshotDir, '01-dashboard-overview.png') });
 
