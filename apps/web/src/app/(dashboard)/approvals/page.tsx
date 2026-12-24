@@ -314,7 +314,7 @@ export default function ApprovalsPage() {
             {requests.length === 0 ? (
                 <GlassCard className="p-12 text-center flex flex-col items-center justify-center opacity-70">
                     <Check className="w-12 h-12 text-success mb-4" />
-                    <h3 className="text-xl font-bold text-foreground">All Caught Up!</h3>
+                    <h2 className="text-xl font-bold text-foreground">All Caught Up!</h2>
                     <p className="text-muted-foreground">No pending approval requests found.</p>
                 </GlassCard>
             ) : (
@@ -377,7 +377,7 @@ export default function ApprovalsPage() {
                                 </div>
                                 <div>
                                     <div className="flex items-center gap-2 mb-1">
-                                        <h4 className="font-bold text-foreground text-lg">{formatAction(req.actionType)}</h4>
+                                        <h2 className="font-bold text-foreground text-lg">{formatAction(req.actionType)}</h2>
                                         <span className="px-2 py-0.5 rounded-full bg-warning/10 text-warning text-xs border border-warning/20 flex items-center gap-1">
                                             <Clock className="w-3 h-3" /> Pending
                                         </span>

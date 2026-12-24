@@ -29,7 +29,7 @@ export function useFeatureLocks(): (feature: HiddenFeatureKey | undefined) => Fe
 /** Greyed-out chip next to a link whose feature isn't on yet. */
 export function FeatureLockChip({ lock }: { lock: FeatureLock }) {
     return (
-        <span className="ml-1.5 whitespace-nowrap rounded-full border border-current/30 px-1.5 py-px text-[10px] leading-none opacity-80">
+        <span className="ml-1.5 whitespace-nowrap rounded-full border border-current/30 px-1.5 py-px text-[10px] leading-none">
             {lock.label}
         </span>
     );

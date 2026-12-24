@@ -21,7 +21,7 @@ export default function TemplateList({ templates, onSelect, onDelete, onCreate }
     return (
         <div className="space-y-4">
             <div className="flex justify-between items-center">
-                <h3 className="text-lg font-semibold text-foreground">Email Templates</h3>
+                <h2 className="text-lg font-semibold text-foreground">Email Templates</h2>
                 <Button onClick={onCreate} variant="default" className="px-3 py-1 text-sm">
                     + New Template
                 </Button>

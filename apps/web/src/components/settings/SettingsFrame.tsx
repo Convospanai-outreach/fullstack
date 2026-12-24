@@ -38,7 +38,7 @@ export function SettingsFrame({ children }: { children: React.ReactNode }) {
                                             active
                                                 ? "bg-primary/10 text-primary"
                                                 : lock
-                                                    ? "text-muted-foreground/60 hover:bg-accent hover:text-muted-foreground"
+                                                    ? "text-muted-foreground hover:bg-accent hover:text-foreground"
                                                     : "text-muted-foreground hover:bg-accent hover:text-foreground"
                                         }`}
                                     >

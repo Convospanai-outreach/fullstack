@@ -94,6 +94,7 @@ export default async function CampaignsPage({
                         defaultValue={status}
                         className="w-full bg-card border border-input rounded-md px-3 py-1.5 text-xs font-medium text-foreground outline-none appearance-none focus:ring-1 focus:ring-ring transition-colors cursor-pointer"
                         id="campaign-status-select"
+                        aria-label="Filter campaigns by status"
                     >
                         <option value="">All Campaigns</option>
                         <option value="active">Active Only</option>
@@ -109,12 +110,12 @@ export default async function CampaignsPage({
 
             {unauthorized ? (
                 <div className="rounded-[4px] border border-dashed border-border bg-[var(--glass-fill)] text-center py-16 ">
-                    <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">Sign In Required</h3>
+                    <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Sign In Required</h2>
                 </div>
             ) : campaigns.length === 0 ? (
                 <div className="rounded-[4px] border border-dashed border-border bg-[var(--glass-fill)] text-center py-16  flex flex-col items-center justify-center">
                     <Megaphone className="w-10 h-10 text-primary mb-4 stroke-[1.5]" />
-                    <h3 className="text-[15px] font-semibold text-foreground">No Campaigns Found</h3>
+                    <h2 className="text-[15px] font-semibold text-foreground">No Campaigns Found</h2>
                     <p className="text-xs text-muted-foreground mt-1 max-w-sm font-sans leading-relaxed">
                         No sequences match your search criteria. Create an outreach campaign to start queueing contacts.
                     </p>
@@ -151,9 +152,9 @@ export default async function CampaignsPage({
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <h3 className="text-base font-bold text-foreground group-hover:text-primary transition-colors truncate">
+                                        <h2 className="text-base font-bold text-foreground group-hover:text-primary transition-colors truncate">
                                             {campaign.name}
-                                        </h3>
+                                        </h2>
                                         <p className="text-xs text-muted-foreground font-sans line-clamp-2 leading-relaxed min-h-[36px]">
                                             {campaign.description || "No description configured."}
                                         </p>
