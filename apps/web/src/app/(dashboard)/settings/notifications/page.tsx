@@ -185,6 +185,10 @@ function Toggle({ label, desc, checked, onChange }: { label: string, desc: strin
                 <div className="text-sm text-muted-foreground">{desc}</div>
             </div>
             <button
+                type="button"
+                role="switch"
+                aria-checked={checked}
+                aria-label={label}
                 onClick={() => onChange(!checked)}
                 className={`w-12 h-6 rounded-full transition-colors relative ${checked ? "bg-primary" : "bg-secondary"}`}
             >

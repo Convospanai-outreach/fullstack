@@ -93,7 +93,7 @@ export default function CrmSettings() {
 
             <div style={{ marginBottom: 16 }}>
                 <label style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Provider</label>
-                <select
+                <select aria-label="Provider"
                     value={provider}
                     onChange={(e) => setProvider(e.target.value)}
                     style={{ width: "100%", padding: 8, border: '1px solid hsl(var(--border))', borderRadius: 6 }}
@@ -104,7 +104,7 @@ export default function CrmSettings() {
 
             <div style={{ marginBottom: 16 }}>
                 <label style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Access Token</label>
-                <input
+                <input aria-label="Access Token"
                     type="password"
                     value={accessToken}
                     onChange={(e) => setAccessToken(e.target.value)}
@@ -115,7 +115,7 @@ export default function CrmSettings() {
 
             <div style={{ marginBottom: 16 }}>
                 <label style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Refresh Token (optional)</label>
-                <input
+                <input aria-label="Refresh Token (optional)"
                     type="password"
                     value={refreshToken}
                     onChange={(e) => setRefreshToken(e.target.value)}
@@ -126,7 +126,7 @@ export default function CrmSettings() {
 
             <div style={{ marginBottom: 16 }}>
                 <label style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Token Expiry (optional)</label>
-                <input
+                <input aria-label="Token Expiry (optional)"
                     type="datetime-local"
                     value={expiresAt}
                     onChange={(e) => setExpiresAt(e.target.value)}

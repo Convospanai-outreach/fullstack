@@ -135,6 +135,7 @@ export default function TeamPage() {
                                         <p className="text-sm text-muted-foreground">Campaigns must be approved by admin before running</p>
                                     </div>
                                     <input
+                                        aria-label="Require approval for campaigns"
                                         type="checkbox"
                                         className="toggle"
                                         checked={policy.requiresApprovalForCampaign}
@@ -175,7 +176,7 @@ function InviteForm({ onInvite }: { onInvite: (email: string, role: string) => v
             </div>
             <div>
                 <label className="text-xs font-medium text-muted-foreground block mb-1">Role</label>
-                <select
+                <select aria-label="Role"
                     className="w-full bg-card border border-input rounded-lg p-2 text-sm text-foreground outline-none"
                     value={role}
                     onChange={e => setRole(e.target.value)}

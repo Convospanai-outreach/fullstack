@@ -197,6 +197,7 @@ export default function LeadsSelectionGrid({ leads }: { leads: SelectableLead[] 
                 <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-lg border bg-card text-card-foreground shadow-lg px-5 py-3">
                     <span className="text-xs font-semibold text-foreground">{selectedCount} selected</span>
                     <select
+                        aria-label="Add selected leads to campaign"
                         value={campaignId}
                         onChange={(e) => setCampaignId(e.target.value)}
                         className="bg-card border border-input rounded-md px-2 py-1.5 text-xs text-foreground outline-none"

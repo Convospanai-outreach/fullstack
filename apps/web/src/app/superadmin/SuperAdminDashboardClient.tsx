@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialogA11y } from "@/hooks/useDialogA11y";
 import SendingTab from "./SendingTab";
 
 import { useEffect, useMemo, useState } from "react";
@@ -1190,9 +1191,14 @@ function UserDetailModal({
   onChanged: () => void;
   onLoggedOut: () => void;
 }) {
+  const dialogRef = useDialogA11y<HTMLDivElement>(true, onClose);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/60 p-4" onClick={onClose}>
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="User detail"
         className="glass w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6"
         onClick={(e) => e.stopPropagation()}
       >

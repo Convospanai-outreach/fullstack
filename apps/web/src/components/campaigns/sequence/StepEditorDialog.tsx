@@ -386,7 +386,7 @@ export default function StepEditorDialog({
                             </div>
                             <div className="space-y-1.5">
                                 <label className="text-sm text-muted-foreground">Requires an email address</label>
-                                <select
+                                <select aria-label="Requires an email address"
                                     value={condition.hasEmail === undefined ? "any" : condition.hasEmail ? "yes" : "no"}
                                     onChange={(e) => {
                                         const v = e.target.value;

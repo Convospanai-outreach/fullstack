@@ -29,6 +29,7 @@ export function ToneSlider({ label, leftLabel, rightLabel, defaultValue = 50, on
 
             <div className="relative group">
                 <input
+                    aria-label={label}
                     type="range"
                     min="0"
                     max="100"

@@ -71,7 +71,7 @@ export default function NewLeadPage() {
                     <label className="block text-xs font-medium text-muted-foreground mb-1">
                         Full Name
                     </label>
-                    <input
+                    <input aria-label="Full Name"
                         type="text"
                         value={formData.fullName}
                         onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
@@ -84,7 +84,7 @@ export default function NewLeadPage() {
                     <label className="block text-xs font-medium text-muted-foreground mb-1">
                         Email Address <span className="text-primary">*</span>
                     </label>
-                    <input
+                    <input aria-label="Email Address"
                         type="email"
                         required
                         value={formData.email}
@@ -99,7 +99,7 @@ export default function NewLeadPage() {
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
                             Company
                         </label>
-                        <input
+                        <input aria-label="Company"
                             type="text"
                             value={formData.company}
                             onChange={(e) => setFormData({ ...formData, company: e.target.value })}
@@ -112,7 +112,7 @@ export default function NewLeadPage() {
                         <label className="block text-xs font-medium text-muted-foreground mb-1">
                             Job Title
                         </label>
-                        <input
+                        <input aria-label="Job Title"
                             type="text"
                             value={formData.jobTitle}
                             onChange={(e) => setFormData({ ...formData, jobTitle: e.target.value })}
@@ -126,7 +126,7 @@ export default function NewLeadPage() {
                     <label className="block text-xs font-medium text-muted-foreground mb-1">
                         LinkedIn Profile URL
                     </label>
-                    <input
+                    <input aria-label="LinkedIn Profile URL"
                         type="url"
                         value={formData.linkedIn}
                         onChange={(e) => setFormData({ ...formData, linkedIn: e.target.value })}
