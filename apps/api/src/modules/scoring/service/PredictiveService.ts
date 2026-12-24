@@ -77,10 +77,13 @@ export class PredictiveService {
             predictedAt: new Date()
         };
 
-        await prisma.lead.update({
-            where: { id: leadId },
-            data: { optimalSendHour: optimalHour }
-        });
+        // Saved only when read from real opens: reps see the stored hour as "best time to reach" (OPEN-72).
+        if (openHours.length) {
+            await prisma.lead.update({
+                where: { id: leadId },
+                data: { optimalSendHour: optimalHour }
+            });
+        }
 
         return result;
     }
