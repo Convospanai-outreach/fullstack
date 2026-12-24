@@ -6,9 +6,9 @@ import { prisma } from "@/lib/db";
 import { SENT_EMAIL_STATUSES, WON_PIPELINE_STATE, WON_STATUSES } from "@/modules/analytics/service/analyticsService";
 import { CHANNELS, channelFor, type ChannelKey } from "./channels";
 import { previousPeriod, type Period } from "./period";
+import { RATE_MINIMUM, rate } from "./rate";
 
-/** Below this many leads a percentage says more about luck than about the channel. */
-export const RATE_MINIMUM = 20;
+export { RATE_MINIMUM, rate };
 
 const COUNTS = ["leads", "contacted", "replied", "meetings", "won", "dealValue"] as const;
 const REACHED = ["contacted", "replied", "meetings", "won"] as const;
@@ -40,25 +40,16 @@ export type ChannelReport = {
 type LeadRow = Record<(typeof COUNTS)[number] | "undatedWins", number> & { source: string | null; csvImported: boolean };
 type OrderRow = Money & { source: string | null; csvImported: boolean; fromNewLead: boolean };
 
-/** Percent with one decimal, or null when there is too little to divide by. */
-export function rate(part: number, whole: number): number | null {
-    return whole < RATE_MINIMUM ? null : Math.round((part / whole) * 1000) / 10;
-}
-
 // The CSV importer leaves the source empty for rows with an email (see channels.ts).
 const CSV_IMPORTED = Prisma.sql`(COALESCE(trim(l.source), '') = '' AND EXISTS (
     SELECT 1 FROM "LeadDataSource" d WHERE d."leadId" = l.id AND d.source = 'CSV_IMPORT'))`;
 
-// The tables without a team column (Email, Message, LeadActivity, LeadDataSource) are only read through a lead of this team.
-function leadRows(teamId: string, { from, to }: Period) {
-    // Only what happened from the moment the lead was created until the period ended counts.
-    const inTime = (column: Prisma.Sql) => Prisma.sql`${column} >= l."createdAt" AND ${column} < ${to}`;
-    return prisma.$queryRaw<LeadRow[]>(Prisma.sql`
-        WITH new_leads AS (
-            SELECT l.source,
-                   l.value,
-                   l."wonAt",
-                   ${CSV_IMPORTED} AS csv_imported,
+// The rules for contacted, replied, met and won, about one lead (l). Every growth number uses these. `inTime` says which
+// dates count. The tables without a team column (Email, Message, LeadActivity, LeadDataSource) are only read through a
+// lead that is already limited to the team.
+type InTime = (column: Prisma.Sql) => Prisma.Sql;
+
+export const contactedSql = (teamId: string, inTime: InTime) => Prisma.sql`(
                    -- An email counts from its SENT event: its row can be a draft written earlier. Older rows have no event.
                    EXISTS (
                        SELECT 1 FROM "Email" e
@@ -78,7 +69,9 @@ function leadRows(teamId: string, { from, to }: Period) {
                    ) OR EXISTS (
                        SELECT 1 FROM "LeadActivity" a
                        WHERE a."leadId" = l.id AND a.type IN (${Prisma.join(LINKEDIN_CONTACTED)}) AND ${inTime(Prisma.sql`a."createdAt"`)}
-                   ) AS contacted,
+                   ))`;
+
+export const repliedSql = (inTime: InTime) => Prisma.sql`(
                    EXISTS (
                        SELECT 1 FROM "Email" e WHERE e."leadId" = l.id AND ${inTime(Prisma.sql`e."repliedAt"`)}
                    ) OR EXISTS (
@@ -92,11 +85,29 @@ function leadRows(teamId: string, { from, to }: Period) {
                    ) OR EXISTS (
                        SELECT 1 FROM "LeadActivity" a
                        WHERE a."leadId" = l.id AND a.type = ${LINKEDIN_REPLIED} AND ${inTime(Prisma.sql`a."createdAt"`)}
-                   ) AS replied,
-                   EXISTS (
+                   ))`;
+
+export const metSql = (teamId: string, inTime: InTime) => Prisma.sql`EXISTS (
                        SELECT 1 FROM "Meeting" m WHERE m."leadId" = l.id AND m."teamId" = ${teamId} AND ${inTime(Prisma.sql`m."createdAt"`)}
-                   ) AS met,
-                   (l.status IN (${Prisma.join(WON_STATUSES)}) OR l."pipelineState" = ${WON_PIPELINE_STATE}) AS is_won,
+                   )`;
+
+export const IS_WON = Prisma.sql`(l.status IN (${Prisma.join(WON_STATUSES)}) OR l."pipelineState" = ${WON_PIPELINE_STATE})`;
+
+/** For a new lead: only what happened from the moment it was created until the period ended counts. */
+export const sinceCreated = (to: Date): InTime => (column) => Prisma.sql`${column} >= l."createdAt" AND ${column} < ${to}`;
+
+function leadRows(teamId: string, { from, to }: Period) {
+    const inTime = sinceCreated(to);
+    return prisma.$queryRaw<LeadRow[]>(Prisma.sql`
+        WITH new_leads AS (
+            SELECT l.source,
+                   l.value,
+                   l."wonAt",
+                   ${CSV_IMPORTED} AS csv_imported,
+                   ${contactedSql(teamId, inTime)} AS contacted,
+                   ${repliedSql(inTime)} AS replied,
+                   ${metSql(teamId, inTime)} AS met,
+                   ${IS_WON} AS is_won,
                    (${inTime(Prisma.sql`l."wonAt"`)}) AS won_in_time
             FROM "Lead" l
             WHERE l."teamId" = ${teamId} AND l."createdAt" >= ${from} AND l."createdAt" < ${to}
