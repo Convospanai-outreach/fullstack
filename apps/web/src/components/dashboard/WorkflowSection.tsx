@@ -82,8 +82,6 @@ function StepDetailCard({ workflow, currentStep }: StepDetailCardProps) {
     desc: string;
     primaryLabel: string;
     primaryHref: string;
-    secondaryLabel?: string;
-    secondaryHref?: string;
     badge?: string;
   }> = {
     1: {
@@ -103,15 +101,12 @@ function StepDetailCard({ workflow, currentStep }: StepDetailCardProps) {
       desc: 'Check AI-suggested draft emails before they go out. Edit tone or approve directly.',
       primaryLabel: 'Review approvals →',
       primaryHref: '/inbox?tab=approvals',
-      secondaryLabel: 'Skip for now',
     },
     4: {
       title: 'Send queued drafts',
       desc: 'Review and send queued email drafts. Once approved, emails move to the outbound queue.',
       primaryLabel: 'Open approvals →',
       primaryHref: '/inbox?tab=approvals',
-      secondaryLabel: 'View all drafts',
-      secondaryHref: '/inbox?tab=approvals',
     },
   };
 
@@ -132,20 +127,6 @@ function StepDetailCard({ workflow, currentStep }: StepDetailCardProps) {
           >
             {step.primaryLabel}
           </Link>
-          {step.secondaryLabel && (
-            step.secondaryHref ? (
-              <Link
-                href={step.secondaryHref}
-                className="text-muted-foreground text-xs border border-border rounded-md px-3 py-1.5 hover:text-foreground transition-colors"
-              >
-                {step.secondaryLabel}
-              </Link>
-            ) : (
-              <button className="text-muted-foreground text-xs border border-border rounded-md px-3 py-1.5 hover:text-foreground transition-colors">
-                {step.secondaryLabel}
-              </button>
-            )
-          )}
           {step.badge && (
             <span className="text-[10px] text-primary bg-primary/10 border border-primary/20 rounded px-2 py-0.5 ml-auto">
               {step.badge}
