@@ -38,7 +38,8 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
         }
         if (result.needs.length > 0) return setNeeds(result.needs);
         // Every row the person approved is saved already: an earlier save went through and its answer was lost.
-        const allThere = result.lines.length === plan?.lines.length && result.lines.every(({ outcome }) => outcome === "unchanged");
+        const alreadySaved = new Set(result.lines.filter(({ outcome }) => outcome === "unchanged").map(({ rows }) => rows[0]));
+        const allThere = !!plan && plan.lines.every(({ rows }) => alreadySaved.has(rows[0]));
         const isSaved = result.saved || (!!seen && allThere);
         setPlan({ ...result, saved: isSaved });
         if (!seen) return;
