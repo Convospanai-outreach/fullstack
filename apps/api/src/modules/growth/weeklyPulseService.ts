@@ -1,5 +1,6 @@
-// Who gets the Monday Growth Pulse email, when, and only once. The worker calls runWeeklyPulse() once per clock hour. It
-// sends the last full week on Monday from 9:00 to 12:59, India time, so a send that fails is tried again an hour later.
+// Who gets the Monday Growth Pulse email, when, and only once. runWeeklyPulse() sends the last full week on Monday from 9:00
+// to 12:59, India time. The worker calls it once per UTC clock hour, which begins at half past in India: the tries come at
+// about 9:30, 10:30, 11:30 and 12:30, and a send that fails is tried again at the next one.
 // WeeklyPulseLog's unique (userId, teamId, weekStart) is the claim, as DigestLog is for the daily email. What the email
 // says is in pulseEmail.ts. The rules are in docs/product/METRICS.md.
 import type { UserRole } from "@prisma/client";

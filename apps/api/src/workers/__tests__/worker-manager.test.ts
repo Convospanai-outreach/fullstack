@@ -374,7 +374,7 @@ describe("WorkerManager maintenance tick", () => {
         await vi.waitFor(() => expect(runLeadChecks).toHaveBeenCalledTimes(2));
     });
 
-    it("asks for the daily and the weekly email once per clock hour, and neither failing stops the other", async () => {
+    it("asks for the daily and the weekly email once per UTC clock hour, and neither failing stops the other", async () => {
         const { runDailyDigest } = await import("@/modules/inbox/dailyDigestService");
         const { runWeeklyPulse } = await import("@/modules/growth/weeklyPulseService");
         const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -386,6 +386,7 @@ describe("WorkerManager maintenance tick", () => {
         };
 
         (runDailyDigest as Mock).mockRejectedValueOnce(new Error("db down"));
+        // A UTC hour begins at half past in India: this one is 9:30 to 10:29 there.
         await tickAt("2026-12-21T04:05:00Z");
         await tickAt("2026-12-21T04:55:00Z");
         expect(runWeeklyPulse).toHaveBeenCalledTimes(1);

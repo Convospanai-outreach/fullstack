@@ -198,7 +198,7 @@ calls, unread WhatsApp messages, no meeting goal), and always that ad spend is n
 `growth/pulseEmail.ts` (text). It counts nothing itself: the numbers, headline, marked step and actions are the page's, and words
 that both write are in `lib/growth/pulseCopy.ts`.
 
-- **When:** Monday, tried each hour from 9:00 to 12:59 India time. Only while `growth_pulse` is on, read at every try.
+- **When:** Monday, only from 9:00 to 12:59 India time. The worker's clock hours are UTC, so the tries come at about 9:30, 10:30, 11:30 and 12:30. Only while `growth_pulse` is on, read at every try.
 - **Who:** active members of the team with any team role, one email per team. Not suspended people, and not people whose account
   role is Caller or CMS editor, because the app does not open this page for them.
 - **Off switch:** "Weekly growth summary" in notification settings (`weeklyPulseEnabled`), on by default. It started off for people
