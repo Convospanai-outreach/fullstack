@@ -32,24 +32,30 @@ export type ReplyMoodWeek = Period & { soFar: boolean } & ReplyMood;
 
 type LabelRow = { label: string | null; perPeriod: number[] };
 
-// ReplyTracker.emailId holds the inbound Message's id, and its receivedAt is when the label was saved. It is found by
-// lead first, because only leadId has an index.
+// ReplyTracker.emailId holds the inbound Message's id, and its receivedAt is when the label was saved. Replies and labels
+// are put in one list and grouped by message: looking up each reply's label is slow for a person with a long conversation.
 function labelRows(teamId: string, periods: Period[]) {
     const inPeriods = periods.map(({ from, to }) => Prisma.sql`(m."createdAt" >= ${from} AND m."createdAt" < ${to})`);
     const clean = (column: Prisma.Sql) => Prisma.sql`NULLIF(upper(btrim(${column}, E' \t\r\n')), '')`;
     const corrected = clean(Prisma.sql`r."humanCorrection"`);
     return prisma.$queryRaw<LabelRow[]>(Prisma.sql`
-        SELECT saved.label, json_build_array(${Prisma.join(inPeriods.map((inPeriod) => Prisma.sql`COUNT(*) FILTER (WHERE ${inPeriod})`))}) AS "perPeriod"
-        FROM "Message" m
-        JOIN "Lead" l ON l.id = m."leadId" AND l."teamId" = ${teamId}
-        LEFT JOIN LATERAL (
-            SELECT COALESCE(${corrected}, ${clean(Prisma.sql`r."aiClassification"`)}) AS label
-            FROM "ReplyTracker" r
-            WHERE r."leadId" = m."leadId" AND r."emailId" = m.id
-            ORDER BY (${corrected} IS NOT NULL) DESC, r."receivedAt" DESC, r.id
-            LIMIT 1
-        ) saved ON TRUE
-        WHERE m.direction = 'INBOUND' AND upper(m.platform) IN (${Prisma.join(LABELLED_PLATFORMS)}) AND (${Prisma.join(inPeriods, " OR ")})
+        WITH replies AS MATERIALIZED (
+            SELECT m.id, m."leadId", m."createdAt"
+            FROM "Message" m
+            JOIN "Lead" l ON l.id = m."leadId" AND l."teamId" = ${teamId}
+            WHERE m.direction = 'INBOUND' AND upper(m.platform) IN (${Prisma.join(LABELLED_PLATFORMS)}) AND (${Prisma.join(inPeriods, " OR ")})
+        ), rows AS (
+            SELECT m.id, m."leadId", m."createdAt", NULL::text AS "labelId", NULL::text AS label, false AS corrected, NULL::timestamp AS "savedAt" FROM replies m
+            UNION ALL
+            SELECT r."emailId", r."leadId", NULL, r.id, COALESCE(${corrected}, ${clean(Prisma.sql`r."aiClassification"`)}), ${corrected} IS NOT NULL, r."receivedAt"
+            FROM (SELECT DISTINCT "leadId" FROM replies) people JOIN "ReplyTracker" r ON r."leadId" = people."leadId"
+        ), read AS (
+            SELECT MAX("createdAt") AS "createdAt",
+                   (array_agg(label ORDER BY corrected DESC, "savedAt" DESC, "labelId") FILTER (WHERE "labelId" IS NOT NULL))[1] AS label
+            FROM rows GROUP BY id, "leadId"
+        )
+        SELECT m.label, json_build_array(${Prisma.join(inPeriods.map((inPeriod) => Prisma.sql`COUNT(*) FILTER (WHERE ${inPeriod})`))}) AS "perPeriod"
+        FROM read m WHERE m."createdAt" IS NOT NULL
         GROUP BY 1`);
 }
 
