@@ -244,7 +244,7 @@ describe("notSeen", () => {
         })).join("\n");
         expect(lines).toContain("3 deals are marked won with no win date, so they are in no week.");
         expect(lines).toContain("1 phone call was logged in the week shown. Calls do not count as contacted or replied here.");
-        expect(lines).toContain("4 of the week's new leads have no source recorded, so no channel gets them.");
+        expect(lines).toContain("4 of the week's new leads have no source recorded, so we cannot say which channel brought them.");
         expect(lines).toContain("LinkedIn outreach and replies count only when your team marks them.");
         expect(lines).toContain("Right now 2 WhatsApp messages have been unread for more than a day. They are not in the replies waiting.");
         expect(lines).toContain("No monthly meeting goal is set, so the pulse cannot say whether you are on pace.");

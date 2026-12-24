@@ -223,7 +223,7 @@ export function notSeen({ channels, rightNow, missing }: PulseFacts): string[] {
     const { undatedWins, callsLogged } = missing;
     return [
         undatedWins > 0 && `${plural(undatedWins, "deal is", "deals are")} marked won with no win date, so ${undatedWins === 1 ? "it is" : "they are"} in no week.`,
-        noSource > 0 && `${noSource.toLocaleString("en-US")} of the week's new leads ${noSource === 1 ? "has" : "have"} no source recorded, so no channel gets ${noSource === 1 ? "it" : "them"}.`,
+        noSource > 0 && `${noSource.toLocaleString("en-US")} of the week's new leads ${noSource === 1 ? "has" : "have"} no source recorded, so we cannot say which channel brought ${noSource === 1 ? "it" : "them"}.`,
         !!linkedIn && linkedIn.current.leads + linkedIn.previous.leads > 0
             && "LinkedIn outreach and replies count only when your team marks them. Unmarked ones are missing.",
         callsLogged > 0 && `${plural(callsLogged, "phone call was", "phone calls were")} logged in the week shown. Calls do not count as contacted or replied here.`,
