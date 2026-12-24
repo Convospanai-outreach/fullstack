@@ -11,8 +11,8 @@ const at = (value: string) => new Date(`${value}+05:30`);
 const NOW = at("2026-12-24T14:15");
 const LONG_AGO = at("2026-01-01T00:00");
 /** One label's count in the week shown, and nothing in the seven before. */
-const shownWeek = (label: string | null, count: number) => ({ label, counts: [count, 0, 0, 0, 0, 0, 0, 0] });
-const week = async (...rows: Array<{ label: string | null; counts: number[] }>) => {
+const shownWeek = (label: string | null, count: number) => ({ label, perPeriod: [count, 0, 0, 0, 0, 0, 0, 0] });
+const week = async (...rows: Array<{ label: string | null; perPeriod: number[] }>) => {
     queryRaw.mockResolvedValue(rows);
     return (await getReplyMood("team", lastWeek(NOW), LONG_AGO))[0]!;
 };

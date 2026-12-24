@@ -30,7 +30,7 @@ export type ReplyMood = {
 };
 export type ReplyMoodWeek = Period & { soFar: boolean } & ReplyMood;
 
-type LabelRow = { label: string | null; counts: number[] };
+type LabelRow = { label: string | null; perPeriod: number[] };
 
 // ReplyTracker.emailId holds the inbound Message's id, and its receivedAt is when the label was saved. It is found by
 // lead first, because only leadId has an index.
@@ -39,7 +39,7 @@ function labelRows(teamId: string, periods: Period[]) {
     const clean = (column: Prisma.Sql) => Prisma.sql`NULLIF(upper(btrim(${column}, E' \t\r\n')), '')`;
     const corrected = clean(Prisma.sql`r."humanCorrection"`);
     return prisma.$queryRaw<LabelRow[]>(Prisma.sql`
-        SELECT saved.label, json_build_array(${Prisma.join(inPeriods.map((inPeriod) => Prisma.sql`COUNT(*) FILTER (WHERE ${inPeriod})`))}) AS counts
+        SELECT saved.label, json_build_array(${Prisma.join(inPeriods.map((inPeriod) => Prisma.sql`COUNT(*) FILTER (WHERE ${inPeriod})`))}) AS "perPeriod"
         FROM "Message" m
         JOIN "Lead" l ON l.id = m."leadId" AND l."teamId" = ${teamId}
         LEFT JOIN LATERAL (
@@ -59,7 +59,7 @@ export async function countReplyMood(teamId: string, periods: Period[]): Promise
     return periods.map((_, index) => {
         const count = (group: ReplyGroup | "away") => rows
             .filter(({ label }) => (GROUP_BY_LABEL.get(label) ?? "notRead") === group)
-            .reduce((sum, row) => sum + row.counts[index]!, 0);
+            .reduce((sum, row) => sum + row.perPeriod[index]!, 0);
         const perGroup = (value: (group: ReplyGroup) => number) => Object.fromEntries(GROUPS.map((group) => [group, value(group)])) as Record<ReplyGroup, number>;
         const counts = perGroup(count);
         const total = GROUPS.reduce((sum, group) => sum + counts[group], 0);
