@@ -143,7 +143,9 @@ function AllClear() {
 }
 
 function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; onChanged: () => void; replySettings: ReplySettings | undefined }) {
-    const { data: thread, error, mutate } = useSWR<ThreadResponse>(getBrowserApiUrl(`/inbox/thread/${reply.leadId}`), fetcher);
+    // WhatsApp receipts arrive after the send, so an open conversation is read again.
+    const { data: thread, error, mutate } = useSWR<ThreadResponse>(getBrowserApiUrl(`/inbox/thread/${reply.leadId}`), fetcher,
+        { refreshInterval: (latest) => (latest?.messages?.some((message) => message.platform === "WHATSAPP") ? 30_000 : 0) });
     const scheduledPath = `/inbox/replies/${reply.id}/reply`;
     const { data: scheduledState, mutate: refreshSchedule } = useSWR<{ scheduled: { status: string; sendAt: string } | null }>(
         reply.platform === "EMAIL" ? getBrowserApiUrl(scheduledPath) : null, fetcher, { refreshInterval: 30_000 },
