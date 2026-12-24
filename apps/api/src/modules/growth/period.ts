@@ -5,7 +5,7 @@ import { localDate, localDayRange } from "@/modules/inbox/localDay";
 export type Period = { from: Date; to: Date };
 
 const WEEK_DAYS = 7;
-const WEEK_MS = WEEK_DAYS * 24 * 60 * 60 * 1000;
+export const WEEK_MS = WEEK_DAYS * 24 * 60 * 60 * 1000;
 
 function weekStart(date: Date) {
     const daysSinceMonday = (localDate(date).getUTCDay() + 6) % WEEK_DAYS;

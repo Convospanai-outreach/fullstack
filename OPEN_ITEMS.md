@@ -7523,3 +7523,6 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-386 (In review 2026-12-24 - Growth Pulse, switched off):** Measure has a Growth Pulse page and `GET /analytics/pulse?week=` (viewer role) for one India-time week: what changed, where new leads are lost, and up to
   three next actions from fixed rules. Platform switch `growth_pulse`, default off: no tab, page and API answer not found. Definitions are in `docs/product/METRICS.md`. No schema change. Known limits: ad spend is not connected;
   "leads not contacted" opens every lead in the Cold stage, not only the week's uncontacted ones; Home's unread count includes AI agents' internal notes and the pulse leaves them out (Home not changed).
+- **OPEN-388 (In review 2026-12-25 - weekly reply mood, behind the Growth Pulse switch):** the Growth Pulse page and `GET /analytics/pulse` show what replies said over eight weeks, as counts from the labels already saved:
+  interested, question, not interested, asked to stop and not read by AI, with automatic away messages left out. Definitions are in `docs/product/METRICS.md`. No schema change, no new AI call. Known limits: email, Instagram and
+  Facebook messages only (the WhatsApp label is not saved, LinkedIn replies have none); no screen lets a person correct a label yet, though a saved correction is used.

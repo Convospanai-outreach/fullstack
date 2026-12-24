@@ -177,6 +177,21 @@ together. For this week so far, each earlier week is cut at the same point. Unde
 **What we could not see** names only what is true for the team (wins with no date, leads with no source, LinkedIn marks, phone
 calls, unread WhatsApp messages, no meeting goal), and always that ad spend is not on this page.
 
+**Reply mood** shows what replies said, as counts, for the week shown and the seven before it (`growth/replyMood.ts`).
+
+- It counts messages, not leads: every inbound `Message` of the team's leads on email, Instagram or Facebook, dated by
+  `Message.createdAt`, when the reply reached the app. "Leads who replied" counts each lead once and has more channels, so the two differ.
+- WhatsApp and LinkedIn replies are not in it, because no label is saved for them. AI agents' notes and sent messages are not replies.
+- The label is a person's correction (`ReplyTracker.humanCorrection`), or the AI's label when there is none. A message with several
+  label rows counts once: a corrected row wins, then the newest.
+- Groups: Interested, Question, Not interested, Asked to stop (`DNC`) and Not read by AI. The last holds `UNSURE`, replies with no label
+  and labels the code does not know.
+- Automatic away messages (`OOO`) are not in the total or in any share. The page gives their number on its own.
+- Shares are of the week's total, which includes Not read by AI, and need 20 replies. A week without replies says "No replies".
+  When all of them are empty, one line says so in place of the table.
+- This week so far is marked and not compared. The seven weeks before it are always whole.
+- A week that ended before the team's first lead is left out, and a line under the table says so. The week the first lead came in is shown.
+
 **A team that never had a lead** sees setup steps and no numbers.
 
 ## Limits
@@ -196,3 +211,4 @@ calls, unread WhatsApp messages, no meeting goal), and always that ad spend is n
 - In the Growth Pulse, a sequence step done by hand and only ticked off is not seen as contact.
 - "Leads not contacted" opens the leads in the Cold stage. That list also has other weeks' leads and cold leads already contacted.
 - The Growth Pulse and Home can differ on unread replies: Home also counts AI agents' notes.
+- Reply mood shows replies added through the public API, and email replies with no text, as Not read by AI: neither is sent for reading.
