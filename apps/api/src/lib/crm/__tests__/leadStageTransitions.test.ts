@@ -74,6 +74,15 @@ describe("a stage change", () => {
         expect(data.leadActivities.create).toMatchObject({ type: "STAGE_CHANGED", title, createdBy: "user-1", metadata: { from: "COLD", to, cause } });
     });
 
+    it("a win clears why the deal was lost before, and a loss without a reason keeps none from earlier", async () => {
+        const won = store({ status: "LOST", pipelineState: "CLOSED_LOST" });
+        await advanceLeadToWon(won.db, { leadId: "lead-1" });
+        expect(won.update.mock.calls[0]![0].data).toMatchObject({ pipelineState: "CLOSED_WON", lostAt: null, lostReason: null, lostNote: null });
+        const lost = store({ status: "REPLIED", pipelineState: "HOT" });
+        await advanceLeadToLost(lost.db, { leadId: "lead-1" });
+        expect(lost.update.mock.calls[0]![0].data).toMatchObject({ pipelineState: "CLOSED_LOST", lostReason: null, lostNote: null });
+    });
+
     it("never undoes a win saved in between", async () => {
         const { db, stored } = store({ status: "CONTACTED", pipelineState: "HOT" }, (lead) => { lead.pipelineState = "CLOSED_WON"; });
 

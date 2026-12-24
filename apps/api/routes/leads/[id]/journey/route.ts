@@ -5,8 +5,9 @@ import { getCurrentContext } from "@/lib/auth";
 import { APIError, handleAPIError } from "@/lib/apiResponse";
 import { journeyLeadPatch, resolveOverallState } from "@/lib/crm/journeyState";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
-import { isWon } from "@/modules/analytics/service/analyticsService";
+import { isLost, isWon } from "@/modules/analytics/service/analyticsService";
 import { moveLeadStage, type StageMove } from "@/modules/lead-stage/leadStage";
+import { LOST_NOTE_MAX, LOST_REASON_CODES, lostColumns } from "../../../../../../packages/db/leadStage";
 
 const CHANNELS = ["EMAIL", "LINKEDIN", "WHATSAPP", "CALL"] as const;
 const CHANNEL_STATUSES = ["NOT_STARTED", "CAPTURED", "DRAFTED", "CONTACTED", "REPLIED", "FOLLOW_UP", "CLOSED"] as const;
@@ -18,6 +19,8 @@ const JourneyUpdateSchema = z.object({
     title: z.string().trim().max(160).optional(),
     outcome: z.enum(["WON", "LOST", "NOT_RELEVANT"]).optional(),
     dealValue: z.number().nonnegative().optional(), // saved only with a win
+    lostReason: z.enum(LOST_REASON_CODES).optional(), // saved only with a loss, as is the note
+    lostNote: z.string().trim().max(LOST_NOTE_MAX).optional(),
     nextFollowUpAt: z.string().datetime().optional(),
 });
 
@@ -71,14 +74,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         }
         // A status is only written over the value it was read as, so an opt-out saved in between is kept.
         const unchanged = leadPatch.status ? { status: lead.status } : {};
+        const lost = payload.lostReason && payload.status === "CLOSED" && (payload.outcome === "LOST" || payload.outcome === "NOT_RELEVANT")
+            ? { reason: payload.lostReason, note: payload.lostNote }
+            : undefined;
         const closes = next.pipelineState !== (lead.pipelineState || "COLD");
         if (closes) {
             // First, so nothing says "closed" about a lead that someone else changed meanwhile.
             const { moved } = await moveLeadStage(prisma, {
-                leadId: lead.id, teamId, to: next.pipelineState as StageMove["to"], cause: "PERSON", why: "closed by the team", userId,
+                leadId: lead.id, teamId, to: next.pipelineState as StageMove["to"], cause: "PERSON", why: "closed by the team", userId, lost,
                 where: unchanged, data: leadPatch,
             });
             if (!moved) throw new APIError("The lead changed meanwhile, so it was not closed. Reload the page and try again.", 409, "LEAD_CHANGED");
+        } else if (lost && isLost(next) && !isWon(next)) {
+            // Already lost: only the reason is added or put right. That does not date a loss that has no date.
+            delete leadPatch.lostAt;
+            const { count } = await prisma.lead.updateMany({
+                where: { id: lead.id, teamId, status: lead.status, pipelineState: lead.pipelineState }, data: lostColumns(lost),
+            });
+            if (count === 0) throw new APIError("The lead changed meanwhile, so the reason was not saved. Reload the page and try again.", 409, "LEAD_CHANGED");
         }
 
         await (prisma as any).leadChannelStatus.upsert({

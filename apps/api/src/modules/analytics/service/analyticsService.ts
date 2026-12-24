@@ -12,7 +12,7 @@ export const SENT_EMAIL_STATUSES = ["sent", "delivered", "opened", "clicked", "r
 export const SENT_EMAIL_WHERE = { status: { in: SENT_EMAIL_STATUSES } };
 type StageFields = { status?: string | null; pipelineState?: string | null };
 export const isWon = (l: StageFields) => l.status === "WON" || l.status === "CLOSED_WON" || l.pipelineState === "CLOSED_WON";
-const isLost = (l: StageFields) => l.status === "LOST" || l.status === "CLOSED_LOST" || l.pipelineState === "CLOSED_LOST";
+export const isLost = (l: StageFields) => l.status === "LOST" || l.status === "CLOSED_LOST" || l.pipelineState === "CLOSED_LOST";
 
 class AnalyticsService {
     async getStats(teamId?: string) {

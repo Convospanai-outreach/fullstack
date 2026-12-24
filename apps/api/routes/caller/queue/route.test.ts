@@ -90,8 +90,18 @@ describe("POST /api/caller/queue", () => {
 
         const response = await POST(postRequest({ action: "complete", leadId: "lead-1", outcome: "CLOSED" }));
 
-        expect(CallerService.completeTask).toHaveBeenCalledWith("lead-1", "user-1", "team-a", "CLOSED", undefined);
+        expect(CallerService.completeTask).toHaveBeenCalledWith("lead-1", "user-1", "team-a", "CLOSED", undefined, undefined);
         expect(response.status).toBe(200);
+    });
+
+    it("passes on why the lead was lost, and refuses a reason it does not know", async () => {
+        (CallerService.completeTask as any).mockResolvedValue(undefined);
+        const close = (lostReason: string) => POST(postRequest({ action: "complete", leadId: "lead-1", outcome: "CLOSED", lostReason }));
+
+        expect((await close("PRICE")).status).toBe(200);
+        expect(CallerService.completeTask).toHaveBeenCalledExactlyOnceWith("lead-1", "user-1", "team-a", "CLOSED", undefined, "PRICE");
+        expect((await close("TOO_FAR")).status).toBe(400);
+        expect(CallerService.completeTask).toHaveBeenCalledTimes(1);
     });
 
     it("returns 404 when completing a task for a lead outside the caller's team", async () => {

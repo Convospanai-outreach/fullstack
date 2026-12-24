@@ -5,6 +5,7 @@ import { CallerService } from "@/modules/caller/CallerService";
 import { UserRole, ConversationState } from "@prisma/client";
 import { z } from "zod";
 import { internalErrorMessage } from "@/lib/internalError";
+import { LOST_REASON_CODES } from "../../../../../packages/db/leadStage";
 
 // Shared function to check caller or admin role (Enterprise RBAC)
 function isAllowed(role?: string) {
@@ -25,6 +26,7 @@ const CompleteActionSchema = z.object({
     leadId: z.string().min(1),
     outcome: z.enum(VALID_OUTCOMES),
     notes: z.string().optional(),
+    lostReason: z.enum(LOST_REASON_CODES).optional(), // saved only when the outcome closes the lead
 });
 
 const ClaimActionSchema = z.object({
@@ -82,7 +84,7 @@ export async function POST(req: NextRequest) {
         }
 
         if (data.action === "complete") {
-            await CallerService.completeTask(data.leadId, userId, teamId, data.outcome as ConversationState, data.notes);
+            await CallerService.completeTask(data.leadId, userId, teamId, data.outcome as ConversationState, data.notes, data.lostReason);
             return NextResponse.json({ success: true });
         }
 
