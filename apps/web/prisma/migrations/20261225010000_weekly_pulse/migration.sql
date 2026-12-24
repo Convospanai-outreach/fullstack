@@ -15,6 +15,7 @@ CREATE TABLE "WeeklyPulseLog" (
     CONSTRAINT "WeeklyPulseLog_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE UNIQUE INDEX "WeeklyPulseLog_userId_teamId_weekStart_key" ON "WeeklyPulseLog"("userId", "teamId", "weekStart");
+CREATE INDEX "WeeklyPulseLog_weekStart_idx" ON "WeeklyPulseLog"("weekStart");
 
 -- Supabase exposes the public schema; the app connects as a role that bypasses RLS.
 ALTER TABLE "public"."WeeklyPulseLog" ENABLE ROW LEVEL SECURITY;

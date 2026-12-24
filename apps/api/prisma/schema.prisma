@@ -1412,6 +1412,7 @@ model WeeklyPulseLog {
   team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
   @@unique([userId, teamId, weekStart])
+  @@index([weekStart])
 }
 
 model Notification {
