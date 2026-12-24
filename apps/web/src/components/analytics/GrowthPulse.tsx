@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { NO_ACTIONS, PULSE_NUMBERS, sizeText } from "@/lib/growth/pulseCopy";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
@@ -30,12 +31,6 @@ type Filled = Week & {
 };
 type Pulse = (Week & { isNewTeam: true }) | Filled;
 
-const NUMBERS = [
-    { key: "leads", label: "New leads" },
-    { key: "replies", label: "Leads who replied" },
-    { key: "meetings", label: "Meetings booked" },
-    { key: "won", label: "Deals won" },
-] as const;
 const CHANNELS_SHOWN = 5;
 
 const shown = (value: number) => value.toLocaleString("en-US");
@@ -157,7 +152,7 @@ function Results({ pulse }: { pulse: Filled }) {
             <div>
                 <p className="mb-2 text-xs text-muted-foreground">Everything that happened in the week, for any lead</p>
                 <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                    {NUMBERS.map(({ key, label }) => (
+                    {PULSE_NUMBERS.map(({ key, label }) => (
                         <div key={key} className="rounded-lg border border-border bg-card p-4">
                             <dt className="text-sm text-muted-foreground">{label}</dt>
                             <dd className="mt-1 text-3xl font-medium tabular-nums text-foreground">{shown(numbers.current[key])}</dd>
@@ -205,13 +200,13 @@ function Results({ pulse }: { pulse: Filled }) {
             </Panel>
 
             <Panel title="Do this next">
-                {actions.length === 0 ? <p className="text-sm text-foreground">Nothing needs to change this week.</p> : (
+                {actions.length === 0 ? <p className="text-sm text-foreground">{NO_ACTIONS}</p> : (
                     <ol className="divide-y divide-border">
                         {actions.map(({ key, what, why, worth, href }) => (
                             <li key={key} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
                                 <Link href={href} className="font-medium text-primary hover:underline">{what}</Link>
                                 <p className="text-foreground">{why}</p>
-                                <p className="text-muted-foreground">{worth ? `Size: ${sizeText(worth)} (${worth.how})` : "Too early to size"}</p>
+                                <p className="text-muted-foreground">{sizeText(worth)}</p>
                             </li>
                         ))}
                     </ol>
@@ -225,14 +220,6 @@ function Results({ pulse }: { pulse: Filled }) {
             </Panel>
         </>
     );
-}
-
-// Estimates are fractions. Shown whole, because a decimal would look more certain than it is.
-function sizeText({ value, unit }: NonNullable<Action["worth"]>) {
-    const one = { meetings: "meeting", replies: "reply", leads: "lead" }[unit];
-    if (value < 1) return `less than 1 ${one}`;
-    const whole = Math.round(value);
-    return `${Number.isInteger(value) ? "" : "about "}${shown(whole)} ${whole === 1 ? one : unit}`;
 }
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
