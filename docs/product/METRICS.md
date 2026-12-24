@@ -188,8 +188,9 @@ calls, unread WhatsApp messages, no meeting goal), and always that ad spend is n
   and labels the code does not know.
 - Automatic away messages (`OOO`) are not in the total or in any share. The page gives their number on its own.
 - Shares are of the week's total, which includes Not read by AI, and need 20 replies. A week without replies says "No replies".
+  When all of them are empty, one line says so in place of the table.
 - This week so far is marked and not compared. The seven weeks before it are always whole.
-- A week that ended before the team's first lead is left out, and the page says so. The week the first lead came in is shown.
+- A week that ended before the team's first lead is left out, and a line under the table says so. The week the first lead came in is shown.
 
 **A team that never had a lead** sees setup steps and no numbers.
 
