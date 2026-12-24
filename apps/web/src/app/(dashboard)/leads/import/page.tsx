@@ -116,6 +116,7 @@ export default function ImportLeadsPage() {
                     <h2 className="text-lg font-semibold text-foreground mb-4">1. Upload CSV File</h2>
                     <input
                         type="file"
+                        aria-label="Choose a CSV file to upload"
                         accept=".csv"
                         onChange={handleFileUpload}
                         className="block w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 border border-input bg-background p-4 rounded-md transition-all"
