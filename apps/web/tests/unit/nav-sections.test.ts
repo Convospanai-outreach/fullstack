@@ -73,6 +73,11 @@ describe("navigation sections", () => {
         expect(engage.tabs.map((tab) => tab.href)).toEqual(["/campaigns", "/linkedin-runner", "/whatsapp", "/caller"]);
     });
 
+    it("lists the channel report under Measure, for everyone", () => {
+        const measure = NAV_SECTIONS.find((section) => section.key === "measure")!;
+        expect(measure.tabs).toContainEqual({ label: "Channels", href: "/analytics/channels" });
+    });
+
     it("puts system tools under Settings > Labs", () => {
         const labs = SETTINGS_GROUPS.find((group) => group.label === "Labs")!;
         expect(labs.links.map((link) => link.href)).toEqual(

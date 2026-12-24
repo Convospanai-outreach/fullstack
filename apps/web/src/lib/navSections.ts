@@ -95,6 +95,7 @@ export const NAV_SECTIONS: NavSection[] = [
         label: "Measure",
         tabs: [
             { label: "ROI", href: "/analytics/roi" },
+            { label: "Channels", href: "/analytics/channels" },
             { label: "Journey", href: "/analytics/journey" },
             { label: "Content ROI", href: "/analytics/content", feature: "creator-funnel" },
             { label: "AI", href: "/analytics/ai" },

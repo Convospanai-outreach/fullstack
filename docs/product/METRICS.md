@@ -31,3 +31,93 @@ Leads created in the month that have a signal **and** a campaign, divided by all
 - A lead moved between campaigns counts under its current one.
 - A lead created by hand from a signal counts as traceable.
 - With no samples the value is empty ("not enough data"), never 0.
+
+---
+
+# Growth metrics
+
+Read-only, per team. On for everyone, unlike the signal metrics above. Code: `apps/api/src/modules/growth/`.
+API: `GET /analytics/channels?from=&to=`. Page: `/analytics/channels`. New growth reports use these definitions.
+
+## Periods
+
+- A period includes its start and not its end. It is always compared with one of equal length.
+- Weeks run Monday to Sunday, India time (`DEFAULT_TIMEZONE` in `modules/inbox/localDay.ts`).
+- **This week so far** is compared with the same part of last week, so the weekdays match. A range that starts on this
+  week's Monday counts as this week so far.
+- **Last week** is compared with the week before it.
+- **Any other range** is compared with the equal length of time just before it.
+- At most 90 days. The API returns both date ranges it used, and the page shows them.
+
+## Two kinds of number
+
+- **Happened this period:** events dated inside the period, whoever the lead is.
+- **This period's new leads:** leads created in the period, and what they reached before it ended. Both periods stop at
+  their own end, so their leads had the same time to get somewhere.
+
+The channel report shows the second kind. A report must say which it shows.
+
+## Definitions
+
+| Number | Rule |
+|---|---|
+| Lead | Dated by `Lead.createdAt` |
+| Contacted | The lead has a sent email, an outbound message with status `sent`, an outbound WhatsApp message that did not fail, or LinkedIn outreach or a LinkedIn reply marked by a person, at or after the lead was created |
+| Replied | The lead has an inbound message (email, LinkedIn, Instagram, Facebook or WhatsApp), an email with `repliedAt`, or a LinkedIn reply marked by a person. AI agents' internal notes are saved as inbound messages and do not count |
+| Meeting | The lead has a meeting, dated by `Meeting.createdAt`, the day it was booked |
+| Won | Matches `WON_WHERE` (`analyticsService.ts`), dated by `wonAt`, at or after the lead was created. With no `wonAt` it is listed as undated and left out. `updatedAt` is not a win date |
+| Lost | Status or stage says lost, in either spelling, dated by `lostAt`. With no `lostAt` it is undated. Not reported yet |
+| Deal | A lead with `hotAt` set, with a meeting, or marked won. Not reported yet |
+| Win rate | Deals won divided by deals won plus deals lost, closed in the period. Not reported yet |
+| Deal value | Sum of `Lead.value` on won leads. People type it in and it has no currency. Never called revenue |
+| Order revenue | Orders with status `CAPTURED`, per currency, dated by `Order.createdAt`, which is when checkout started. Currencies are never added or converted. Refunds are not taken off yet |
+
+A lead counts once in each column, however many emails, replies, meetings or orders it has.
+
+**Sent email.** Statuses `sent`, `delivered`, `opened`, `clicked`, `replied`, `bounced`, `complained` and `unsubscribed`
+(`SENT_EMAIL_STATUSES`). Left out: `draft`, `draft_ready`, `queued` and `failed`. An email is dated by its `SENT` event, or by
+`Email.createdAt` when it has none, because the row can be a draft written earlier.
+
+**LinkedIn marks.** `LeadActivity` types `LINKEDIN_OUTREACH_DONE`, `LINKEDIN_CONTACTED` and `LINKEDIN_REPLIED` count as contacted, and
+`LINKEDIN_REPLIED` as replied, dated by `createdAt`. The Home overview uses the same types. Captured profiles, accepted
+invitations and opt-outs do not count.
+
+**Order revenue by channel.** An order counts for a channel when its lead was created in the same period, even if checkout
+started first: a buyer the team did not know becomes a lead when the payment arrives. Every other paid order in the period
+(no lead, or a lead from another period) is one separate amount.
+
+**Enough data.** No percentage when its bottom number is under 20 (`RATE_MINIMUM`). The page shows the counts and "Not enough
+data for a rate". Percentages in the channel report are of the channel's new leads. A change always shows both numbers.
+
+## Channels
+
+`Lead.source` is grouped when it is read, ignoring capitals. Saved rows are not changed. The map is `growth/channels.ts`.
+
+| Channel | `Lead.source` |
+|---|---|
+| Landing pages | `landing_page`, `mautic_form` |
+| LinkedIn and browser extension | `chrome_extension`, `linkedin_extension`, `extension_scrape` |
+| Facebook and Instagram ads | `FACEBOOK_LEADS` |
+| Instagram and Facebook messages | `instagram`, `facebook`, `instagram_comment`, `facebook_comment`, `instagram_dm`, `facebook_dm` |
+| NetJana | `netjana`, `netjana-intel` |
+| Local business search | `osm` |
+| WhatsApp | `WHATSAPP_INBOUND` |
+| Checkout | `checkout` |
+| Imported | `csv_import`, or empty with a `LeadDataSource` row from `CSV_IMPORT` |
+| Not recorded | Empty |
+| Other | Anything else |
+
+## Limits
+
+- **LinkedIn depends on people marking it.** Outreach (connection requests too) and replies are read from the marks made in the
+  browser extension or on the lead page. Unmarked ones are missing.
+- A LinkedIn reply typed in the inbox is saved before anything is sent and with no status, so it does not count until someone marks it.
+- Phone calls are not in Contacted or Replied.
+- In WhatsApp, Instagram and Facebook, a new lead's own first message counts as a reply.
+- **Not recorded** holds leads added by hand, through the public API, by the older CSV upload when the row has an email, and by
+  the older LinkedIn capture routes, which keep their source in `enrichedData` only.
+- A lead saved with no source takes the source of a landing page or lead ad form it fills in later, and counts as Imported if a
+  CSV import later updates it.
+- Email events are deleted after 90 days. Sends older than that are dated by when the email row was made.
+- Deleted leads are gone, so past numbers can change. Orders of a deleted lead move to the separate amount.
+- The landing page funnel (`/landing-agent/funnel`) dates first contact by when the email row was made, so its counts can differ.
