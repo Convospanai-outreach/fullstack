@@ -233,7 +233,7 @@ describe("funnelFor", () => {
 
 describe("notSeen", () => {
     it("always names ad spend, and nothing else that is not true for the team", () => {
-        expect(notSeen(now({ meetingGoal: goal(20, 4, 0) }))).toEqual(["Ad spend is not connected yet, so there is no cost per lead."]);
+        expect(notSeen(now({ meetingGoal: goal(20, 4, 0) }))).toEqual(["Ad spend is not on this page yet. The Channels page shows cost per lead for spend you enter there."]);
     });
 
     it("names each thing that is missing", () => {
