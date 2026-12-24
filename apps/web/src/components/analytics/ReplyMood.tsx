@@ -16,8 +16,10 @@ type Counts = Record<(typeof GROUPS)[number]["key"], number>;
 export type ReplyMoodWeek = { from: string; to: string; soFar: boolean; counts: Counts; total: number; away: number; rates: Counts | null };
 
 const WEEKS = 8;
-// On a phone the table scrolls sideways, so the week stays in view.
-const WEEK_COLUMN = "min-w-[5.5rem] px-2 font-medium max-md:sticky max-md:left-0 max-md:bg-card";
+// Seven columns do not fit on a phone. There the week is a line of its own above its counts, and the table takes most of
+// the card's side padding.
+const WEEK_COLUMN = "px-2 font-medium max-md:hidden";
+const CELL = "px-0.5 text-right md:px-2";
 
 const shown = (value: number) => value.toLocaleString("en-US");
 
@@ -34,18 +36,17 @@ export function ReplyMood({ weeks }: { weeks: ReplyMoodWeek[] }) {
             </p>
             {weeks.every((week) => week.total === 0) ? <Empty>No replies in these weeks. They show up here once people write back.</Empty> : (
                 <>
-                    <p className="text-xs md:hidden">Scroll the table sideways to see every column.</p>
-                    <div role="region" aria-label="Reply mood" tabIndex={0} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <div role="region" aria-label="Reply mood" tabIndex={0} className="overflow-x-auto max-md:-mx-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <table className="w-full border-collapse text-left">
                             <thead>
                                 <tr className="text-xs">
                                     <th scope="col" className={`pb-2 align-bottom ${WEEK_COLUMN}`}>Week</th>
                                     {[...GROUPS.map(({ label }) => label), "Total"].map((label) => (
-                                        <th key={label} scope="col" className="px-1.5 pb-2 text-right align-bottom font-medium">{label}</th>
+                                        <th key={label} scope="col" className={`pb-2 align-bottom font-medium ${CELL}`}>{label}</th>
                                     ))}
                                 </tr>
                             </thead>
-                            <tbody>{weeks.map((week) => <WeekRow key={week.from} week={week} />)}</tbody>
+                            {weeks.map((week) => <WeekRows key={week.from} week={week} />)}
                         </table>
                     </div>
                     <p>
@@ -62,26 +63,29 @@ export function ReplyMood({ weeks }: { weeks: ReplyMoodWeek[] }) {
     );
 }
 
-function WeekRow({ week }: { week: ReplyMoodWeek }) {
+function WeekRows({ week }: { week: ReplyMoodWeek }) {
     const { counts, total, rates } = week;
+    const name = <>{periodText(week)}{week.soFar && <Small>So far, not a whole week</Small>}</>;
     return (
-        <tr className="border-t border-border align-top text-foreground">
-            <th scope="row" className={`py-2.5 ${WEEK_COLUMN}`}>
-                {periodText(week)}
-                {week.soFar && <Small>So far, not a whole week</Small>}
-            </th>
-            {total === 0 ? <td colSpan={GROUPS.length + 1} className="px-1.5 py-2.5 text-muted-foreground">No replies</td> : (
-                <>
-                    {GROUPS.map(({ key }) => (
-                        <td key={key} className="px-1.5 py-2.5 text-right tabular-nums">
-                            {shown(counts[key])}
-                            {rates && <Small>{rates[key]}%</Small>}
-                        </td>
-                    ))}
-                    <td className="px-1.5 py-2.5 text-right font-medium tabular-nums">{shown(total)}</td>
-                </>
-            )}
-        </tr>
+        <tbody className="border-t border-border align-top text-foreground">
+            <tr className="md:hidden">
+                <th scope="rowgroup" colSpan={GROUPS.length + 1} className="px-3 pt-2.5 font-medium">{name}</th>
+            </tr>
+            <tr>
+                <th scope="row" className={`py-2.5 ${WEEK_COLUMN}`}>{name}</th>
+                {total === 0 ? <td colSpan={GROUPS.length + 1} className="px-3 py-2.5 text-muted-foreground max-md:pt-1 md:px-2">No replies</td> : (
+                    <>
+                        {GROUPS.map(({ key }) => (
+                            <td key={key} className={`py-2.5 tabular-nums max-md:pt-1 ${CELL}`}>
+                                {shown(counts[key])}
+                                {rates && <Small>{rates[key]}%</Small>}
+                            </td>
+                        ))}
+                        <td className={`py-2.5 font-medium tabular-nums max-md:pt-1 ${CELL}`}>{shown(total)}</td>
+                    </>
+                )}
+            </tr>
+        </tbody>
     );
 }
 

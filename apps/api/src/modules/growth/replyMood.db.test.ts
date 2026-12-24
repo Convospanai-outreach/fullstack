@@ -47,7 +47,7 @@ describe.skipIf(!disposable)("reply mood with a real database", () => {
     beforeAll(async () => {
         ({ prisma } = await import("@/lib/db"));
         ({ getReplyMood } = await import("./replyMood"));
-    });
+    }, 60_000);
 
     afterAll(async () => {
         if (!prisma) return;
@@ -55,7 +55,7 @@ describe.skipIf(!disposable)("reply mood with a real database", () => {
         await prisma.replyTracker.deleteMany({ where: { lead: where } });
         await prisma.lead.deleteMany({ where });
         await prisma.team.deleteMany({ where: { id: { in: teams } } });
-    });
+    }, 60_000);
 
     it("takes a person's correction over the AI, but not an empty one, ignoring case and outer spaces", async () => {
         const { reply, weeks } = await newTeam();

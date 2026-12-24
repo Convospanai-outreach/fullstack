@@ -43,7 +43,8 @@ const show = async (replyMood?: unknown) => {
     await act(async () => { root.render(<GrowthPulse key={shows++} />); });
     return Array.from(container.querySelectorAll("section")).find((item) => item.querySelector("h2")?.textContent === "Reply mood");
 };
-const rowsOf = (section: Element) => Array.from(section.querySelectorAll("tbody tr")).map((row) => Array.from(row.children).map((cell) => cell.textContent));
+/** The rows with counts. On a phone the week is its own line above them. */
+const rowsOf = (section: Element) => Array.from(section.querySelectorAll("tbody tr:not(.md\\:hidden)")).map((row) => Array.from(row.children).map((cell) => cell.textContent));
 
 beforeEach(() => {
     container = document.createElement("div");
@@ -114,12 +115,25 @@ describe("reply mood on the Growth Pulse page", () => {
         expect(mood.textContent).toContain("No replies in these weeks.");
         expect(mood.querySelector("table")).toBeNull();
         expect(Array.from(mood.querySelectorAll("a")).map((link) => link.getAttribute("href"))).toEqual(["/campaigns"]);
+        // Away messages are not replies, so they do not bring the table back.
+        const onlyAway = (await show([week(0, NONE, { away: 2 }), week(1, NONE)]))!;
+        expect(onlyAway.querySelector("table")).toBeNull();
+        expect(onlyAway.textContent).toContain("Left out: 2 automatic away messages");
     });
 
-    it("lets the keyboard scroll the table, and says on a phone that there is more to the side", async () => {
+    it("gives the week its own line on a phone, so every column fits", async () => {
+        const mood = (await show(EIGHT.map((item, index) => ({ ...item, soFar: index === 0 }))))!;
+        const lines = Array.from(mood.querySelectorAll("tbody tr.md\\:hidden th[scope=rowgroup]"));
+        expect(lines).toHaveLength(8);
+        expect(lines[0]!.textContent).toBe("14 Dec to 20 DecSo far, not a whole week");
+        expect(lines[0]!.getAttribute("colspan")).toBe("6");
+        // The week column is only there from tablet width up.
+        for (const cell of mood.querySelectorAll("thead th:first-child, tbody th[scope=row]")) expect(cell.className).toContain("max-md:hidden");
+    });
+
+    it("lets the keyboard scroll the table when it does not fit", async () => {
         const mood = (await show(EIGHT))!;
         expect(mood.querySelector("[role=region][tabindex='0']")!.getAttribute("aria-label")).toBe("Reply mood");
-        expect(mood.querySelector("p.md\\:hidden")!.textContent).toBe("Scroll the table sideways to see every column.");
     });
 
     it("leaves the section out when the API is older and does not send it", async () => {
