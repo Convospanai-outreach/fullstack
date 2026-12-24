@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { lookup } from "node:dns/promises";
 import { JobQueue, NonRetryableJobError } from "@/lib/queue";
 import { logger } from "@/lib/logger";
-import { isBlockedAddress } from "@/lib/safePublicFetch";
+import { guardedRequest, isBlockedAddress } from "@/lib/safePublicFetch";
 
 const WEBHOOK_TIMEOUT_MS = 10000;
 
@@ -151,26 +151,29 @@ class WebhookService {
             await assertSafeWebhookUrl(webhook.url);
 
             logger.info(`[WebhookService] Delivering webhook ${webhookId} to ${webhook.url}`, { event });
-            const response = await fetch(webhook.url, {
+            // assertSafeWebhookUrl above gives a clear early error, but a fetch of its
+            // own would resolve the host again, so a DNS answer that changed in between
+            // (rebinding) could reach an internal address. guardedRequest checks the
+            // address it actually connects to.
+            // Redirects are never followed: Location could point anywhere (e.g. 302 ->
+            // 169.254.169.254) (roadmap 3.5 / S-15).
+            const response = await guardedRequest(webhook.url, {
                 method: "POST",
                 headers,
                 body,
-                // The SSRF guard above only vetted webhook.url. Following a redirect
-                // would reach wherever Location points (e.g. 302 -> 169.254.169.254)
-                // unchecked, so redirects are never followed (roadmap 3.5 / S-15).
-                redirect: "manual",
-                signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS)
+                signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+                maxBytes: 1000,
             });
 
             status = response.status;
-            responseContent = await response.text();
+            responseContent = response.body;
 
             if (status >= 300 && status < 400) {
                 // Redirects are never followed, so a retry would only get the same
                 // redirect: fail the job without retrying.
                 throw new NonRetryableJobError(`Target returned redirect ${status}; redirects are not followed`);
             }
-            if (!response.ok) {
+            if (status < 200 || status >= 300) {
                 throw new Error(`Target returned ${status}`);
             }
             logger.info(`[WebhookService] Successfully delivered webhook ${webhookId}`, { status, duration: Date.now() - startTime });

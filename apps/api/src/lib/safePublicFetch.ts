@@ -134,3 +134,63 @@ export async function fetchPublicPage(rawUrl: string, opts: PublicFetchOptions =
         return { url: url.href, status: res.status, contentType: String(res.headers["content-type"] ?? ""), body: res.body };
     }
 }
+
+export interface GuardedResponse {
+    status: number;
+    headers: http.IncomingHttpHeaders;
+    body: string;
+    /** The body was longer than maxBytes and was cut off. */
+    truncated: boolean;
+}
+
+/**
+ * One http(s) request whose address is checked inside the connection's own DNS
+ * lookup (see guardedLookup), for callers that must POST or accept any port.
+ * Redirects are never followed: the caller sees the status and Location and
+ * decides. The body is read up to maxBytes.
+ */
+export function guardedRequest(
+    rawUrl: string,
+    opts: { method?: string; headers?: http.OutgoingHttpHeaders; body?: string; signal?: AbortSignal; maxBytes?: number } = {},
+): Promise<GuardedResponse> {
+    const { method = "GET", headers, body, signal, maxBytes = 1_000_000 } = opts;
+    return new Promise((resolve, reject) => {
+        let url: URL;
+        try {
+            url = new URL(rawUrl);
+        } catch {
+            return reject(new UnsafeUrlError("That is not a valid web address"));
+        }
+        if (url.protocol !== "http:" && url.protocol !== "https:") return reject(new UnsafeUrlError("Only http and https addresses are allowed"));
+        // A literal IP never reaches the lookup hook, so check it here.
+        const host = url.hostname.replace(/^\[|\]$/g, "");
+        if (net.isIP(host) && isBlockedAddress(host)) return reject(new UnsafeUrlError("That address is not a public website"));
+
+        const lib = url.protocol === "https:" ? https : http;
+        const sent = body === undefined ? headers : { ...headers, "Content-Length": Buffer.byteLength(body) };
+        const req = lib.request(url, { method, headers: sent, lookup: guardedLookup, signal }, (res) => {
+            const chunks: Buffer[] = [];
+            let total = 0;
+            const finish = (truncated: boolean) =>
+                resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString("utf8"), truncated });
+            // A redirect's body is never used; answer as soon as the headers arrive.
+            if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                res.destroy();
+                return finish(false);
+            }
+            res.on("data", (chunk: Buffer) => {
+                total += chunk.length;
+                if (total > maxBytes) {
+                    chunks.push(chunk.subarray(0, chunk.length - (total - maxBytes)));
+                    res.destroy();
+                    return finish(true);
+                }
+                chunks.push(chunk);
+            });
+            res.on("end", () => finish(false));
+            res.on("error", reject);
+        });
+        req.on("error", reject);
+        req.end(body);
+    });
+}
