@@ -7523,3 +7523,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-386 (In review 2026-12-24 - Growth Pulse, switched off):** Measure has a Growth Pulse page and `GET /analytics/pulse?week=` (viewer role) for one India-time week: what changed, where new leads are lost, and up to
   three next actions from fixed rules. Platform switch `growth_pulse`, default off: no tab, page and API answer not found. Definitions are in `docs/product/METRICS.md`. No schema change. Known limits: ad spend is not connected;
   "leads not contacted" opens every lead in the Cold stage, not only the week's uncontacted ones; Home's unread count includes AI agents' internal notes and the pulse leaves them out (Home not changed).
+- **OPEN-389 (In review 2026-12-25 - Growth Pulse by email on Monday):** active members get last week's Growth Pulse by email, one per team, on Monday between 9:00 and 12:59 India time, only while the
+  `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
+  (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
+  that email for the week, as in the daily one; links open the team used last, since no link can choose a team. A live Resend answer for a reused idempotency key was not checked.
