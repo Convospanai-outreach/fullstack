@@ -73,8 +73,8 @@ export function DashboardHeader({ onToggleSidebar, collapsed = false, onToggleCo
       <div className="ml-auto flex items-center gap-2">
         <div className="hidden sm:flex items-center gap-2">
           <EdgeStatusChip />
-          <ConnectionStatusBar inline />
         </div>
+        <ConnectionStatusBar inline />
         <ThemeToggle />
 
         <NotificationBell />

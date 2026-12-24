@@ -646,7 +646,7 @@ describe("handleSequenceAction approval gate", () => {
 
             it("is held when a placeholder is still in it and the team's switch is on, and only then", async () => {
                 vi.mocked(gateAiMessage).mockResolvedValue({ send: false, held: "approval", approvalId: "appr-1" });
-                lead(ownLead); version("Hi {{firstName}}");
+                lead(ownLead); version("Hi [Name]");
                 await handleSequenceAction(job);
                 expect(gateAiMessage).not.toHaveBeenCalled();
                 expect(emailService.sendEmail).toHaveBeenCalledTimes(1);
@@ -657,11 +657,27 @@ describe("handleSequenceAction approval gate", () => {
                 expect(gateAiMessage).not.toHaveBeenCalled();
                 expect(emailService.sendEmail).toHaveBeenCalledTimes(2);
 
-                lead(ownLead); version("Hi {{firstName}}");
+                lead(ownLead); version("Hi [Name]");
                 expect(await handleSequenceAction(job)).toEqual({ ok: false, held: "approval" });
-                expect(gated()).toMatchObject({ body: "Hi {{firstName}}", holdForReview: expect.stringMatching(/^Held before sending: .*placeholder/) });
+                expect(gated()).toMatchObject({ body: "Hi [Name]", holdForReview: expect.stringMatching(/^Held before sending: .*placeholder/) });
                 expect(gated()).not.toHaveProperty("check");
                 expect(emailService.sendEmail).toHaveBeenCalledTimes(2);
+            });
+
+            it("fills merge fields from the lead before sending, with the version's own fallback", async () => {
+                lead({ ...ownLead, fullName: "Asha Rao", company: null });
+                vi.mocked(prisma.campaignVariant.findFirst).mockResolvedValueOnce({ id: "variant-1", campaignId: "campaign-1", subject: "Hi {{firstName}}", body: "<p>Hi {{firstName}} at {{company|your team}}</p>" } as any);
+                await handleSequenceAction(job);
+                expect(emailService.sendEmail).toHaveBeenCalledWith("own@example.com", "Hi Asha", "<p>Hi Asha at your team</p>", expect.objectContaining({ variantId: "variant-1" }));
+            });
+
+            it("waits for a person, and does not send or count, when a field has no value for the lead", async () => {
+                lead({ ...ownLead, fullName: null });
+                version("Hi {{firstName}}");
+                expect(await handleSequenceAction(job)).toEqual({ ok: false, held: "needs_attention" });
+                expect(flagNeedsAttention).toHaveBeenCalledWith(expect.objectContaining({ leadId: "lead-own", channel: "EMAIL", reason: expect.stringContaining("{{firstName|there}}") }));
+                expect(emailService.sendEmail).not.toHaveBeenCalled();
+                expect(prisma.campaignVariant.update).not.toHaveBeenCalled();
             });
 
             it("goes out as a person approved it, not as it was, and still counts for the version", async () => {
