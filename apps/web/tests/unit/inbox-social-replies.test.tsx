@@ -120,6 +120,23 @@ describe("Action Inbox: Instagram and Facebook conversations", () => {
         expect(toast.success).toHaveBeenCalledWith("Reply sent");
     });
 
+    // OPEN-362: Meta's receipts were stored but no screen showed them.
+    it("shows what happened to a WhatsApp message that was sent", async () => {
+        serve(igReply({ platform: "WHATSAPP" }));
+        const fallback = fetchMock.getMockImplementation()!;
+        const sent = (id: string, deliveryStatus: string) =>
+            ({ id, direction: "OUTBOUND", platform: "WHATSAPP", sender: null, text: id, createdAt: new Date().toISOString(), deliveryStatus });
+        fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+            url.startsWith("/api/proxy/inbox/thread/")
+                ? json(200, { lead: { id: "lead-1" }, messages: [sent("a", "sent"), sent("b", "delivered"), sent("c", "read"), sent("d", "failed")] })
+                : fallback(url, init));
+        await render();
+
+        for (const label of ["Sent", "Delivered", "Read", "Not delivered"]) {
+            expect(document.body.textContent).toContain(`· ${label}`);
+        }
+    });
+
     it("opens a linked reply outside the inbox page", async () => {
         const older = igReply({ id: "old-reply", leadId: "older-lead", handle: "@linked.person" });
         serve(igReply());

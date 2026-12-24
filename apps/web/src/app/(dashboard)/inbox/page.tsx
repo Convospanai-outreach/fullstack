@@ -67,7 +67,7 @@ interface InboxResponse {
 
 interface ThreadResponse {
     lead: { id: string; fullName: string | null; company: string | null; email: string | null; replyOutcome: string | null };
-    messages: { id: string; direction: string; platform?: string; sender: string | null; text: string; createdAt: string }[];
+    messages: { id: string; direction: string; platform?: string; sender: string | null; text: string; createdAt: string; deliveryStatus?: string }[];
 }
 
 type Tab = "replies" | "approvals" | "held" | "outbox";
@@ -99,6 +99,8 @@ async function postJson(path: string, body?: unknown) {
     return data;
 }
 
+// What Meta's receipts say happened to a WhatsApp message we sent.
+const DELIVERY_LABEL: Record<string, string> = { sent: "Sent", delivered: "Delivered", read: "Read", failed: "Not delivered" };
 // Instagram/Facebook DMs (creator funnel) and WhatsApp. Meta allows free-text replies for 24 hours after the
 // person's last message, and Instagram text must be 1,000 bytes or less; the API enforces both too.
 const SOCIAL_LABEL: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", WHATSAPP: "WhatsApp" };
@@ -284,6 +286,7 @@ function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; on
                                 <p className="whitespace-pre-wrap break-words">{message.text}</p>
                                 <p className="mt-1 text-[11px] text-muted-foreground">
                                     {outbound ? message.sender || "You" : "Them"} · {message.platform === "WHATSAPP" && "WhatsApp · "}{format(new Date(message.createdAt), "d MMM, h:mm a")}
+                                    {DELIVERY_LABEL[message.deliveryStatus ?? ""] && ` · ${DELIVERY_LABEL[message.deliveryStatus!]}`}
                                 </p>
                             </div>
                         </div>
