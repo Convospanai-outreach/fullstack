@@ -39,7 +39,7 @@ const fetcher = async (url: string) => {
 };
 
 // Amounts are in the smallest unit (paise / cents), like the payments page.
-const money = (list: Money[]) =>
+export const money = (list: Money[]) =>
     list.length ? list.map((m) => `${(m.amount / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${m.currency}`).join(" + ") : "—";
 const percent = (rate: number | null) => (rate === null ? "—" : `${Math.round(rate * 100)}%`);
 
