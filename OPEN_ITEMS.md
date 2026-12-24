@@ -6202,6 +6202,10 @@ verify the `Deploy to Oracle VMs` run succeeds after merge.
   deleting historical docs, replacing the stale compose files (`docker-compose.*.yml` at the root) and `db/schema.sql`
   - each needs a per-file check that nothing still uses it. The two design `.zip` files at the root stay tracked: they
   are the owner's working material.
+  **2026-12-24:** 71 files under `apps/web/src/components` that no page, test or script reaches are deleted. Kept: those
+  `.design-sync` exports, those a test reads, and two used only by their own tests. Still not done: historical docs, the
+  root compose files (`docker-compose.prod.yml` has no reference at all) and `db/schema.sql` (none either) - someone may
+  run these by hand.
 - **OPEN-333 (Fixed — baseline migration for the six `Landing*` tables; boot-job exception removed):** 2026-10-03.
   `LandingCampaign`, `LandingAsset`, `LandingWireframeOption`, `LandingPage`, `LandingLead` and `LandingEvent` had no
   `CREATE TABLE` in any migration. Production got them from an out-of-band `prisma db push` (its `_prisma_migrations`
