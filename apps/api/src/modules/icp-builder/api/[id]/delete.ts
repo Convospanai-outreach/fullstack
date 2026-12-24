@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { icpService } from "../../service/icpService";
 import { getCurrentContextFromRequest } from "@/lib/auth";
 import { internalErrorMessage } from "@/lib/internalError";
+import { forbiddenUnlessRole, TeamRole } from "@/lib/permissions";
 
 export async function DELETE(
     req: Request,
@@ -9,10 +10,12 @@ export async function DELETE(
 ) {
     try {
         const { id } = await params;
-        const { teamId } = await getCurrentContextFromRequest(req);
-        if (!teamId) {
+        const { userId, teamId } = await getCurrentContextFromRequest(req);
+        if (!userId || !teamId) {
             return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
         }
+        const forbidden = await forbiddenUnlessRole(userId, teamId, TeamRole.MEMBER);
+        if (forbidden) return forbidden;
         const deleted = await icpService.delete(teamId, id);
         if (!deleted) {
             return NextResponse.json({ ok: false, error: "ICP not found" }, { status: 404 });
