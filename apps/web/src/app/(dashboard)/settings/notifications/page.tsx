@@ -194,7 +194,7 @@ function SlackAlerts() {
 
 function Toggle({ label, desc, checked, onChange }: { label: string, desc: string, checked: boolean, onChange: (v: boolean) => void }) {
     return (
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4">
             <div>
                 <div className="text-foreground font-medium">{label}</div>
                 <div className="text-sm text-muted-foreground">{desc}</div>
@@ -205,7 +205,7 @@ function Toggle({ label, desc, checked, onChange }: { label: string, desc: strin
                 aria-checked={checked}
                 aria-label={label}
                 onClick={() => onChange(!checked)}
-                className={`w-12 h-6 rounded-full transition-colors relative ${checked ? "bg-primary" : "bg-secondary"}`}
+                className={`w-12 h-6 shrink-0 rounded-full transition-colors relative ${checked ? "bg-primary" : "bg-secondary"}`}
             >
                 <div className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-card transition-transform ${checked ? "translate-x-6" : "translate-x-0"}`} />
             </button>
