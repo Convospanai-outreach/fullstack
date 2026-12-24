@@ -103,11 +103,15 @@ export default function MailboxesSettingsPage() {
 
     // Resend Modal State
     const [showResendModal, setShowResendModal] = useState(false);
-    const resendDialogRef = useDialogA11y<HTMLDivElement>(showResendModal, () => setShowResendModal(false));
     const [resendApiKey, setResendApiKey] = useState("");
     const [resendCloudflareZoneId, setResendCloudflareZoneId] = useState("");
     const [resendCloudflareToken, setResendCloudflareToken] = useState("");
     const [resendConnectError, setResendConnectError] = useState("");
+    const resendDialogRef = useDialogA11y<HTMLDivElement>(showResendModal, () => {
+        setResendCloudflareToken("");
+        setResendConnectError("");
+        setShowResendModal(false);
+    });
     const [resendFromName, setResendFromName] = useState("");
     const [resendEmail, setResendEmail] = useState("");
     const [resendInboundDomain, setResendInboundDomain] = useState("");
@@ -125,22 +129,6 @@ export default function MailboxesSettingsPage() {
     const [domainActionBusy, setDomainActionBusy] = useState<string | null>(null);
     const [domainCheckResults, setDomainCheckResults] = useState<Record<string, ResendDomainCheckResult>>({});
     const [domainActionError, setDomainActionError] = useState("");
-
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
-                if (showSmtpModal) setShowSmtpModal(false);
-                if (showResendModal) {
-                    setResendCloudflareToken("");
-                    setResendConnectError("");
-                    setShowResendModal(false);
-                }
-                if (editingMailbox) setEditingMailbox(null);
-            }
-        };
-        window.addEventListener("keydown", handleKeyDown);
-        return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [showSmtpModal, showResendModal, editingMailbox]);
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
