@@ -35,6 +35,7 @@ describe("renderPulseEmail", () => {
             "Hello, Priya.",
             "14 Dec to 20 Dec, compared with 7 Dec to 13 Dec",
             pulse().headline,
+            "Everything that happened in the week, for any lead",
             "New leads", "1,064", "up from 40",
             "Leads who replied", "12", "same as before",
             "Meetings booked", "3", "down from 6",

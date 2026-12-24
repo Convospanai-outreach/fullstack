@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { NO_ACTIONS, PULSE_NUMBERS, sizeText } from "@/lib/growth/pulseCopy";
+import { NO_ACTIONS, NUMBERS_COVER, PULSE_NUMBERS, sizeText } from "@/lib/growth/pulseCopy";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
@@ -150,7 +150,7 @@ function Results({ pulse }: { pulse: Filled }) {
             </div>
 
             <div>
-                <p className="mb-2 text-xs text-muted-foreground">Everything that happened in the week, for any lead</p>
+                <p className="mb-2 text-xs text-muted-foreground">{NUMBERS_COVER}</p>
                 <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                     {PULSE_NUMBERS.map(({ key, label }) => (
                         <div key={key} className="rounded-lg border border-border bg-card p-4">

@@ -9,6 +9,8 @@ export const PULSE_NUMBERS = [
     { key: "meetings", label: "Meetings booked" },
     { key: "won", label: "Deals won" },
 ] as const;
+/** Says which kind of number the four are. The funnel follows only the new leads (docs/product/METRICS.md). */
+export const NUMBERS_COVER = "Everything that happened in the week, for any lead";
 export const NO_ACTIONS = "Nothing needs to change this week.";
 
 const india = { timeZone: "Asia/Kolkata" } as const;

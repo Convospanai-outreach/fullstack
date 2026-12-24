@@ -235,7 +235,7 @@ describe.skipIf(!disposable)("the Monday email with a real database", () => {
 
         const [email] = emailsTo(id);
         expect(email!.text).toContain([
-            page.headline, "", "New leads: 3, up from 0", "Leads who replied: 1, up from 0", "Meetings booked: 0, down from 1", "Deals won: 1, up from 0",
+            page.headline, "", "Everything that happened in the week, for any lead:", "New leads: 3, up from 0", "Leads who replied: 1, up from 0", "Meetings booked: 0, down from 1", "Deals won: 1, up from 0",
         ].join("\n"));
         expect(page.actions.length).toBeGreaterThan(0);
         for (const { what, why } of page.actions) expect(email!.text).toContain(`- ${what}\n  ${why}\n`);

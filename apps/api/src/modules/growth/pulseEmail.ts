@@ -2,7 +2,7 @@
 // (pulseRules.ts, lib/growth/pulseCopy.ts); who gets it and when is in weeklyPulseService.ts.
 import { appUrl } from "@/lib/appUrl";
 import { emailLogoHtml } from "@/lib/brandEmail";
-import { NO_ACTIONS, PULSE_NUMBERS, changeText, periodText, sizeText } from "@/lib/growth/pulseCopy";
+import { NO_ACTIONS, NUMBERS_COVER, PULSE_NUMBERS, changeText, periodText, sizeText } from "@/lib/growth/pulseCopy";
 import type { getGrowthPulse } from "./growthPulse";
 
 type FilledPulse = Extract<Awaited<ReturnType<typeof getGrowthPulse>>, { isNewTeam: false }>;
@@ -76,6 +76,7 @@ ${line(greeting, "margin:0 0 4px;font-size:18px;font-weight:600;color:#0f172a")}
 ${team ? line(team) : ""}
 ${line(weeks, muted)}
 ${line(pulse.headline, "margin:12px 0 16px;font-size:16px;line-height:1.45;color:#0f172a")}
+${line(NUMBERS_COVER, muted)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #e2e8f0">
 ${numbersHtml}
 </table>
@@ -98,6 +99,7 @@ ${whichTeam ? line(whichTeam, "margin:12px 0 0;font-size:13px;line-height:1.45;c
         "",
         pulse.headline,
         "",
+        `${NUMBERS_COVER}:`,
         ...rows.map(({ label, count, change }) => `${label}: ${count}, ${change}`),
         "",
         ...(lost ? [lost, ""] : []),
