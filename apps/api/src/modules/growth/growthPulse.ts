@@ -4,12 +4,13 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { CLOSED_LEAD_STATUSES, CLOSED_PIPELINE_STATES } from "@/lib/crm/journeyState";
 import { optedOutStatuses } from "@/lib/leadOptOut";
+import { localDate } from "@/modules/inbox/localDay";
 import { getMeetingGoal } from "@/modules/inbox/meetingGoalService";
 import { unreadRepliesWhere } from "@/modules/inbox/needsYouService";
 import { DECISION } from "@/modules/lead-check/leadCheckQuery";
 import { IS_WON, contactedSql, getChannelReport, metSql, repliedSql, sinceCreated } from "./channelReport";
-import { fourWeeksBefore, lastWeek, previousPeriod, type Period } from "./period";
-import type { PulseFacts, Steps, WeekNumbers } from "./pulseRules";
+import { fourWeeksBefore, lastWeek, previousPeriod, thisWeekSoFar, type Period } from "./period";
+import { actionsFor, funnelFor, headlineFor, notSeen, type PulseFacts, type Steps, type WeekNumbers } from "./pulseRules";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -131,5 +132,28 @@ export async function getPulseFacts(teamId: string, period: Period, now: Date): 
         notContacted,
         rightNow,
         missing: { undatedWins: events.undatedWins, callsLogged },
+    };
+}
+
+/** The whole pulse for one week: the numbers, and what the rules say about them. */
+export async function getGrowthPulse(teamId: string, period: Period, now: Date) {
+    const facts = await getPulseFacts(teamId, period, now);
+    const week = {
+        /** The week's Monday in India, as a date. `period.from` is still Sunday in UTC. */
+        weekStart: localDate(period.from).toISOString().slice(0, 10),
+        soFar: period.from.getTime() === thisWeekSoFar(now).from.getTime(),
+        period,
+        previousPeriod: previousPeriod(period, now),
+    };
+    if (!facts) return { ...week, isNewTeam: true as const };
+    return {
+        ...week,
+        isNewTeam: false as const,
+        headline: headlineFor(facts.numbers),
+        numbers: facts.numbers,
+        funnel: funnelFor(facts.steps),
+        channels: facts.channels,
+        actions: actionsFor(facts),
+        notSeen: notSeen(facts),
     };
 }
