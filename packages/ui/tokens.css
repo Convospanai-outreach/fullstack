@@ -86,7 +86,7 @@
     --ring: 38.6 41.6% 59%;
     --destructive: 7.1 55.9% 41.8%;
     --destructive-foreground: 36 38.5% 92.4%;
-    --success: 79.6 29.7% 32.4%;
+    --success: 79.6 29.7% 29%;
     --warning: 38.5 59.8% 44.9%;
     --info: 0 7.2% 27.1%;
     --link: 344.5 55.9% 23.1%;
@@ -132,7 +132,7 @@
     --border: 14.1 16.2% 20.6%;
     --input: 14.1 16.2% 20.6%;
     --ring: 38.6 41.6% 59%;
-    --destructive: 7.7 55.5% 58.6%;
+    --destructive: 7.7 55.5% 62%;
     --destructive-foreground: 0 13% 9%;
     --success: 77.3 29.5% 56.1%;
     --warning: 39.4 62.2% 60.6%;
