@@ -35,7 +35,7 @@ export default function SmartCampaignForm({ config, onChange, onGeneratePreview 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label className="block text-sm text-muted-foreground mb-1">Tone</label>
-                    <select
+                    <select aria-label="Tone"
                         className="w-full bg-muted border border-border rounded-lg p-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                         value={config.tone}
                         onChange={(e) => onChange({ ...config, tone: e.target.value })}
@@ -48,7 +48,7 @@ export default function SmartCampaignForm({ config, onChange, onGeneratePreview 
                 </div>
                 <div>
                     <label className="block text-sm text-muted-foreground mb-1">Goal</label>
-                    <select
+                    <select aria-label="Goal"
                         className="w-full bg-muted border border-border rounded-lg p-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                         value={config.goal}
                         onChange={(e) => onChange({ ...config, goal: e.target.value })}

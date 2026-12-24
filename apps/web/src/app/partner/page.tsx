@@ -80,7 +80,7 @@ export default function PartnerDashboardPage() {
                                     <th className="px-3 py-2 font-medium">Link</th>
                                     <th className="px-3 py-2 font-medium">Clicks (60 days)</th>
                                     <th className="px-3 py-2 font-medium">New workspaces</th>
-                                    <th className="px-3 py-2 font-medium" />
+                                    <th className="px-3 py-2 font-medium"><span className="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
                             <tbody>

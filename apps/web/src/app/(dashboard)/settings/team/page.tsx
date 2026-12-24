@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialogA11y } from "@/hooks/useDialogA11y";
 import { useEffect, useState } from "react";
 import {
     UserPlus,
@@ -37,6 +38,7 @@ export default function TeamSettingsPage() {
     const [members, setMembers] = useState<TeamMember[]>([]);
     const [loading, setLoading] = useState(true);
     const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+    const inviteDialogRef = useDialogA11y<HTMLDivElement>(isInviteModalOpen, () => setIsInviteModalOpen(false));
 
     // Invite Form State
     const [inviteEmail, setInviteEmail] = useState("");
@@ -227,6 +229,7 @@ export default function TeamSettingsPage() {
                                 <td className="px-6 py-5">
                                     {canManage ? (
                                         <select
+                                            aria-label={`Role for ${member.email || "member"}`}
                                             disabled={member.role === TeamRole.OWNER && !isOwner}
                                             value={member.role}
                                             onChange={(e) => handleRoleUpdate(member.id, e.target.value)}
@@ -271,17 +274,17 @@ export default function TeamSettingsPage() {
             {/* Invite Modal */}
             {isInviteModalOpen && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-foreground/80 backdrop-blur-sm animate-in fade-in duration-300">
-                    <div className="glass-panel w-full max-w-md p-8 rounded-3xl border border-border shadow-2xl animate-in zoom-in-95 duration-200">
+                    <div ref={inviteDialogRef} role="dialog" aria-modal="true" aria-labelledby="invite-collaborator-title" className="glass-panel w-full max-w-md p-8 rounded-3xl border border-border shadow-2xl animate-in zoom-in-95 duration-200">
                         <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mb-6">
                             <UserPlus className="w-6 h-6 text-primary" />
                         </div>
-                        <h2 className="text-2xl font-bold text-foreground mb-2">Invite Collaborator</h2>
+                        <h2 id="invite-collaborator-title" className="text-2xl font-bold text-foreground mb-2">Invite Collaborator</h2>
                         <p className="text-sm text-muted-foreground mb-8">We&apos;ll email them a link to join your team workspace.</p>
 
                         <form onSubmit={handleInvite} className="space-y-6">
                             <div>
                                 <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Email Address</label>
-                                <input
+                                <input aria-label="Email Address"
                                     type="email"
                                     required
                                     value={inviteEmail}

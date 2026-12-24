@@ -19,7 +19,16 @@ export function ThreadList({ threads, selectedThreadId, onSelectThread }: Thread
                 {threads.map((thread) => (
                     <div
                         key={thread.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-current={selectedThreadId === thread.id ? "true" : undefined}
                         onClick={() => onSelectThread(thread.id)}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                onSelectThread(thread.id);
+                            }
+                        }}
                         className={cn(
                             "p-4 cursor-pointer hover:bg-foreground/10 transition-colors border-b border-foreground/5",
                             selectedThreadId === thread.id ? "bg-foreground/10 border-l-4 border-l-primary/30" : ""

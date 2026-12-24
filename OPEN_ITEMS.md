@@ -7499,3 +7499,6 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   `GOOGLE_SEARCH_CLIENT_ID`, `GOOGLE_SEARCH_CLIENT_SECRET` and `GOOGLE_SEARCH_REDIRECT_URI` are set on `api-main`. Owner: create a client in a separate Google Cloud project (not the sign-in and mailbox one: Google combines grants per project),
   register `https://app.craftmyfunnel.live/setup` as its redirect address, and deploy the site first so the updated disclosure page is live.
   Known limits: the picker needs a scanned profile, so a returning user must scan again; the keywords reach AI drafting only when the user also ticks "create an ideal customer profile".
+- **OPEN-384 (In review 2026-12-23 - save the ad and campaign on Facebook leads):** the lead-ad poll now asks Meta for the ad, ad set and campaign ids and names and keeps those returned in the
+  `LEAD_CAPTURED` activity metadata. If Meta refuses them (codes 10, 100, 200-299) the form is fetched again with the earlier fields, so leads still import, with one warning per page per process.
+  Earlier leads are not backfilled. Meta's guide asks for `ads_management` to read ad fields; the Lead Ads connect does not request it, so live leads may arrive without them. Not checked against Meta.

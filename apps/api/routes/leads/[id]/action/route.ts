@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { JobQueue } from "@/lib/queue";
+import { createLinkedInTask } from "@/lib/linkedinTask";
+import { DO_NOT_CONTACT_MESSAGE, isBlockedOnChannel } from "@/lib/leadOptOut";
 import { prisma } from "@/lib/db";
 import { getCurrentContextFromRequest } from "@/lib/auth";
 import type { NextRequest } from "next/server";
@@ -21,21 +22,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             return NextResponse.json({ error: "Lead or LinkedIn URL not found" }, { status: 404 });
         }
 
-        if (action === "CONNECT") {
-            await JobQueue.enqueue("linkedin_scraping", {
-                leadId: lead.id,
-                url: lead.linkedIn
-            });
-        } else if (action === "MESSAGE") {
-            await JobQueue.enqueue("LINKEDIN_ACTION", {
-                leadId: lead.id,
-                url: lead.linkedIn,
-                action: "MESSAGE",
-                message: message // Optional override
-            });
-        } else {
+        if (action !== "CONNECT" && action !== "MESSAGE") {
             return NextResponse.json({ error: "Invalid action" }, { status: 400 });
         }
+        if (isBlockedOnChannel(lead.status, "SOCIAL")) {
+            return NextResponse.json({ error: DO_NOT_CONTACT_MESSAGE }, { status: 409 });
+        }
+        await createLinkedInTask({
+            teamId, userId, lead, profileUrl: lead.linkedIn, action,
+            message: typeof message === "string" ? message : undefined,
+        });
 
         return NextResponse.json({ success: true });
     } catch (error: any) {

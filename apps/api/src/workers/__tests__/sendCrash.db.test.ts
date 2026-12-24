@@ -1,5 +1,5 @@
 /**
- * A worker that dies while it sends an email nobody approved, against a real, migrated Postgres: the queue, the worker,
+ * A worker that dies while it sends an email, against a real, migrated Postgres: the queue, the worker,
  * the email service and the Resend library are real, Resend itself and the AI writer are stand-ins. Same guard as
  * crm/deleteLeads.db.test.ts: it writes rows, so it runs only against a throwaway loopback database (CI's API job).
  */
@@ -17,10 +17,11 @@ const disposable = !!target && ["localhost", "127.0.0.1"].includes(target.hostna
 
 const HOUR = 3_600_000;
 
-describe.skipIf(!disposable)("a worker that dies while it sends an email nobody approved", () => {
+describe.skipIf(!disposable)("a worker that dies while it sends an email", () => {
     let prisma: typeof import("@/lib/db")["prisma"];
     let JobQueue: typeof import("@/lib/queue")["JobQueue"];
     let worker: typeof import("../job-processor")["worker"];
+    let approveMessageSend: typeof import("@/modules/governance/messageApproval")["approveMessageSend"];
     const teams: string[] = [];
     const userId = `crash-db-${randomUUID()}`;
     const delivered: string[] = [];
@@ -30,6 +31,7 @@ describe.skipIf(!disposable)("a worker that dies while it sends an email nobody 
         ({ prisma } = await import("@/lib/db"));
         ({ JobQueue } = await import("@/lib/queue"));
         ({ worker } = await import("../job-processor"));
+        ({ approveMessageSend } = await import("@/modules/governance/messageApproval"));
         await prisma.user.create({ data: { id: userId, email: `${userId}@example.com`, name: "Asha" } });
     }, 60_000);
 
@@ -68,8 +70,8 @@ describe.skipIf(!disposable)("a worker that dies while it sends an email nobody 
 
     const connectMailbox = (teamId: string) => prisma.connectedMailbox.create({ data: { teamId, provider: "RESEND", status: "CONNECTED", email: `${teamId}@team.test`, encryptedAccessToken: {}, minDelaySeconds: 0 } });
 
-    /** A team that sends without approval, with one queued email of this kind. */
-    async function queued(type: "email_sending" | "SEQUENCE_ACTION") {
+    /** A team with one queued email of this kind: sent without approval, or one that a person just approved. */
+    async function queued(type: "email_sending" | "SEQUENCE_ACTION", approved = false) {
         const teamId = `crash-db-${randomUUID()}`;
         await prisma.team.create({ data: { id: teamId, name: "Crash test", mailingAddress: "1 Road" } });
         teams.push(teamId);
@@ -81,7 +83,15 @@ describe.skipIf(!disposable)("a worker that dies while it sends an email nobody 
         const payload = type === "email_sending"
             ? { teamId, leadId: lead.id, campaignId: campaign.id }
             : { teamId, leadId: lead.id, action: "EMAIL", variantId: variant.id };
-        const { id } = await JobQueue.enqueue(type, payload, { teamId });
+        const approve = async () => {
+            const held = await prisma.approvalRequest.create({ data: {
+                teamId, requesterId: userId, actionType: "MESSAGE_SEND", entityType: "Lead", entityId: `${lead.id}:EMAIL`, status: "PENDING",
+                autoDenyAt: new Date(Date.now() + HOUR), payload: { jobType: type, jobPayload: payload, channel: "EMAIL", subject: "Approved", body: "<p>Approved text</p>" },
+            } });
+            await approveMessageSend(held, teamId, userId);
+            return prisma.job.findFirstOrThrow({ where: { idempotencyKey: `approved_message_${held.id}` } });
+        };
+        const { id } = approved ? await approve() : await JobQueue.enqueue(type, payload, { teamId });
         const mail = {
             id, teamId, payload,
             job: () => prisma.job.findUniqueOrThrow({ where: { id } }),
@@ -189,6 +199,51 @@ describe.skipIf(!disposable)("a worker that dies while it sends an email nobody 
             expect(delivered).toHaveLength(1);
             expect(await mail.notices()).toEqual([]);
         });
+    });
+
+    describe.each(["email_sending", "SEQUENCE_ACTION"] as const)("%s that a person approved", (type) => {
+        it("does not send again when it died before the answer came, and asks a person", async () => {
+            const mail = await queued(type, true);
+            await mail.dieWhileSending();
+            await mail.work();
+
+            expect(delivered).toEqual(["Approved"]);
+            expect((await mail.job()).status).toBe("succeeded");
+            const notices = await mail.notices();
+            expect(notices).toEqual([expect.objectContaining({ status: "NEEDS_ATTENTION", reviewNote: expect.stringContaining("may have been sent") })]);
+            // The email may be out, so the approvals page must not offer "Send again".
+            expect(notices[0]!.payload).not.toHaveProperty("resendable");
+        });
+
+        it("marks the approval as sent when it died after the email was saved", async () => {
+            const mail = await queued(type, true);
+            await mail.work();
+            await prisma.approvalRequest.updateMany({ where: { teamId: mail.teamId }, data: { status: "EXECUTING" } });
+
+            await mail.recover();
+            await mail.work();
+
+            expect(delivered).toEqual(["Approved"]);
+            expect((await mail.notices()).map((notice) => notice.status)).toEqual(["SENT"]);
+        });
+    });
+
+    it("keeps the approval as sent when the worker was only slow", async () => {
+        const mail = await queued("email_sending", true);
+        let answer = () => {};
+        const sending = new Promise<void>((started) => {
+            onAccepted = () => { started(); return new Promise<void>((resolve) => { answer = resolve; }); };
+        });
+        const slow = mail.work().catch((error: Error) => error.name);
+        await sending;
+        await mail.recover();
+        await mail.work();
+
+        answer();
+
+        expect(await slow).toBe("JobClaimLostError");
+        expect(delivered).toHaveLength(1);
+        expect((await mail.notices()).map((notice) => notice.status)).toEqual(["SENT"]);
     });
 
     it("sends nothing from a slow worker whose job was given to another one", async () => {

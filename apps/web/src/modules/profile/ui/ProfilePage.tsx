@@ -85,7 +85,7 @@ export default function ProfilePage() {
                             <form onSubmit={handleUpdate} className="space-y-4">
                                 <div>
                                     <label className="block text-sm text-muted-foreground mb-1">Name</label>
-                                    <input
+                                    <input aria-label="Name"
                                         type="text"
                                         value={formData.name}
                                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -94,7 +94,7 @@ export default function ProfilePage() {
                                 </div>
                                 <div>
                                     <label className="block text-sm text-muted-foreground mb-1">Avatar URL</label>
-                                    <input
+                                    <input aria-label="Avatar URL"
                                         type="text"
                                         value={formData.image}
                                         onChange={(e) => setFormData({ ...formData, image: e.target.value })}
@@ -103,7 +103,7 @@ export default function ProfilePage() {
                                 </div>
                                 <div>
                                     <label className="block text-sm text-muted-foreground mb-1">Address</label>
-                                    <textarea
+                                    <textarea aria-label="Address"
                                         value={formData.address}
                                         onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                                         className="w-full bg-foreground/5 border border-foreground/10 rounded-lg px-4 py-2 text-foreground"

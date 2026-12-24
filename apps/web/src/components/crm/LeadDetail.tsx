@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialogA11y } from "@/hooks/useDialogA11y";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import useSWR from "swr";
@@ -174,9 +175,11 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
     const [dealValueInvalid, setDealValueInvalid] = useState(false);
     const [journeySaving, setJourneySaving] = useState(false);
     const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+    const suggestionsDialogRef = useDialogA11y<HTMLDivElement>(suggestionsOpen, () => setSuggestionsOpen(false));
     const [suggestionsLoading, setSuggestionsLoading] = useState(false);
     const [suggestions, setSuggestions] = useState<JourneySuggestion[]>([]);
     const [workflowsOpen, setWorkflowsOpen] = useState(false);
+    const workflowsDialogRef = useDialogA11y<HTMLDivElement>(workflowsOpen, () => setWorkflowsOpen(false));
     const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
     const [workflowsLoading, setWorkflowsLoading] = useState(false);
     const [runningWorkflowId, setRunningWorkflowId] = useState<string | null>(null);
@@ -313,15 +316,16 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
     const handleAction = async (action: string) => {
         setLoading(true);
         try {
-            await fetch(`${API_BASE}/leads/${lead.id}/action`, {
+            const res = await fetch(`${API_BASE}/leads/${lead.id}/action`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ action })
             });
-            alert(`Action ${action} triggered!`);
+            if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "The task could not be added.");
+            alert("Task added. LinkedIn messages are sent by hand: find it under Tasks on the Pipeline page.");
         } catch (error) {
-            console.error("Failed to trigger action", error);
-            alert("Failed to trigger action");
+            console.error("Failed to add the LinkedIn task", error);
+            alert(error instanceof Error ? error.message : "The task could not be added.");
         } finally {
             setLoading(false);
         }
@@ -506,11 +510,11 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button variant="outline" onClick={handleEnrich} disabled={loading || lead.isEnriched || isOffline}>
                         {lead.isEnriched ? "Enriched" : "Enrich Data"}
                     </Button>
-                    <Button variant="default" onClick={() => handleAction("CONNECT")} disabled={loading || isOffline}>
-                        Connect
+                    <Button variant="default" onClick={() => handleAction("CONNECT")} disabled={loading || isOffline || !lead.linkedIn}>
+                        Add LinkedIn connect task
                     </Button>
-                    <Button variant="outline" onClick={() => handleAction("MESSAGE")} disabled={loading || isOffline}>
-                        Send Message
+                    <Button variant="outline" onClick={() => handleAction("MESSAGE")} disabled={loading || isOffline || !lead.linkedIn}>
+                        Add LinkedIn message task
                     </Button>
                 </div>
             </div>
@@ -626,7 +630,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
                             <div>
                                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Progress</label>
-                                <select
+                                <select aria-label="Progress"
                                     value={journeyUpdate.status}
                                     onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, status: event.target.value }))}
                                     className="h-10 w-full rounded-lg border border-foreground/10 bg-background px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
@@ -641,7 +645,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                         {journeyUpdate.status === "CLOSED" && (
                             <div>
                                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Outcome</label>
-                                <select
+                                <select aria-label="Outcome"
                                     value={journeyUpdate.outcome}
                                     onChange={(event) => {
                                         setDealValueInvalid(false);
@@ -684,7 +688,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
                         <div>
                             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Notes</label>
-                            <textarea
+                            <textarea aria-label="Notes"
                                 value={journeyUpdate.notes}
                                 onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, notes: event.target.value }))}
                                 rows={3}
@@ -1126,10 +1130,10 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
             {workflowsOpen && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/45 px-4 py-5 backdrop-blur-sm sm:items-center">
-                    <div className="w-full max-w-lg rounded-2xl border border-foreground/10 bg-background shadow-2xl shadow-foreground/40">
+                    <div ref={workflowsDialogRef} role="dialog" aria-modal="true" aria-labelledby="lead-workflows-title" className="w-full max-w-lg rounded-2xl border border-foreground/10 bg-background shadow-2xl shadow-foreground/40">
                         <div className="flex items-start justify-between gap-4 border-b border-foreground/10 p-5">
                             <div>
-                                <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                                <h3 id="lead-workflows-title" className="flex items-center gap-2 text-lg font-semibold text-foreground">
                                     <Activity className="h-5 w-5 text-primary" />
                                     Run Workflow on This Lead
                                 </h3>
@@ -1179,10 +1183,10 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
             {suggestionsOpen && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/45 px-4 py-5 backdrop-blur-sm sm:items-center">
-                    <div className="w-full max-w-2xl rounded-2xl border border-foreground/10 bg-background shadow-2xl shadow-foreground/40">
+                    <div ref={suggestionsDialogRef} role="dialog" aria-modal="true" aria-labelledby="lead-suggestions-title" className="w-full max-w-2xl rounded-2xl border border-foreground/10 bg-background shadow-2xl shadow-foreground/40">
                         <div className="flex items-start justify-between gap-4 border-b border-foreground/10 p-5">
                             <div>
-                                <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                                <h3 id="lead-suggestions-title" className="flex items-center gap-2 text-lg font-semibold text-foreground">
                                     <Sparkles className="h-5 w-5 text-primary" />
                                     Lead Journey Suggestions
                                 </h3>

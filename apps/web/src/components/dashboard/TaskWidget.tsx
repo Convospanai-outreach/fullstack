@@ -1,20 +1,15 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import {
-    CheckCircle2,
-    Circle,
-    Plus,
-    Calendar,
-    User
-} from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import Link from "next/link";
+import { Circle, Plus, User } from "lucide-react";
 import { toast } from "sonner";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 
 export function TaskWidget() {
     const [tasks, setTasks] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
     const [newTaskTitle, setNewTaskTitle] = useState("");
 
@@ -48,25 +43,24 @@ export function TaskWidget() {
 
     const loadTasks = async () => {
         try {
-            const res = await fetch(getBrowserApiBase() + "/pipeline/tasks");
-            const data = await res.json();
-            if (data.success) {
-                setTasks(data.data);
-            }
+            const res = await fetch(getBrowserApiBase() + "/pipeline/tasks?status=TODO");
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            setTasks((await res.json()).data);
+            setFailed(false);
         } catch (error) {
             console.error("Failed to load tasks", error);
+            setFailed(true);
         } finally {
             setLoading(false);
         }
     };
 
-    const toggleTask = async (taskId: string, currentStatus: string) => {
-        const newStatus = currentStatus === "TODO" ? "DONE" : "TODO";
+    const markDone = async (taskId: string) => {
         try {
             const res = await fetch(`${getBrowserApiBase()}/pipeline/tasks/${taskId}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ status: newStatus })
+                body: JSON.stringify({ status: "DONE" })
             });
 
             if (!res.ok) {
@@ -82,13 +76,14 @@ export function TaskWidget() {
     if (loading) return null;
 
     return (
-        <div className="glass-panel p-6 rounded-2xl border border-border space-y-6">
+        <div id="tasks" className="glass-panel p-6 rounded-2xl border border-border space-y-6">
             <div className="flex items-center justify-between">
                 <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
-                    Pending Verification <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded-full">{tasks.filter(t => t.status === 'TODO').length}</span>
+                    Tasks <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded-full">{tasks.length === 200 ? "200+" : tasks.length}</span>
                 </h3>
                 <button
                     onClick={() => setIsCreating(true)}
+                    aria-label="Add a task"
                     className="p-2 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground transition-all">
                     <Plus className="w-5 h-5" />
                 </button>
@@ -122,59 +117,50 @@ export function TaskWidget() {
                 </div>
             )}
 
-            <div className="space-y-3">
-                {tasks.length === 0 ? (
-                    <div className="py-8 text-center text-muted-foreground text-sm italic">
-                        All clear! No pending tasks.
+            <div className="space-y-3 max-h-96 overflow-y-auto">
+                {failed && (
+                    <div role="alert" className="py-4 text-center text-sm text-destructive">
+                        Tasks could not be loaded. <button onClick={loadTasks} className="underline">Try again</button>
                     </div>
+                )}
+                {tasks.length === 0 ? !failed && (
+                    <div className="py-4 text-center text-muted-foreground text-sm">No open tasks.</div>
                 ) : (
                     tasks.map((task) => (
-                        <div
-                            key={task.id}
-                            className={`group flex items-start gap-4 p-4 rounded-xl border transition-all ${task.status === 'DONE'
-                                ? 'bg-muted/40 border-transparent opacity-60'
-                                : 'bg-muted border-border hover:border-primary/30'
-                                }`}
-                        >
+                        <div key={task.id} className="flex items-start gap-4 p-4 rounded-xl border bg-muted border-border">
                             <button
-                                onClick={() => toggleTask(task.id, task.status)}
-                                className="mt-0.5"
+                                onClick={() => markDone(task.id)}
+                                aria-label={`Mark done: ${task.title}`}
+                                title="Mark done"
+                                className="mt-0.5 text-muted-foreground hover:text-primary transition-colors"
                             >
-                                {task.status === 'DONE' ? (
-                                    <CheckCircle2 className="w-5 h-5 text-success" />
-                                ) : (
-                                    <Circle className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" />
-                                )}
+                                <Circle className="w-5 h-5" />
                             </button>
-                            <div className="flex-1">
-                                <div className={`text-sm font-bold tracking-tight ${task.status === 'DONE' ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
-                                    {task.title}
-                                </div>
-                                {task.description && (
-                                    <div className="text-[10px] text-muted-foreground mt-1 line-clamp-1">{task.description}</div>
-                                )}
-                                <div className="flex items-center gap-4 mt-3">
-                                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-muted-foreground uppercase">
-                                        <Calendar className="w-3 h-3" /> {task.dueDate ? formatDistanceToNow(new Date(task.dueDate)) + " ago" : "No date"}
+                            <div className="flex-1 min-w-0">
+                                <div className="text-sm font-bold tracking-tight text-foreground">{task.title}</div>
+                                {task.lead?.doNotContact ? (
+                                    <div className="text-xs text-destructive mt-1">Do not contact this lead: they opted out. Mark this task done to remove it.</div>
+                                ) : task.description && (
+                                    <div className="text-xs text-muted-foreground mt-1 whitespace-pre-wrap break-words">
+                                        {String(task.description).split(/(https:\/\/\S+)/).map((part, i) => i % 2
+                                            ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{part}</a>
+                                            : part)}
                                     </div>
+                                )}
+                                <div className="flex items-center gap-4 mt-3 text-xs text-muted-foreground">
+                                    {task.user?.name && <span>For {task.user.name}</span>}
+                                    {task.dueDate && <span>Due {new Date(task.dueDate).toLocaleDateString()}</span>}
                                     {task.lead && (
-                                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-primary/60 uppercase">
-                                            <User className="w-3 h-3" /> {task.lead.fullName}
-                                        </div>
+                                        <Link href={`/leads/${task.lead.id}`} className="flex items-center gap-1.5 text-primary hover:underline">
+                                            <User className="w-3 h-3" /> {task.lead.fullName || "Open lead"}
+                                        </Link>
                                     )}
                                 </div>
                             </div>
-                            <div className={`w-1 h-8 rounded-full ${task.priority === 'HIGH' ? 'bg-destructive' :
-                                task.priority === 'MEDIUM' ? 'bg-warning' : 'bg-primary'
-                                }`} />
                         </div>
                     ))
                 )}
             </div>
-
-            <button className="w-full py-3 rounded-xl border border-border text-[10px] font-bold text-muted-foreground uppercase tracking-widest hover:bg-muted hover:text-foreground transition-all">
-                View All Tasks
-            </button>
         </div>
     );
 }

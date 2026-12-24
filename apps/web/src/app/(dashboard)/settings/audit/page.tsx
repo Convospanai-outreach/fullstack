@@ -69,7 +69,7 @@ export default function AuditLogPage() {
                             <th className="px-6 py-4">Resource</th>
                             <th className="px-6 py-4">Date</th>
                             <th className="px-6 py-4">IP</th>
-                            <th className="px-6 py-4"></th>
+                            <th className="px-6 py-4"><span className="sr-only">Actions</span></th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
