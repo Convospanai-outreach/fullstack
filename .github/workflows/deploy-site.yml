@@ -1,0 +1,87 @@
+name: Deploy site to Render and refresh the CDN
+
+# craftmyfunnel-site has Auto-Deploy off, and a Cloudflare cache rule keeps its pages for 24 hours.
+# A deploy on its own leaves visitors on the old pages, so this deploys and then purges.
+#
+# Setup (once), as repository secrets:
+#   RENDER_SITE_DEPLOY_HOOK_URL  the Deploy Hook of craftmyfunnel-site (Render > Settings)
+#   CLOUDFLARE_ZONE_ID           the zone ID of craftmyfunnel.live
+#   CLOUDFLARE_PURGE_TOKEN       an API token with only Zone > Cache Purge > Purge, for that zone
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+permissions:
+  checks: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy, wait until it runs, purge the CDN
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOOK: ${{ secrets.RENDER_SITE_DEPLOY_HOOK_URL }}
+          ZONE: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          TOKEN: ${{ secrets.CLOUDFLARE_PURGE_TOKEN }}
+          SHA: ${{ github.sha }}
+          ORIGIN_URL: https://craftmyfunnel-site.onrender.com/privacy
+          PUBLIC_URL: https://craftmyfunnel.live/privacy
+        run: |
+          if [ -z "$HOOK" ] || [ -z "$ZONE" ] || [ -z "$TOKEN" ]; then
+            echo "::error::Set the three secrets named at the top of this workflow." >&2
+            exit 1
+          fi
+
+          serves_commit() {
+            curl --silent --head --max-time 20 "$1" | tr -d '\r' | grep -qix "x-site-commit: ${SHA}"
+          }
+
+          if serves_commit "$ORIGIN_URL"; then
+            echo "::notice::${SHA} is already running, so nothing is deployed. Purging only."
+          else
+            # Only deploy a commit whose CI Gate passed.
+            gate=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100" \
+              --jq '[.check_runs[] | select(.name == "CI Gate")][0].conclusion')
+            if [ "$gate" != "success" ]; then
+              echo "::error::CI Gate on ${SHA} is '${gate:-missing}'." >&2
+              exit 1
+            fi
+
+            curl --fail --silent --show-error -X POST "${HOOK}&ref=${SHA}"
+
+            # The hook only starts a deploy. Purging before the new build answers would cache the old pages
+            # again, so wait for it. Waits at least 30 minutes.
+            live=
+            for _ in $(seq 1 60); do
+              sleep 30
+              if serves_commit "$ORIGIN_URL"; then live=1; break; fi
+            done
+            if [ -z "$live" ]; then
+              echo "::error::Render did not put ${SHA} live. See the service's deploy log in Render." >&2
+              exit 1
+            fi
+            # The old instance can still answer while it shuts down, and any page it answers after the
+            # purge would be kept for a day. Let it go first.
+            sleep 90
+          fi
+
+          # The purge takes a moment to reach the edge; check the public page and purge again if it is old.
+          for _ in 1 2 3 4 5; do
+            curl --fail --silent --show-error -X POST "https://api.cloudflare.com/client/v4/zones/${ZONE}/purge_cache" \
+              -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+              --data '{"hosts":["craftmyfunnel.live"]}'
+            echo
+            sleep 30
+            if serves_commit "$PUBLIC_URL"; then
+              echo "${PUBLIC_URL} serves ${SHA}."
+              exit 0
+            fi
+          done
+          echo "::error::The CDN still serves an older build at ${PUBLIC_URL}." >&2
+          exit 1
