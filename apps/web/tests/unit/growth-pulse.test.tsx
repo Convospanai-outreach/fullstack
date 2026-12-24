@@ -18,7 +18,7 @@ import { SectionTabs } from "../../src/components/dashboard/SectionTabs";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const WEEK = {
-    weekStart: "2026-12-14", soFar: false, isNewTeam: false,
+    weekStart: "2026-12-14", thisWeekStart: "2026-12-21", soFar: false, isNewTeam: false,
     period: { from: "2026-12-13T18:30:00.000Z", to: "2026-12-20T18:30:00.000Z" },
     previousPeriod: { from: "2026-12-06T18:30:00.000Z", to: "2026-12-13T18:30:00.000Z" },
 };
@@ -171,6 +171,18 @@ describe("Growth Pulse page", () => {
         const asked = fetched.length;
         await act(async () => { button("Next week").click(); });
         expect(fetched).toHaveLength(asked);
+    });
+
+    it("reaches a new week that starts while the page is open", async () => {
+        await show();
+        await act(async () => { button("Next week").click(); });
+        expect(button("Next week").getAttribute("aria-disabled")).toBe("true");
+        // Monday 28 December comes: the next answer, for any week, says so.
+        vi.stubGlobal("fetch", answer(200, { ...BUSY, thisWeekStart: "2026-12-28" }));
+        await act(async () => { button("Previous week").click(); });
+        await act(async () => { button("Next week").click(); });
+        await act(async () => { button("Next week").click(); });
+        expect(fetched.at(-1)).toBe("/api/proxy/analytics/pulse?week=2026-12-28");
     });
 
     it("keeps the keyboard on the week buttons while a week loads and at the last one", async () => {

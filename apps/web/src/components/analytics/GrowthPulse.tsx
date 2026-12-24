@@ -14,6 +14,7 @@ type Compared<T> = { current: T; previous: T };
 type Action = { key: string; what: string; why: string; worth: { value: number; unit: "meetings" | "replies" | "leads"; how: string } | null; href: string };
 type Week = {
     weekStart: string;
+    thisWeekStart: string;
     soFar: boolean;
     period: { from: string; to: string };
     previousPeriod: { from: string; to: string };
@@ -53,7 +54,7 @@ function weeksFrom(weekStart: string, weeks: number) {
 export function GrowthPulse() {
     // Null is the last full week, which the server works out.
     const [week, setWeek] = useState<string | null>(null);
-    const [lastFullWeek, setLastFullWeek] = useState<string | null>(null);
+    const [thisWeek, setThisWeek] = useState<string | null>(null);
     const [pulse, setPulse] = useState<Pulse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
@@ -69,7 +70,7 @@ export function GrowthPulse() {
                 // A server fault has no message worth reading. A refused date or role does.
                 if (!res.ok || !body) throw new Error((res.status < 500 && body?.error) || "Could not load the Growth Pulse");
                 setPulse(body);
-                if (!week) setLastFullWeek(body.weekStart);
+                setThisWeek(body.thisWeekStart);
             })
             .catch((err) => {
                 if (!ctrl.signal.aborted) setError(err?.message || "Could not load the Growth Pulse");
@@ -78,8 +79,8 @@ export function GrowthPulse() {
     }, [week, attempt]);
 
     // From the week asked for, not the one on screen, so the buttons keep working and keep the focus while a week loads.
-    const from = week ?? lastFullWeek;
-    const atThisWeek = !!from && !!lastFullWeek && from > lastFullWeek;
+    const from = week ?? (thisWeek && weeksFrom(thisWeek, -1));
+    const atThisWeek = !!from && !!thisWeek && from >= thisWeek;
     const said = error ? "" : !pulse ? "Loading the Growth Pulse"
         : pulse.isNewTeam ? "The Growth Pulse has loaded. There are no leads yet." : `${periodText(pulse.period)}. ${pulse.headline}`;
 

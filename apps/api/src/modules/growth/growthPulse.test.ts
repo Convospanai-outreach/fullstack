@@ -29,7 +29,7 @@ describe("getGrowthPulse", () => {
         const pulse = await getGrowthPulse("team", lastWeek(NOW), NOW);
         expect(pulse).toMatchObject({
             weekStart: "2026-12-14", // the Monday in India; in UTC the week starts on the 13th
-            soFar: false, isNewTeam: false,
+            thisWeekStart: "2026-12-21", soFar: false, isNewTeam: false,
             period: lastWeek(NOW), previousPeriod: { to: lastWeek(NOW).from },
             headline: "Nothing was recorded in either week: no new leads, replies, meetings or wins.",
             actions: [],
@@ -37,13 +37,13 @@ describe("getGrowthPulse", () => {
     });
 
     it("says when the week is not over", async () => {
-        expect(await getGrowthPulse("team", thisWeekSoFar(NOW), NOW)).toMatchObject({ weekStart: "2026-12-21", soFar: true });
+        expect(await getGrowthPulse("team", thisWeekSoFar(NOW), NOW)).toMatchObject({ weekStart: "2026-12-21", thisWeekStart: "2026-12-21", soFar: true });
     });
 
     it("counts nothing for a team that never had a lead", async () => {
         findFirst.mockResolvedValue(null);
         const pulse = await getGrowthPulse("team", lastWeek(NOW), NOW);
-        expect(pulse).toEqual({ weekStart: "2026-12-14", soFar: false, isNewTeam: true, period: lastWeek(NOW), previousPeriod: expect.anything() });
+        expect(pulse).toEqual({ weekStart: "2026-12-14", thisWeekStart: "2026-12-21", soFar: false, isNewTeam: true, period: lastWeek(NOW), previousPeriod: expect.anything() });
         expect(queryRaw).not.toHaveBeenCalled();
     });
 

@@ -138,10 +138,15 @@ export async function getPulseFacts(teamId: string, period: Period, now: Date): 
 /** The whole pulse for one week: the numbers, and what the rules say about them. */
 export async function getGrowthPulse(teamId: string, period: Period, now: Date) {
     const facts = await getPulseFacts(teamId, period, now);
+    /** The week's Monday in India, as a date. `from` is still Sunday in UTC. */
+    const monday = ({ from }: Period) => localDate(from).toISOString().slice(0, 10);
+    const weekStart = monday(period);
+    const thisWeekStart = monday(thisWeekSoFar(now));
     const week = {
-        /** The week's Monday in India, as a date. `period.from` is still Sunday in UTC. */
-        weekStart: localDate(period.from).toISOString().slice(0, 10),
-        soFar: period.from.getTime() === thisWeekSoFar(now).from.getTime(),
+        weekStart,
+        /** The latest week there is, so a page left open over a Monday can reach it. */
+        thisWeekStart,
+        soFar: weekStart === thisWeekStart,
         period,
         previousPeriod: previousPeriod(period, now),
     };
