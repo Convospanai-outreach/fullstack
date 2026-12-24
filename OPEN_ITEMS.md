@@ -7516,3 +7516,6 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   order revenue per currency for each channel, against the period before. Definitions and limits are in `docs/product/METRICS.md`. No schema change. Known limits: LinkedIn outreach and
   replies count only when a person marks them (extension or lead page); phone calls are not counted; two older LinkedIn capture routes (`/extension/leads`, scraper bridge) save no `Lead.source`, so their leads show as Not recorded; refunds are not taken off.
   Not changed: the landing page funnel still dates first contact by `Email.createdAt` and counts unsent drafts.
+- **OPEN-386 (In review 2026-12-24 - Growth Pulse, switched off):** Measure has a Growth Pulse page and `GET /analytics/pulse?week=` (viewer role) for one India-time week: what changed, where new leads are lost, and up to
+  three next actions from fixed rules. Platform switch `growth_pulse`, default off: no tab, page and API answer not found. Definitions are in `docs/product/METRICS.md`. No schema change. Known limits: ad spend is not connected;
+  `/leads?status=NEW` lists every New lead, not only the week's; Home's unread count includes AI agents' internal notes and the pulse leaves them out (Home not changed).
