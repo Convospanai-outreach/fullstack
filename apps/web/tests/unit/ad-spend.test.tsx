@@ -120,6 +120,13 @@ describe("Ad spend on the Channels page", () => {
         expect(text).toContain("split evenly by day");
     });
 
+    it("says when only the figure before is a share", async () => {
+        replies["GET /analytics/ad-spend"] = { body: report({ lines: [line({ previous: cost({ spend: 500_000, isPart: true }) })] }) };
+        const text = await show();
+        expect(cells("Facebook")![1]).toBe("7,000 INRup from 5,000 INRBefore: share of longer entries");
+        expect(text).toContain("split evenly by day");
+    });
+
     it("keeps two currencies on two lines, and says each cost is only a part", async () => {
         replies["GET /analytics/ad-spend"] = { body: report({ lines: [line(), line({ currency: "USD", current: cost({ spend: 5_000, costPerLead: 1_000 }) })] }) };
         const text = await show();

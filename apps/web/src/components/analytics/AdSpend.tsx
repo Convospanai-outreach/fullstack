@@ -114,7 +114,7 @@ export function AdSpend({ period: { from, to } }: { period: { from: string; to: 
 function Costs({ lines, campaigns }: { lines: Line[]; campaigns: Campaigns | null }) {
     const labels = lines.map(({ label }) => label);
     const mixed = [...new Set(labels.filter((label, i) => labels.indexOf(label) !== i))];
-    const hasShare = lines.some(({ current }) => current.isPart) || campaigns?.rows.some(({ isPart }) => isPart);
+    const hasShare = lines.some(({ current, previous }) => current.isPart || previous.isPart) || campaigns?.rows.some(({ isPart }) => isPart);
     return (
         <>
             <div className="overflow-x-auto">
@@ -202,6 +202,7 @@ function SpendCell({ currency, current, previous }: { currency: string; current:
             </Small>
             {current.isPart && <Small>Share of longer entries</Small>}
             {isPartial(current) && <Small>Covers {current.coveredDays} of {current.days} days</Small>}
+            {previous.isPart && <Small>Before: share of longer entries</Small>}
             {isPartial(previous) && <Small>Before: {previous.coveredDays} of {previous.days} days</Small>}
         </Cell>
     );
