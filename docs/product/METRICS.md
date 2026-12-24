@@ -107,6 +107,31 @@ data for a rate". Percentages in the channel report are of the channel's new lea
 | Not recorded | Empty |
 | Other | Anything else |
 
+## Ad spend
+
+Spend is what the team enters, typed in or from a CSV (`AdSpend`). It is not read from any ad account. Code: `growth/adSpendRules.ts`,
+`adSpendReport.ts`. API: `/analytics/ad-spend`. A viewer can read it; a member or above can add, import, edit and delete.
+
+| Number | Rule |
+|---|---|
+| Entry | One channel, an optional campaign name, whole India days with both ends included, and an amount in the currency's smallest unit |
+| Spend in a period | Each entry is spread evenly over its own time, from the start of its first day to the end of its last. The period takes its share by time, which for whole days is an even split by day. Only the final total is rounded |
+| Days covered | India dates the period touches that have spend, counted once each. A range of 30 days that starts at midday touches 31 dates. Shown when it is not all of them |
+| Cost per lead | Spend in the period divided by the channel's new leads in the same period, as in the channel table |
+| Cost per meeting | The same spend divided by those of the new leads that have a meeting |
+| Cost by campaign | Facebook and Instagram ads only, from the campaign name on the lead's first `LEAD_CAPTURED` activity, matched ignoring case and outer spaces. Leads with no campaign name are counted and shown |
+
+- With nothing to divide by, a cost reads "Not available", never 0. With no spend before, it reads "No spend entered before".
+- One line per currency, never added or converted. Every line divides by all of the channel's leads, so with two currencies
+  each cost is only that currency's part. Currencies without two decimals (such as JPY) are not accepted.
+- Spend can be entered for every channel except Not recorded and Other.
+- **The same entry again** (channel, campaign, dates, currency) with the same amount changes nothing. A different amount replaces
+  the old one, after both are shown. Rows of one file with the same key are added together first.
+- **Overlaps are refused**, because the money would count twice: the same campaign on other dates that overlap, or a channel total
+  (no campaign name) beside any of its campaigns. If two rows of one file overlap, both are refused. Different campaigns may overlap.
+- A CSV has at most 5,000 rows and about 1 MB, the most the API takes in one request. In an Ads Manager export, a row with no
+  campaign name beside named ones is read as the export's total and refused.
+
 ## Limits
 
 - **LinkedIn depends on people marking it.** Outreach (connection requests too) and replies are read from the marks made in the
