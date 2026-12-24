@@ -206,6 +206,7 @@ export default async function LeadsPage({
                             defaultValue={status}
                             className="w-full bg-card border border-input rounded-md px-3 py-1.5 text-xs font-medium text-foreground outline-none appearance-none focus:ring-1 focus:ring-ring transition-colors cursor-pointer"
                             id="lead-status-select"
+                            aria-label="Filter by status"
                         >
                             <option value="">All Statuses</option>
                             <option value="NEW">New</option>
@@ -243,6 +244,7 @@ export default async function LeadsPage({
                             defaultValue={pipelineState}
                             className="w-full bg-card border border-input rounded-md px-3 py-1.5 text-xs font-medium text-foreground outline-none appearance-none focus:ring-1 focus:ring-ring transition-colors cursor-pointer"
                             id="lead-pipeline-select"
+                            aria-label="Filter by funnel stage"
                         >
                             <option value="">All funnel stages</option>
                             {PIPELINE_STAGES.map((s) => (
@@ -257,6 +259,7 @@ export default async function LeadsPage({
                             defaultValue={clusterLabel}
                             className="w-full bg-card border border-input rounded-md px-3 py-1.5 text-xs font-medium text-foreground outline-none appearance-none focus:ring-1 focus:ring-ring transition-colors cursor-pointer"
                             id="lead-cluster-select"
+                            aria-label="Filter by cohort"
                         >
                             <option value="">All cohorts</option>
                             <option value="HIGH_VALUE">High value</option>
@@ -298,6 +301,7 @@ export default async function LeadsPage({
                             defaultValue={channelFilter}
                             className="bg-transparent text-xs text-foreground outline-none appearance-none pr-6 cursor-pointer hover:text-foreground/80 transition-colors"
                             id="lead-channel-select"
+                            aria-label="Filter by channel"
                         >
                             <option value="">All outreach channels</option>
                             <option value="linkedin_captured_not_contacted">LI captured | Uncontacted</option>
@@ -348,12 +352,12 @@ export default async function LeadsPage({
 
             {unauthorized ? (
                 <div className="rounded-[4px] border border-dashed border-border bg-[var(--glass-fill)] text-center py-16 ">
-                    <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">Sign In Required</h3>
+                    <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Sign In Required</h2>
                 </div>
             ) : leads.length === 0 ? (
                 <div className="rounded-[4px] border border-dashed border-border bg-[var(--glass-fill)] text-center py-16  flex flex-col items-center justify-center">
                     <Users className="w-10 h-10 text-muted-foreground mb-4 stroke-[1.5]" />
-                    <h3 className="text-sm font-semibold text-foreground tracking-wide">No Leads Found</h3>
+                    <h2 className="text-sm font-semibold text-foreground tracking-wide">No Leads Found</h2>
                     <p className="text-xs text-muted-foreground mt-1 max-w-sm font-sans leading-relaxed">
                         No active records match the current filter set. Import new targets via CSV or add a lead to get started.
                     </p>

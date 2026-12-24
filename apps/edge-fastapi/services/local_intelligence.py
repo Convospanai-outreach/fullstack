@@ -86,6 +86,7 @@ class LocalIntelligenceService:
                     }
                 )
                 self.analyzer = AnalyzerEngine(nlp_engine=provider.create_engine())
+                self._add_indian_id_recognizers()
                 logger.info("PII analyzer loaded with %s", model_name)
                 self._analyzer_loaded = True
                 return
@@ -93,6 +94,22 @@ class LocalIntelligenceService:
                 last_error = exc
 
         raise RuntimeError(f"Failed to initialize PII analyzer: {last_error}")
+
+    def _add_indian_id_recognizers(self):
+        """Newer presidio releases switch both of these off. Where they are on, the PAN one also takes ordinary
+        ten-letter words ("interested") for a PAN when a number follows, and the Aadhaar one only matches 12
+        digits in a row, not the usual groups of four. The Aadhaar check digit is still verified."""
+        from presidio_analyzer import Pattern
+        from presidio_analyzer.predefined_recognizers import InAadhaarRecognizer, InPanRecognizer
+
+        self.analyzer.registry.remove_recognizer("InPanRecognizer")
+        self.analyzer.registry.add_recognizer(InPanRecognizer(
+            patterns=[Pattern("PAN", r"\b[A-Za-z]{5}[0-9]{4}[A-Za-z]\b", 0.85)],
+        ))
+        self.analyzer.registry.add_recognizer(InAadhaarRecognizer(
+            patterns=[Pattern("Aadhaar", r"(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)", 0.01)],
+            replacement_pairs=[(gap, "") for gap in "- \t\r\n\u00a0"],
+        ))
 
     def load_embedding_model(self):
         if self._embedding_loaded:
@@ -238,6 +255,8 @@ class LocalIntelligenceService:
                 query = query.filter(PIITokenMap.session_id == session_id)
 
             record = query.first()
+            # Logging opens its own connection. Give this one back first, or parallel lookups lock up the pool.
+            db.close()
             if record:
                 self._log_activity("reidentify", entity_types=[record.token_type], entity_count=1, session_id=record.session_id)
                 return self._decrypt_pii(record.original_text)
@@ -268,6 +287,7 @@ class LocalIntelligenceService:
                 "FROM golden_records ORDER BY embedding <=> :vector LIMIT 1"
             )
             result = db.execute(sql, {"vector": vector_str}).fetchone()
+            db.close()  # before logging, as in reidentify_token
 
             if not result:
                 return {"status": "REJECTED", "score": 0.0, "reason": "No match found to verify against"}

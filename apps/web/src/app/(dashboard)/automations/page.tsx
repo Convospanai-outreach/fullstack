@@ -96,7 +96,7 @@ export default function AutomationsPage() {
                     <div className="w-16 h-16 bg-muted rounded-full mx-auto flex items-center justify-center mb-4">
                         <span className="text-2xl">⚡</span>
                     </div>
-                    <h3 className="text-lg font-medium text-foreground">No active automations</h3>
+                    <h2 className="text-lg font-medium text-foreground">No active automations</h2>
                     <p className="text-muted-foreground mt-2 max-w-md mx-auto">
                         Create rules like "When a lead replies, stop the campaign" or "When email opens, tag as Warm".
                     </p>
@@ -108,7 +108,7 @@ export default function AutomationsPage() {
                             <div className="flex justify-between items-start">
                                 <div className="flex-1">
                                     <div className="flex items-center gap-3 mb-2">
-                                        <h3 className="text-lg font-semibold text-foreground">{automation.name}</h3>
+                                        <h2 className="text-lg font-semibold text-foreground">{automation.name}</h2>
                                         {automation.isActive ? (
                                             <span className="px-2 py-1 text-xs bg-success/10 text-success border border-success/20 rounded-full">
                                                 Active

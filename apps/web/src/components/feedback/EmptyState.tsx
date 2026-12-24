@@ -17,7 +17,7 @@ export function EmptyState({ title, description, icon: Icon, actionLabel, onActi
             <div className="bg-foreground/5 p-6 rounded-full mb-6">
                 <Icon className="w-12 h-12 text-muted-foreground" />
             </div>
-            <h3 className="text-2xl font-bold text-foreground mb-2">{title}</h3>
+            <h2 className="text-2xl font-bold text-foreground mb-2">{title}</h2>
             <p className="text-muted-foreground max-w-sm mx-auto mb-8 leading-relaxed">
                 {description}
             </p>
