@@ -4,6 +4,7 @@
 // Slide-over panel opened from a Recent Leads row click (dashboard Tier 2).
 // "Send follow-up" queues an ApprovalRequest — lands in /approvals, then /inbox once approved.
 
+import { useDialogA11y } from "@/hooks/useDialogA11y";
 import { useState } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
@@ -25,6 +26,7 @@ export function LeadDrilldown({ lead, onClose }: LeadDrilldownProps) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useDialogA11y<HTMLElement>(lead !== null, onClose);
 
   if (!lead) return null;
 
@@ -49,7 +51,7 @@ export function LeadDrilldown({ lead, onClose }: LeadDrilldownProps) {
   return (
     <>
       <div className="fixed inset-0 bg-foreground/60 z-40" onClick={onClose} aria-hidden="true" />
-      <aside className="fixed top-0 right-0 bottom-0 w-[320px] bg-card border-l border-border z-50 flex flex-col p-5">
+      <aside ref={dialogRef} role="dialog" aria-modal="true" aria-label={`Lead ${lead.name}`} className="fixed top-0 right-0 bottom-0 w-[320px] bg-card border-l border-border z-50 flex flex-col p-5">
         <div className="flex items-start justify-between">
           <div>
             <p className="text-[15px] font-medium text-foreground">{lead.name}</p>

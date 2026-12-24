@@ -141,7 +141,7 @@ export default function ICPBuilderPage() {
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-foreground mb-1">Company Size</label>
-                                    <select
+                                    <select aria-label="Company Size"
                                         className="w-full bg-muted border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary/50 transition-colors appearance-none"
                                         value={formData.size}
                                         onChange={(e) => setFormData({ ...formData, size: e.target.value })}

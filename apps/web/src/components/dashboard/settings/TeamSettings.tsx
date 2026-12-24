@@ -81,7 +81,7 @@ export default function TeamSettings() {
                 <form onSubmit={handleInvite} className="flex gap-4 items-end">
                     <div className="flex-1">
                         <label className="block text-xs text-muted-foreground mb-1">Email Address</label>
-                        <input
+                        <input aria-label="Email Address"
                             type="email"
                             required
                             value={inviteEmail}
@@ -92,7 +92,7 @@ export default function TeamSettings() {
                     </div>
                     <div>
                         <label className="block text-xs text-muted-foreground mb-1">Role</label>
-                        <select
+                        <select aria-label="Role"
                             value={inviteRole}
                             onChange={(e) => setInviteRole(e.target.value)}
                             className="bg-muted border border-border rounded-lg px-4 py-2 text-foreground focus:outline-none focus:border-primary/30"
@@ -138,6 +138,7 @@ export default function TeamSettings() {
                                 </div>
                                 <div className="flex items-center gap-3">
                                     <select
+                                        aria-label={`Role for ${m.name || m.email || "member"}`}
                                         value={m.role}
                                         onChange={(e) => handleRoleUpdate(m.id, e.target.value)}
                                         className="bg-muted border border-border rounded px-2 py-1 text-xs text-muted-foreground focus:outline-none"

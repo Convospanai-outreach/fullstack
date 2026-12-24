@@ -138,7 +138,7 @@ export default function SenderScheduleNode({ data }: NodeProps<SenderScheduleNod
                     </DialogHeader>
                     <div className="space-y-2">
                         <label className="text-sm font-medium">Timezone</label>
-                        <select
+                        <select aria-label="Timezone"
                             value={draftTimezone}
                             onChange={(e) => setDraftTimezone(e.target.value)}
                             className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"

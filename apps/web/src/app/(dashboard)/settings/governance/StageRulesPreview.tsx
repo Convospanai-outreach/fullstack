@@ -40,7 +40,7 @@ export function StageRulesPreview() {
     return (
         <section aria-label="Preview of scoring by points" className="space-y-3 rounded-xl border border-border p-4">
             <table>
-                <thead><tr><td />{STAGES.map((stage) => <th key={stage} scope="col" className={TH}>{stageLabel(stage)}</th>)}</tr></thead>
+                <thead><tr><td><span className="sr-only">Count</span></td>{STAGES.map((stage) => <th key={stage} scope="col" className={TH}>{stageLabel(stage)}</th>)}</tr></thead>
                 <tbody>
                     {([["Now", data.now], ["With points", data.then]] as const).map(([label, counts]) => (
                         <tr key={label}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialogA11y } from "@/hooks/useDialogA11y";
 import { useEffect, useState } from "react";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import InboxPlacementCard from "@/components/mailboxes/InboxPlacementCard";
@@ -74,6 +75,7 @@ export default function MailboxesSettingsPage() {
 
     // Edit Controls Modal State
     const [editingMailbox, setEditingMailbox] = useState<ConnectedMailbox | null>(null);
+    const controlsDialogRef = useDialogA11y<HTMLDivElement>(editingMailbox !== null, () => setEditingMailbox(null));
     const [editDailyLimit, setEditDailyLimit] = useState(50);
     const [editMinDelay, setEditMinDelay] = useState(180);
     const [editDisplayName, setEditDisplayName] = useState("");
@@ -85,6 +87,7 @@ export default function MailboxesSettingsPage() {
 
     // Custom SMTP Modal State
     const [showSmtpModal, setShowSmtpModal] = useState(false);
+    const smtpDialogRef = useDialogA11y<HTMLDivElement>(showSmtpModal, () => setShowSmtpModal(false));
     const [smtpHost, setSmtpHost] = useState("");
     const [smtpPort, setSmtpPort] = useState("587");
     const [smtpSecure, setSmtpSecure] = useState(false);
@@ -104,6 +107,11 @@ export default function MailboxesSettingsPage() {
     const [resendCloudflareZoneId, setResendCloudflareZoneId] = useState("");
     const [resendCloudflareToken, setResendCloudflareToken] = useState("");
     const [resendConnectError, setResendConnectError] = useState("");
+    const resendDialogRef = useDialogA11y<HTMLDivElement>(showResendModal, () => {
+        setResendCloudflareToken("");
+        setResendConnectError("");
+        setShowResendModal(false);
+    });
     const [resendFromName, setResendFromName] = useState("");
     const [resendEmail, setResendEmail] = useState("");
     const [resendInboundDomain, setResendInboundDomain] = useState("");
@@ -121,22 +129,6 @@ export default function MailboxesSettingsPage() {
     const [domainActionBusy, setDomainActionBusy] = useState<string | null>(null);
     const [domainCheckResults, setDomainCheckResults] = useState<Record<string, ResendDomainCheckResult>>({});
     const [domainActionError, setDomainActionError] = useState("");
-
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
-                if (showSmtpModal) setShowSmtpModal(false);
-                if (showResendModal) {
-                    setResendCloudflareToken("");
-                    setResendConnectError("");
-                    setShowResendModal(false);
-                }
-                if (editingMailbox) setEditingMailbox(null);
-            }
-        };
-        window.addEventListener("keydown", handleKeyDown);
-        return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [showSmtpModal, showResendModal, editingMailbox]);
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
@@ -877,7 +869,7 @@ export default function MailboxesSettingsPage() {
 
             {/* Mailbox Edit Controls Modal */}
             {editingMailbox && (
-                <div role="dialog" aria-modal="true" aria-labelledby="controls-modal-title" className="fixed inset-0 z-50 bg-foreground/80 flex items-center justify-center p-4">
+                <div ref={controlsDialogRef} role="dialog" aria-modal="true" aria-labelledby="controls-modal-title" className="fixed inset-0 z-50 bg-foreground/80 flex items-center justify-center p-4">
                     <div className="glass max-w-md w-full p-6 space-y-4">
                         <div className="flex items-center justify-between border-b border-border pb-3">
                             <h2 id="controls-modal-title" className="text-lg font-bold text-foreground">Mailbox Controls — {editingMailbox.email}</h2>
@@ -886,7 +878,7 @@ export default function MailboxesSettingsPage() {
                         <form onSubmit={handleSaveControls} className="space-y-4 text-sm">
                             <div>
                                 <label className="block text-muted-foreground text-xs mb-1">From Display Name</label>
-                                <input
+                                <input aria-label="From Display Name"
                                     type="text"
                                     value={editDisplayName}
                                     onChange={(e) => setEditDisplayName(e.target.value)}
@@ -898,7 +890,7 @@ export default function MailboxesSettingsPage() {
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="block text-muted-foreground text-xs mb-1">Daily Limit (1 - 2000)</label>
-                                    <input
+                                    <input aria-label="Daily Limit (1 - 2000)"
                                         type="number"
                                         min={1}
                                         max={2000}
@@ -910,7 +902,7 @@ export default function MailboxesSettingsPage() {
                                 </div>
                                 <div>
                                     <label className="block text-muted-foreground text-xs mb-1">Min Send Delay (Sec)</label>
-                                    <input
+                                    <input aria-label="Min Send Delay (Sec)"
                                         type="number"
                                         min={30}
                                         max={86400}
@@ -924,7 +916,7 @@ export default function MailboxesSettingsPage() {
 
                             <div className="space-y-2 pt-2 border-t border-border">
                                 <label className="block text-muted-foreground text-xs">Mailbox Status</label>
-                                <select
+                                <select aria-label="Mailbox Status"
                                     value={editStatus}
                                     onChange={(e) => setEditStatus(e.target.value)}
                                     className="w-full bg-muted border border-border rounded-lg p-2.5 text-foreground"
@@ -936,7 +928,7 @@ export default function MailboxesSettingsPage() {
 
                             <div className="space-y-2 pt-2 border-t border-border">
                                 <label className="block text-muted-foreground text-xs">Assigned Rep</label>
-                                <select
+                                <select aria-label="Assigned Rep"
                                     value={editAssignedUserId}
                                     onChange={(e) => setEditAssignedUserId(e.target.value)}
                                     className="w-full bg-muted border border-border rounded-lg p-2.5 text-foreground"
@@ -986,7 +978,7 @@ export default function MailboxesSettingsPage() {
 
             {/* Custom SMTP Modal Dialog */}
             {showSmtpModal && (
-                <div role="dialog" aria-modal="true" aria-labelledby="smtp-modal-title" className="fixed inset-0 z-50 bg-foreground/80 flex items-center justify-center p-4">
+                <div ref={smtpDialogRef} role="dialog" aria-modal="true" aria-labelledby="smtp-modal-title" className="fixed inset-0 z-50 bg-foreground/80 flex items-center justify-center p-4">
                     <div className="glass max-w-lg w-full p-6 space-y-4">
                         <div className="flex items-center justify-between border-b border-border pb-3">
                             <h2 id="smtp-modal-title" className="text-xl font-bold text-foreground">Connect Custom SMTP Mailbox</h2>
@@ -1060,7 +1052,7 @@ export default function MailboxesSettingsPage() {
 
             {/* Resend Modal Dialog */}
             {showResendModal && (
-                <div role="dialog" aria-modal="true" aria-labelledby="resend-modal-title" className="fixed inset-0 z-50 bg-foreground/80 flex items-center justify-center p-4">
+                <div ref={resendDialogRef} role="dialog" aria-modal="true" aria-labelledby="resend-modal-title" className="fixed inset-0 z-50 bg-foreground/80 flex items-center justify-center p-4">
                     <div className="glass max-w-lg w-full p-6 space-y-4">
                         <div className="flex items-center justify-between border-b border-border pb-3">
                             <h2 id="resend-modal-title" className="text-xl font-bold text-foreground">Connect Resend Mailbox</h2>

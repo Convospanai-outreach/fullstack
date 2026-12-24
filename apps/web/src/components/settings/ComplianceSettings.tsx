@@ -65,6 +65,10 @@ export default function ComplianceSettings() {
                 <div className="flex items-center gap-3">
                     <span className={`text-sm font-bold ${region === 'INDIA' ? 'text-success' : 'text-muted-foreground'}`}>INDIA</span>
                     <button
+                        type="button"
+                        role="switch"
+                        aria-checked={region === 'EU'}
+                        aria-label="Use EU region"
                         onClick={toggleRegion}
                         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${region === 'EU' ? 'bg-primary' : 'bg-success'}`}
                     >
@@ -84,6 +88,10 @@ export default function ComplianceSettings() {
                     </p>
                 </div>
                 <button
+                    type="button"
+                    role="switch"
+                    aria-checked={hybridCompute}
+                    aria-label="Hybrid compute offload"
                     onClick={toggleHybrid}
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${hybridCompute ? 'bg-primary' : 'bg-secondary'}`}
                 >

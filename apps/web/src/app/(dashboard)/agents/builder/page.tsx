@@ -252,6 +252,7 @@ export default function AgentBuilderPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                         {savedWorkflows.length > 0 && (
                             <select
+                                aria-label="Saved workflow"
                                 value={workflowId || ""}
                                 onChange={(e) => {
                                     const selected = savedWorkflows.find(w => w.id === e.target.value);
