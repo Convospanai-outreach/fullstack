@@ -142,10 +142,13 @@ function AllClear() {
     );
 }
 
+// WhatsApp receipts arrive after the send, so an open conversation that holds WhatsApp is read again.
+// Outside the component on purpose: SWR restarts its timer whenever this function changes. Before the
+// first load it answers 30s too, or SWR would never start the timer.
+const threadRefresh = (latest?: ThreadResponse) => (latest && !latest.messages.some((message) => message.platform === "WHATSAPP") ? 0 : 30_000);
+
 function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; onChanged: () => void; replySettings: ReplySettings | undefined }) {
-    // WhatsApp receipts arrive after the send, so an open conversation is read again.
-    const { data: thread, error, mutate } = useSWR<ThreadResponse>(getBrowserApiUrl(`/inbox/thread/${reply.leadId}`), fetcher,
-        { refreshInterval: (latest) => (latest?.messages?.some((message) => message.platform === "WHATSAPP") ? 30_000 : 0) });
+    const { data: thread, error, mutate } = useSWR<ThreadResponse>(getBrowserApiUrl(`/inbox/thread/${reply.leadId}`), fetcher, { refreshInterval: threadRefresh });
     const scheduledPath = `/inbox/replies/${reply.id}/reply`;
     const { data: scheduledState, mutate: refreshSchedule } = useSWR<{ scheduled: { status: string; sendAt: string } | null }>(
         reply.platform === "EMAIL" ? getBrowserApiUrl(scheduledPath) : null, fetcher, { refreshInterval: 30_000 },
