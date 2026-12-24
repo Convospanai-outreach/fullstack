@@ -483,6 +483,17 @@ export class WorkerManager {
                 console.error(`[Worker] Daily digest failed (${safeErrorType(error)}): ${safeErrorMessage(error)}`);
             }
 
+            // Weekly Growth Pulse email: sends on Monday from 9:00 to 12:59 local, once per person and team (WeeklyPulseLog).
+            try {
+                const { runWeeklyPulse } = await import("@/modules/growth/weeklyPulseService");
+                const result = await runWeeklyPulse(new Date(now));
+                if (result.sent > 0 || result.alreadySent > 0 || result.failed > 0) {
+                    console.log(`[Worker] Weekly growth email: sent ${result.sent}, already sent ${result.alreadySent}, failed ${result.failed}, skipped ${result.skippedTeams} team(s) with nothing to report.`);
+                }
+            } catch (error) {
+                console.error(`[Worker] Weekly growth email failed (${safeErrorType(error)}): ${safeErrorMessage(error)}`);
+            }
+
             // activation_first_campaign_sent (productEvents.ts); never throws.
             const { sweepFirstCampaignSends } = await import("@/lib/analytics/productEvents");
             const activated = await sweepFirstCampaignSends();
