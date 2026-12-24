@@ -60,22 +60,30 @@ const press = (label: string) => act(async () => button(label)!.click());
 const keywords = () => [...container.querySelectorAll("label")].find((l) => l.textContent?.startsWith("Keywords to find"))?.querySelector("input")?.value.split(", ");
 const tick = (term: string) => act(async () => [...container.querySelectorAll("li label")].find((l) => l.textContent?.startsWith(term))!.querySelector("input")!.click());
 
-async function scan() {
+async function scan(address = "acme.test") {
     await open("/setup?step=15");
     const website = container.querySelector<HTMLInputElement>('input[placeholder="yourcompany.com"]')!;
     await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(website, "acme.test");
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(website, address);
         website.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await press("Scan my website");
 }
 
 /** Scans the website, leaves for Google and returns the `state` sent there. */
-async function leaveForGoogle() {
-    await scan();
+async function leaveForGoogle(address?: string) {
+    await scan(address);
     await press("Use search terms from Google");
     return new URL(goTo.mock.calls[0]![0]).searchParams.get("state")!;
 }
+
+/** The same, then comes back signed in. */
+async function signIn(address?: string) {
+    const state = await leaveForGoogle(address);
+    await open(`/setup?state=${state}&code=made-up-code`);
+}
+const sitesRead = () => sent.mock.calls.flatMap(([body]) => (body.site ? [body.site] : []));
+const offered = () => [...container.querySelectorAll("select option")].map((o) => o.getAttribute("value")).filter(Boolean);
 
 beforeEach(() => {
     authUrl = AUTH_URL;
@@ -125,15 +133,51 @@ describe("Google search terms in setup", () => {
         expect(kept).not.toMatch(/made-up-ai-key|sender@acme\.test|step3|step6/);
     });
 
-    it("asks which website when the account has several", async () => {
-        sites = ["sc-domain:acme.test", "https://shop.acme.test/"];
+    it.each([
+        ["a domain entry", "acme.test", "sc-domain:acme.test"],
+        ["a domain entry, for one of its subdomains", "blog.acme.test", "sc-domain:acme.test"],
+        ["an address entry, whatever its http or www", "https://acme.test/pricing", "http://www.acme.test/"],
+    ])("reads the scanned website by itself from %s", async (_name, address, entry) => {
+        sites = ["http://someone.example.com/", "sc-domain:other.test", entry];
+        await signIn(address);
+
+        expect(sitesRead()).toEqual([entry]);
+        expect(container.querySelector("select")).toBeNull();
+        expect(container.textContent).not.toContain("other.test");
+    });
+
+    it.each([
+        ["its own address entry over a parent's domain entry", ["sc-domain:acme.test", "https://shop.acme.test/"], "https://shop.acme.test/"],
+        ["its own domain entry over a parent's", ["sc-domain:acme.test", "sc-domain:shop.acme.test"], "sc-domain:shop.acme.test"],
+        ["the closest parent when it has no entry of its own", ["sc-domain:test", "sc-domain:acme.test"], "sc-domain:acme.test"],
+    ])("reads for a subdomain %s", async (_name, account, entry) => {
+        sites = account;
+        await signIn("shop.acme.test");
+
+        expect(sitesRead()).toEqual([entry]);
+        expect(container.querySelector("select")).toBeNull();
+    });
+
+    it("shows none of the account's other websites when the scanned one is not there", async () => {
+        sites = ["sc-domain:other.test", "https://shop.acme.test/"];
+        await signIn();
+
+        expect(container.querySelector('[role="alert"]')?.textContent).toContain("acme.test is not in Google Search Console");
+        expect(sitesRead()).toEqual([]);
+        expect(container.querySelector("select")).toBeNull();
+        expect(container.textContent).not.toContain("other.test");
+    });
+
+    it("asks which entry when the scanned website has several", async () => {
+        sites = ["https://acme.test/", "https://www.acme.test/", "sc-domain:other.test"];
         const state = await leaveForGoogle();
         await open(`/setup?state=${state}&code=made-up-code`);
         expect(sent).toHaveBeenCalledTimes(1);
+        expect(offered()).toEqual(sites.slice(0, 2));
 
         const select = container.querySelector("select")!;
         await act(async () => { select.value = sites[1]!; select.dispatchEvent(new Event("change", { bubbles: true })); });
-        expect(sent).toHaveBeenLastCalledWith({ sealed: "sealed", site: "https://shop.acme.test/" });
+        expect(sent).toHaveBeenLastCalledWith({ sealed: "sealed", site: "https://www.acme.test/" });
         expect(button("Add 0 to keywords")).toBeDefined();
     });
 
@@ -194,7 +238,7 @@ describe("Google search terms in setup", () => {
     });
 
     it.each([
-        ["no website", () => { sites = []; }, "has no website in Google Search Console"],
+        ["no website", () => { sites = []; }, "acme.test is not in Google Search Console"],
         ["no terms", () => { terms = []; }, "has no search terms to show"],
     ])("explains an account with %s", async (_name, arrange, message) => {
         arrange();
