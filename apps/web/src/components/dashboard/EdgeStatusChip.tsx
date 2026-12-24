@@ -14,11 +14,11 @@ export function EdgeStatusChip() {
         <Link
             href="/edge"
             title={`${EDGE_LABEL[edge.state]}. Last heartbeat ${seen}.`}
-            className="hidden sm:flex items-center gap-1.5 px-2.5 h-8 rounded-md text-[11px] font-medium text-muted-foreground bg-muted border border-border hover:bg-accent transition-colors"
+            className="hidden sm:flex items-center gap-1.5 px-2.5 h-8 rounded-md text-[11px] font-medium text-foreground bg-muted border border-border hover:bg-accent transition-colors"
         >
             <span className={`w-2 h-2 rounded-full ${EDGE_DOT[edge.state]}`} aria-hidden />
             <span>{EDGE_LABEL[edge.state]}</span>
-            <span className="text-muted-foreground/70">· {seen}</span>
+            <span className="text-foreground/70">· {seen}</span>
         </Link>
     );
 }
