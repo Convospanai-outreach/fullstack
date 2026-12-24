@@ -15,6 +15,19 @@ const LOCK_DURATION_MS = 10 * 60 * 1000; // 10 minutes - one form's leads page i
 const GRAPH_TIMEOUT_MS = 10_000; // fetch has no default timeout; bound each Graph API call (roadmap B-07)
 const MAX_PAGES = 200; // safety cap against a runaway/malformed paging loop (5,000 items at the default page size of 25)
 
+const LEAD_FIELDS = "created_time,field_data";
+// Which ad produced the lead: Graph field -> LeadActivity metadata key. Meta asks for ads permissions to read
+// these (developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving).
+const AD_FIELDS = {
+    ad_id: "adId",
+    ad_name: "adName",
+    adset_id: "adsetId",
+    adset_name: "adsetName",
+    campaign_id: "campaignId",
+    campaign_name: "campaignName",
+} as const;
+const adFieldsRefusalLogged = new Set<string>(); // source ids, so the fallback is logged once per process
+
 interface LeadgenForm {
     id: string;
     name?: string;
@@ -25,7 +38,7 @@ interface LeadField {
     values: string[];
 }
 
-interface LeadgenLead {
+interface LeadgenLead extends Partial<Record<keyof typeof AD_FIELDS, string>> {
     id: string;
     created_time: string;
     field_data: LeadField[];
@@ -39,11 +52,24 @@ function fieldValue(fields: LeadField[], ...names: string[]): string | undefined
     return undefined;
 }
 
+class GraphError extends Error {
+    constructor(message: string, readonly code?: number) {
+        super(message);
+    }
+}
+
+/** 100 (invalid parameter, e.g. a field that cannot be read), 10 and 200-299 (permission). Everything else,
+ * including expired tokens, rate limits, timeouts and server errors, is not about the fields asked for. */
+function isFieldRefusal(error: unknown): error is GraphError {
+    if (!(error instanceof GraphError) || error.code === undefined) return false;
+    return error.code === 100 || error.code === 10 || (error.code >= 200 && error.code <= 299);
+}
+
 async function graphFetchUrl(url: string) {
     const res = await fetch(url, { signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS) });
     const json: any = await res.json();
     if (!res.ok) {
-        throw new Error(json?.error?.message || `Facebook Graph API request failed (${res.status})`);
+        throw new GraphError(json?.error?.message || `Facebook Graph API request failed (${res.status})`, json?.error?.code);
     }
     return json;
 }
@@ -81,6 +107,32 @@ async function fetchAllPages<T>(initialPath: string, accessToken: string): Promi
     }
 
     return items;
+}
+
+/** A form's leads with their ad details, or without them when Meta refuses those fields. A refusal on any
+ * page starts the form again: a partial list would move the sync cursor past leads never read. */
+async function fetchFormLeads(sourceId: string, formId: string, filtering: string, accessToken: string): Promise<LeadgenLead[]> {
+    const fetchWith = (fields: string) => fetchAllPages<LeadgenLead>(`/${formId}/leads?fields=${fields}${filtering}`, accessToken);
+    try {
+        return await fetchWith(`${LEAD_FIELDS},${Object.keys(AD_FIELDS).join(",")}`);
+    } catch (error) {
+        if (!isFieldRefusal(error)) throw error;
+        const leads = await fetchWith(LEAD_FIELDS);
+        if (!adFieldsRefusalLogged.has(sourceId)) {
+            adFieldsRefusalLogged.add(sourceId);
+            logger.warn(`[FacebookLeadsWorker] Meta refused ad details (code ${error.code}); importing leads without them (source ${sourceId})`);
+        }
+        return leads;
+    }
+}
+
+function adDetails(lead: LeadgenLead) {
+    return Object.fromEntries(
+        Object.entries(AD_FIELDS).flatMap(([field, key]) => {
+            const value = lead[field as keyof typeof AD_FIELDS];
+            return value ? [[key, value]] : [];
+        }),
+    );
 }
 
 /** Create-or-update a Lead by email (falling back to phone), mirroring the same
@@ -145,7 +197,7 @@ async function syncForm(teamId: string, sourceId: string, formId: string, access
         const filtering = since
             ? `&filtering=${encodeURIComponent(JSON.stringify([{ field: "time_created", operator: "GREATER_THAN", value: since }]))}`
             : "";
-        const leads = await fetchAllPages<LeadgenLead>(`/${formId}/leads?fields=created_time,field_data${filtering}`, accessToken);
+        const leads = await fetchFormLeads(sourceId, formId, filtering, accessToken);
 
         let latestCreatedTime = cursor.lastCreatedTime;
         for (const lead of leads) {
@@ -159,7 +211,7 @@ async function syncForm(teamId: string, sourceId: string, formId: string, access
                             channel: "FACEBOOK_LEADS",
                             type: "LEAD_CAPTURED",
                             title: "Captured from Facebook/Instagram Lead Ad",
-                            metadata: { formId, facebookLeadId: lead.id },
+                            metadata: { formId, facebookLeadId: lead.id, ...adDetails(lead) },
                         },
                     }).catch(() => undefined);
                     // Giving an email address on a lead ad is the person asking to be contacted there. Phone-only
