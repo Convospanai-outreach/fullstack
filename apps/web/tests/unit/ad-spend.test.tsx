@@ -372,6 +372,20 @@ describe("importing a CSV", () => {
         expect(container.querySelector("[role=alert]")).toBeNull();
     });
 
+    it("counts as saved when an earlier save went through and only its answer was lost", async () => {
+        let saves = 0;
+        const DONE = { ...PLAN, seen: "p2", lines: PLAN.lines.map((line) => ({ ...line, outcome: "unchanged" })) };
+        replies["POST /analytics/ad-spend/import"] = (call) => !call.body!.seen ? { body: PLAN } : ++saves === 1 ? { status: 502, body: null } : { body: DONE };
+        await open();
+        await choose("the file");
+        await click("Save 2 entries");
+        expect(container.querySelector("[role=alert]")!.textContent).toContain("Could not save the file.");
+        await click("Save 2 entries");
+        expect(container.querySelector("[role=alert]")).toBeNull();
+        expect(button("Done")).toBeTruthy();
+        expect(sent("GET")).toHaveLength(2);
+    });
+
     it("holds the channel and currency still while the file is checked", async () => {
         let answer!: (reply: Reply) => void;
         replies["POST /analytics/ad-spend/import"] = (call) => call.body!.channel ? new Promise<Reply>((done) => { answer = done; }) : { body: { needs: ["channel"], lines: [], refused: [], saved: false } };

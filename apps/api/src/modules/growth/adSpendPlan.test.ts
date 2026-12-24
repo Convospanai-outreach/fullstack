@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planSpend, type SavedSpend } from "./adSpendPlan";
-import type { Spend } from "./adSpendRules";
+import { clashes, type Spend } from "./adSpendRules";
 
 const spend = (over: Partial<Spend> = {}): Spend =>
     ({ channel: "meta_ads", campaignName: "Diwali", startDate: "2026-12-01", endDate: "2026-12-31", amount: 500, currency: "INR", ...over });
@@ -67,6 +67,20 @@ describe("planSpend", () => {
         const plan = planSpend([row(2, HALF), { row: 3, reason: "There is no amount." }, row(4)], []);
         expect(plan.refused.map(({ row }) => row)).toEqual([2, 3, 4]);
         expect(plan.refused[1]).toEqual({ row: 3, reason: "There is no amount." });
+    });
+
+    it("refuses exactly the rows that clash with another, however the dates fall", () => {
+        let seed = 7;
+        const pick = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+        const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+        for (let round = 0; round < 200; round++) {
+            const rows = Array.from({ length: 12 }, (_, i) => {
+                const start = pick(60);
+                return row(i + 2, { campaignName: ["", "A", "a ", "B"][pick(4)]!, startDate: day(start), endDate: day(start + pick(round % 2 ? 4 : 25)) });
+            });
+            const clashing = rows.filter((a) => rows.some((b) => clashes(a.spend, b.spend))).map(({ row }) => row);
+            expect(planSpend(rows, []).refused.map(({ row }) => row)).toEqual(clashing);
+        }
     });
 
     it("plans a full file quickly", () => {

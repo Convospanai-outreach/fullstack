@@ -37,9 +37,11 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
             return setError(answer.status === 413 ? TOO_LARGE : reasonFrom(answer, `Could not ${seen ? "save" : "check"} the file. This is usually temporary, so try again.`));
         }
         if (result.needs.length > 0) return setNeeds(result.needs);
-        setPlan(result);
+        // The save went through before, but its answer was lost.
+        const isSaved = result.saved || (!!seen && result.lines.length > 0 && result.lines.every(({ outcome }) => outcome === "unchanged"));
+        setPlan({ ...result, saved: isSaved });
         if (!seen) return;
-        if (result.saved) onSaved();
+        if (isSaved) onSaved();
         else setError("The saved spend changed after you checked this file, so nothing was saved. Look at the rows again, then save.");
     };
 

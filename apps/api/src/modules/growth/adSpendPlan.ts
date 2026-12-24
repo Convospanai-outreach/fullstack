@@ -37,11 +37,30 @@ function clashFinder<T>(items: T[], spendOf: (item: T) => Spend) {
         add(groupKey(spend, `=${campaignKey(spend.campaignName)}`), item);
         add(groupKey(spend, "*"), item);
     }
+    // By start date, with the latest end so far, so a search looks only at entries near its own dates and not at all of them.
+    const sorted = new Map([...groups].map(([key, group]) => {
+        group.sort((a, b) => (spendOf(a).startDate < spendOf(b).startDate ? -1 : spendOf(a).startDate > spendOf(b).startDate ? 1 : 0));
+        let latest = "";
+        return [key, { group, latestEnd: group.map((item) => (latest = spendOf(item).endDate > latest ? spendOf(item).endDate : latest)) }];
+    }));
+    const findIn = ({ group, latestEnd }: { group: T[]; latestEnd: string[] }, spend: Spend): T | undefined => {
+        let [low, high] = [0, group.length]; // ends at the first entry that starts after this one is over
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (spendOf(group[middle]!).startDate <= spend.endDate) low = middle + 1;
+            else high = middle;
+        }
+        for (let i = low - 1; i >= 0 && latestEnd[i]! >= spend.startDate; i--) {
+            if (clashes(spend, spendOf(group[i]!))) return group[i];
+        }
+        return undefined;
+    };
     return (spend: Spend): T | undefined => {
         const name = campaignKey(spend.campaignName);
         const keys = name ? [`=${name}`, "="] : ["*"];
         for (const key of keys) {
-            const found = groups.get(groupKey(spend, key))?.find((item) => clashes(spend, spendOf(item)));
+            const near = sorted.get(groupKey(spend, key));
+            const found = near && findIn(near, spend);
             if (found) return found;
         }
         return undefined;
