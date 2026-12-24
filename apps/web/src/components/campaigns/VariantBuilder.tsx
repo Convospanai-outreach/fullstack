@@ -60,7 +60,7 @@ export default function VariantBuilder({ variants, onChange }: VariantBuilderPro
 
                     <div>
                         <label className="block text-xs text-muted-foreground mb-1">Subject</label>
-                        <input
+                        <input aria-label="Subject"
                             type="text"
                             value={variant.subject}
                             onChange={(e) => updateVariant(variant.id, "subject", e.target.value)}
@@ -71,7 +71,7 @@ export default function VariantBuilder({ variants, onChange }: VariantBuilderPro
 
                     <div>
                         <label className="block text-xs text-muted-foreground mb-1">Body</label>
-                        <textarea
+                        <textarea aria-label="Body"
                             value={variant.body}
                             onChange={(e) => updateVariant(variant.id, "body", e.target.value)}
                             className="w-full bg-foreground/5 border border-foreground/10 rounded px-3 py-2 text-foreground focus:outline-none focus:border-primary/30 h-24"
@@ -81,7 +81,7 @@ export default function VariantBuilder({ variants, onChange }: VariantBuilderPro
 
                     <div>
                         <label className="block text-xs text-muted-foreground mb-1">Traffic Weight (%)</label>
-                        <input
+                        <input aria-label="Traffic Weight (%)"
                             type="number"
                             min="0"
                             max="100"

@@ -439,7 +439,7 @@ export default function BillingPage() {
                     <p className="text-xs text-muted-foreground">Used to determine tax treatment and currency on your invoice.</p>
                     <div>
                         <label className="text-xs font-semibold text-foreground block mb-1">Country</label>
-                        <select
+                        <select aria-label="Country"
                             className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                             value={billingCountry}
                             onChange={(e) => setBillingCountry(e.target.value)}
@@ -452,7 +452,7 @@ export default function BillingPage() {
                     {billingCountry === "IN" && (
                         <div>
                             <label className="text-xs font-semibold text-foreground block mb-1">State</label>
-                            <select
+                            <select aria-label="State"
                                 className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                                 value={billingState}
                                 onChange={(e) => setBillingState(e.target.value)}
@@ -479,7 +479,7 @@ export default function BillingPage() {
                     {billingCountry === "OTHER" && (
                         <div>
                             <label className="text-xs font-semibold text-foreground block mb-1">Country name</label>
-                            <input
+                            <input aria-label="Country name"
                                 className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                                 value={billingCustomCountry}
                                 onChange={(e) => setBillingCustomCountry(e.target.value)}

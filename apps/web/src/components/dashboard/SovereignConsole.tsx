@@ -264,7 +264,8 @@ export function SovereignConsole() {
 
             <Card>
                 <CardHeader>
-                    <CardTitle className="text-sm uppercase tracking-widest text-muted-foreground">Revenue vs Spend (last 6 months)</CardTitle>
+                    <CardTitle className="text-sm uppercase tracking-widest text-muted-foreground">Won deal value vs AI usage cost (last 6 months)</CardTitle>
+                    <p className="text-xs text-muted-foreground">Older AI usage records are deleted, so AI usage cost is missing for earlier months.</p>
                 </CardHeader>
                 <CardContent className="h-[200px] w-full">
                     {mounted && (
@@ -277,8 +278,8 @@ export function SovereignConsole() {
                                     contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))' }}
                                     itemStyle={{ fontSize: "12px" }}
                                 />
-                                <Line type="monotone" dataKey="revenue" stroke="hsl(var(--chart-1))" strokeWidth={2} dot={false} name="Revenue" />
-                                <Line type="monotone" dataKey="spend" stroke="hsl(var(--chart-2))" strokeWidth={2} dot={false} strokeDasharray="5 5" name="Spend" />
+                                <Line type="monotone" dataKey="revenue" stroke="hsl(var(--chart-1))" strokeWidth={2} dot={false} name="Won deal value" />
+                                <Line type="monotone" dataKey="spend" stroke="hsl(var(--chart-2))" strokeWidth={2} dot={false} strokeDasharray="5 5" name="AI usage cost" />
                             </LineChart>
                         </ResponsiveContainer>
                     )}

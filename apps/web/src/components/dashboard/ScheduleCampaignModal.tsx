@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialogA11y } from "@/hooks/useDialogA11y";
 import { handleNoSendingChannel } from "@/lib/campaigns/noSendingChannelToast";
 import React, { useState } from 'react';
 import { toast } from 'sonner';
@@ -18,6 +19,7 @@ interface Props {
 export default function ScheduleCampaignModal({ isOpen, onClose, campaignId, campaignName, onSchedule }: Props) {
     const [date, setDate] = useState("");
     const [loading, setLoading] = useState(false);
+    const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
 
     if (!isOpen) return null;
 
@@ -61,16 +63,17 @@ export default function ScheduleCampaignModal({ isOpen, onClose, campaignId, cam
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-foreground/60 backdrop-blur-sm animate-in fade-in">
-            <div className="glass w-full max-w-md p-6 rounded-2xl relative border border-border shadow-2xl">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="schedule-campaign-title" className="glass w-full max-w-md p-6 rounded-2xl relative border border-border shadow-2xl">
                 <button
                     onClick={onClose}
+                    aria-label="Close"
                     className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
                 >
                     ✕
                 </button>
 
                 <div className="mb-6">
-                    <h2 className="text-xl font-bold text-foreground mb-1">Schedule Campaign</h2>
+                    <h2 id="schedule-campaign-title" className="text-xl font-bold text-foreground mb-1">Schedule Campaign</h2>
                     <p className="text-sm text-muted-foreground">Run <span className="text-primary font-medium">{campaignName}</span> automatically at a future time.</p>
                 </div>
 
@@ -81,6 +84,7 @@ export default function ScheduleCampaignModal({ isOpen, onClose, campaignId, cam
                         </label>
                         <div className="relative group">
                             <input
+                                aria-label="Start time"
                                 type="datetime-local"
                                 value={date}
                                 onChange={(e) => setDate(e.target.value)}

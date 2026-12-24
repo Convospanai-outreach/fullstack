@@ -91,7 +91,7 @@ export default function SuppressionsPage() {
                                         <th className="pb-2 px-2">Reason</th>
                                         <th className="pb-2 px-2">Source</th>
                                         <th className="pb-2 px-2">Added</th>
-                                        {canRemove && <th className="pb-2 pl-2" />}
+                                        {canRemove && <th className="pb-2 pl-2"><span className="sr-only">Actions</span></th>}
                                     </tr>
                                 </thead>
                                 <tbody>

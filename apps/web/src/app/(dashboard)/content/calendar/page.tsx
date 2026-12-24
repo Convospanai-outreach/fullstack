@@ -221,8 +221,18 @@ export default function ContentCalendarPage() {
                                 onClick={() => openNew(day)}
                                 className={`${view === "week" ? "min-h-[320px]" : "min-h-[110px]"} cursor-pointer space-y-1 border-b border-r border-border p-1.5 hover:bg-muted/40 ${inMonth ? "" : "bg-muted/20"}`}
                             >
-                                <div className={`text-xs ${key === todayKey ? "inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground" : inMonth ? "text-primary-foreground" : "text-muted-foreground"}`}>
-                                    {day.getDate()}
+                                <div className="flex items-start justify-between">
+                                    <div className={`text-xs ${key === todayKey ? "inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground" : inMonth ? "text-primary-foreground" : "text-muted-foreground"}`}>
+                                        {day.getDate()}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); openNew(day); }}
+                                        aria-label={`New post on ${day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}`}
+                                        className="rounded px-1 text-xs text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100"
+                                    >
+                                        +
+                                    </button>
                                 </div>
                                 {posts.map(chip)}
                             </div>

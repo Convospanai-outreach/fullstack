@@ -15,11 +15,24 @@ export interface ROIFinancials {
     profit: number;
 }
 
+/** `from` and `to` are India-time dates (YYYY-MM-DD), both included. */
+export interface ROIPeriod {
+    from: string;
+    to: string;
+    dealValue: number;
+    /** null when some of the period's AI usage records have been deleted. */
+    aiCost: number | null;
+}
+
 export interface ROIResponse {
     funnel: ROIFunnel;
     financials: ROIFinancials;
     campaigns: Array<{ id: string; name: string; sent: number; openRate: number; replyRate: number; status: string }>;
     history: Array<{ date: string; revenue: number; spend: number }>;
+    comparison: { current: ROIPeriod; previous: ROIPeriod };
+    undatedWins: number;
+    /** India-time date of the oldest AI usage record. Older ones are deleted. */
+    aiCostSince: string | null;
 }
 
 export const ROIService = {

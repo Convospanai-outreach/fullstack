@@ -32,7 +32,7 @@ export function ProfileSettings({ settings, onUpdate }: ProfileSettingsProps) {
             <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                     <label className="block text-sm text-muted-foreground mb-1">Full Name</label>
-                    <input
+                    <input aria-label="Full Name"
                         type="text"
                         className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-3 text-foreground focus:outline-none focus:border-primary/30"
                         value={name}
@@ -41,7 +41,7 @@ export function ProfileSettings({ settings, onUpdate }: ProfileSettingsProps) {
                 </div>
                 <div>
                     <label className="block text-sm text-muted-foreground mb-1">Email Address</label>
-                    <input
+                    <input aria-label="Email Address"
                         type="email"
                         className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-3 text-foreground focus:outline-none focus:border-primary/30"
                         value={email}

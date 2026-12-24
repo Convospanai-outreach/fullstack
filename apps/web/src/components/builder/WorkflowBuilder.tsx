@@ -120,6 +120,7 @@ export default function WorkflowBuilder() {
                         + Condition
                     </button>
                     <select
+                        aria-label="Load workflow template"
                         className="px-3 py-1.5 bg-secondary rounded text-sm outline-none"
                         onChange={(e) => loadTemplate(e.target.value as any)}
                         defaultValue=""

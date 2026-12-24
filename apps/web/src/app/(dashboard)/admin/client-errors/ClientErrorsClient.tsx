@@ -158,7 +158,15 @@ export default function ClientErrorsPage() {
                             errors.map((error) => (
                                 <div
                                     key={error.id}
+                                    role="button"
+                                    tabIndex={0}
                                     onClick={() => setSelectedError(error)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            setSelectedError(error);
+                                        }
+                                    }}
                                     className="p-3 border rounded-lg cursor-pointer hover:bg-muted transition-colors"
                                 >
                                     <div className="flex justify-between items-start mb-1">

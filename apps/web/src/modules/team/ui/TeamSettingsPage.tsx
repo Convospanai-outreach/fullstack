@@ -91,6 +91,7 @@ export default function TeamSettingsPage() {
                             required
                         />
                         <select
+                            aria-label="Invite role"
                             value={inviteRole}
                             onChange={(e) => setInviteRole(e.target.value)}
                             className="bg-foreground/5 border border-foreground/10 rounded-lg px-4 py-2 text-foreground focus:outline-none focus:border-primary/30"
