@@ -69,9 +69,9 @@ function leadRows(teamId: string, { from, to }: Period) {
                        ) s
                        WHERE e."leadId" = l.id AND e.status IN (${Prisma.join(SENT_EMAIL_STATUSES)}) AND ${inTime(Prisma.sql`s.sent_at`)}
                    ) OR EXISTS (
-                       -- Not "status = sent": some routes save an outbound message without setting a status.
+                       -- Only a recorded send: the inbox reply route saves its row, with no status, before anything goes out.
                        SELECT 1 FROM "Message" m
-                       WHERE m."leadId" = l.id AND m.direction = 'OUTBOUND' AND m.status <> 'draft' AND ${inTime(Prisma.sql`m."createdAt"`)}
+                       WHERE m."leadId" = l.id AND m.direction = 'OUTBOUND' AND m.status = 'sent' AND ${inTime(Prisma.sql`m."createdAt"`)}
                    ) OR EXISTS (
                        SELECT 1 FROM "WhatsAppMessage" w
                        WHERE w."leadId" = l.id AND w.direction = 'OUTBOUND' AND w.status <> 'failed' AND ${inTime(Prisma.sql`w."createdAt"`)}

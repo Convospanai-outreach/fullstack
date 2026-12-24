@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { CalendarCheck, MessageSquareReply, Trophy, Users } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -41,6 +42,7 @@ export function ChannelReport() {
     const [period, setPeriod] = useState<PeriodKey>("30_days");
     const [report, setReport] = useState<Report | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         setReport(null);
@@ -56,16 +58,16 @@ export function ChannelReport() {
                 if (err?.name !== "AbortError") setError(err?.message || "Could not load the channel report");
             });
         return () => ctrl.abort();
-    }, [period]);
+    }, [period, attempt]);
 
     return (
         <>
             <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                 <div>
-                    <h1 className="text-[40px] leading-[1.15] font-semibold text-foreground mb-1">Channels</h1>
+                    <h1 className="text-[40px] leading-[1.15] font-medium text-foreground mb-1">Channels</h1>
                     <p className="text-muted-foreground max-w-xl">See where new leads come from, and how far the leads from each channel get.</p>
                 </div>
-                <div className="glass inline-flex flex-wrap items-center gap-[3px] self-start rounded-[3px] p-[3px] md:self-auto">
+                <div className="inline-flex flex-wrap items-center gap-[3px] self-start rounded-lg border border-border bg-card p-[3px] md:self-auto">
                     {PERIODS.map(({ key, label }) => (
                         <Button
                             key={key}
@@ -81,7 +83,13 @@ export function ChannelReport() {
                 </div>
             </div>
 
-            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : report ? <Results report={report} /> : (
+            {error ? (
+                <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+                    <p className="text-destructive">{error}</p>
+                    <p className="text-muted-foreground">This is usually temporary.</p>
+                    <Button size="sm" variant="outline" onClick={() => setAttempt(attempt + 1)}>Retry</Button>
+                </div>
+            ) : report ? <Results report={report} /> : (
                 <div aria-label="Loading the channel report" className="space-y-6">
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
                         {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-32 rounded-2xl" />)}
@@ -109,48 +117,54 @@ function Results({ report }: { report: Report }) {
                 {periodText(report.period)}, compared with {periodText(report.previousPeriod)}. India time.
             </p>
 
-            <div>
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground mb-2">This period&apos;s new leads, and what they reached before it ended</p>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
-                    <StatCard label="New leads" value={totals.current.leads} icon={Users} description={change("leads")} />
-                    <StatCard label="Replied" value={totals.current.replied} icon={MessageSquareReply} description={change("replied")} />
-                    <StatCard label="Meeting booked" value={totals.current.meetings} icon={CalendarCheck} description={change("meetings")} />
-                    <StatCard label="Won" value={totals.current.won} icon={Trophy} description={change("won")} />
-                </div>
-            </div>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>By channel</CardTitle>
-                    <CardDescription>Each lead counts once in a column. Percentages are of the channel&apos;s new leads.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[860px] text-left border-collapse">
-                            <thead>
-                                <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wider">
-                                    <th scope="col" className={`py-3 font-semibold ${CHANNEL_COLUMN}`}>Channel</th>
-                                    <th scope="col" className="py-3 pl-4 font-semibold text-right">New leads</th>
-                                    {REACHED.map(({ key, label }) => <th key={key} scope="col" className="py-3 pl-4 font-semibold text-right">{label}</th>)}
-                                    <th scope="col" className="py-3 pl-4 font-semibold text-right">Deal value</th>
-                                    <th scope="col" className="py-3 pl-4 font-semibold text-right">Order revenue</th>
-                                </tr>
-                            </thead>
-                            <tbody className="text-sm">
-                                {rows.length === 0 && (
-                                    <tr><td colSpan={8} className="py-6 text-center text-muted-foreground">No new leads in either period.</td></tr>
-                                )}
-                                {rows.map((channel) => <ChannelRow key={channel.key} label={channel.label} current={channel.current} previous={channel.previous} />)}
-                                {rows.length > 0 && <ChannelRow label="All channels" current={totals.current} previous={totals.previous} isTotal />}
-                            </tbody>
-                        </table>
+            {rows.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">
+                    No new leads in either period. Each channel shows up here once it brings in a lead.{" "}
+                    <Link href="/leads/import" className="text-primary hover:underline">Import leads</Link>
+                </p>
+            ) : (
+                <>
+                    <div>
+                        <p className="text-xs text-muted-foreground mb-2">This period&apos;s new leads, and what they reached before it ended</p>
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
+                            <StatCard label="New leads" value={totals.current.leads} icon={Users} description={change("leads")} />
+                            <StatCard label="Replied" value={totals.current.replied} icon={MessageSquareReply} description={change("replied")} />
+                            <StatCard label="Meeting booked" value={totals.current.meetings} icon={CalendarCheck} description={change("meetings")} />
+                            <StatCard label="Won" value={totals.current.won} icon={Trophy} description={change("won")} />
+                        </div>
                     </div>
-                </CardContent>
-            </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <h2 className="text-sm font-medium">By channel</h2>
+                            <CardDescription>Each lead counts once in a column. Percentages are of the channel&apos;s new leads.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="overflow-x-auto">
+                                <table className="w-full min-w-[860px] text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-border text-xs text-muted-foreground">
+                                            <th scope="col" className={`py-3 font-medium ${CHANNEL_COLUMN}`}>Channel</th>
+                                            <th scope="col" className="py-3 pl-4 font-medium text-right">New leads</th>
+                                            {REACHED.map(({ key, label }) => <th key={key} scope="col" className="py-3 pl-4 font-medium text-right">{label}</th>)}
+                                            <th scope="col" className="py-3 pl-4 font-medium text-right">Deal value</th>
+                                            <th scope="col" className="py-3 pl-4 font-medium text-right">Order revenue</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="text-sm">
+                                        {rows.map((channel) => <ChannelRow key={channel.key} label={channel.label} current={channel.current} previous={channel.previous} />)}
+                                        <ChannelRow label="All channels" current={totals.current} previous={totals.previous} isTotal />
+                                    </tbody>
+                                </table>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </>
+            )}
 
             <Card>
                 <CardHeader>
-                    <CardTitle>Not in the table</CardTitle>
+                    <h2 className="text-sm font-medium">{rows.length > 0 ? "Not in the table" : "Other orders"}</h2>
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm text-foreground">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -168,7 +182,7 @@ function Results({ report }: { report: Report }) {
 
             <Card>
                 <CardHeader>
-                    <CardTitle>How these are counted</CardTitle>
+                    <h2 className="text-sm font-medium">How these are counted</h2>
                 </CardHeader>
                 <CardContent>
                     <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
@@ -187,8 +201,8 @@ function Results({ report }: { report: Report }) {
 
 function ChannelRow({ label, current, previous, isTotal }: { label: string; isTotal?: boolean } & Compared<Numbers>) {
     return (
-        <tr className={`border-b border-border align-top ${isTotal ? "font-semibold" : "hover:bg-accent transition-colors"}`}>
-            <th scope="row" className={`py-3 text-left text-foreground ${CHANNEL_COLUMN} ${isTotal ? "font-semibold" : "font-medium"}`}>
+        <tr className={`border-b border-border align-top ${isTotal ? "font-medium" : "hover:bg-accent transition-colors"}`}>
+            <th scope="row" className={`py-3 text-left text-foreground ${CHANNEL_COLUMN} font-medium`}>
                 {label}
                 {!current.rates && <Small>Not enough data for a rate</Small>}
             </th>
@@ -210,11 +224,11 @@ function ChannelRow({ label, current, previous, isTotal }: { label: string; isTo
 }
 
 function Cell({ children }: { children: ReactNode }) {
-    return <td className="py-3 pl-4 text-right font-mono text-foreground whitespace-nowrap">{children}</td>;
+    return <td className="py-3 pl-4 text-right tabular-nums text-foreground whitespace-nowrap">{children}</td>;
 }
 
 function Small({ children }: { children: ReactNode }) {
-    return <span className="block text-xs font-normal font-sans text-muted-foreground">{children}</span>;
+    return <span className="block text-xs font-normal text-muted-foreground">{children}</span>;
 }
 
 // A won lead with no value typed in is saved as 0, which is missing rather than worth nothing.
@@ -239,7 +253,7 @@ function Revenue({ current, previous }: Compared<Money[]>) {
     if (currencies.length === 0) return "—";
     const amountIn = (list: Money[], currency: string) => list.find((item) => item.currency === currency)?.amount ?? 0;
     return currencies.map((currency) => (
-        <span key={currency} className="block font-mono">
+        <span key={currency} className="block tabular-nums">
             {money([{ currency, amount: amountIn(current, currency) }])}
             <Small>{changeText(amountIn(current, currency), amountIn(previous, currency), (amount) => money([{ currency, amount }]))}</Small>
         </span>

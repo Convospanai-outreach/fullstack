@@ -21,11 +21,12 @@ const EMPTY = { leads: 0, contacted: 0, replied: 0, meetings: 0, won: 0, dealVal
 /*
  * Worked by hand. Period: 1 Dec 00:00 to 8 Dec 00:00. Period before: 24 Nov 00:00 to 1 Dec 00:00.
  *
- * New leads in the period (16):              contacted  replied  meeting  won  value  own orders
+ * New leads in the period (17):              contacted  replied  meeting  won  value  own orders
  *   Landing pages  busy (landing_page)           1         1        1      1   1000   INR 500 + 250, USD 20
  *                  drafts (mautic_form)          -         -        -      -          (one not paid)
  *                  late (landing_page)           -         -        -      -          everything happens at or after 8 Dec
  *   LinkedIn       note (chrome_extension)       1         -        -      -          the only inbound row is an internal note
+ *                  not sent                      -         -        -      -          a reply was typed, but no send is recorded
  *                  marked, on lead page          2         -        -      -          two leads: outreach marked by a person, no message saved
  *                  answered (marks)             1         1        -      -          outreach and reply each marked twice
  *                  only captured                -         -        -      -          other marks; its outreach was marked on 8 Dec
@@ -35,7 +36,7 @@ const EMPTY = { leads: 0, contacted: 0, replied: 0, meetings: 0, won: 0, dealVal
  *   Imported       csv_import; empty + CSV row   -         -        -      -
  *   Other          billboard                     -         -        -      -   (500)  won with no date: listed apart
  *   Not recorded   empty; empty + manual row     1         1        -      -
- *   Total 3+5+2+1+2+1+2 = 16                     7         4        1      2   1250   INR 750 + 499 = 1249, USD 20
+ *   Total 3+6+2+1+2+1+2 = 17                     7         4        1      2   1250   INR 750 + 499 = 1249, USD 20
  * Other orders in the period: no lead INR 100, a lead from the week before INR 50 = INR 150.
  *
  * New leads in the period before (3): 2 landing pages, 1 local search. One landing lead was emailed then; its reply came
@@ -110,10 +111,12 @@ describe.skipIf(!disposable)("the channel report with a real database", () => {
         await a.meeting(late, TO);
         await a.order(late, 80_000, "INR", TO);
 
-        // The inbox reply route saves an outbound message without a status, so it reads "received".
         const note = await a.lead("chrome_extension", at("2026-12-03T09:00"));
-        await a.message(note, "OUTBOUND", at("2026-12-03T10:00"));
+        await a.message(note, "OUTBOUND", at("2026-12-03T10:00"), { status: "sent" });
         await a.message(note, "INBOUND", at("2026-12-03T11:00"), { platform: "INTERNAL_NOTE" });
+
+        // The inbox reply route saves an outbound message before anything is sent, with no status, so it reads "received".
+        await a.message(await a.lead("chrome_extension", at("2026-12-03T09:00")), "OUTBOUND", at("2026-12-03T10:00"));
 
         // LinkedIn outreach and replies that a person marked, in the extension or on the lead page.
         await a.activity(await a.lead("chrome_extension", at("2026-12-03T09:00")), "LINKEDIN_OUTREACH_DONE", at("2026-12-03T10:00"));
@@ -198,7 +201,7 @@ describe.skipIf(!disposable)("the channel report with a real database", () => {
             ...EMPTY, leads: 3, contacted: 1, replied: 1, meetings: 1, won: 1, dealValue: 1000,
             orderRevenue: [{ currency: "INR", amount: 75_000 }, { currency: "USD", amount: 2_000 }],
         });
-        expect(row("linkedin").current).toEqual({ ...EMPTY, leads: 5, contacted: 4, replied: 1 });
+        expect(row("linkedin").current).toEqual({ ...EMPTY, leads: 6, contacted: 4, replied: 1 });
         expect(row("whatsapp").current).toEqual({ ...EMPTY, leads: 2, contacted: 1, replied: 1, won: 1, dealValue: 250 });
         expect(row("checkout").current).toEqual({ ...EMPTY, leads: 1, orderRevenue: [{ currency: "INR", amount: 49_900 }] });
         expect(row("imported").current).toEqual({ ...EMPTY, leads: 2 });
@@ -209,11 +212,11 @@ describe.skipIf(!disposable)("the channel report with a real database", () => {
 
     it("adds up to the team's leads for the period, with each currency kept apart", async () => {
         expect(report.totals.current).toEqual({
-            ...EMPTY, leads: 16, contacted: 7, replied: 4, meetings: 1, won: 2, dealValue: 1250,
+            ...EMPTY, leads: 17, contacted: 7, replied: 4, meetings: 1, won: 2, dealValue: 1250,
             orderRevenue: [{ currency: "INR", amount: 124_900 }, { currency: "USD", amount: 2_000 }],
         });
-        expect(report.channels.reduce((sum, channel) => sum + channel.current.leads, 0)).toBe(16);
-        expect(await prisma.lead.count({ where: { teamId: teamA.id, createdAt: { gte: FROM, lt: TO } } })).toBe(16);
+        expect(report.channels.reduce((sum, channel) => sum + channel.current.leads, 0)).toBe(17);
+        expect(await prisma.lead.count({ where: { teamId: teamA.id, createdAt: { gte: FROM, lt: TO } } })).toBe(17);
     });
 
     it("lists a win with no date apart, and orders from anyone else apart", () => {

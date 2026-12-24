@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ChannelsPage from "../../src/app/(dashboard)/analytics/channels/page";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-vi.mock("next/navigation", () => ({ usePathname: () => "/analytics/channels" }));
 
 type Numbers = Record<string, unknown>;
 const numbers = (over: Numbers = {}) => ({ leads: 0, contacted: 0, replied: 0, meetings: 0, won: 0, dealValue: 0, orderRevenue: [], rates: null, ...over });
@@ -60,9 +59,9 @@ afterEach(async () => {
 });
 
 describe("Channels page", () => {
-    it("is a tab and says which dates are compared", async () => {
+    it("leaves the tabs to the dashboard shell, and says which dates are compared", async () => {
         const text = await show();
-        expect(container.querySelector("a[aria-current=page]")?.textContent).toBe("Channels");
+        expect(container.querySelector('a[href^="/analytics/"]')).toBeNull();
         expect(text).toContain("21 Dec to 24 Dec, 2:15 pm, compared with 14 Dec to 17 Dec, 2:15 pm");
     });
 
@@ -119,9 +118,21 @@ describe("Channels page", () => {
         const none = { current: numbers(), previous: numbers() };
         expect(await show(200, { ...REPORT, channels: REPORT.channels.map((c) => ({ ...c, ...none })), totals: none, undatedWins: { current: 0, previous: 0 }, otherOrderRevenue: { current: [], previous: [] } }))
             .toContain("No new leads in either period.");
+        expect(container.querySelector('a[href="/leads/import"]')?.textContent).toBe("Import leads");
+        expect(container.querySelector("table")).toBeNull();
         await act(async () => { root.unmount(); });
         root = createRoot(container);
         expect(await show(400, { error: "The report covers at most 90 days" })).toContain("The report covers at most 90 days");
         expect(container.querySelector("table")).toBeNull();
+    });
+
+    it("loads the same dates again on Retry", async () => {
+        await show(500, { error: "Something went wrong" });
+        const retry = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Retry")!;
+        vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => REPORT }) as Response));
+        await act(async () => { retry.click(); });
+        await act(async () => { await Promise.resolve(); });
+        expect(container.querySelector("[role=alert]")).toBeNull();
+        expect(cells("Landing pages")![1]).toBe("40up from 25");
     });
 });

@@ -62,7 +62,7 @@ The channel report shows the second kind. A report must say which it shows.
 | Number | Rule |
 |---|---|
 | Lead | Dated by `Lead.createdAt` |
-| Contacted | The lead has a sent email, an outbound message that is not a draft, an outbound WhatsApp message that did not fail, or LinkedIn outreach or a LinkedIn reply marked by a person, at or after the lead was created |
+| Contacted | The lead has a sent email, an outbound message with status `sent`, an outbound WhatsApp message that did not fail, or LinkedIn outreach or a LinkedIn reply marked by a person, at or after the lead was created |
 | Replied | The lead has an inbound message (email, LinkedIn, Instagram, Facebook or WhatsApp), an email with `repliedAt`, or a LinkedIn reply marked by a person. AI agents' internal notes are saved as inbound messages and do not count |
 | Meeting | The lead has a meeting, dated by `Meeting.createdAt`, the day it was booked |
 | Won | Matches `WON_WHERE` (`analyticsService.ts`), dated by `wonAt`, at or after the lead was created. With no `wonAt` it is listed as undated and left out. `updatedAt` is not a win date |
@@ -111,6 +111,7 @@ data for a rate". Percentages in the channel report are of the channel's new lea
 
 - **LinkedIn depends on people marking it.** Outreach (connection requests too) and replies are read from the marks made in the
   browser extension or on the lead page. Unmarked ones are missing.
+- A LinkedIn reply typed in the inbox is saved before anything is sent and with no status, so it does not count until someone marks it.
 - Phone calls are not in Contacted or Replied.
 - In WhatsApp, Instagram and Facebook, a new lead's own first message counts as a reply.
 - **Not recorded** holds leads added by hand, through the public API, by the older CSV upload when the row has an email, and by
