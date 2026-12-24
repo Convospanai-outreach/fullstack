@@ -4,6 +4,7 @@ import net from "node:net";
 import { lookup } from "node:dns/promises";
 import { JobQueue } from "@/lib/queue";
 import { logger } from "@/lib/logger";
+import { guardedRequest } from "@/lib/safePublicFetch";
 
 const WEBHOOK_TIMEOUT_MS = 10000;
 
@@ -110,17 +111,22 @@ class WebhookService {
             await assertSafeWebhookUrl(webhook.url);
 
             logger.info(`[WebhookService] Delivering webhook ${webhookId} to ${webhook.url}`, { event });
-            const response = await fetch(webhook.url, {
+            // assertSafeWebhookUrl above gives a clear early error, but a fetch of its
+            // own would resolve the host again, so a DNS answer that changed in between
+            // (rebinding) could reach an internal address. guardedRequest checks the
+            // address it actually connects to. It never follows redirects.
+            const response = await guardedRequest(webhook.url, {
                 method: "POST",
                 headers,
                 body,
-                signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS)
+                signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+                maxBytes: 1000,
             });
 
             status = response.status;
-            responseContent = await response.text();
+            responseContent = response.body;
 
-            if (!response.ok) {
+            if (status < 200 || status >= 300) {
                 throw new Error(`Target returned ${status}`);
             }
             logger.info(`[WebhookService] Successfully delivered webhook ${webhookId}`, { status, duration: Date.now() - startTime });

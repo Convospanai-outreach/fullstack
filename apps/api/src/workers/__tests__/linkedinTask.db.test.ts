@@ -102,6 +102,20 @@ describe.skipIf(!disposable)("a LinkedIn step in a campaign", () => {
         expect((await prisma.approvalRequest.findUniqueOrThrow({ where: { id: held.id } })).status).toBe("SENT");
     });
 
+    it("asks a person, who can send it again, when the worker died with the approved text", async () => {
+        const step = await queued("CONNECT", { approval: true });
+        await step.work();
+        const held = await prisma.approvalRequest.findFirstOrThrow({ where: { teamId: step.teamId } });
+        // What a worker leaves behind when it dies right after it took the approval.
+        await prisma.approvalRequest.update({ where: { id: held.id }, data: { status: "EXECUTING" } });
+        const { id } = await JobQueue.enqueue("SEQUENCE_ACTION", { ...step.payload, approvedMessageId: held.id }, { teamId: step.teamId });
+        await step.work(id);
+
+        expect(await step.tasks()).toEqual([]);
+        // Nothing leaves the server for LinkedIn, so sending it again is safe.
+        expect(await prisma.approvalRequest.findUniqueOrThrow({ where: { id: held.id } })).toMatchObject({ status: "NEEDS_ATTENTION", payload: { resendable: true, body: (held.payload as any).body } });
+    });
+
     it("goes on to the connection request when the profile could not be opened", async () => {
         const step = await queued("VISIT");
         await step.work();
