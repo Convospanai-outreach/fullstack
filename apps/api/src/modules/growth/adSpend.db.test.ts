@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { readSpendCsv } from "./adSpendCsv";
+import { planId, type SpendPlan } from "./adSpendPlan";
 import type { Spend } from "./adSpendRules";
 
 const DISPOSABLE = ["/craftmyfunnel_api_ci", "/cmf_mcp_review"];
@@ -27,7 +28,7 @@ describe.skipIf(!disposable)("ad spend with a real database", () => {
     let service: typeof import("./adSpend");
     const teamA = `spend-a-${randomUUID()}`;
     const teamB = `spend-b-${randomUUID()}`;
-    const CSV = { entry: "CSV", mayReplace: true } as const;
+    const CSV = { entry: "CSV", approves: () => true } as const;
 
     const save = (rows: Spend[], teamId = teamA) => service.saveSpend(teamId, "user-1", rows.map((spend, i) => ({ row: i + 2, spend })), CSV);
     const importFile = (csv: string, teamId = teamA) => service.saveSpend(teamId, "user-1", readSpendCsv(csv, {}).rows, CSV);
@@ -70,9 +71,23 @@ describe.skipIf(!disposable)("ad spend with a real database", () => {
 
     it("leaves a changed amount alone until the person agrees", async () => {
         await save([spend()]);
-        const plan = await service.saveSpend(teamA, "user-1", [{ row: 1, spend: spend({ amount: 700 }) }], { entry: "MANUAL", mayReplace: false });
+        const plan = await service.saveSpend(teamA, "user-1", [{ row: 1, spend: spend({ amount: 700 }) }], { entry: "MANUAL", approves: () => false });
+        expect(plan.saved).toBe(false);
         expect(plan.lines).toMatchObject([{ outcome: "replace", previousAmount: 500 }]);
         expect(await stored()).toMatchObject([{ amount: 500 }]);
+    });
+
+    it("saves a file only when it would still do what its preview showed", async () => {
+        const rows = [spend({ amount: 700 }), spend({ campaignName: "Other" })].map((spend, i) => ({ row: i + 2, spend }));
+        const seen = planId(await service.previewSpend(teamA, rows));
+        const asSeen = { entry: "CSV", approves: (plan: SpendPlan) => planId(plan) === seen } as const;
+        await save([spend({ amount: 900 })]); // someone else saves the first campaign
+        expect(await service.saveSpend(teamA, "user-1", rows, asSeen)).toMatchObject({ saved: false, lines: [{ outcome: "replace", previousAmount: 900 }, { outcome: "add" }] });
+        expect(await stored()).toMatchObject([{ amount: 900 }]);
+        await prisma.adSpend.deleteMany({ where: { teamId: teamA } });
+        await save([spend({ channel: "linkedin", amount: 900 })]); // spend this file does not touch changes nothing for it
+        expect((await service.saveSpend(teamA, "user-1", rows, asSeen)).saved).toBe(true);
+        expect(await stored()).toHaveLength(3);
     });
 
     it("saves the good rows and refuses the ones that would count twice", async () => {
@@ -143,7 +158,7 @@ describe.skipIf(!disposable)("ad spend with a real database", () => {
         const [id, user] = [`spend-c-${randomUUID()}`, randomUUID()];
         await prisma.team.create({ data: { id, name: "Ad spend test" } });
         await prisma.user.create({ data: { id: user, email: `${user}@example.test` } });
-        await service.saveSpend(id, user, [{ row: 1, spend: spend() }], { entry: "MANUAL", mayReplace: false });
+        await service.saveSpend(id, user, [{ row: 1, spend: spend() }], { entry: "MANUAL", approves: () => true });
         await prisma.user.delete({ where: { id: user } });
         expect(await stored(id)).toHaveLength(1);
         await prisma.team.delete({ where: { id } });

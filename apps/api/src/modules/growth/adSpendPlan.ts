@@ -1,4 +1,5 @@
 // Decides what each entry would do to the spend a team has saved. The preview and the save both use this, so they agree.
+import { createHash } from "node:crypto";
 import type { SpendRow } from "./adSpendCsv";
 import { campaignKey, clashes, fitsColumn, spendKey, type Spend } from "./adSpendRules";
 
@@ -12,6 +13,9 @@ export type SpendLine = {
     previousAmount?: number;
 };
 export type SpendPlan = { lines: SpendLine[]; refused: Array<{ row: number; reason: string }> };
+
+/** Stands for what a plan would write. A save sends back the one its preview showed, and goes ahead only if it is still the same. */
+export const planId = ({ lines }: SpendPlan) => createHash("sha256").update(JSON.stringify(lines)).digest("hex");
 
 const dayText = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 

@@ -20,7 +20,8 @@ export async function GET(req: Request) {
             throw new APIError(message, 400, "VALIDATION_ERROR");
         }
         const [report, canEdit] = await Promise.all([
-            getSpendReport(teamId, { from: range.from, to: range.to }, now),
+            // Judged at the end of the range, not now: spend loaded again after Monday keeps the dates the channel table compares with.
+            getSpendReport(teamId, { from: range.from, to: range.to }, range.to),
             checkTeamPermission(userId, teamId, TeamRole.MEMBER),
         ]);
         return successResponse({ ...report, canEdit, channels: SPEND_CHANNELS, currencies: SPEND_CURRENCIES });
@@ -29,21 +30,24 @@ export async function GET(req: Request) {
     }
 }
 
-// POST /analytics/ad-spend : one typed entry. If a different amount is saved for it, `replace` has to say so.
+// POST /analytics/ad-spend : one typed entry. If a different amount is saved for it, `replaces` has to name that amount.
 export async function POST(req: Request) {
     try {
         const { userId, teamId } = await spendContext(TeamRole.MEMBER);
-        const body = await parseBody(req, spendInputSchema.extend({ replace: z.boolean().optional() }));
+        const body = await parseBody(req, spendInputSchema.extend({ replaces: z.number().int().optional() }));
         if (!body.ok) return body.response;
-        const { replace = false, ...input } = body.data;
+        const { replaces, ...input } = body.data;
         const read = readSpend(input);
         if (!read.ok) throw new APIError(read.reason, 400, "VALIDATION_ERROR");
 
-        const { lines, refused } = await saveSpend(teamId, userId, [{ row: 1, spend: read.spend }], { entry: "MANUAL", mayReplace: replace });
+        const { lines, refused, saved } = await saveSpend(teamId, userId, [{ row: 1, spend: read.spend }], {
+            entry: "MANUAL",
+            approves: (plan) => plan.lines.every(({ outcome, previousAmount }) => outcome !== "replace" || previousAmount === replaces),
+        });
         const line = lines[0];
         if (!line) throw new APIError(refused[0]!.reason, 409, "SPEND_CLASH");
         const { outcome, previousAmount } = line;
-        if (outcome === "replace" && !replace) {
+        if (!saved) {
             const error = "This spend is already saved with a different amount.";
             return successResponse({ error, code: "SPEND_EXISTS", previousAmount, amount: read.spend.amount }, 409);
         }

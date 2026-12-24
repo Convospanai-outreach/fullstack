@@ -29,7 +29,7 @@ describe.skipIf(!disposable)("ad spend report with a real database", () => {
         const { saveSpend } = await import("./adSpend");
         await prisma.team.createMany({ data: [teamA, teamB].map((id) => ({ id, name: "Cost test" })) });
         const spend = (over: Partial<Spend>): Spend => ({ channel: "meta_ads", campaignName: "Diwali", startDate: "2026-12-01", endDate: "2026-12-31", amount: 3_100_000, currency: "INR", ...over });
-        const save = (teamId: string, row: Spend) => saveSpend(teamId, "user-1", [{ row: 1, spend: row }], { entry: "MANUAL", mayReplace: false });
+        const save = (teamId: string, row: Spend) => saveSpend(teamId, "user-1", [{ row: 1, spend: row }], { entry: "MANUAL", approves: () => true });
         await save(teamA, spend({}));
         await save(teamB, spend({ amount: 6_200_000 }));
 

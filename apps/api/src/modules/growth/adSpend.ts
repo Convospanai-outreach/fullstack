@@ -45,30 +45,31 @@ export function previewSpend(teamId: string, rows: SpendRow[]): Promise<SpendPla
     return planAgainstSaved(prisma, teamId, rows);
 }
 
-/** Checks everything again and saves what passes. `mayReplace` false leaves changed amounts as they are, for the caller to ask. */
+/** Checks everything again and saves what passes, if the caller approves that plan. If not, nothing is saved and the caller shows it. */
 export async function saveSpend(
     teamId: string,
     userId: string,
     rows: SpendRow[],
-    { entry, mayReplace }: { entry: "MANUAL" | "CSV"; mayReplace: boolean },
-): Promise<SpendPlan> {
-    if (rows.every((row) => "reason" in row)) return planSpend(rows, []);
+    { entry, approves }: { entry: "MANUAL" | "CSV"; approves: (plan: SpendPlan) => boolean },
+): Promise<SpendPlan & { saved: boolean }> {
+    if (rows.every((row) => "reason" in row)) return { ...planSpend(rows, []), saved: true };
     return inTurn(teamId, async (tx) => {
         const plan = await planAgainstSaved(tx, teamId, rows);
+        if (!approves(plan)) return { ...plan, saved: false };
         const added = plan.lines.filter(({ outcome }) => outcome === "add");
         if (added.length > 0) {
             await tx.adSpend.createMany({
                 data: added.map(({ spend }) => ({ ...spend, startDate: toDate(spend.startDate), endDate: toDate(spend.endDate), teamId, entry, createdById: userId })),
             });
         }
-        const replaced = mayReplace ? plan.lines.filter(({ outcome }) => outcome === "replace") : [];
+        const replaced = plan.lines.filter(({ outcome }) => outcome === "replace");
         if (replaced.length > 0) {
             const ids = replaced.map(({ savedId }) => savedId!);
             const amounts = replaced.map(({ spend }) => spend.amount);
             await tx.$executeRaw`UPDATE "AdSpend" a SET amount = v.amount, entry = ${entry}, "updatedAt" = ${new Date()}
                 FROM unnest(${ids}::text[], ${amounts}::int[]) AS v(id, amount) WHERE a.id = v.id AND a."teamId" = ${teamId}`;
         }
-        return plan;
+        return { ...plan, saved: true };
     });
 }
 

@@ -273,7 +273,7 @@ describe("adding ad spend", () => {
     });
 
     it("asks before replacing a different amount", async () => {
-        replies["POST /analytics/ad-spend"] = (call) => (call.body!.replace ? { body: { outcome: "replace", previousAmount: 50_000 } } : { status: 409, body: { error: "x", code: "SPEND_EXISTS", previousAmount: 50_000, amount: 123_450 } });
+        replies["POST /analytics/ad-spend"] = (call) => (call.body!.replaces === 50_000 ? { body: { outcome: "replace", previousAmount: 50_000 } } : { status: 409, body: { error: "x", code: "SPEND_EXISTS", previousAmount: 50_000, amount: 123_450 } });
         confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
         await show();
         await fill();
@@ -282,15 +282,26 @@ describe("adding ad spend", () => {
         expect(sent("POST")).toHaveLength(1);
         expect(field("Amount").value).toBe("1,234.50");
         await click("Save");
-        expect(sent("POST").at(-1)!.body).toMatchObject({ replace: true });
+        expect(sent("POST").at(-1)!.body).toMatchObject({ replaces: 50_000 });
         expect(toast.success).toHaveBeenCalledWith("Replaced 500 INR with 1,234.5 INR.");
+    });
+
+    it("asks again when someone saved another amount in the meantime", async () => {
+        const exists = (previousAmount: number) => ({ status: 409, body: { error: "x", code: "SPEND_EXISTS", previousAmount, amount: 123_450 } });
+        replies["POST /analytics/ad-spend"] = (call) => (call.body!.replaces === 90_000 ? { body: { outcome: "replace", previousAmount: 90_000 } } : exists(call.body!.replaces ? 90_000 : 50_000));
+        confirmAction.mockResolvedValue(true);
+        await show();
+        await fill();
+        await click("Save");
+        expect(confirmAction.mock.calls.map(([question]) => question.split(" is ")[0])).toEqual(["500 INR", "900 INR"]);
+        expect(toast.success).toHaveBeenCalledWith("Replaced 900 INR with 1,234.5 INR.");
     });
 });
 
 describe("importing a CSV", () => {
     const spend = { channel: "meta_ads", campaignName: "Diwali", startDate: "2026-12-01", endDate: "2026-12-31", amount: 70_000, currency: "INR" };
     const PLAN = {
-        needs: [], saved: false,
+        needs: [], saved: false, seen: "p1",
         lines: [
             { rows: [2, 5], spend, outcome: "add" },
             { rows: [3], spend: { ...spend, campaignName: "" }, outcome: "replace", previousAmount: 50_000 },
@@ -301,7 +312,7 @@ describe("importing a CSV", () => {
     const open = async () => { await show(); await click("Add ad spend"); await click("Import a CSV file instead"); };
 
     it("shows every refused row, old and new amounts, and what was added together, before anything is saved", async () => {
-        replies["POST /analytics/ad-spend/import"] = (call) => ({ body: { ...PLAN, saved: call.body!.save === true } });
+        replies["POST /analytics/ad-spend/import"] = (call) => ({ body: { ...PLAN, saved: call.body!.seen === "p1" } });
         await open();
         await choose("the file");
         const text = container.textContent!;
@@ -313,7 +324,7 @@ describe("importing a CSV", () => {
         expect(text).toContain("New, rows added together");
         expect(text).toContain("Already saved");
         await click("Save 2 entries");
-        expect(sent("POST").at(-1)!.body).toEqual({ csv: "the file", save: true });
+        expect(sent("POST").at(-1)!.body).toEqual({ csv: "the file", seen: "p1" });
         expect(sent("GET")).toHaveLength(2);
         // What was refused stays readable after the save.
         expect(container.textContent).toContain("Saved: 1 new, 1 replaced, 1 already saved, 1 refused.");
@@ -324,7 +335,7 @@ describe("importing a CSV", () => {
 
     it("keeps the result on the page when it is the team's first spend", async () => {
         replies["GET /analytics/ad-spend"] = { body: report({ hasSpend: false, lines: [] }) };
-        replies["POST /analytics/ad-spend/import"] = (call) => ({ body: { ...PLAN, saved: call.body!.save === true } });
+        replies["POST /analytics/ad-spend/import"] = (call) => ({ body: { ...PLAN, saved: call.body!.seen === "p1" } });
         await open();
         await choose("the file");
         replies["GET /analytics/ad-spend"] = { body: report() };
@@ -343,7 +354,35 @@ describe("importing a CSV", () => {
         await click("Check the file");
         expect(sent("POST").at(-1)!.body).toEqual({ csv: "the file", channel: "linkedin", currency: "USD" });
         await click("Save 2 entries");
-        expect(sent("POST").at(-1)!.body).toEqual({ csv: "the file", channel: "linkedin", currency: "USD", save: true });
+        expect(sent("POST").at(-1)!.body).toEqual({ csv: "the file", channel: "linkedin", currency: "USD", seen: "p1" });
+    });
+
+    it("saves nothing and shows the rows again when the saved spend changed since the check", async () => {
+        const CHANGED = { ...PLAN, seen: "p2", lines: [{ ...PLAN.lines[1], previousAmount: 90_000 }] };
+        replies["POST /analytics/ad-spend/import"] = (call) => ({ body: !call.body!.seen ? PLAN : { ...CHANGED, saved: call.body!.seen === "p2" } });
+        await open();
+        await choose("the file");
+        await click("Save 2 entries");
+        expect(container.querySelector("[role=alert]")!.textContent).toContain("nothing was saved");
+        expect(container.textContent).toContain("Replaces 900 INR");
+        expect(sent("GET")).toHaveLength(1);
+        await click("Save 1 entry");
+        expect(sent("POST").at(-1)!.body.seen).toBe("p2");
+        expect(container.textContent).toContain("Saved: ");
+        expect(container.querySelector("[role=alert]")).toBeNull();
+    });
+
+    it("holds the channel and currency still while the file is checked", async () => {
+        let answer!: (reply: Reply) => void;
+        replies["POST /analytics/ad-spend/import"] = (call) => call.body!.channel ? new Promise<Reply>((done) => { answer = done; }) : { body: { needs: ["channel"], lines: [], refused: [], saved: false } };
+        await open();
+        await choose("the file");
+        await type("Channel", "linkedin");
+        await click("Check the file");
+        expect(field("Channel").matches(":disabled")).toBe(true);
+        await act(async () => { answer({ body: PLAN }); });
+        await flush();
+        expect(field("Channel").matches(":disabled")).toBe(false);
     });
 
     it("has nothing to save when every row is refused or saved already", async () => {

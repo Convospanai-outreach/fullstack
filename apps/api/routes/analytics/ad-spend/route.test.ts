@@ -13,6 +13,8 @@ vi.mock("@/modules/growth/adSpend", () => ({
     saveSpend: mocks.saveSpend, previewSpend: mocks.previewSpend, editSpend: mocks.editSpend, deleteSpend: mocks.deleteSpend, listSpend: mocks.listSpend,
 }));
 
+import { planId, type SpendPlan } from "@/modules/growth/adSpendPlan";
+import { previousPeriod } from "@/modules/growth/period";
 import { GET, POST } from "./route";
 import { DELETE, PATCH } from "./[id]/route";
 import { GET as LIST } from "./entries/route";
@@ -34,7 +36,7 @@ describe("ad spend routes", () => {
         mocks.context.mockResolvedValue({ userId: "u", teamId: "A" });
         mocks.member.mockResolvedValue({ role: "member" });
         mocks.getSpendReport.mockResolvedValue({ hasSpend: true, lines: [] });
-        mocks.saveSpend.mockResolvedValue({ lines: [{ rows: [1], spend: SPEND, outcome: "add" }], refused: [] });
+        mocks.saveSpend.mockResolvedValue({ lines: [{ rows: [1], spend: SPEND, outcome: "add" }], refused: [], saved: true });
         mocks.previewSpend.mockResolvedValue({ lines: [], refused: [] });
         mocks.listSpend.mockResolvedValue({ entries: [], total: 0 });
     });
@@ -42,7 +44,7 @@ describe("ad spend routes", () => {
 
     const writes: Array<[string, () => Promise<Response>]> = [
         ["add", () => POST(send(ENTRY))],
-        ["import", () => IMPORT(send({ csv: CSV, save: true }, "/import"))],
+        ["import", () => IMPORT(send({ csv: CSV, seen: "x" }, "/import"))],
         ["preview an import", () => IMPORT(send({ csv: CSV }, "/import"))],
         ["edit", () => PATCH(send(ENTRY), at("x"))],
         ["delete", () => DELETE(send({}), at("x"))],
@@ -76,9 +78,16 @@ describe("ad spend routes", () => {
         expect(body.channels).toHaveLength(9);
         expect(body.channels.map(({ key }: { key: string }) => key)).not.toContain("not_recorded");
         expect(body.currencies[0]).toBe("INR");
-        expect(mocks.getSpendReport).toHaveBeenCalledWith("A", { from: new Date("2026-12-01T00:00:00.000Z"), to: new Date("2026-12-08T00:00:00.000Z") }, NOW);
+        expect(mocks.getSpendReport).toHaveBeenCalledWith("A", { from: new Date("2026-12-01T00:00:00.000Z"), to: new Date("2026-12-08T00:00:00.000Z") }, new Date("2026-12-08T00:00:00.000Z"));
         mocks.member.mockResolvedValue({ role: "member" });
         expect(await (await GET(new Request(URL_BASE))).json()).toMatchObject({ canEdit: true });
+    });
+
+    it("keeps the dates to compare with when This week so far is loaded again after Monday", async () => {
+        vi.setSystemTime(new Date("2026-12-29T08:00:00.000Z"));
+        await GET(new Request(`${URL_BASE}?from=2026-12-20T18:30:00.000Z&to=${NOW.toISOString()}`));
+        const [, period, moment] = mocks.getSpendReport.mock.lastCall!;
+        expect(previousPeriod(period, moment).from).toEqual(new Date("2026-12-13T18:30:00.000Z"));
     });
 
     it("answers 400 for a range over 90 days", async () => {
@@ -90,17 +99,21 @@ describe("ad spend routes", () => {
     it("saves a typed entry for the signed-in team", async () => {
         const res = await POST(send({ ...ENTRY, teamId: "B" }));
         expect([res.status, await res.json()]).toEqual([200, { outcome: "add" }]);
-        expect(mocks.saveSpend).toHaveBeenCalledWith("A", "u", [{ row: 1, spend: SPEND }], { entry: "MANUAL", mayReplace: false });
+        expect(mocks.saveSpend).toHaveBeenCalledWith("A", "u", [{ row: 1, spend: SPEND }], { entry: "MANUAL", approves: expect.any(Function) });
     });
 
     it("asks before it replaces a different amount, and does it once told to", async () => {
-        mocks.saveSpend.mockResolvedValue({ lines: [{ rows: [1], spend: SPEND, outcome: "replace", savedId: "x", previousAmount: 500 }], refused: [] });
+        const plan = { lines: [{ rows: [1], spend: SPEND, outcome: "replace", savedId: "x", previousAmount: 500 }], refused: [] };
+        mocks.saveSpend.mockImplementation(async (_team, _user, _rows, { approves }) => ({ ...plan, saved: approves(plan) }));
         const asked = await POST(send(ENTRY));
         expect(asked.status).toBe(409);
         expect(await asked.json()).toMatchObject({ code: "SPEND_EXISTS", previousAmount: 500, amount: 123_450 });
-        const done = await POST(send({ ...ENTRY, replace: true }));
+        const done = await POST(send({ ...ENTRY, replaces: 500 }));
         expect([done.status, await done.json()]).toEqual([200, { outcome: "replace", previousAmount: 500 }]);
-        expect(mocks.saveSpend).toHaveBeenLastCalledWith("A", "u", expect.anything(), { entry: "MANUAL", mayReplace: true });
+        // Someone saved another amount since the person was asked, so they are asked again.
+        plan.lines[0]!.previousAmount = 900;
+        const again = await POST(send({ ...ENTRY, replaces: 500 }));
+        expect([again.status, await again.json()]).toEqual([409, expect.objectContaining({ code: "SPEND_EXISTS", previousAmount: 900 })]);
     });
 
     it("says why an entry is refused", async () => {
@@ -108,25 +121,30 @@ describe("ad spend routes", () => {
         expect([unreadable.status, (await unreadable.json()).error]).toEqual([400, "The amount can't be negative."]);
         expect((await POST(send({ ...ENTRY, amount: 5 }))).status).toBe(400);
         expect(mocks.saveSpend).not.toHaveBeenCalled();
-        mocks.saveSpend.mockResolvedValue({ lines: [], refused: [{ row: 1, reason: "Overlaps spend already saved." }] });
+        mocks.saveSpend.mockResolvedValue({ lines: [], refused: [{ row: 1, reason: "Overlaps spend already saved." }], saved: true });
         const clash = await POST(send(ENTRY));
         expect([clash.status, (await clash.json()).error]).toEqual([409, "Overlaps spend already saved."]);
     });
 
     it("previews a file without saving, and reads the file again to save it", async () => {
         const preview = await IMPORT(send({ csv: CSV }, "/import"));
-        expect(await preview.json()).toEqual({ needs: [], lines: [], refused: [], saved: false });
+        const shown = { lines: [], refused: [] };
+        expect(await preview.json()).toEqual({ needs: [], ...shown, saved: false, seen: planId(shown) });
         const rows = [{ row: 2, spend: { ...SPEND, amount: 500 } }, { row: 3, reason: "There is no amount." }];
         expect(mocks.previewSpend).toHaveBeenCalledWith("A", rows);
         expect(mocks.saveSpend).not.toHaveBeenCalled();
-        const saved = await IMPORT(send({ csv: CSV, save: true, lines: [{ made: "up" }] }, "/import"));
-        expect(await saved.json()).toMatchObject({ saved: true });
-        expect(mocks.saveSpend).toHaveBeenCalledWith("A", "u", rows, { entry: "CSV", mayReplace: true });
+        let now: SpendPlan = shown;
+        mocks.saveSpend.mockImplementation(async (_team, _user, _rows, { approves }) => ({ ...now, saved: approves(now) }));
+        const save = async () => (await IMPORT(send({ csv: CSV, seen: planId(shown), lines: [{ made: "up" }] }, "/import"))).json();
+        expect(await save()).toMatchObject({ saved: true });
+        expect(mocks.saveSpend).toHaveBeenCalledWith("A", "u", rows, { entry: "CSV", approves: expect.any(Function) });
+        now = { lines: [{ rows: [2], spend: { ...SPEND, channel: "meta_ads" }, outcome: "replace", savedId: "x", previousAmount: 900 }], refused: [] };
+        expect(await save()).toMatchObject({ saved: false, lines: [{ previousAmount: 900 }], seen: planId(now) });
     });
 
     it("asks for a channel the file does not have, even when told to save", async () => {
         const csv = "campaign,start date,end date,amount,currency\nA,2026-12-01,2026-12-31,5,INR";
-        expect(await (await IMPORT(send({ csv, save: true }, "/import"))).json()).toEqual({ needs: ["channel"], lines: [], refused: [], saved: false });
+        expect(await (await IMPORT(send({ csv, seen: "x" }, "/import"))).json()).toEqual({ needs: ["channel"], lines: [], refused: [], saved: false });
         expect(mocks.saveSpend).not.toHaveBeenCalled();
         const bad = await IMPORT(send({ csv: "name\nA" }, "/import"));
         expect([bad.status, (await bad.json()).error]).toEqual([400, expect.stringContaining("The file has no column for")]);

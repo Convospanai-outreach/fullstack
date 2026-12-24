@@ -29,16 +29,20 @@ export function AdSpendForm({ options, entry, onSaved, onCancel, children }: Pro
         setError(null);
         const send = (body: object) => sendSpend(entry ? "PATCH" : "POST", entry ? `/${encodeURIComponent(entry.id)}` : "", JSON.stringify(body));
         let answer = await send(values);
-        if (answer.body?.["code"] === "SPEND_EXISTS") {
+        let replaced: string | null = null;
+        // Asks again when someone saved yet another amount in the meantime.
+        while (answer.body?.["code"] === "SPEND_EXISTS") {
             const [before, after] = [amountText(answer.body["previousAmount"], values.currency), amountText(answer.body["amount"], values.currency)];
             if (!(await confirmAction(`${before} is already saved for this campaign and these dates. Replace it with ${after}?`, "Replace"))) {
                 setBusy(false);
                 return;
             }
-            answer = await send({ ...values, replace: true });
-            if (answer.ok) toast.success(`Replaced ${before} with ${after}.`);
-        } else if (answer.ok) {
-            toast.success(answer.body?.["outcome"] === "unchanged" ? "This spend was already saved. Nothing changed." : "Ad spend saved.");
+            replaced = `Replaced ${before} with ${after}.`;
+            answer = await send({ ...values, replaces: answer.body["previousAmount"] });
+        }
+        if (answer.ok) {
+            const outcome = answer.body?.["outcome"];
+            toast.success(outcome === "replace" && replaced ? replaced : outcome === "unchanged" ? "This spend was already saved. Nothing changed." : "Ad spend saved.");
         }
         setBusy(false);
         if (answer.ok) onSaved();

@@ -33,7 +33,7 @@ describe("saving ad spend", () => {
     });
 
     it("takes the team's turn before it reads what is saved", async () => {
-        await saveSpend("team-1", "user-1", rows, { entry: "CSV", mayReplace: true });
+        await saveSpend("team-1", "user-1", rows, { entry: "CSV", approves: () => true });
         expect(calls).toEqual([LOCK, "read", "create"]);
         calls.length = 0;
         await expect(editSpend("team-1", "spend-1", input)).rejects.toMatchObject({ statusCode: 404 });
@@ -53,8 +53,8 @@ describe("saving ad spend", () => {
     });
 
     it("does not touch the database for a file with nothing to save", async () => {
-        const plan = await saveSpend("team-1", "user-1", [{ row: 2, reason: "There is no amount." }], { entry: "CSV", mayReplace: true });
-        expect(plan).toEqual({ lines: [], refused: [{ row: 2, reason: "There is no amount." }] });
+        const plan = await saveSpend("team-1", "user-1", [{ row: 2, reason: "There is no amount." }], { entry: "CSV", approves: () => true });
+        expect(plan).toEqual({ lines: [], refused: [{ row: 2, reason: "There is no amount." }], saved: true });
         expect(transaction).not.toHaveBeenCalled();
     });
 });

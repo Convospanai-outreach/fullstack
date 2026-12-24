@@ -9,7 +9,7 @@ import { amountText, datesText, fieldClass, reasonFrom, sendSpend, type SpendOpt
 
 type Need = "channel" | "currency";
 type Line = { rows: number[]; spend: SpendValues & { amount: number }; outcome: "add" | "replace" | "unchanged"; previousAmount?: number };
-type Plan = { needs: Need[]; lines: Line[]; refused: Array<{ row: number; reason: string }>; saved: boolean };
+type Plan = { needs: Need[]; lines: Line[]; refused: Array<{ row: number; reason: string }>; saved: boolean; seen: string };
 
 const MAX_REQUEST_BYTES = 1_000_000; // the API takes requests up to 1 MiB
 const TOO_LARGE = "The file is too large. The most is about 1 MB, so split it and import the parts.";
@@ -23,9 +23,9 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
     const [error, setError] = useState<string | null>(null);
     const [canRetry, setCanRetry] = useState(false);
 
-    const send = async (file: string, picks: typeof picked, save: boolean) => {
+    const send = async (file: string, picks: typeof picked, seen?: string) => {
         setError(null);
-        const body = JSON.stringify({ csv: file, ...picks, ...(save ? { save } : {}) });
+        const body = JSON.stringify({ csv: file, ...picks, seen });
         if (new Blob([body]).size > MAX_REQUEST_BYTES) return setError(TOO_LARGE);
         setBusy(true);
         const answer = await sendSpend("POST", "/import", body);
@@ -34,11 +34,13 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
         // A 4xx answer means the file is wrong, and sending it again would not help.
         setCanRetry(answer.status < 400 || answer.status >= 500);
         if (!answer.ok || !result) {
-            return setError(answer.status === 413 ? TOO_LARGE : reasonFrom(answer, `Could not ${save ? "save" : "check"} the file. This is usually temporary, so try again.`));
+            return setError(answer.status === 413 ? TOO_LARGE : reasonFrom(answer, `Could not ${seen ? "save" : "check"} the file. This is usually temporary, so try again.`));
         }
         if (result.needs.length > 0) return setNeeds(result.needs);
         setPlan(result);
-        if (save) onSaved();
+        if (!seen) return;
+        if (result.saved) onSaved();
+        else setError("The saved spend changed after you checked this file, so nothing was saved. Look at the rows again, then save.");
     };
 
     const choose = async (file: File | undefined) => {
@@ -52,7 +54,7 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
         const text = await file.text().catch(() => null);
         if (text === null) return setError("The file could not be opened.");
         setCsv(text);
-        await send(text, {}, false);
+        await send(text, {});
     };
     const pick = (key: Need) => (event: { target: { value: string } }) => {
         setPicked({ ...picked, [key]: event.target.value });
@@ -76,10 +78,10 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
             {needs.length > 0 && !plan?.saved && (
                 <div className="space-y-3">
                     <p className="text-sm text-foreground">The file does not say the {needs.join(" and ")}. Choose {needs.length > 1 ? "them" : "it"} here.</p>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
                         {needs.includes("channel") && <Field label="Channel"><ChannelSelect options={options} value={picked.channel ?? ""} onChange={pick("channel")} /></Field>}
                         {needs.includes("currency") && <Field label="Currency"><CurrencySelect options={options} value={picked.currency ?? ""} onChange={pick("currency")} /></Field>}
-                    </div>
+                    </fieldset>
                 </div>
             )}
 
@@ -128,10 +130,10 @@ export function AdSpendImport({ options, onSaved, onClose, children }: { options
                 {plan?.saved ? <Button type="button" size="sm" onClick={onClose}>Done</Button> : (
                     <>
                         {csv !== null && (needs.length > 0 || canRetry) && !plan && (
-                            <Button type="button" size="sm" disabled={busy || needs.some((need) => !picked[need])} onClick={() => send(csv, picked, false)}>Check the file</Button>
+                            <Button type="button" size="sm" disabled={busy || needs.some((need) => !picked[need])} onClick={() => send(csv, picked)}>Check the file</Button>
                         )}
-                        {csv !== null && toSave > 0 && (
-                            <Button type="button" size="sm" disabled={busy} onClick={() => send(csv, picked, true)}>Save {toSave.toLocaleString("en-US")} {toSave === 1 ? "entry" : "entries"}</Button>
+                        {csv !== null && plan && toSave > 0 && (
+                            <Button type="button" size="sm" disabled={busy} onClick={() => send(csv, picked, plan.seen)}>Save {toSave.toLocaleString("en-US")} {toSave === 1 ? "entry" : "entries"}</Button>
                         )}
                         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
                         {children}
