@@ -304,7 +304,7 @@ that both write are in `lib/growth/pulseCopy.ts`.
   CSV import later updates it.
 - Email events are deleted after 90 days. Sends older than that are dated by when the email row was made.
 - Deleted leads are gone, so past numbers can change. Orders of a deleted lead move to the separate amount.
-- The landing page funnel (`/landing-agent/funnel`) dates first contact by when the email row was made, so its counts can differ.
+- The landing page funnel (`/landing-agent/funnel`) counts email contact and email replies only, so its counts can differ.
 - In the Growth Pulse, a sequence step done by hand and only ticked off is not seen as contact.
 - "Leads not contacted" opens the leads in the Cold stage. That list also has other weeks' leads and cold leads already contacted.
 - The Growth Pulse and Home can differ on unread replies: Home also counts AI agents' notes.

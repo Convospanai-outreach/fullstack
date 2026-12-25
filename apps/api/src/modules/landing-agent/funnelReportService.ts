@@ -5,11 +5,12 @@
 // - visit / form start / CTA anchor click: LandingEvent, grouped per session (or per event when a visit has no session).
 // - lead: LandingLead. It has no link to the CRM Lead, so the Lead is matched by email (lower-cased, same team), the
 //   way the intake worker stores it. A lead merged in by a social link is matched the same way.
-// - first contact, reply, meeting, won, qualified: Email (createdAt, repliedAt), Meeting (createdAt), Lead (hotAt, wonAt).
+// - first contact, reply, meeting, won, qualified: sent Email (its SENT event, repliedAt), Meeting (createdAt), Lead (hotAt, wonAt).
 //   Only rows at or after the sign-up count, so a lead that already existed before the page is not credited to it.
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { APIError } from "@/lib/apiResponse";
+import { SENT_EMAIL_STATUSES } from "@/modules/analytics/service/analyticsService";
 import { FUNNEL_DEFAULT_SOURCE_DIMENSION, FUNNEL_SOURCE_NONE, assembleFunnelReport, foldSources, type FunnelQueryRow, type FunnelReport, type FunnelSourceBreakdown, type FunnelSourceDimension, type FunnelSourceRow } from "./funnelReport";
 
 export interface FunnelReportInput {
@@ -28,6 +29,20 @@ const SOURCE_COLUMNS: Record<FunnelSourceDimension, Prisma.Sql> = {
     utm_campaign: Prisma.raw('ll."utmCampaign"'),
     utm_content: Prisma.raw('ll."utmContent"'),
 };
+
+// First contact and first reply of the sign-up `ll`. An unsent draft, queued or failed row is not contact. An email counts
+// from its SENT event, since its row can be a draft written earlier; a row with no event is dated by createdAt.
+const FIRST_EMAIL = Prisma.sql`
+    SELECT MIN(sent.at) AS contact_at, MIN(em."repliedAt") AS reply_at
+    FROM "Email" em
+    JOIN "Lead" l ON l.id = em."leadId"
+    CROSS JOIN LATERAL (
+        SELECT COALESCE(MIN(ev."createdAt"), em."createdAt") AS at
+        FROM "EmailEvent" ev
+        WHERE ev."emailId" = em.id AND ev."teamId" = ll."teamId" AND ev.type = 'SENT'
+    ) sent
+    WHERE l."teamId" = ll."teamId" AND l.email = lower(trim(ll.email))
+      AND em.status IN (${Prisma.join(SENT_EMAIL_STATUSES)}) AND sent.at >= ll."createdAt"`;
 
 export async function getFunnelReport(input: FunnelReportInput): Promise<FunnelReport & { sources: FunnelSourceBreakdown; range: { from: Date; to: Date }; filters: { landingPageId: string | null; variantId: string | null } }> {
     const { teamId, range, landingPageId, variantId } = input;
@@ -66,10 +81,7 @@ export async function getFunnelReport(input: FunnelReportInput): Promise<FunnelR
             FROM "LandingLead" ll
             LEFT JOIN sessions s ON s.key = ll."sessionId"
             LEFT JOIN LATERAL (
-                SELECT MIN(em."createdAt") AS contact_at, MIN(em."repliedAt") AS reply_at
-                FROM "Email" em
-                JOIN "Lead" l ON l.id = em."leadId"
-                WHERE l."teamId" = ll."teamId" AND l.email = lower(trim(ll.email)) AND em."createdAt" >= ll."createdAt"
+                ${FIRST_EMAIL}
             ) mail ON true
             LEFT JOIN LATERAL (
                 SELECT MIN(m."createdAt") AS meeting_at
@@ -125,10 +137,7 @@ export async function getFunnelReport(input: FunnelReportInput): Promise<FunnelR
                COUNT(hl.won_at)::int AS won
         FROM "LandingLead" ll
         LEFT JOIN LATERAL (
-            SELECT MIN(em."createdAt") AS contact_at, MIN(em."repliedAt") AS reply_at
-            FROM "Email" em
-            JOIN "Lead" l ON l.id = em."leadId"
-            WHERE l."teamId" = ll."teamId" AND l.email = lower(trim(ll.email)) AND em."createdAt" >= ll."createdAt"
+            ${FIRST_EMAIL}
         ) mail ON true
         LEFT JOIN LATERAL (
             SELECT MIN(m."createdAt") AS meeting_at

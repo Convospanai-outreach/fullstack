@@ -7519,7 +7519,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-385 (In review 2026-12-24 - new leads by channel):** Measure has a Channels page and `GET /analytics/channels?from=&to=` (viewer role, 90 days at most): new leads, contacted, replied, meetings, won, deal value and
   order revenue per currency for each channel, against the period before. Definitions and limits are in `docs/product/METRICS.md`. No schema change. Known limits: LinkedIn outreach and
   replies count only when a person marks them (extension or lead page); phone calls are not counted; two older LinkedIn capture routes (`/extension/leads`, scraper bridge) save no `Lead.source`, so their leads show as Not recorded; refunds are taken off since OPEN-391.
-  Not changed: the landing page funnel still dates first contact by `Email.createdAt` and counts unsent drafts.
+  The landing page funnel counted unsent drafts as first contact and dated it by `Email.createdAt`: fixed 2026-12-25 (sent emails only, dated as above).
 - **OPEN-386 (In review 2026-12-24 - Growth Pulse, switched off):** Measure has a Growth Pulse page and `GET /analytics/pulse?week=` (viewer role) for one India-time week: what changed, where new leads are lost, and up to
   three next actions from fixed rules. Platform switch `growth_pulse`, default off: no tab, page and API answer not found. Definitions are in `docs/product/METRICS.md`. No schema change. Known limits: ad spend is not connected;
   "leads not contacted" opens every lead in the Cold stage, not only the week's uncontacted ones; Home's unread count includes AI agents' internal notes and the pulse leaves them out (Home not changed).
