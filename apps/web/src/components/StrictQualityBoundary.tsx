@@ -55,7 +55,7 @@ export class StrictQualityBoundary extends Component<BoundaryProps, BoundaryStat
           initial={{ opacity: 0, filter: "blur(10px)" }}
           animate={{ opacity: 1, filter: "blur(0px)" }}
           transition={{ type: "tween", ease: [0.16, 1, 0.3, 1], duration: 1.2 }}
-          className="relative flex flex-col items-start justify-center w-full min-h-[400px] p-12 bg-foreground border-[0.5px] border-chart-4/20 overflow-hidden"
+          className="relative flex flex-col items-start justify-center w-full min-h-[400px] p-12 bg-card border-[0.5px] border-chart-4/20 overflow-hidden"
         >
           <div className="absolute inset-0 bg-[linear-gradient(45deg,transparent_25%,hsl(var(--destructive)/0.03)_50%,transparent_75%)] bg-[length:4px_4px]" />
           

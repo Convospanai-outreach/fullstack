@@ -149,7 +149,7 @@ export default function OrgChart({ domain, company }: { domain?: string | null; 
                     </div>
                 ) : (
                     <>
-                        <div className="absolute top-4 left-4 z-10 bg-foreground/60 p-2 rounded text-xs text-foreground space-y-1">
+                        <div className="absolute top-4 left-4 z-10 bg-card p-2 rounded text-xs text-foreground space-y-1">
                             {Object.entries(STAGE_LABELS).map(([stage, label]) => (
                                 <div key={stage} className="flex items-center gap-2">
                                     <div className="w-3 h-3 rounded" style={{ background: STAGE_COLORS[stage] }} />
