@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
 /**
@@ -13,7 +12,7 @@ export async function withCompletedLeads<T extends { id: string; completedCount:
         SELECT "campaignId", COUNT(DISTINCT "leadId")::int AS "completed"
         FROM "SequenceEnrollment"
         WHERE "teamId" = ${teamId}
-          AND "campaignId" IN (${Prisma.join(campaigns.map((campaign) => campaign.id))})
+          AND "campaignId" = ANY(${campaigns.map((campaign) => campaign.id)}::text[])
           AND ("status" = 'COMPLETED' OR ("status" = 'EXITED'
                AND ("exitReason" IN ('replied', 'meeting_booked') OR starts_with("exitReason", 'reply_'))))
         GROUP BY "campaignId"`;
