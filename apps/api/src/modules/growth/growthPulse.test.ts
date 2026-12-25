@@ -80,6 +80,8 @@ describe("getGrowthPulse", () => {
         expect(asked("customerEmail")).toBe(0);
         expect(asked("LEAD_CAPTURED")).toBe(0); // cost by campaign is only on the Channels page
         expect(spendEntries).toHaveBeenCalledTimes(1);
+        // Entries that touch 7 to 20 Dec. Monday the 21st comes with them, and spendLines leaves it out.
+        expect(spendEntries.mock.calls[0]![0].where).toMatchObject({ startDate: { lte: new Date("2026-12-21") }, endDate: { gte: new Date("2026-12-07") } });
     });
 
     it("fails as a whole when one of the newer numbers fails, as it does for the others", async () => {

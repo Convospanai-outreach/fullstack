@@ -79,6 +79,11 @@ describe("getSpendReport", () => {
         expect(lines).toEqual((await getSpendReport("team-1", WEEK, NOW)).lines);
     });
 
+    it("has no line for an entry that starts the day after the period, though it is read", async () => {
+        findMany.mockResolvedValue([entry({ startDate: new Date("2026-12-21"), endDate: new Date("2026-12-27") })]);
+        expect(await getSpendReport("team-1", WEEK, NOW)).toMatchObject({ hasSpend: true, lines: [] });
+    });
+
     it("has no lines when the team's spend is for other dates", async () => {
         findMany.mockResolvedValue([]);
         expect(await getSpendReport("team-1", WEEK, NOW)).toMatchObject({ hasSpend: true, lines: [], campaigns: null });

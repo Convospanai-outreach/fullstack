@@ -502,6 +502,8 @@ describe("actionsFor", () => {
         expect(only(...three)).toEqual(["biggest_drop_off", "leads_not_contacted", "meeting_goal_behind"]);
         const least = (notContacted: number) => actionsFor({ ...facts(), notContacted, steps: all.steps, rightNow: { ...all.rightNow!, repliesWaiting: 0 } }).map(({ key }) => key);
         expect(least(8)).toEqual(["biggest_drop_off", "meeting_goal_behind", "leads_not_contacted"]); // 10, 3 and 2
+        expect(least(40)).toEqual(["biggest_drop_off", "leads_not_contacted", "meeting_goal_behind"]); // 10, 10 and 3
+        expect(least(41)[0]).toBe("leads_not_contacted");
         expect(least(16)).toEqual(["biggest_drop_off", "leads_not_contacted", "meeting_goal_behind"]); // 10, 4 and 3
     });
 
