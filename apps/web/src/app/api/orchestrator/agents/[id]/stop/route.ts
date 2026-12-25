@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
+import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { audit } from "@/lib/governance/audit";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,9 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
 
     if (!userId || !teamId) {
         return new NextResponse("Unauthorized", { status: 401 });
+    }
+    if (!(await checkTeamPermission(userId, teamId, TeamRole.MEMBER))) {
+        return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
     }
 
     const { prisma } = await import("@/lib/db");

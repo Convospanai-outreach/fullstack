@@ -7,7 +7,8 @@ export type ExtensionAuthFailureCode =
   | "INVALID_TOKEN"
   | "USER_NOT_FOUND"
   | "ACCOUNT_SUSPENDED"
-  | "TOKEN_TEAM_REVOKED";
+  | "TOKEN_TEAM_REVOKED"
+  | "VIEW_ONLY_MEMBER";
 
 type ExtensionAuthResult =
   | {
@@ -131,7 +132,7 @@ export async function validateExtensionAuth(req: NextRequest): Promise<Extension
       email: true,
       name: true,
       suspendedAt: true,
-      memberships: { where: { status: "active" }, select: { teamId: true } },
+      memberships: { where: { status: "active" }, select: { teamId: true, role: true } },
     },
   });
 
@@ -143,11 +144,21 @@ export async function validateExtensionAuth(req: NextRequest): Promise<Extension
     return failure(403, "ACCOUNT_SUSPENDED", "Account suspended");
   }
 
-  const teamIds = Array.from(new Set(user.memberships.map((m) => m.teamId).filter(Boolean)));
+  // A view-only member can read through the extension but not write: a request that changes anything acts
+  // only in teams where they are more than a viewer.
+  const writes = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method.toUpperCase());
+  const actingMemberships = writes ? user.memberships.filter((m) => m.role !== "viewer") : user.memberships;
+  if (writes && user.memberships.length > 0 && actingMemberships.length === 0) {
+    return failure(403, "VIEW_ONLY_MEMBER", "View-only members can't make changes");
+  }
+  const teamIds = Array.from(new Set(actingMemberships.map((m) => m.teamId).filter(Boolean)));
   // A sync token generated in a team only ever acts in that team: every route resolves its team
   // from teamIds, so a request naming another team is refused there (TEAM_ACCESS_DENIED), and a
   // user in several teams needs no team picker. The token stops working once the user leaves the team.
   if (identity?.tokenTeamId) {
+    if (writes && user.memberships.some((m) => m.teamId === identity.tokenTeamId && m.role === "viewer")) {
+      return failure(403, "VIEW_ONLY_MEMBER", "View-only members can't make changes");
+    }
     if (!teamIds.includes(identity.tokenTeamId)) {
       return failure(403, "TOKEN_TEAM_REVOKED", "You're no longer in the team this sync token was generated for. Generate a new one in CraftMyFunnel.");
     }

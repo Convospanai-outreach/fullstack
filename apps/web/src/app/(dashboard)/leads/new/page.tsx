@@ -143,6 +143,7 @@ export default function NewLeadPage() {
                         Cancel
                     </Link>
                     <button
+                        data-write
                         type="submit"
                         disabled={saving}
                         className="px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium rounded-md shadow-sm transition-all flex items-center gap-2 disabled:opacity-50"

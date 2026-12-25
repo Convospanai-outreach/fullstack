@@ -79,7 +79,7 @@ export default function KnowledgePage() {
                     <h1 className="text-3xl font-bold text-foreground">Knowledge Vault</h1>
                     <p className="text-muted-foreground mt-1">Manage context sources for your AI agents.</p>
                 </div>
-                {kbId && <UploadModal knowledgeBaseId={kbId} onUploadComplete={() => { }} />}
+                {kbId && <span data-write><UploadModal knowledgeBaseId={kbId} onUploadComplete={() => { }} /></span>}
             </div>
 
             {loading ? (

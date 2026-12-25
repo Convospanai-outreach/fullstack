@@ -101,7 +101,7 @@ export default function SavedProfileMarkets() {
                     <Button type="button" variant="ghost" size="sm" onClick={() => setOpenId(openId === icp.id ? null : icp.id)} aria-expanded={openId === icp.id}>
                         Why they buy
                     </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={() => save(icp)} disabled={savingId === icp.id}>
+                    <Button data-write type="button" variant="outline" size="sm" onClick={() => save(icp)} disabled={savingId === icp.id}>
                         {savingId === icp.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
                         Save
                     </Button>
