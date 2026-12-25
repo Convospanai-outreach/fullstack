@@ -144,8 +144,8 @@ export default function TeamPage() {
                                 </div>
 
                                 <div className="space-y-2">
-                                    <label className="text-sm font-medium text-muted-foreground">Max Daily Actions (per user)</label>
-                                    <Input
+                                    <label htmlFor="team-page-max-daily-actions-per" className="text-sm font-medium text-muted-foreground">Max Daily Actions (per user)</label>
+                                    <Input id="team-page-max-daily-actions-per"
                                         type="number"
                                         value={policy.maxDailyActions}
                                         onChange={(e) => setPolicy({ ...policy, maxDailyActions: e.target.value })}
@@ -171,12 +171,12 @@ function InviteForm({ onInvite }: { onInvite: (email: string, role: string) => v
     return (
         <div className="space-y-4">
             <div>
-                <label className="text-xs font-medium text-muted-foreground block mb-1">Email Address</label>
-                <Input value={email} onChange={e => setEmail(e.target.value)} placeholder="colleague@company.com" />
+                <label htmlFor="team-page-email-address" className="text-xs font-medium text-muted-foreground block mb-1">Email Address</label>
+                <Input id="team-page-email-address" value={email} onChange={e => setEmail(e.target.value)} placeholder="colleague@company.com" />
             </div>
             <div>
-                <label className="text-xs font-medium text-muted-foreground block mb-1">Role</label>
-                <select aria-label="Role"
+                <label htmlFor="team-page-role" className="text-xs font-medium text-muted-foreground block mb-1">Role</label>
+                <select id="team-page-role" aria-label="Role"
                     className="w-full bg-card border border-input rounded-lg p-2 text-sm text-foreground outline-none"
                     value={role}
                     onChange={e => setRole(e.target.value)}

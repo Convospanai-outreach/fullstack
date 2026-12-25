@@ -283,8 +283,8 @@ export default function TeamSettingsPage() {
 
                         <form data-write onSubmit={handleInvite} className="space-y-6">
                             <div>
-                                <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Email Address</label>
-                                <input aria-label="Email Address"
+                                <label htmlFor="team-page-email-address" className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Email Address</label>
+                                <input id="team-page-email-address" aria-label="Email Address"
                                     type="email"
                                     required
                                     value={inviteEmail}
@@ -294,7 +294,7 @@ export default function TeamSettingsPage() {
                                 />
                             </div>
                             <div>
-                                <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Permissions Role</label>
+                                <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Permissions Role</span>
                                 <div className="grid grid-cols-2 gap-3">
                                     {["member", ...(isOwner ? ["admin"] : []), "viewer", "caller"].map((r) => (
                                         <button

@@ -90,8 +90,8 @@ export default function SsoLoginPage() {
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-muted-foreground">Work Email</label>
-                            <input aria-label="Work Email"
+                            <label htmlFor="sso-page-work-email" className="text-sm font-medium text-muted-foreground">Work Email</label>
+                            <input id="sso-page-work-email" aria-label="Work Email"
                                 type="email"
                                 required
                                 value={email}

@@ -585,8 +585,8 @@ export default function PricingPage() {
                         <p className="text-sm text-white">{termsFor(pendingPlan)}</p>
                     )}
                     <div>
-                        <label className="text-xs font-semibold text-white block mb-1">Country</label>
-                        <select aria-label="Country"
+                        <label htmlFor="manage-page-country" className="text-xs font-semibold text-white block mb-1">Country</label>
+                        <select id="manage-page-country" aria-label="Country"
                             className="w-full bg-white/5 border border-white/10 rounded-lg p-2 text-sm text-white"
                             value={billingCountry}
                             onChange={(e) => setBillingCountry(e.target.value)}
@@ -598,8 +598,8 @@ export default function PricingPage() {
                     </div>
                     {billingCountry === "IN" && (
                         <div>
-                            <label className="text-xs font-semibold text-white block mb-1">State</label>
-                            <select aria-label="State"
+                            <label htmlFor="manage-page-state" className="text-xs font-semibold text-white block mb-1">State</label>
+                            <select id="manage-page-state" aria-label="State"
                                 className="w-full bg-white/5 border border-white/10 rounded-lg p-2 text-sm text-white"
                                 value={billingState}
                                 onChange={(e) => setBillingState(e.target.value)}
@@ -612,8 +612,8 @@ export default function PricingPage() {
                     )}
                     {billingCountry === "OTHER" && (
                         <div>
-                            <label className="text-xs font-semibold text-white block mb-1">Country name</label>
-                            <input aria-label="Country name"
+                            <label htmlFor="manage-page-country-name" className="text-xs font-semibold text-white block mb-1">Country name</label>
+                            <input id="manage-page-country-name" aria-label="Country name"
                                 className="w-full bg-white/5 border border-white/10 rounded-lg p-2 text-sm text-white"
                                 value={billingCustomCountry}
                                 onChange={(e) => setBillingCustomCountry(e.target.value)}
