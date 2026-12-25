@@ -129,7 +129,7 @@ describe("why a deal was lost, on the close form", () => {
         await show({ ...LOST, lostReason: "OTHER", lostNote: "Moved abroad" });
         pick("LOST");
         expect(reason()!.value).toBe("");
-        expect(hint()).toBe("Saved now: Other. Not given leaves it as it is.");
+        expect(hint()).toBe('Saved now: Other. Leave this on "Not given" to keep it.');
         // The saved words are in the field, so what is sent is what the person sees.
         pick("OTHER");
         expect(note()!.value).toBe("Moved abroad");

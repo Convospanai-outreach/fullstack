@@ -715,7 +715,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                     {LOST_REASONS.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
                                 </select>
                                 <p id="journey-lost-reason-hint" className="mt-1.5 text-xs text-muted-foreground">
-                                    {savedReason ? `Saved now: ${savedReason}. Not given leaves it as it is.` : "Optional. Helps your team see why deals are lost."}
+                                    {savedReason ? `Saved now: ${savedReason}. Leave this on "Not given" to keep it.` : "Optional. Helps your team see why deals are lost."}
                                 </p>
                             </div>
                         )}
