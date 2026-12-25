@@ -10,7 +10,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { money } from "@/components/content/ContentRoi";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { AdSpend } from "./AdSpend";
-import { PERIODS, changeText, periodQuery, periodText, type PeriodKey } from "./channelReportCopy";
+import { PeriodPicker } from "./PeriodPicker";
+import { changeText, periodQuery, periodText, type PeriodKey } from "./channelReportCopy";
 
 // New leads by channel, against the period before (GET /analytics/channels, docs/product/METRICS.md).
 
@@ -69,20 +70,7 @@ export function ChannelReport() {
                     <h1 className="text-[40px] leading-[1.15] font-medium text-foreground mb-1">Channels</h1>
                     <p className="text-muted-foreground max-w-xl">See where new leads come from, and how far the leads from each channel get.</p>
                 </div>
-                <div className="inline-flex flex-wrap items-center gap-[3px] self-start rounded-lg border border-border bg-card p-[3px] md:self-auto">
-                    {PERIODS.map(({ key, label }) => (
-                        <Button
-                            key={key}
-                            size="sm"
-                            variant={period === key ? "default" : "ghost"}
-                            className={period === key ? "" : "text-muted-foreground"}
-                            aria-pressed={period === key}
-                            onClick={() => setPeriod(key)}
-                        >
-                            {label}
-                        </Button>
-                    ))}
-                </div>
+                <PeriodPicker period={period} onChange={setPeriod} />
             </div>
 
             {error ? (

@@ -102,6 +102,7 @@ export const NAV_SECTIONS: NavSection[] = [
             { label: "Growth Pulse", href: "/analytics/pulse", platformSwitch: "growthPulse" },
             { label: "ROI", href: "/analytics/roi" },
             { label: "Channels", href: "/analytics/channels" },
+            { label: "Products", href: "/analytics/products" },
             { label: "Journey", href: "/analytics/journey" },
             { label: "Content ROI", href: "/analytics/content", feature: "creator-funnel" },
             { label: "AI", href: "/analytics/ai" },
