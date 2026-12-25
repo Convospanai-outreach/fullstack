@@ -287,7 +287,7 @@ export default function PipelinePage() {
                                     <button type="button" disabled={loadingMore} onClick={() => showMore(stage)} className="text-primary hover:underline disabled:opacity-50">Show more</button>
                                 </p>
                             )}
-                            <Link
+                            <Link data-write
                                 href={`/leads/new?stage=${stage}`}
                                 className="py-3 items-center justify-center flex gap-2 text-[10px] font-bold text-muted-foreground hover:text-foreground uppercase tracking-widest border border-dashed border-border rounded-xl hover:bg-accent transition-all"
                                 title="Add lead to stage"

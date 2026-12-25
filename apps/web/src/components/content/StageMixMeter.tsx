@@ -49,7 +49,7 @@ export function StageMixMeter({ posts }: { posts: CalendarPost[] }) {
                     Stage mix <span className="font-normal text-muted-foreground">· {total} post{total === 1 ? "" : "s"} in view</span>
                 </p>
                 {target && !editing && (
-                    <button type="button" className="text-xs text-primary hover:underline" onClick={() => setEditing(Object.fromEntries(STAGES.map((s) => [s, String(target[s])])) as Record<FunnelStage, string>)}>
+                    <button data-write type="button" className="text-xs text-primary hover:underline" onClick={() => setEditing(Object.fromEntries(STAGES.map((s) => [s, String(target[s])])) as Record<FunnelStage, string>)}>
                         Change target
                     </button>
                 )}

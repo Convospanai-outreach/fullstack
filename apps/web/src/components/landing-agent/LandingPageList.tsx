@@ -160,7 +160,7 @@ export default function LandingPageList() {
                         <p className="mt-2 text-sm text-muted-foreground">Open a page to edit it, or start a new one.</p>
                     </div>
                     <Button asChild className="bg-primary hover:bg-primary text-primary-foreground">
-                        <Link href="/landing-agent/new">New landing page</Link>
+                        <Link data-write href="/landing-agent/new">New landing page</Link>
                     </Button>
                 </div>
             </GlassCard>
@@ -336,7 +336,7 @@ export default function LandingPageList() {
                                             </>
                                         ) : null}
                                         {page && page.status !== "published" && !editingThis ? (
-                                            <Button variant="outline" onClick={() => setEditing({ campaignId: campaign.id, pageId: page.id, value: page.slug, currentSlug: page.slug })}>
+                                            <Button data-write variant="outline" onClick={() => setEditing({ campaignId: campaign.id, pageId: page.id, value: page.slug, currentSlug: page.slug })}>
                                                 Change address
                                             </Button>
                                         ) : null}

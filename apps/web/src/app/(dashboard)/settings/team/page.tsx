@@ -148,7 +148,7 @@ export default function TeamSettingsPage() {
             <div className="flex justify-between items-end">
                 <SectionHeader title="Team Members" subtitle="Manage workspace access and granular permissions." />
                 {canManage && (
-                    <button
+                    <button data-write
                         onClick={() => setIsInviteModalOpen(true)}
                         className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-semibold hover:bg-primary shadow-lg shadow-primary/40 transition-all active:scale-95"
                     >
@@ -188,7 +188,7 @@ export default function TeamSettingsPage() {
                                             Add collaborators to manage campaigns, approval queues, and domain settings together.
                                         </p>
                                         {canManage && (
-                                            <button
+                                            <button data-write
                                                 onClick={() => setIsInviteModalOpen(true)}
                                                 className="mt-2 text-xs font-semibold text-primary hover:text-primary transition-colors"
                                             >

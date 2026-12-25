@@ -137,7 +137,7 @@ export default function WorkflowsPage() {
                 </div>
 
                 <div>
-                    <button
+                    <button data-write
                         onClick={() => setIsCreateOpen(true)}
                         className="h-8 bg-foreground hover:bg-foreground/90 px-3 text-[11px] font-medium text-background transition-colors flex items-center gap-2"
                         id="new-workflow-btn"
@@ -172,7 +172,7 @@ export default function WorkflowsPage() {
                     <p className="text-[11px] text-muted-foreground mt-1 max-w-sm font-sans">
                         No active automations exist. Create a new trigger workflow to start configuring sequences.
                     </p>
-                    <button
+                    <button data-write
                         onClick={() => setIsCreateOpen(true)}
                         className="mt-6 h-8 border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors"
                     >

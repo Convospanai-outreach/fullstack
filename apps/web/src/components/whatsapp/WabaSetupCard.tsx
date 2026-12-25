@@ -91,7 +91,7 @@ export function WabaSetupCard({ settings, onSaved }: { settings: WabaSettings; o
                         {settings.embeddedSignup && (
                             <Button size="sm" variant="outline" data-write onClick={connectWithWhatsApp} disabled={saving}>Reconnect with WhatsApp</Button>
                         )}
-                        <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Change credentials</Button>
+                        <Button data-write size="sm" variant="outline" onClick={() => setEditing(true)}>Change credentials</Button>
                         <Button size="sm" variant="outline" data-write onClick={() => save(false)} disabled={saving}>Disable automation</Button>
                     </div>
                 </div>
@@ -119,7 +119,7 @@ export function WabaSetupCard({ settings, onSaved }: { settings: WabaSettings; o
                                 {saving ? "Connecting..." : "Connect with WhatsApp"}
                             </Button>
                         )}
-                        <Button size="sm" variant={settings.embeddedSignup ? "outline" : "default"} onClick={() => setEditing(true)}>
+                        <Button data-write size="sm" variant={settings.embeddedSignup ? "outline" : "default"} onClick={() => setEditing(true)}>
                             {settings.embeddedSignup ? "Enter credentials manually" : "Connect a WABA"}
                         </Button>
                     </div>
