@@ -166,7 +166,7 @@ function SlackAlerts() {
                     </button>
                 </div>
             ) : (
-                <form
+                <form data-write
                     className="flex flex-col gap-2 sm:flex-row"
                     onSubmit={(event) => {
                         event.preventDefault();

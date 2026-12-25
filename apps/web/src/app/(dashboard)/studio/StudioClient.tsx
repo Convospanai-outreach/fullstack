@@ -494,7 +494,7 @@ export default function StudioClient() {
                             </button>
                             <button
                                 type="button"
-                                data-write onClick={handleExportDeck}
+                                onClick={handleExportDeck}
                                 className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm text-foreground transition hover:border-primary/40 hover:text-primary disabled:opacity-50"
                                 disabled={loading || exporting}
                             >
