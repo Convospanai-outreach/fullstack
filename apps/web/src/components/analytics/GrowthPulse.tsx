@@ -208,7 +208,7 @@ function Results({ pulse }: { pulse: Filled }) {
                 {actions.length === 0 ? <p className="text-sm text-foreground">{NO_ACTIONS}</p> : (
                     <ol className="divide-y divide-border">
                         {actions.map(({ key, what, why, worth, href }) => (
-                            <li key={key} className="space-y-1 py-3 text-sm break-words first:pt-0 last:pb-0">
+                            <li key={key} className="space-y-1 py-3 text-sm [overflow-wrap:anywhere] first:pt-0 last:pb-0">
                                 <Link href={href} className="font-medium text-primary hover:underline">{what}</Link>
                                 <p className="text-foreground">{why}</p>
                                 <p className="text-muted-foreground">{sizeText(worth)}</p>

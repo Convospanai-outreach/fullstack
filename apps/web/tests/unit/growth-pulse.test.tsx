@@ -146,7 +146,7 @@ describe("Growth Pulse page", () => {
         ] });
         const items = Array.from(section("Do this next")!.querySelectorAll("li"));
         expect(items.map((item) => item.querySelector("p:last-child")!.textContent)).toEqual(["Size: 9 deals (fewer deals won)", "Size: about 8,401 INR (net revenue)"]);
-        expect(items[1]!.className).toContain("break-words");
+        expect(items[1]!.className).toContain("overflow-wrap:anywhere"); // break-words still makes the page as wide as the name
     });
 
     it("says nothing needs to change in a quiet week", async () => {

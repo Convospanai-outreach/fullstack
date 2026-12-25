@@ -287,7 +287,8 @@ function replyMoodDropping({ replyMood: [now, before] }: PulseFacts): PulseActio
     return {
         key: "reply_mood_dropping",
         what: "Read the week's replies before you send more messages",
-        why: `${partOf(now.counts.interested, now.total)} replies were interested (${rate(now.counts.interested, now.total)}%). `
+        // Where the replies came from, because "Leads who replied" beside it counts leads and has more channels.
+        why: `${partOf(now.counts.interested, now.total)} replies on email, Instagram and Facebook were interested (${rate(now.counts.interested, now.total)}%). `
             + `The week before it was ${partOf(before.counts.interested, before.total)} (${rate(before.counts.interested, before.total)}%).`,
         worth: { value: missing, unit: "replies", how: "fewer interested replies than at the earlier share" },
         href: "/inbox",

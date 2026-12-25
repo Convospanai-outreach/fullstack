@@ -264,7 +264,7 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
             {
                 key: "reply_mood_dropping",
                 what: "Read the week's replies before you send more messages",
-                why: "4 of 20 replies were interested (20%). The week before it was 10 of 25 (40%).",
+                why: "4 of 20 replies on email, Instagram and Facebook were interested (20%). The week before it was 10 of 25 (40%).",
                 worth: { value: 4, unit: "replies", how: "fewer interested replies than at the earlier share" },
                 href: "/inbox",
             },
@@ -288,7 +288,7 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
             "  https://app.example.test/analytics/channels",
             "",
             "- Read the week's replies before you send more messages",
-            "  4 of 20 replies were interested (20%). The week before it was 10 of 25 (40%).",
+            "  4 of 20 replies on email, Instagram and Facebook were interested (20%). The week before it was 10 of 25 (40%).",
             "  Size: 4 replies (fewer interested replies than at the earlier share)",
             "  https://app.example.test/inbox",
             "",

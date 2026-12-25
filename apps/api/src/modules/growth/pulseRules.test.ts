@@ -417,7 +417,7 @@ describe("reply mood dropping", () => {
         expect(mood(week(6, 30), week(20, 40))).toEqual({
             key: "reply_mood_dropping",
             what: "Read the week's replies before you send more messages",
-            why: "6 of 30 replies were interested (20%). The week before it was 20 of 40 (50%).",
+            why: "6 of 30 replies on email, Instagram and Facebook were interested (20%). The week before it was 20 of 40 (50%).",
             worth: { value: 9, unit: "replies", how: "fewer interested replies than at the earlier share" },
             href: "/inbox",
         });
