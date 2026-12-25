@@ -4,7 +4,7 @@ import { PERIODS, type PeriodKey } from "./channelReportCopy";
 /** The dates of a report, the same choices on Channels and Products. */
 export function PeriodPicker({ period, onChange }: { period: PeriodKey; onChange: (period: PeriodKey) => void }) {
     return (
-        <div className="inline-flex flex-wrap items-center gap-[3px] self-start rounded-lg border border-border bg-card p-[3px] md:self-auto">
+        <div role="group" aria-label="Time window" className="inline-flex flex-wrap items-center gap-[3px] self-start rounded-lg border border-border bg-card p-[3px] md:self-auto">
             {PERIODS.map(({ key, label }) => (
                 <Button
                     key={key}

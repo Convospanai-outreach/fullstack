@@ -137,6 +137,7 @@ describe("Products page", () => {
         await show();
         expect(fetched[0]).toMatch(/^\/api\/proxy\/analytics\/products\?from=[^&]+&to=[^&]+$/);
         expect(button("Last 30 days").getAttribute("aria-pressed")).toBe("true");
+        expect(button("Last 30 days").closest('[role="group"]')?.getAttribute("aria-label")).toBe("Time window");
         await act(async () => { button("This week so far").click(); });
         expect(fetched[1]).toMatch(/^\/api\/proxy\/analytics\/products\?from=[^&]+$/);
         expect(button("This week so far").getAttribute("aria-pressed")).toBe("true");
