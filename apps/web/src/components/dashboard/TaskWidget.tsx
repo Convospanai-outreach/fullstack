@@ -81,7 +81,7 @@ export function TaskWidget() {
                 <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
                     Tasks <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded-full">{tasks.length === 200 ? "200+" : tasks.length}</span>
                 </h3>
-                <button
+                <button data-write
                     onClick={() => setIsCreating(true)}
                     aria-label="Add a task"
                     className="p-2 hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground transition-all">

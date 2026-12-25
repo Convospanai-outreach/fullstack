@@ -81,7 +81,7 @@ export default function AutomationsPage() {
                     <Link href="/inbox?tab=approvals" className="px-4 py-2 bg-warning/10 text-warning border border-warning/20 rounded-lg hover:bg-warning/20 transition-colors">
                         Approvals Queue
                     </Link>
-                    <Link href="/workflows" className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                    <Link data-write href="/workflows" className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
                         New Automation
                     </Link>
                 </div>

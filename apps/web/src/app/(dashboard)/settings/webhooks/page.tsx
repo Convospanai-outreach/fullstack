@@ -144,7 +144,7 @@ export default function WebhooksPage() {
                         <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
                             <Activity className="w-5 h-5 text-primary" /> Endpoints
                         </h3>
-                        <button
+                        <button data-write
                             onClick={() => setShowCreate(!showCreate)}
                             className="px-3 py-1.5 bg-primary hover:bg-primary rounded text-xs font-bold transition-all flex items-center gap-2"
                         >

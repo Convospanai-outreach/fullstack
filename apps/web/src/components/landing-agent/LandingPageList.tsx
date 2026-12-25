@@ -160,12 +160,12 @@ export default function LandingPageList() {
                         <p className="mt-2 text-sm text-muted-foreground">Open a page to edit it, or start a new one.</p>
                     </div>
                     <Button asChild className="bg-primary hover:bg-primary text-primary-foreground">
-                        <Link href="/landing-agent/new">New landing page</Link>
+                        <Link data-write href="/landing-agent/new">New landing page</Link>
                     </Button>
                 </div>
             </GlassCard>
 
-            <GlassCard className="p-6 space-y-3">
+            <GlassCard data-write className="p-6 space-y-3">
                 <h2 className="text-base font-semibold text-foreground">New page at /something</h2>
                 <p className="text-sm text-muted-foreground">Choose a template, a domain and a path. The page is saved as a draft and goes live only when you publish it.</p>
                 <div className="flex flex-wrap items-end gap-3">
@@ -336,7 +336,7 @@ export default function LandingPageList() {
                                             </>
                                         ) : null}
                                         {page && page.status !== "published" && !editingThis ? (
-                                            <Button variant="outline" onClick={() => setEditing({ campaignId: campaign.id, pageId: page.id, value: page.slug, currentSlug: page.slug })}>
+                                            <Button data-write variant="outline" onClick={() => setEditing({ campaignId: campaign.id, pageId: page.id, value: page.slug, currentSlug: page.slug })}>
                                                 Change address
                                             </Button>
                                         ) : null}

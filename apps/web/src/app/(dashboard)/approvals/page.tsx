@@ -424,7 +424,7 @@ export default function ApprovalsPage() {
                                                     <div className="text-foreground text-xs leading-relaxed bg-background p-2.5 rounded border border-border font-mono whitespace-pre-wrap">
                                                         {req.payload.body}
                                                     </div>
-                                                    <button
+                                                    <button data-write
                                                         type="button"
                                                         onClick={() => setEdits((cur) => ({ ...cur, [req.id]: { subject: req.payload?.subject, body: req.payload?.body ?? "" } }))}
                                                         className="text-xs text-primary underline"

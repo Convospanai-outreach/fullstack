@@ -109,7 +109,7 @@ export default function ApiKeysPage() {
             <GlassCard className="p-6">
                 <div className="flex justify-between items-center mb-6">
                     <h3 className="text-lg font-bold text-foreground">Active Keys</h3>
-                    <button
+                    <button data-write
                         onClick={() => setShowCreate(!showCreate)}
                         className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary rounded-lg text-primary-foreground font-medium"
                     >

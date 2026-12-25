@@ -65,7 +65,7 @@ export function AdSpendEntries({ options, canEdit, version, onChanged }: { optio
                                     <span className="mr-2 tabular-nums text-foreground">{amountText(entry.amount, entry.currency)}</span>
                                     {canEdit && (
                                         <>
-                                            <Button size="sm" variant="ghost" aria-label={`Edit ${nameOf(entry)}`} onClick={() => setEditing(entry.id)}>Edit</Button>
+                                            <Button data-write size="sm" variant="ghost" aria-label={`Edit ${nameOf(entry)}`} onClick={() => setEditing(entry.id)}>Edit</Button>
                                             <Button size="sm" variant="ghost" aria-label={`Delete ${nameOf(entry)}`} onClick={() => remove(entry)}>Delete</Button>
                                         </>
                                     )}

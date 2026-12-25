@@ -100,7 +100,7 @@ export function GoalProgress() {
           </p>
         </div>
         {editing ? editor : (
-          <button type="button" onClick={startEdit} className="text-sm font-medium text-primary hover:underline">
+          <button type="button" data-write onClick={startEdit} className="text-sm font-medium text-primary hover:underline">
             Set a monthly meeting goal
           </button>
         )}
@@ -114,7 +114,7 @@ export function GoalProgress() {
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-[10px] uppercase tracking-[0.07em] font-medium text-muted-foreground">Monthly meeting goal</p>
         {editing ? editor : (
-          <button type="button" onClick={startEdit} className="text-xs text-muted-foreground hover:text-foreground">
+          <button type="button" data-write onClick={startEdit} className="text-xs text-muted-foreground hover:text-foreground">
             Edit goal
           </button>
         )}
