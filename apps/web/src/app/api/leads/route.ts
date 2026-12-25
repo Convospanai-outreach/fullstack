@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
                 where,
                 take: limit,
                 skip: offset,
-                orderBy: { updatedAt: "desc" },
+                orderBy: [{ updatedAt: "desc" }, { id: "desc" }], // imported leads share one time; without the id, pages could repeat or skip them
                 include: { channelStatuses: true },
             }),
             prisma.lead.count({ where }),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
     Plus,
@@ -15,6 +15,8 @@ import { formatDistanceToNow } from "date-fns";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { TaskWidget } from "@/components/dashboard/TaskWidget";
 
+const PAGE = 100; // leads a column starts with, and how many "Show more" adds
+const MAX_PAGE = 500; // the most GET /leads returns in one call
 const STAGES = ["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED"];
 
 const STAGE_CONFIG: Record<string, { color: string; dot: string; label: string }> = {
@@ -26,8 +28,27 @@ const STAGE_CONFIG: Record<string, { color: string; dot: string; label: string }
     COMPLETED:        { color: "text-success",     dot: "bg-success",     label: "Completed ✓" },
 };
 
+async function read(path: string): Promise<any> {
+    try {
+        const res = await fetch(getBrowserApiUrl(path));
+        return res.ok ? await res.json() : null;
+    } catch {
+        return null;
+    }
+}
+
+async function readColumn(stage: string, size: number): Promise<{ leads: any[]; total: number } | null> {
+    const pages = await Promise.all(Array.from({ length: Math.ceil(size / MAX_PAGE) }, (_, i) =>
+        read(`/leads?pipelineState=${stage}&limit=${Math.min(size - i * MAX_PAGE, MAX_PAGE)}&offset=${i * MAX_PAGE}`)));
+    return pages.includes(null) ? null : { leads: pages.flatMap((page) => page.leads), total: pages[0].total };
+}
+
 export default function PipelinePage() {
     const [leads, setLeads] = useState<any[]>([]);
+    const [totals, setTotals] = useState<Record<string, number | null>>({}); // null: that column could not be loaded
+    const boardLoad = useRef(0); // counts loads of the whole board, so an answer to an older one is dropped
+    const sizes = useRef<Record<string, number>>({}); // leads asked for per column, PAGE unless "Show more" was pressed
+    const [loadingMore, setLoadingMore] = useState(false);
     const [stats, setStats] = useState<any>({ totalValue: 0 });
     const [loading, setLoading] = useState(true);
     const [aiSuggestions, setAiSuggestions] = useState<any[]>([]);
@@ -42,27 +63,32 @@ export default function PipelinePage() {
     }, []);
 
     const loadData = async () => {
+        const load = ++boardLoad.current;
         // An extra: when it fails, the board only misses the "Quiet" badges.
         fetch(getBrowserApiUrl("/lead-stages/quiet"))
             .then((res) => (res.ok ? res.json() : { leads: [] }))
             .then(({ leads }) => setQuietDays(Object.fromEntries(leads.map((l: any) => [l.leadId, l.quietDays]))))
             .catch(() => setQuietDays({}));
-        try {
-            const [leadsRes, statsRes] = await Promise.all([
-                fetch(getBrowserApiUrl("/leads")),
-                fetch(getBrowserApiUrl("/pipeline/stats"))
-            ]);
+        // One call per column: the leads changed last come first, so a single one would leave out the deals that wait longest.
+        const [statsData, ...columns] = await Promise.all([
+            read("/pipeline/stats"),
+            ...STAGES.map((stage) => readColumn(stage, sizes.current[stage] ?? PAGE)),
+        ]);
 
-            const leadsData = await leadsRes.json();
-            const statsData = await statsRes.json();
+        if (load !== boardLoad.current) return;
+        setLeads([...new Map(columns.flatMap((column) => column?.leads ?? []).map((lead) => [lead.id, lead])).values()]);
+        setTotals(Object.fromEntries(STAGES.map((stage, i) => [stage, columns[i]?.total ?? null])));
+        if (statsData) setStats(statsData.data || { totalValue: 0 });
+        if (!statsData || columns.includes(null)) toast.error("Failed to load pipeline data");
+        setLoading(false);
+    };
 
-            setLeads(leadsData.data?.leads || []);
-            setStats(statsData.data || { totalValue: 0 });
-        } catch (error) {
-            toast.error("Failed to load pipeline data");
-        } finally {
-            setLoading(false);
-        }
+    // Loads the whole board again: a lead that changed meanwhile is then in one column only, and none is missed.
+    const showMore = async (stage: string) => {
+        sizes.current[stage] = (sizes.current[stage] ?? PAGE) + PAGE;
+        setLoadingMore(true);
+        await loadData();
+        setLoadingMore(false);
     };
 
     const analyzeLead = async (leadId: string) => {
@@ -161,7 +187,7 @@ export default function PipelinePage() {
             <div className="flex gap-6 overflow-x-auto pb-8 custom-scrollbar min-h-[70vh]">
                 {STAGES.map(stage => {
                     const cfg = STAGE_CONFIG[stage];
-                    const stageLeads = leads.filter(l => (l.pipelineState || "COLD") === stage);
+                    const stageLeads = leads.filter(l => l.pipelineState === stage);
                     return (
                     <div key={stage} className="min-w-[320px] flex-1 flex flex-col gap-4">
                         <div className="flex items-center justify-between px-2">
@@ -169,7 +195,7 @@ export default function PipelinePage() {
                                 <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
                                 <h3 className={`font-bold text-xs uppercase tracking-widest ${cfg.color}`}>{cfg.label}</h3>
                                 <span className="text-[10px] bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
-                                    {stageLeads.length}
+                                    {totals[stage] ?? "–"}
                                 </span>
                             </div>
                         </div>
@@ -251,6 +277,16 @@ export default function PipelinePage() {
                                 </div>
                                 );
                             })}
+                            {totals[stage] === null && <p className="py-2 text-center text-xs text-muted-foreground">
+                                Could not load these leads.{" "}
+                                <button type="button" onClick={() => loadData()} className="text-primary hover:underline">Try again</button>
+                            </p>}
+                            {(totals[stage] ?? 0) > stageLeads.length && (
+                                <p className="py-2 text-center text-xs text-muted-foreground">
+                                    Latest {stageLeads.length} of {totals[stage]}.{" "}
+                                    <button type="button" disabled={loadingMore} onClick={() => showMore(stage)} className="text-primary hover:underline disabled:opacity-50">Show more</button>
+                                </p>
+                            )}
                             <Link
                                 href={`/leads/new?stage=${stage}`}
                                 className="py-3 items-center justify-center flex gap-2 text-[10px] font-bold text-muted-foreground hover:text-foreground uppercase tracking-widest border border-dashed border-border rounded-xl hover:bg-accent transition-all"
