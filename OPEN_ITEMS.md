@@ -7529,8 +7529,8 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 
 - **OPEN-391 (In review 2026-12-25 - product report and refunds):** Measure has a Products page and `GET /analytics/products?from=&to=` (viewer role): net revenue, paid orders and refunded amount per currency, best and worst
   sellers, repeat buyers and the refund rate, against the period before. The Razorpay webhook now handles `refund.processed` for checkout orders, and Channels and Content ROI take refunds off order revenue. Definitions are in
-  `docs/product/METRICS.md`. Migration `20261227000000_order_refunded_amount` (column `Order.refundedAmount`, default 0) must be applied before the API deploys. **Owner:** after that, turn on the `refund.processed` event for the
-  webhook in the Razorpay dashboard; until then no refund is saved. Known limits: refunds made before that are not filled in; no refund date is saved, so a refund lowers the period in which checkout started; a refund that arrives
+  `docs/product/METRICS.md`. Migration `20261227000000_order_refunded_amount` (column `Order.refundedAmount`, default 0) must be applied before the API deploys. **Owner:** once this API version is live, and not
+  sooner, turn on the `refund.processed` event for the webhook in the Razorpay dashboard. The API before it accepts the event and drops it, and Razorpay does not send it again. Until then no refund is saved. Known limits: refunds made before that are not filled in; no refund date is saved, so a refund lowers the period in which checkout started; a refund that arrives
   before its payment is only written to the audit log (`WEBHOOK_REFUND_NOT_APPLIED`), and the order then counts in full.
 - **OPEN-390 (In review 2026-12-25 - loss reasons and deals, behind the Growth Pulse switch):** closing a lead as lost can save a reason (optional, on the lead page and the caller screen), and the Growth Pulse page
   shows win rate, loss reasons, median time to win and stalled deals. Definitions are in `docs/product/METRICS.md`. Migration `20261226000000_lost_reason` (two nullable columns on `Lead`) must be applied before the API
