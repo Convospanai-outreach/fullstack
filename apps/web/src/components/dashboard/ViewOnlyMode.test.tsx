@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
-import { ViewOnlyMode } from "./ViewOnlyMode";
+import { ViewOnlyBanner, ViewOnlyMode } from "./ViewOnlyMode";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -11,7 +11,7 @@ describe("ViewOnlyMode", () => {
         const host = document.createElement("div");
         document.body.appendChild(host);
         const root = createRoot(host);
-        act(() => root.render(<ViewOnlyMode />));
+        act(() => root.render(<><ViewOnlyMode /><ViewOnlyBanner /></>));
 
         expect(document.documentElement.dataset["viewOnly"]).toBe("true");
         expect(host.querySelector("[role=status]")?.textContent).toMatch(/view-only access/i);

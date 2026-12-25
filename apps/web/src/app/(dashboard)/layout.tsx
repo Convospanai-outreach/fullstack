@@ -19,7 +19,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             {/* display: contents keeps the wrapper out of the layout; it is there so the first paint is already view-only. */}
             <div className="contents" data-view-only={viewOnly ? "true" : undefined}>
                 {viewOnly && <ViewOnlyMode />}
-                <DashboardShell>{children}</DashboardShell>
+                <DashboardShell viewOnly={viewOnly}>{children}</DashboardShell>
             </div>
         </ProfileCompletionGate>
     );

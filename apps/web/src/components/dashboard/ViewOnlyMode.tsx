@@ -11,8 +11,13 @@ export function ViewOnlyMode() {
         document.documentElement.dataset["viewOnly"] = "true";
         return () => { delete document.documentElement.dataset["viewOnly"]; };
     }, []);
+    return null;
+}
+
+/** Sits at the top of the page content, below the fixed header, so a viewer sees why controls are missing. */
+export function ViewOnlyBanner() {
     return (
-        <div role="status" className="border-b border-border bg-muted px-4 py-2 text-center text-xs text-muted-foreground">
+        <div role="status" className="mb-4 border border-border bg-muted px-4 py-2 text-xs text-muted-foreground">
             You have view-only access to this workspace. Ask an admin if you need to make changes.
         </div>
     );
