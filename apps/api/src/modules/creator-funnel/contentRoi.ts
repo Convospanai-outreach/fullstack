@@ -6,8 +6,9 @@ import { FUNNEL_STAGE_ORDER } from "./funnelStageService";
 // - Opt-ins: landing sign-ups whose URL had utm_content=<post> (sign-up time in window).
 // - Purchases / revenue: paid orders from checkouts started in the window, credited to the order's
 //   own utm_content post, or else the buyer lead's first-touch post (Lead.firstTouchPostId).
-//   Each order counts once. A buyer who pays with a different email than they opted in with has no
-//   lead link and stays unattributed.
+//   Refunds are taken off, and an order refunded in full is no purchase. Each order counts once.
+//   A buyer who pays with a different email than they opted in with has no lead link and stays
+//   unattributed.
 // - Stage conversion: of the leads that reached a stage in the window, how many also reached the
 //   next one (from the stage_change activity log, so leads that skip a stage aren't counted as
 //   having passed through it).
@@ -74,7 +75,7 @@ export async function getContentRoi(teamId: string, days: number, now = new Date
             : [],
         prisma.order.findMany({
             where: { teamId, status: "CAPTURED", createdAt: { gte: since } },
-            select: { amount: true, currency: true, utmContent: true, lead: { select: { firstTouchPostId: true } } },
+            select: { amount: true, refundedAmount: true, currency: true, utmContent: true, lead: { select: { firstTouchPostId: true } } },
             take: MAX_ORDERS,
         }),
         prisma.leadActivity.findMany({
@@ -104,8 +105,9 @@ export async function getContentRoi(teamId: string, days: number, now = new Date
               : null;
         const entry = postId ? stats.get(postId)! : unattributed;
         entry.purchases += 1;
-        addMoney(entry.revenue, order.currency, order.amount);
-        addMoney(totalRevenue, order.currency, order.amount);
+        const net = order.amount - order.refundedAmount;
+        addMoney(entry.revenue, order.currency, net);
+        addMoney(totalRevenue, order.currency, net);
     }
 
     // Posts are ranked by revenue in the team's main currency (the one with the most revenue),

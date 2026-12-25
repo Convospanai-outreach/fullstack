@@ -784,6 +784,7 @@ model Order {
   customerName     String?
   amount           Int
   currency         String
+  refundedAmount   Int      @default(0) // running total from the gateway, same unit as amount (webhooks/razorpay/refund.ts)
   status           String   @default("PENDING") // PENDING | CAPTURED | FAILED | REFUNDED
   landingPageSlug  String?
   createdAt        DateTime @default(now())

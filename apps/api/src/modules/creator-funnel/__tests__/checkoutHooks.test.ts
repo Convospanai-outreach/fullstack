@@ -199,6 +199,19 @@ describe("checkoutHooks", () => {
             expect(mail.sendViaGmailMailbox).not.toHaveBeenCalled();
         });
 
+        it.each([["with", true], ["without", false]])("only ends the buyer's sequences when the order was refunded before this ran, for a team %s the flag", async (_what, flag) => {
+            isCreatorFunnelEnabled.mockResolvedValue(flag);
+            const refunded = capturedOrder({ status: "REFUNDED", leadId: "lead-1" });
+            mockDb.order.findFirst.mockImplementation(async ({ where: { status } }) => ([status?.in ?? status].flat().includes("REFUNDED") ? refunded : null));
+            mockDb.lead.findMany.mockResolvedValue([]);
+            await onOrderCaptured("team-a", "order-1");
+            expect(stopEnrollmentsForLead).toHaveBeenCalledExactlyOnceWith("team-a", "lead-1", "EXIT_NURTURE_PURCHASED");
+            expect(mockDb.lead.create).not.toHaveBeenCalled();
+            expect(applyFunnelEvent).not.toHaveBeenCalled();
+            expect(nurture.enrollInNurture).not.toHaveBeenCalled();
+            expect(mail.sendViaGmailMailbox).not.toHaveBeenCalled();
+        });
+
         describe("teams without the flag", () => {
             beforeEach(() => {
                 isCreatorFunnelEnabled.mockResolvedValue(false);
@@ -281,6 +294,16 @@ describe("checkoutHooks", () => {
             mockDb.order.findMany.mockResolvedValue([cart()]);
             mockDb.order.findFirst.mockResolvedValue({ id: "order-paid" });
             await processAbandonedCarts(NOW);
+            expect(nurture.enrollInNurture).not.toHaveBeenCalled();
+        });
+
+        it("doesn't chase a lead who paid and was refunded: a refund must not start an email", async () => {
+            mockDb.order.findMany.mockResolvedValue([cart()]);
+            mockDb.order.findFirst.mockImplementation(async ({ where }) => {
+                const wanted = typeof where.status === "string" ? [where.status] : where.status.in;
+                return wanted.includes("REFUNDED") ? { id: "order-refunded" } : null;
+            });
+            await expect(processAbandonedCarts(NOW)).resolves.toEqual({ enrolled: 0 });
             expect(nurture.enrollInNurture).not.toHaveBeenCalled();
         });
 

@@ -78,6 +78,13 @@ describe("navigation sections", () => {
         expect(measure.tabs).toContainEqual({ label: "Channels", href: "/analytics/channels" });
     });
 
+    it("lists the product report beside the channels, for everyone", () => {
+        const measure = NAV_SECTIONS.find((section) => section.key === "measure")!;
+        const labels = visibleTabs(measure, {}).map((tab) => tab.label);
+        expect(labels.slice(labels.indexOf("Channels"), labels.indexOf("Channels") + 2)).toEqual(["Channels", "Products"]);
+        expect(measure.tabs).toContainEqual({ label: "Products", href: "/analytics/products" });
+    });
+
     it("lists the Growth Pulse first in Measure while its switch is on, and leaves it out otherwise", () => {
         const measure = NAV_SECTIONS.find((section) => section.key === "measure")!;
         expect(visibleTabs(measure, { growthPulse: true })[0]).toMatchObject({ label: "Growth Pulse", href: "/analytics/pulse" });

@@ -10,6 +10,7 @@ import { computeGstInclusive } from "@/lib/gst";
 import { OutboxService } from "@/lib/outboxService";
 import { MONTHLY_PERIOD_DAYS, YEARLY_PERIOD_DAYS } from "@/modules/billing/service/yearlyCredits";
 import { MAX_SEATS, proratedShare } from "../../../../../packages/db/teamSeats";
+import { applyRefund } from "./refund";
 
 // Order notes are written server-side at checkout, but they reach the database layer through this
 // webhook, so their shape is checked before any branch uses them. Ids are restricted to a safe
@@ -131,6 +132,8 @@ export async function POST(req: Request) {
 
         const event = body.event;
         const payload = body.payload;
+
+        if (event === "refund.processed") await applyRefund(payload);
 
         if (event === "payment.captured") {
             const payment = payload.payment.entity;

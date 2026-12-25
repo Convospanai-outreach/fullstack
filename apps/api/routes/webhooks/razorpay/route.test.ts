@@ -17,6 +17,7 @@ const { mockPrisma, mockTx } = vi.hoisted(() => {
         auditLog: { create: vi.fn() },
         outboxEvent: { create: vi.fn(), findUnique: vi.fn() },
         order: { findFirst: vi.fn() },
+        $executeRaw: vi.fn(),
         $transaction: vi.fn(),
     };
     return { mockPrisma, mockTx };
@@ -615,6 +616,77 @@ describe("/webhooks/razorpay", () => {
 
             expect(response.status).toBe(200);
         });
+    });
+});
+
+// What a refund does to an order is checked with a real database in refund.db.test.ts.
+describe("/webhooks/razorpay refunds", () => {
+    const payment = { id: "pay_r", order_id: "order_r", amount: 5000, amount_refunded: 1500, captured: true };
+    const refund = (entity: unknown) => ({ event: "refund.processed", payload: { refund: { entity: { id: "rfnd_1", amount: 500 } }, payment: { entity } } });
+    const deliver = async (body: unknown) => {
+        const { POST } = await import("./route");
+        return POST(signedRequest(body) as any);
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        process.env["RAZORPAY_WEBHOOK_SECRET"] = WEBHOOK_SECRET;
+        mockPrisma.order.findFirst.mockResolvedValue({ id: "order-1", teamId: "team-1", gatewayPaymentId: "pay_r" });
+        mockPrisma.auditLog.create.mockResolvedValue({});
+    });
+
+    it("refuses a wrong signature before reading anything", async () => {
+        const { POST } = await import("./route");
+        const request = signedRequest(refund(payment));
+        request.headers.set("x-razorpay-signature", "0".repeat(64));
+        expect((await POST(request as any)).status).toBe(400);
+        expect(mockPrisma.order.findFirst).not.toHaveBeenCalled();
+        expect(mockPrisma.$executeRaw).not.toHaveBeenCalled();
+    });
+
+    it("writes once for a refund of an order's payment, and asks Razorpay nothing", async () => {
+        expect((await deliver(refund(payment))).status).toBe(200);
+        expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(mockFetchOrder).not.toHaveBeenCalled();
+        expect(mockPrisma.auditLog.create).not.toHaveBeenCalled();
+        expect(mockPrisma.outboxEvent.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["no payload", { event: "refund.processed" }],
+        ["no payment", { event: "refund.processed", payload: { refund: { entity: { id: "rfnd_1", amount: 500 } } } }],
+        ["no running total", refund({ ...payment, amount_refunded: undefined })],
+        ["a total that is not a whole number", refund({ ...payment, amount_refunded: 10.5 })],
+        ["a negative total", refund({ ...payment, amount_refunded: -1 })],
+        ["a total as text", refund({ ...payment, amount_refunded: "1500" })],
+        ["no payment id", refund({ ...payment, id: undefined })],
+        ["nothing saying it was captured", refund({ ...payment, captured: undefined })],
+    ])("accepts a broken event with no change, and logs it: %s", async (_name, body) => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        expect((await deliver(body)).status).toBe(200);
+        expect(logged.mock.calls.map(([first]) => first)).toEqual(["razorpay_webhook_invalid_refund"]);
+        expect(mockPrisma.order.findFirst).not.toHaveBeenCalled();
+        expect(mockPrisma.$executeRaw).not.toHaveBeenCalled();
+        logged.mockRestore();
+    });
+
+    it("answers 500, so Razorpay tries again, when the refund or its audit entry can't be saved", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        mockPrisma.$executeRaw.mockRejectedValueOnce(new Error("db unavailable"));
+        expect((await deliver(refund(payment))).status).toBe(500);
+        mockPrisma.order.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "order-1", teamId: "team-1", gatewayPaymentId: null });
+        mockPrisma.auditLog.create.mockRejectedValueOnce(new Error("db unavailable"));
+        expect((await deliver(refund(payment))).status).toBe(500);
+        expect(logged).toHaveBeenCalledWith("Razorpay Webhook Error:", expect.objectContaining({ message: "db unavailable" }));
+        logged.mockRestore();
+    });
+
+    it("applies the refund when the payment is recorded between the two lookups", async () => {
+        mockPrisma.order.findFirst.mockResolvedValueOnce(null);
+        await deliver(refund(payment));
+        expect(mockPrisma.order.findFirst).toHaveBeenCalledTimes(2);
+        expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(mockPrisma.auditLog.create).not.toHaveBeenCalled();
     });
 });
 
