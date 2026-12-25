@@ -41,6 +41,12 @@ describe.skipIf(!disposable)("the landing funnel with a real database", () => {
         // A draft written an hour after sign-up and sent two days after it.
         const later = await signUp("later", at("2026-12-02T09:00"));
         await mail(later, "sent", at("2026-12-02T10:00"), at("2026-12-04T09:00"));
+        // A draft written before sign-up and sent a day after it.
+        const earlier = await signUp("earlier", at("2026-12-02T09:00"));
+        await mail(earlier, "sent", at("2026-12-01T09:00"), at("2026-12-03T09:00"));
+        // No SENT event, so the row's own date is used: after sign-up for one, before it for the other.
+        await mail(await signUp("no-event", at("2026-12-02T09:00")), "sent", at("2026-12-05T09:00"));
+        await mail(await signUp("old-mail", at("2026-12-02T09:00")), "sent", at("2026-12-01T09:00"));
 
         report = await getFunnelReport({ teamId, range });
     });
@@ -58,7 +64,7 @@ describe.skipIf(!disposable)("the landing funnel with a real database", () => {
 
     it("counts a lead as contacted only once an email has gone out, dated by when it did", () => {
         const contacted = report.steps.find((step) => step.key === "first_contact");
-        expect(contacted).toMatchObject({ count: 1, medianSecondsFromPrevious: 2 * 24 * 60 * 60 });
-        expect(report.sources.rows).toEqual([expect.objectContaining({ leads: 2, contacted: 1 })]);
+        expect(contacted).toMatchObject({ count: 3, medianSecondsFromPrevious: 2 * 24 * 60 * 60 });
+        expect(report.sources.rows).toEqual([expect.objectContaining({ leads: 5, contacted: 3 })]);
     });
 });
