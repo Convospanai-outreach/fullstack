@@ -14,6 +14,9 @@ vi.mock("@/lib/db", () => ({
             count: vi.fn(),
             findMany: vi.fn(),
         },
+        sequenceEnrollment: {
+            findMany: vi.fn().mockResolvedValue([]),
+        },
         meeting: {
             count: vi.fn(),
         },

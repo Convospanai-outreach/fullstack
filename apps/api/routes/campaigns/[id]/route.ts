@@ -3,6 +3,7 @@ import { checkPlacementGate } from "@/lib/campaigns/placementGate";
 import { campaignAudienceNotReady, campaignStartNeedsApproval } from "@/lib/governance/campaignStartApproval";
 import { NextResponse } from "next/server";
 import { CampaignService } from "@/lib/campaignService";
+import { withCompletedLeads } from "@/lib/campaigns/completedLeads";
 import { prisma } from "@/lib/db";
 import { getCurrentContext } from "@/lib/auth";
 import { APIError, handleAPIError } from "@/lib/apiResponse";
@@ -48,10 +49,11 @@ async function requireCampaignContext(id: string, requiredRole: TeamRole) {
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
     try {
         const { id } = await params;
-        const { campaign } = await requireCampaignContext(id, TeamRole.VIEWER);
+        const { campaign, teamId } = await requireCampaignContext(id, TeamRole.VIEWER);
         const stats = await CampaignService.getCampaignStats(id);
+        const [counted] = await withCompletedLeads(teamId, [campaign]);
         return NextResponse.json({
-            ...campaign,
+            ...counted,
             leads: campaign.leadList,
             stats,
         });
