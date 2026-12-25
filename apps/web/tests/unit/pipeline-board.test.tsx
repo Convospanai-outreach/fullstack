@@ -19,6 +19,8 @@ describe("pipeline board", () => {
     let quiet: () => Response;
     let saved: ReturnType<typeof lead>[];
     let leadsAnswer: ((stage: string) => Response) | null;
+    let leadsWait: Promise<void> | null;
+    let patch: () => Response;
     const fetchMock = vi.fn();
     const settle = async () => { for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0))); };
     const card = (id: string) => [...container.querySelectorAll<HTMLElement>(".glass")].find((el) => el.textContent?.includes(id))!;
@@ -32,17 +34,22 @@ describe("pipeline board", () => {
         quiet = () => json(200, { leads: [{ leadId: "hot-quiet", quietDays: 21 }, { leadId: "warm-lead", quietDays: 30 }] });
         saved = [lead("hot-quiet", "HOT", 0.2), lead("hot-active", "HOT"), lead("warm-lead", "WARM", 0.9)];
         leadsAnswer = null;
+        leadsWait = null;
+        patch = () => json(409, { error: "This lead is already further along." });
         fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
-            if (init?.method === "PATCH") return json(409, { error: "This lead is already further along." });
+            if (init?.method === "PATCH") return patch();
             if (url.endsWith("/lead-stages/quiet")) return quiet();
             const { pathname, searchParams } = new URL(url, "http://localhost");
             if (pathname.endsWith("/leads")) {
-                // As app/api/leads/route.ts answers: the newest 100 of the stage asked for, and how many there are.
+                // As app/api/leads/route.ts answers: up to 500 of the stage asked for (100 unless told), newest first, and how many there are.
                 const stage = searchParams.get("pipelineState") ?? "";
                 if (leadsAnswer) return leadsAnswer(stage);
                 const found = saved.filter((l) => !stage || l.pipelineState === stage);
                 const offset = Number(searchParams.get("offset") ?? 0);
-                return json(200, { leads: found.slice(offset, offset + 100), total: found.length });
+                const limit = Math.min(Number(searchParams.get("limit") ?? 100), 500);
+                const answer = json(200, { leads: found.slice(offset, offset + limit), total: found.length });
+                await leadsWait;
+                return answer;
             }
             if (url.includes("/pipeline/tasks")) return json(200, { data: [] });
             return json(200, { data: { totalValue: 5 } });
@@ -60,6 +67,52 @@ describe("pipeline board", () => {
 
     const column = (name: string) => [...container.querySelectorAll("h3")].find((h) => h.textContent?.startsWith(name))!.closest<HTMLElement>(".flex-col")!;
 
+    const more = () => [...column("Cold").querySelectorAll("button")].find((b) => b.textContent === "Show more");
+    const cards = (name: string) => [...column(name).querySelectorAll(".glass")].map((el) => el.textContent!.match(/[a-z]+-\d+/)![0]);
+    const moveTo = async (id: string, stage: string) => {
+        const select = card(id).querySelector("select")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, stage);
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        await settle();
+    };
+
+    it("shows every lead of a long column, also one that changed since the board was loaded", async () => {
+        saved = Array.from({ length: 530 }, (_, i) => lead(`cold-${i}`, "COLD"));
+        await render();
+        saved = [saved[529]!, ...saved.slice(0, 529)]; // the last one is now the newest, so everyone else is one place further down
+        while (more()) {
+            const before = cards("Cold").length;
+            await act(async () => more()!.click());
+            await settle();
+            expect(cards("Cold").length).toBeGreaterThan(before);
+        }
+        expect(cards("Cold")).toHaveLength(530);
+        expect(new Set(cards("Cold")).size).toBe(530);
+        expect(column("Cold").textContent).not.toContain("Latest");
+    }, 20_000);
+
+    it("drops a page that arrives after a move has loaded the board again", async () => {
+        saved = [...Array.from({ length: 130 }, (_, i) => lead(`cold-${i}`, "COLD")), lead("hot-lead", "HOT")];
+        await render();
+        let arrive = () => {};
+        leadsWait = new Promise((resolve) => { arrive = resolve; });
+        await act(async () => more()!.click());
+        leadsWait = null;
+        patch = () => { saved = saved.map((l) => (l.id === "cold-5" ? { ...l, pipelineState: "WARM" } : l)); return json(200, {}); };
+        await moveTo("cold-5", "WARM");
+        await act(async () => arrive());
+        await settle();
+        expect(cards("Warm")).toEqual(["cold-5"]);
+        expect(cards("Cold")).not.toContain("cold-5");
+        expect(cards("Cold")).toHaveLength(100);
+
+        await act(async () => more()!.click());
+        await settle();
+        expect(cards("Cold")).toHaveLength(129);
+    });
+
     it("shows a stage's leads however many newer leads other stages have, and loads the rest of a long column", async () => {
         saved = [...Array.from({ length: 130 }, (_, i) => lead(`cold-${i}`, "COLD")), lead("stalled-deal", "HOT")];
         await render();
@@ -67,8 +120,6 @@ describe("pipeline board", () => {
         expect(column("Hot").textContent).not.toContain("Latest");
         expect(column("Cold").querySelectorAll(".glass")).toHaveLength(100);
         expect(column("Cold").textContent).toContain("Latest 100 of 130");
-        const more = () => [...column("Cold").querySelectorAll("button")].find((b) => b.textContent === "Show more");
-
         leadsAnswer = () => json(503, { error: "Lead list is temporarily unavailable." });
         await act(async () => more()!.click());
         await settle();
@@ -126,11 +177,7 @@ describe("pipeline board", () => {
     it("keeps the card in its column and shows the reason when a move is refused", async () => {
         await render();
         const select = card("hot-active").querySelector("select")!;
-        await act(async () => {
-            Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "COMPLETED");
-            select.dispatchEvent(new Event("change", { bubbles: true }));
-        });
-        await settle();
+        await moveTo("hot-active", "COMPLETED");
         const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "PATCH")!;
         expect(url).toMatch(/\/pipeline\/leads\/hot-active$/);
         expect(JSON.parse(init.body)).toEqual({ status: "COMPLETED" });

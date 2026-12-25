@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
     Plus,
@@ -15,6 +15,8 @@ import { formatDistanceToNow } from "date-fns";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { TaskWidget } from "@/components/dashboard/TaskWidget";
 
+const PAGE = 100; // what GET /leads returns unless told otherwise
+const MAX_PAGE = 500; // the most it returns in one call
 const STAGES = ["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED"];
 
 const STAGE_CONFIG: Record<string, { color: string; dot: string; label: string }> = {
@@ -38,6 +40,7 @@ async function read(path: string): Promise<any> {
 export default function PipelinePage() {
     const [leads, setLeads] = useState<any[]>([]);
     const [totals, setTotals] = useState<Record<string, number | null>>({}); // null: that column could not be loaded
+    const boardLoad = useRef(0); // counts loads of the whole board, so an answer to an older one is dropped
     const [loadingMore, setLoadingMore] = useState<string | null>(null);
     const [stats, setStats] = useState<any>({ totalValue: 0 });
     const [loading, setLoading] = useState(true);
@@ -53,6 +56,7 @@ export default function PipelinePage() {
     }, []);
 
     const loadData = async () => {
+        const load = ++boardLoad.current;
         // An extra: when it fails, the board only misses the "Quiet" badges.
         fetch(getBrowserApiUrl("/lead-stages/quiet"))
             .then((res) => (res.ok ? res.json() : { leads: [] }))
@@ -64,6 +68,7 @@ export default function PipelinePage() {
             ...STAGES.map((stage) => read(`/leads?pipelineState=${stage}`)),
         ]);
 
+        if (load !== boardLoad.current) return;
         setLeads(columns.flatMap((column) => column?.leads ?? []));
         setTotals(Object.fromEntries(STAGES.map((stage, i) => [stage, columns[i]?.total ?? null])));
         if (statsData) setStats(statsData.data || { totalValue: 0 });
@@ -72,13 +77,18 @@ export default function PipelinePage() {
     };
 
     const loadMore = async (stage: string) => {
+        const load = boardLoad.current;
+        const wanted = leads.filter((l) => l.pipelineState === stage).length + PAGE;
         setLoadingMore(stage);
-        const next = await read(`/leads?pipelineState=${stage}&offset=${leads.filter((l) => l.pipelineState === stage).length}`);
+        // From the top, not only the next leads: one that changed since moves up the list, and would be missed.
+        const pages = await Promise.all(Array.from({ length: Math.ceil(wanted / MAX_PAGE) }, (_, i) =>
+            read(`/leads?pipelineState=${stage}&limit=${Math.min(wanted - i * MAX_PAGE, MAX_PAGE)}&offset=${i * MAX_PAGE}`)));
         setLoadingMore(null);
-        if (!next) return void toast.error("Could not load more leads");
-        // A lead that changed since the last call can come back again.
-        setLeads((prev) => [...prev, ...next.leads.filter((l: any) => !prev.some(({ id }) => id === l.id))]);
-        setTotals((prev) => ({ ...prev, [stage]: next.total }));
+        if (load !== boardLoad.current) return;
+        if (pages.includes(null)) return void toast.error("Could not load more leads");
+        const column = new Map(pages.flatMap((page) => page.leads).map((l: any) => [l.id, l]));
+        setLeads((prev) => [...prev.filter((l) => l.pipelineState !== stage), ...column.values()]);
+        setTotals((prev) => ({ ...prev, [stage]: pages[0].total }));
     };
 
     const analyzeLead = async (leadId: string) => {
