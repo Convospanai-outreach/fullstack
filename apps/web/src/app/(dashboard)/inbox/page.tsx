@@ -303,7 +303,7 @@ function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; on
                 {canReopen && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm text-foreground">
                         This lead was closed as lost.
-                        <Button size="sm" disabled={!!marking} onClick={reopenAsHot}>{marking === "reopen" ? "Saving..." : "Reopen as Hot"}</Button>
+                        <Button size="sm" disabled={!!marking} data-write onClick={reopenAsHot}>{marking === "reopen" ? "Saving..." : "Reopen as Hot"}</Button>
                     </div>
                 )}
                 {suggestion && (
@@ -356,7 +356,7 @@ function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; on
                         {scheduled && (queued || dispatching || terminalScheduleLabel) && (
                             <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                                 <span>{queued ? `Scheduled for ${format(new Date(scheduled.sendAt), "d MMM, h:mm a")}` : dispatching ? "Sending scheduled reply…" : terminalScheduleLabel}</span>
-                                {queued && <Button variant="outline" size="sm" onClick={cancelReply}>Cancel scheduled reply</Button>}
+                                {queued && <Button variant="outline" size="sm" data-write onClick={cancelReply}>Cancel scheduled reply</Button>}
                             </div>
                         )}
                         <div className="flex flex-wrap justify-end gap-2">

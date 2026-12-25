@@ -231,7 +231,7 @@ export default function CRMSettingsPage() {
 
                     <div className="flex justify-end pt-4">
                         <button
-                            onClick={handleSave}
+                            data-write onClick={handleSave}
                             disabled={saving}
                             className="bg-primary hover:bg-primary disabled:bg-primary/30 text-primary-foreground font-bold py-3 px-8 rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center gap-2"
                         >

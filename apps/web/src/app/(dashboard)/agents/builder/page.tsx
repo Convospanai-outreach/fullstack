@@ -269,7 +269,7 @@ export default function AgentBuilderPage() {
                         <Button
                             variant="outline"
                             size="sm"
-                            onClick={handleSave}
+                            data-write onClick={handleSave}
                             disabled={isSaving}
                             className="bg-muted hover:bg-accent border-border text-foreground text-xs h-9"
                         >
@@ -279,7 +279,7 @@ export default function AgentBuilderPage() {
 
                         <Button
                             size="sm"
-                            onClick={handleRunSimulation}
+                            data-write onClick={handleRunSimulation}
                             disabled={isRunning}
                             className="bg-primary hover:bg-primary text-primary-foreground text-xs h-9 shadow-lg shadow-primary/20"
                         >

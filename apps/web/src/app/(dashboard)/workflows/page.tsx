@@ -237,7 +237,7 @@ export default function WorkflowsPage() {
 
                                     {/* Action overlays */}
                                     <button
-                                        onClick={(e) => handleDelete(wf.id, e)}
+                                        data-write onClick={(e) => handleDelete(wf.id, e)}
                                         disabled={isDeleting}
                                         className="absolute top-4 right-4 text-muted-foreground hover:text-destructive p-1 opacity-0 group-hover:opacity-100 hover:bg-destructive/5 border border-transparent hover:border-destructive/20 transition-all rounded"
                                         title="Delete configuration"
@@ -267,7 +267,7 @@ export default function WorkflowsPage() {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleCreate} className="space-y-4 pt-2">
+                    <form data-write onSubmit={handleCreate} className="space-y-4 pt-2">
                         <div className="space-y-1">
                             <input
                                 type="text"

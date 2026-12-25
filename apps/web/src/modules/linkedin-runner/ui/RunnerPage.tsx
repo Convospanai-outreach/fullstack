@@ -94,7 +94,7 @@ export default function RunnerPage() {
                         {profileInvalid && (
                             <p id="runner-profile-url-error" role="alert" className="mt-1 text-xs text-destructive">Enter a linkedin.com/in/ profile URL.</p>
                         )}
-                        <Button onClick={run} disabled={running || !profileUrl} className="mt-4">
+                        <Button data-write onClick={run} disabled={running || !profileUrl} className="mt-4">
                             {running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
                             Run test action
                         </Button>

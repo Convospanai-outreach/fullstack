@@ -103,7 +103,7 @@ export default function SuppressionsPage() {
                                             <td className="py-2 px-2 text-muted-foreground">{format(new Date(entry.createdAt), "d MMM yyyy")}</td>
                                             {canRemove && (
                                                 <td className="py-2 pl-2 text-right">
-                                                    <Button variant="outline" size="sm" disabled={!!removing} onClick={() => remove(entry)}>
+                                                    <Button variant="outline" size="sm" disabled={!!removing} data-write onClick={() => remove(entry)}>
                                                         {removing === entry.id ? "Removing..." : "Remove"}
                                                     </Button>
                                                 </td>

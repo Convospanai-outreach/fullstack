@@ -486,7 +486,7 @@ export default function StudioClient() {
                         <div className="flex flex-wrap justify-end gap-3">
                             <button
                                 type="button"
-                                onClick={handleRegenerate}
+                                data-write onClick={handleRegenerate}
                                 className="px-4 py-2 text-muted-foreground transition hover:text-foreground disabled:opacity-50"
                                 disabled={loading || exporting}
                             >
@@ -494,14 +494,14 @@ export default function StudioClient() {
                             </button>
                             <button
                                 type="button"
-                                onClick={handleExportDeck}
+                                data-write onClick={handleExportDeck}
                                 className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm text-foreground transition hover:border-primary/40 hover:text-primary disabled:opacity-50"
                                 disabled={loading || exporting}
                             >
                                 {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                                 {exporting ? "Building PPTX..." : "Export Editable PPTX"}
                             </button>
-                            <PrimaryButton disabled={loading || saving || exporting} onClick={handleSave}>
+                            <PrimaryButton disabled={loading || saving || exporting} data-write onClick={handleSave}>
                                 {saving ? "Saving..." : "Save Studio Brief"}
                             </PrimaryButton>
                         </div>

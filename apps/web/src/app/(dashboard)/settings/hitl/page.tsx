@@ -138,14 +138,14 @@ export default function HITLPage() {
 
                                     <div className="flex flex-row md:flex-col justify-end gap-3 self-end md:self-center">
                                         <button
-                                            onClick={() => handleAction(req.id, 'REJECTED')}
+                                            data-write onClick={() => handleAction(req.id, 'REJECTED')}
                                             disabled={processingId === req.id}
                                             className="px-4 py-2 bg-destructive/10 hover:bg-destructive/20 text-destructive text-xs font-bold rounded-lg border border-destructive/20 transition-all flex items-center gap-2"
                                         >
                                             <XCircle className="w-4 h-4" /> Reject
                                         </button>
                                         <button
-                                            onClick={() => handleAction(req.id, 'APPROVED')}
+                                            data-write onClick={() => handleAction(req.id, 'APPROVED')}
                                             disabled={processingId === req.id}
                                             className="px-6 py-2 bg-success hover:bg-success text-primary-foreground text-xs font-bold rounded-lg transition-all shadow-lg shadow-success/20 flex items-center gap-2"
                                         >

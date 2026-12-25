@@ -81,7 +81,7 @@ export default function TeamSettingsPage() {
                 {/* Invite Form */}
                 <div className="glass p-6 rounded-xl border border-foreground/10 mb-8 mt-8">
                     <h3 className="text-lg font-semibold text-foreground mb-4">Invite New Member</h3>
-                    <form onSubmit={handleInvite} className="flex gap-4">
+                    <form data-write onSubmit={handleInvite} className="flex gap-4">
                         <input
                             type="email"
                             placeholder="colleague@example.com"
@@ -142,7 +142,7 @@ export default function TeamSettingsPage() {
                                     <td className="px-6 py-4 text-right">
                                         {member.role !== "owner" && (
                                             <button
-                                                onClick={() => handleRemove(member.id)}
+                                                data-write onClick={() => handleRemove(member.id)}
                                                 className="text-destructive hover:text-destructive text-sm font-medium"
                                             >
                                                 Remove

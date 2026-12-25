@@ -93,7 +93,7 @@ export function UploadModal({ knowledgeBaseId, onUploadComplete }: UploadModalPr
                     >
                         Cancel
                     </button>
-                    <PrimaryButton onClick={handleUpload} disabled={loading}>
+                    <PrimaryButton data-write onClick={handleUpload} disabled={loading}>
                         {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                         Process & Embed
                     </PrimaryButton>
