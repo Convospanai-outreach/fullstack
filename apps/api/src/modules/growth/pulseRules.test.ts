@@ -449,30 +449,118 @@ describe("reply mood dropping", () => {
 });
 
 describe("actionsFor", () => {
-    const busy = facts({
+    // Every rule at once. In meetings: the drop-off is 10, the leads not contacted 3 and the goal 3.
+    const spent = (spend: number) => ({ spend, isPart: false, coveredDays: 7, days: 7, leads: 20, meetings: 0, costPerLead: spend / 20, costPerMeeting: null });
+    const closed = { from: at("2026-09-21"), to: at("2026-12-21"), won: 6, lost: 24, winRate: 20, reasons: [], medianDaysToWin: null, undated: { won: 0, lost: 0 } };
+    const stalled = { count: 5, value: 9_000_000, withoutValue: 0, longest: [{ id: "a", name: "a", days: 20, value: null }] };
+    const mood = (interested: number) => ({ from: at("2026-12-14"), to: at("2026-12-21"), soFar: false, total: 40, away: 0, rates: null, counts: { interested, question: 0, notInterested: 40 - interested, askedToStop: 0, notRead: 0 } });
+    const all = facts({
         notContacted: 12,
         steps: { current: steps(80, 60, 10, 5, 2), usual: USUAL },
         channels: [channel("imported", "Imported", 0, 30)],
         rightNow: { repliesWaiting: 5, whatsAppWaiting: 0, meetingGoal: goal(20, 4, 3) },
+        spend: { hasSpend: true, lines: [{ channel: "meta_ads", label: "Ads", currency: "INR", current: spent(300_000), previous: spent(200_000) }] },
+        sales: { ...facts().sales, products: 2, currencies: [{ currency: "INR", revenue: { current: 100_000, previous: 0 }, paidOrders: { current: 10, previous: 0 }, refunded: { current: 0, previous: 0 }, top: [{ id: "a", name: "a", revenue: { current: 90_000, previous: 0 }, paidOrders: 10 }], bottom: [] }] },
+        deals: { closed, stalled },
+        closedBefore: { from: at("2026-06-22"), to: at("2026-09-21"), won: 20, lost: 20, leads: { current: 9, previous: 9 } },
+        replyMood: [mood(4), mood(20)],
     });
-    const keys = (over: Partial<PulseFacts> = {}) => actionsFor({ ...busy, ...over }).map((action) => action.key);
+    // What makes each rule stay quiet.
+    const off: Record<PulseAction["key"], (f: PulseFacts) => PulseFacts> = {
+        replies_waiting: (f) => ({ ...f, rightNow: { ...f.rightNow!, repliesWaiting: 0 } }),
+        stalled_deals: (f) => ({ ...f, deals: { ...f.deals, stalled: null } }),
+        leads_not_contacted: (f) => ({ ...f, notContacted: 0 }),
+        biggest_drop_off: (f) => ({ ...f, steps: { ...f.steps, current: steps(80, 80, 40, 20, 10) } }),
+        meeting_goal_behind: (f) => ({ ...f, rightNow: { ...f.rightNow!, meetingGoal: goal(20, 9, 0) } }),
+        win_rate_falling: (f) => ({ ...f, closedBefore: null }),
+        cost_rising: (f) => ({ ...f, spend: { hasSpend: true, lines: [] } }),
+        reply_mood_dropping: (f) => ({ ...f, replyMood: [] }),
+        channel_falling: (f) => ({ ...f, channels: [] }),
+        one_product_carries_sales: (f) => ({ ...f, sales: { ...f.sales, products: 1 } }),
+    };
+    type Key = PulseAction["key"];
+    const keys = (f: PulseFacts) => actionsFor(f).map(({ key }) => key);
+    const without = (...quiet: Key[]) => keys(quiet.reduce((f, key) => off[key](f), all));
+    const only = (...firing: Key[]) => without(...(Object.keys(off) as Key[]).filter((key) => !firing.includes(key)));
+    const EVERY = Object.keys(off) as Key[];
 
-    it("gives at most three, meetings first and largest first, equal sizes by key", () => {
-        // 10 meetings, then 3 and 3.
-        expect(keys()).toEqual(["biggest_drop_off", "leads_not_contacted", "meeting_goal_behind"]);
-        expect(keys({ notContacted: 16 })).toEqual(["biggest_drop_off", "leads_not_contacted", "meeting_goal_behind"]);
-        expect(keys({ notContacted: 8 })).toEqual(["biggest_drop_off", "meeting_goal_behind", "leads_not_contacted"]);
+    it("can fire each of the ten rules alone, so nothing below is quiet by accident", () => {
+        for (const key of EVERY) expect(only(key), key).toEqual([key]);
     });
 
-    it("puts the other sizes after meetings, and what cannot be sized last", () => {
-        const noRate = { current: steps(30, 18), usual: steps() };
-        expect(keys({ steps: noRate, rightNow: { ...busy.rightNow!, meetingGoal: goal(20, 4, 3) } })).toEqual(["meeting_goal_behind", "replies_waiting", "channel_falling"]);
-        expect(keys({ steps: noRate, rightNow: { ...busy.rightNow!, meetingGoal: goal(20, 9, 0) } })).toEqual(["replies_waiting", "channel_falling", "leads_not_contacted"]);
+    it("shows one from each group when all ten fire: people waiting, meetings to book, warning signs", () => {
+        expect(keys(all)).toEqual(["replies_waiting", "biggest_drop_off", "win_rate_falling"]);
+    });
+
+    it("puts replies before stalled deals, however much those are worth", () => {
+        expect(only("stalled_deals", "replies_waiting")).toEqual(["replies_waiting", "stalled_deals"]);
+        expect(without("replies_waiting")[0]).toBe("stalled_deals");
+    });
+
+    it("orders meetings to book by their size in meetings, the first by key when two are the same", () => {
+        const three = ["leads_not_contacted", "biggest_drop_off", "meeting_goal_behind"] as const;
+        expect(only(...three)).toEqual(["biggest_drop_off", "leads_not_contacted", "meeting_goal_behind"]);
+        const least = (notContacted: number) => actionsFor({ ...facts(), notContacted, steps: all.steps, rightNow: { ...all.rightNow!, repliesWaiting: 0 } }).map(({ key }) => key);
+        expect(least(8)).toEqual(["biggest_drop_off", "meeting_goal_behind", "leads_not_contacted"]); // 10, 3 and 2
+        expect(least(16)).toEqual(["biggest_drop_off", "leads_not_contacted", "meeting_goal_behind"]); // 10, 4 and 3
+    });
+
+    it("puts what is not sized in meetings after them, leads not contacted before the drop-off", () => {
+        const noRate = steps(30, 19, 19, 10); // too few contacted for a size
+        const goalToo = facts({ notContacted: 12, steps: { current: steps(30, 18), usual: noRate }, rightNow: { ...all.rightNow!, repliesWaiting: 0 } });
+        expect(keys(goalToo)).toEqual(["meeting_goal_behind", "leads_not_contacted"]);
+        // Many replies usual, but none of those leads ever booked: neither has a size.
+        const both = facts({ notContacted: 12, steps: { current: steps(80, 60, 10), usual: steps(100, 80, 40) } });
+        expect(actionsFor(both).map(({ key, worth }) => [key, worth])).toEqual([["leads_not_contacted", null], ["biggest_drop_off", null]]);
+        // Lost after the meeting: sized in leads, so after the goal.
+        const won = facts({ steps: { current: steps(40, 40, 40, 40, 5), usual: steps(100, 100, 100, 100, 50) }, rightNow: { ...all.rightNow!, repliesWaiting: 0 } });
+        expect(actionsFor(won).map(({ key, worth }) => [key, worth!.unit])).toEqual([["meeting_goal_behind", "meetings"], ["biggest_drop_off", "leads"]]);
+    });
+
+    it("orders the warning signs: win rate, cost, reply mood, channel, product", () => {
+        const signs = ["win_rate_falling", "cost_rising", "reply_mood_dropping", "channel_falling", "one_product_carries_sales"] as const;
+        expect(only(...signs)).toEqual(signs.slice(0, 3));
+        expect(only(...signs.slice(1))).toEqual(signs.slice(1, 4));
+        expect(only(...signs.slice(2))).toEqual(signs.slice(2));
+    });
+
+    it("gives a place that a group leaves empty to the next of the first group, then the second, then the third", () => {
+        const people = ["replies_waiting", "stalled_deals"] as const;
+        const meetings = ["biggest_drop_off", "leads_not_contacted", "meeting_goal_behind"] as const;
+        const signs = ["win_rate_falling", "cost_rising", "reply_mood_dropping"] as const;
+        // No warning signs: the second of people waiting, not of meetings.
+        expect(only(...people, ...meetings)).toEqual([...people, "biggest_drop_off"]);
+        // No meetings to book: again people waiting, shown in group order.
+        expect(only(...people, ...signs)).toEqual([...people, "win_rate_falling"]);
+        // Nobody waiting: the second of meetings.
+        expect(only(...meetings, ...signs)).toEqual(["biggest_drop_off", "leads_not_contacted", "win_rate_falling"]);
+        // One person waiting and no warning signs: people have no second, so meetings.
+        expect(only("replies_waiting", ...meetings)).toEqual(["replies_waiting", "biggest_drop_off", "leads_not_contacted"]);
+        // One in each of the first two groups at most: the rest goes to the third.
+        expect(only("stalled_deals", ...signs)).toEqual(["stalled_deals", "win_rate_falling", "cost_rising"]);
+        expect(only("meeting_goal_behind", ...signs)).toEqual(["meeting_goal_behind", "win_rate_falling", "cost_rising"]);
+        // Two groups empty.
+        expect(only(...people)).toEqual([...people]);
+        expect(only(...meetings)).toEqual([...meetings]);
+        expect(only(...signs)).toEqual([...signs]);
+    });
+
+    it("never gives more than three or one twice, and always takes from every group that has one, for every mix of rules", () => {
+        const groupOf = (key: Key) => (["replies_waiting", "stalled_deals"].includes(key) ? 1 : ["leads_not_contacted", "biggest_drop_off", "meeting_goal_behind"].includes(key) ? 2 : 3);
+        for (let mix = 0; mix < 2 ** EVERY.length; mix++) {
+            const firing = EVERY.filter((_, index) => mix & (1 << index));
+            const shown = only(...firing);
+            expect(shown).toHaveLength(Math.min(3, firing.length));
+            expect(new Set(shown).size).toBe(shown.length);
+            expect(shown.every((key) => firing.includes(key))).toBe(true);
+            expect(new Set(shown.map(groupOf))).toEqual(new Set(firing.map(groupOf)));
+            expect(shown.map(groupOf)).toEqual(shown.map(groupOf).sort());
+        }
     });
 
     it("gives none in a quiet week, and the same ones for the same numbers", () => {
         expect(actionsFor(facts())).toEqual([]);
-        expect(actionsFor(busy)).toEqual(actionsFor(structuredClone(busy)));
+        expect(actionsFor(all)).toEqual(actionsFor(structuredClone(all)));
     });
 });
 

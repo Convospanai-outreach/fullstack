@@ -294,16 +294,29 @@ function replyMoodDropping({ replyMood: [now, before] }: PulseFacts): PulseActio
     };
 }
 
-// The order here is the order of actions that are not sized in meetings.
-const RULES = [repliesWaiting, channelFalling, leadsNotContacted, biggestDropOff, meetingGoalBehind, stalledDeals, winRateFalling, costRising, replyMoodDropping, oneProductCarriesSales];
+type Rule = (facts: PulseFacts) => PulseAction | null;
+// Inside a group, the order here is the order shown. Only meetings to book are sorted by size first.
+const PEOPLE_WAITING: Rule[] = [repliesWaiting, stalledDeals];
+const MEETINGS_TO_BOOK: Rule[] = [leadsNotContacted, biggestDropOff, meetingGoalBehind];
+const WARNING_SIGNS: Rule[] = [winRateFalling, costRising, replyMoodDropping, channelFalling, oneProductCarriesSales];
 
-/** Zero to three actions: sizes in meetings first, largest first, then other sizes, then what cannot be sized. */
+/** Sizes in meetings first, largest first and then by key. The others keep their order. */
+function byMeetings(a: PulseAction, b: PulseAction): number {
+    const size = ({ worth }: PulseAction) => (worth?.unit === "meetings" ? worth.value : null);
+    const [sizeA, sizeB] = [size(a), size(b)];
+    if (sizeA === null || sizeB === null) return Number(sizeA === null) - Number(sizeB === null);
+    return sizeB - sizeA || a.key.localeCompare(b.key);
+}
+
+/**
+ * Zero to three actions: the first of each group, then the next of the first group, the second and the third while there is
+ * room. Shown group by group. Money and meetings are never compared.
+ */
 export function actionsFor(facts: PulseFacts): PulseAction[] {
-    const group = ({ worth }: PulseAction) => (worth === null ? 2 : worth.unit === "meetings" ? 0 : 1);
-    return RULES.flatMap((rule) => rule(facts) ?? [])
-        .sort((a, b) => group(a) - group(b)
-            || (group(a) === 0 ? b.worth!.value - a.worth!.value || a.key.localeCompare(b.key) : 0))
-        .slice(0, ACTIONS_AT_MOST);
+    const fired = (rules: Rule[]) => rules.flatMap((rule) => rule(facts) ?? []);
+    const groups = [fired(PEOPLE_WAITING), fired(MEETINGS_TO_BOOK).sort(byMeetings), fired(WARNING_SIGNS)];
+    const chosen = [...groups.flatMap((group) => group.slice(0, 1)), ...groups.flatMap((group) => group.slice(1))].slice(0, ACTIONS_AT_MOST);
+    return groups.flat().filter((action) => chosen.includes(action));
 }
 
 const HEADLINE_NOUNS: Record<keyof WeekNumbers, [string, string]> = {
