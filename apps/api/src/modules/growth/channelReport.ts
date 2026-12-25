@@ -164,14 +164,14 @@ function leadRows(teamId: string, { from, to }: Period) {
 }
 
 // Each order meets at most one lead, so no amount repeats. An order may be older than its lead: checkout creates the
-// lead from the payment. Currencies are saved as typed, so "inr" and "INR" are one.
+// lead from the payment. Currencies are saved as typed, so "inr" and "INR" are one. Refunds are taken off.
 function orderRows(teamId: string, { from, to }: Period) {
     return prisma.$queryRaw<OrderRow[]>(Prisma.sql`
         SELECT l.id IS NOT NULL AS "fromNewLead",
                l.source,
                ${CSV_IMPORTED} AS "csvImported",
                upper(o.currency) AS currency,
-               SUM(o.amount)::float8 AS amount
+               SUM(o.amount - o."refundedAmount")::float8 AS amount
         FROM "Order" o
         LEFT JOIN "Lead" l ON l.id = o."leadId" AND l."teamId" = ${teamId} AND l."createdAt" >= ${from} AND l."createdAt" < ${to}
         WHERE o."teamId" = ${teamId} AND o.status = 'CAPTURED' AND o."createdAt" >= ${from} AND o."createdAt" < ${to}

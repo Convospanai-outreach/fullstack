@@ -22,7 +22,7 @@ const EMPTY = { leads: 0, contacted: 0, replied: 0, meetings: 0, won: 0, dealVal
  * Worked by hand. Period: 1 Dec 00:00 to 8 Dec 00:00. Period before: 24 Nov 00:00 to 1 Dec 00:00.
  *
  * New leads in the period (17):              contacted  replied  meeting  won  value  own orders
- *   Landing pages  busy (landing_page)           1         1        1      1   1000   INR 500 + 250, USD 20
+ *   Landing pages  busy (landing_page)           1         1        1      1   1000   INR 500 + 250 + 150 (600 less 450 refunded), USD 20
  *                  drafts (mautic_form)          -         -        -      -          (one not paid)
  *                  late (landing_page)           -         -        -      -          everything happens at or after 8 Dec
  *   LinkedIn       note (chrome_extension)       1         -        -      -          the only inbound row is an internal note
@@ -36,8 +36,9 @@ const EMPTY = { leads: 0, contacted: 0, replied: 0, meetings: 0, won: 0, dealVal
  *   Imported       csv_import; empty + CSV row   -         -        -      -
  *   Other          billboard                     -         -        -      -   (500)  won with no date: listed apart
  *   Not recorded   empty; empty + manual row     1         1        -      -
- *   Total 3+6+2+1+2+1+2 = 17                     7         4        1      2   1250   INR 750 + 499 = 1249, USD 20
- * Other orders in the period: no lead INR 100, a lead from the week before INR 50 = INR 150.
+ *   Total 3+6+2+1+2+1+2 = 17                     7         4        1      2   1250   INR 900 + 499 = 1399, USD 20
+ * One more order of busy, INR 700, was refunded in full and adds nothing.
+ * Other orders in the period: no lead INR 100 and INR 40 (60 less 20), a lead from the week before INR 50 = INR 190.
  *
  * New leads in the period before (3): 2 landing pages, 1 local search. One landing lead was emailed then; its reply came
  * in the later period, as did the local search lead's win, so neither counts. One order, INR 30.
@@ -70,8 +71,8 @@ describe.skipIf(!disposable)("the channel report with a real database", () => {
             prisma.whatsAppMessage.create({ data: { leadId, teamId: id, body: "Hi", direction, status, createdAt, ...(providerTimestamp ? { providerTimestamp } : {}) } });
         const meeting = (leadId: string, createdAt: Date) =>
             prisma.meeting.create({ data: { teamId: id, leadId, title: "Call", startTime: at("2026-12-15T10:00"), endTime: at("2026-12-15T11:00"), createdAt } });
-        const order = (leadId: string | null, amount: number, currency: string, createdAt: Date, status = "CAPTURED") =>
-            prisma.order.create({ data: { teamId: id, productId: product.id, gateway: "RAZORPAY", leadId, amount, currency, createdAt, status } });
+        const order = (leadId: string | null, amount: number, currency: string, createdAt: Date, status = "CAPTURED", refundedAmount = 0) =>
+            prisma.order.create({ data: { teamId: id, productId: product.id, gateway: "RAZORPAY", leadId, amount, currency, createdAt, status, refundedAmount } });
         const activity = (leadId: string, type: string, createdAt: Date) =>
             prisma.leadActivity.create({ data: { leadId, channel: type.split("_")[0]!, type, title: type, createdAt } });
         const dataSource = (leadId: string, source: string, field = "email") =>
@@ -97,6 +98,8 @@ describe.skipIf(!disposable)("the channel report with a real database", () => {
         await a.order(busy, 50_000, "INR", at("2026-12-05T10:00"));
         await a.order(busy, 25_000, "INR", at("2026-12-06T10:00"));
         await a.order(busy, 2_000, "USD", at("2026-12-06T11:00"));
+        await a.order(busy, 60_000, "INR", at("2026-12-06T12:00"), "CAPTURED", 45_000);
+        await a.order(busy, 70_000, "INR", at("2026-12-06T13:00"), "REFUNDED", 70_000);
 
         // Nothing here ever went out, and nothing was paid.
         const drafts = await a.lead("mautic_form", at("2026-12-02T09:00"));
@@ -164,6 +167,7 @@ describe.skipIf(!disposable)("the channel report with a real database", () => {
         // Paid in the period, but not by one of its new leads. Products save the currency as typed.
         await a.order(null, 10_000, "inr", at("2026-12-05T10:00"));
         await a.order(earlier, 5_000, "INR", at("2026-12-05T10:00"));
+        await a.order(null, 6_000, "INR", at("2026-12-05T11:00"), "CAPTURED", 2_000);
 
         const other = await b.lead("landing_page", at("2026-12-02T09:00"), { status: "WON", wonAt: at("2026-12-03T09:00"), value: 123 });
         await b.email(other, "sent", at("2026-12-02T10:00"), { sentAt: at("2026-12-02T10:00") });
@@ -199,7 +203,7 @@ describe.skipIf(!disposable)("the channel report with a real database", () => {
     it("gives the hand-worked numbers for each channel", () => {
         expect(row("landing_pages").current).toEqual({
             ...EMPTY, leads: 3, contacted: 1, replied: 1, meetings: 1, won: 1, dealValue: 1000,
-            orderRevenue: [{ currency: "INR", amount: 75_000 }, { currency: "USD", amount: 2_000 }],
+            orderRevenue: [{ currency: "INR", amount: 90_000 }, { currency: "USD", amount: 2_000 }],
         });
         expect(row("linkedin").current).toEqual({ ...EMPTY, leads: 6, contacted: 4, replied: 1 });
         expect(row("whatsapp").current).toEqual({ ...EMPTY, leads: 2, contacted: 1, replied: 1, won: 1, dealValue: 250 });
@@ -213,7 +217,7 @@ describe.skipIf(!disposable)("the channel report with a real database", () => {
     it("adds up to the team's leads for the period, with each currency kept apart", async () => {
         expect(report.totals.current).toEqual({
             ...EMPTY, leads: 17, contacted: 7, replied: 4, meetings: 1, won: 2, dealValue: 1250,
-            orderRevenue: [{ currency: "INR", amount: 124_900 }, { currency: "USD", amount: 2_000 }],
+            orderRevenue: [{ currency: "INR", amount: 139_900 }, { currency: "USD", amount: 2_000 }],
         });
         expect(report.channels.reduce((sum, channel) => sum + channel.current.leads, 0)).toBe(17);
         expect(await prisma.lead.count({ where: { teamId: teamA.id, createdAt: { gte: FROM, lt: TO } } })).toBe(17);
@@ -221,7 +225,7 @@ describe.skipIf(!disposable)("the channel report with a real database", () => {
 
     it("lists a win with no date apart, and orders from anyone else apart", () => {
         expect(report.undatedWins).toEqual({ current: 1, previous: 0 });
-        expect(report.otherOrderRevenue).toEqual({ current: [{ currency: "INR", amount: 15_000 }], previous: [] });
+        expect(report.otherOrderRevenue).toEqual({ current: [{ currency: "INR", amount: 19_000 }], previous: [] });
     });
 
     it("stops the period before at its own end", () => {

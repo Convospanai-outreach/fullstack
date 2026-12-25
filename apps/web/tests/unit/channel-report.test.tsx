@@ -117,7 +117,8 @@ describe("Channels page", () => {
         expect(text).toContain("2 of the new leads are marked won with no win date");
         expect(text).toContain("150 INR");
         expect(text).toContain("a new lead's own first message counts as a reply");
-        expect(text).toContain("Refunds are not taken off");
+        expect(text).toContain("Order revenue is paid checkout orders less refunds");
+        expect(text).toContain("A refund lowers the period in which checkout started, not the period of the refund.");
         expect(text).not.toMatch(/\$|undefined|NaN/);
     });
 

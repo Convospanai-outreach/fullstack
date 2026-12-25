@@ -194,7 +194,7 @@ function Results({ report }: { report: Report }) {
                         <li>LinkedIn outreach (connection requests too) and replies count when your team marks them in the browser extension or on the lead. Unmarked ones are missing.</li>
                         <li>In WhatsApp, Instagram and Facebook messages, a new lead&apos;s own first message counts as a reply.</li>
                         <li>Deal value is what your team typed in on won leads. It has no currency and is not money received.</li>
-                        <li>Order revenue is paid checkout orders, dated by when checkout started. Refunds are not taken off.</li>
+                        <li>Order revenue is paid checkout orders less refunds, dated by when checkout started. A refund lowers the period in which checkout started, not the period of the refund.</li>
                         <li>Not recorded means the lead was saved without a source, such as one added by hand or through the API.</li>
                     </ul>
                 </CardContent>

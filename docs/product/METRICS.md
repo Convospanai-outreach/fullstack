@@ -71,7 +71,7 @@ The channel report shows the second kind, and the Growth Pulse shows both. A rep
 | Deal | A lead with `hotAt` set, with a meeting, or marked won. A lost lead that was none of these is in no deal number |
 | Win rate | Deals won divided by deals won plus deals lost, closed in the period |
 | Deal value | Sum of `Lead.value` on won leads. People type it in and it has no currency. Never called revenue |
-| Order revenue | Orders with status `CAPTURED`, per currency, dated by `Order.createdAt`, which is when checkout started. Currencies are never added or converted. Refunds are not taken off yet |
+| Order revenue | `Order.amount` less `Order.refundedAmount` on orders with status `CAPTURED`, per currency, dated by `Order.createdAt`, which is when checkout started. Currencies are never added or converted |
 
 A lead counts once in each column, however many emails, replies, meetings or orders it has.
 
@@ -82,6 +82,16 @@ A lead counts once in each column, however many emails, replies, meetings or ord
 **LinkedIn marks.** `LeadActivity` types `LINKEDIN_OUTREACH_DONE`, `LINKEDIN_CONTACTED` and `LINKEDIN_REPLIED` count as contacted, and
 `LINKEDIN_REPLIED` as replied, dated by `createdAt`. The Home overview uses the same types. Captured profiles, accepted
 invitations and opt-outs do not count.
+
+**Refunds.** `Order.refundedAmount` is the running total of what was refunded, saved from Razorpay's `refund.processed` event
+(`apps/api/routes/webhooks/razorpay/refund.ts`). It only goes up and is never more than the order's amount.
+
+- A part refund keeps the order `CAPTURED`: it still counts as a purchase, with less revenue. A refund of the whole amount sets
+  `REFUNDED`: the order is no purchase and adds no revenue.
+- A refund lowers the period in which checkout started, not the period of the refund, because neither has a saved date. So the
+  numbers of a past period can go down.
+- Refunds made before this was saved, or before the event was switched on in Razorpay, are not taken off.
+- All order revenue follows this: channels, Content ROI and products.
 
 **Order revenue by channel.** An order counts for a channel when its lead was created in the same period, even if checkout
 started first: a buyer the team did not know becomes a lead when the payment arrives. Every other paid order in the period
