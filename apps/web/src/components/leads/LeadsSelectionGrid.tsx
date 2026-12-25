@@ -209,7 +209,7 @@ export default function LeadsSelectionGrid({ leads }: { leads: SelectableLead[] 
                     </select>
                     <button
                         type="button"
-                        onClick={handleAssign}
+                        data-write onClick={handleAssign}
                         disabled={!campaignId || assigning}
                         className="h-8 bg-primary text-primary-foreground hover:bg-primary/90 px-3 text-xs font-medium rounded-md transition-colors flex items-center gap-2 disabled:opacity-50"
                     >

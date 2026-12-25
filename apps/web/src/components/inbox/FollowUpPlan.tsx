@@ -96,7 +96,7 @@ export function FollowUpPlan({ replyId, enabled }: { replyId: string; enabled: b
             {!closed && <div className="flex flex-wrap gap-2">
                 {plan.status === "active" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void act("pause")}>Pause all</Button>
                     : <Button size="sm" variant="outline" disabled={busy || !enabled || plan.steps.some(step => step.status === "dispatching")} onClick={() => void act("resume")}>Resume</Button>}
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => void act("cancel")}>Cancel plan</Button>
+                <Button size="sm" variant="outline" disabled={busy} data-write onClick={() => void act("cancel")}>Cancel plan</Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void act("takeover")}>Take over</Button>
             </div>}
             {plan.steps.map((step, index) => (
@@ -166,7 +166,7 @@ export function ReplyOutbox() {
                 <p className="text-xs text-muted-foreground">{format(new Date(item.sendAt), "d MMM, h:mm a")} · {labels[item.status] ?? item.status}</p>
             </div>
             {(["queued", "pending"].includes(item.status) || (["blocked", "draft"].includes(item.status) && item.step !== null)) && (
-                <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void cancel(item)}>{item.step === null ? "Cancel" : "Skip step"}</Button>
+                <Button size="sm" variant="outline" disabled={busy !== null} data-write onClick={() => void cancel(item)}>{item.step === null ? "Cancel" : "Skip step"}</Button>
             )}
         </div>)}
     </GlassCard>;

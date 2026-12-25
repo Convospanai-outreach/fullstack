@@ -113,7 +113,7 @@ export function CampaignApprovalGate({ campaignId }: { campaignId: string }) {
                                 <button
                                     type="button"
                                     disabled={busy === request.requestId || getExpiryState(request.expiresAt) === "expired"}
-                                    onClick={() => void decide(request, "APPROVE")}
+                                    data-write onClick={() => void decide(request, "APPROVE")}
                                     className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground disabled:opacity-50"
                                 >
                                     Approve
@@ -124,7 +124,7 @@ export function CampaignApprovalGate({ campaignId }: { campaignId: string }) {
                                 <button
                                     type="button"
                                     disabled={busy === request.requestId}
-                                    onClick={() => void decide(request, "REJECT")}
+                                    data-write onClick={() => void decide(request, "REJECT")}
                                     className="rounded-md border border-destructive/40 px-3 py-1.5 font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
                                 >
                                     Reject

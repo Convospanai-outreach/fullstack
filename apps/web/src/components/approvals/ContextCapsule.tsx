@@ -155,7 +155,7 @@ export function ContextCapsule({ approvalId }: { approvalId: string }) {
                                 ) : (
                                     <button
                                         type="button"
-                                        onClick={() => void summarise()}
+                                        data-write onClick={() => void summarise()}
                                         disabled={busy !== null}
                                         className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-primary hover:bg-accent disabled:opacity-50"
                                     >
@@ -202,7 +202,7 @@ export function ContextCapsule({ approvalId }: { approvalId: string }) {
                                 ) : context.crystalConfigured ? (
                                     <button
                                         type="button"
-                                        onClick={() => void lookUp()}
+                                        data-write onClick={() => void lookUp()}
                                         disabled={busy !== null}
                                         className="rounded-md border border-border px-2 py-1 text-xs text-primary hover:bg-accent disabled:opacity-50"
                                     >

@@ -417,10 +417,10 @@ export function PostComposer({ open, onClose, post, defaultWhen, accounts, onCha
                             className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
                         />
                         <div className="flex justify-end gap-2">
-                            <button type="button" disabled={busy !== null} onClick={() => decide("REJECT")} className="h-9 rounded-md border border-destructive/30 px-3 text-sm text-destructive disabled:opacity-50">
+                            <button type="button" disabled={busy !== null} data-write onClick={() => decide("REJECT")} className="h-9 rounded-md border border-destructive/30 px-3 text-sm text-destructive disabled:opacity-50">
                                 {busy === "REJECT" ? "Saving..." : "Send back"}
                             </button>
-                            <button type="button" disabled={busy !== null} onClick={() => decide("APPROVE")} className="h-9 rounded-md bg-success px-3 text-sm font-medium text-primary-foreground disabled:opacity-50">
+                            <button type="button" disabled={busy !== null} data-write onClick={() => decide("APPROVE")} className="h-9 rounded-md bg-success px-3 text-sm font-medium text-primary-foreground disabled:opacity-50">
                                 {busy === "APPROVE" ? "Saving..." : "Approve"}
                             </button>
                         </div>
@@ -438,7 +438,7 @@ export function PostComposer({ open, onClose, post, defaultWhen, accounts, onCha
                 {editable && (
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
                         {post && live.size === 0 ? (
-                            <button type="button" disabled={busy !== null} onClick={remove} className="text-sm text-muted-foreground hover:text-destructive disabled:opacity-50">
+                            <button type="button" disabled={busy !== null} data-write onClick={remove} className="text-sm text-muted-foreground hover:text-destructive disabled:opacity-50">
                                 {busy === "delete" ? "Deleting..." : "Delete"}
                             </button>
                         ) : <span />}
@@ -447,7 +447,7 @@ export function PostComposer({ open, onClose, post, defaultWhen, accounts, onCha
                                 {busy === "save" ? "Saving..." : post && post.status !== "DRAFT" && post.status !== "FAILED" ? "Save" : "Save draft"}
                             </button>
                             {(!post || post.status === "DRAFT" || post.status === "FAILED") && (
-                                <button type="button" disabled={busy !== null} onClick={sendForApproval} className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50">
+                                <button type="button" disabled={busy !== null} data-write onClick={sendForApproval} className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50">
                                     {busy === "submit" ? "Sending..." : "Send for approval"}
                                 </button>
                             )}

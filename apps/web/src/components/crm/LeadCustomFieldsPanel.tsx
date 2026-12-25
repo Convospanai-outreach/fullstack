@@ -82,7 +82,7 @@ export default function LeadCustomFieldsPanel({ leadId, customFields }: Props) {
     }
 
     return (
-        <form onSubmit={save} className="space-y-3 rounded-md border p-4">
+        <form data-write onSubmit={save} className="space-y-3 rounded-md border p-4">
             <h3 className="text-sm font-semibold">Custom properties</h3>
             {definitions.map((def) => {
                 const id = `custom-field-${def.key}`;

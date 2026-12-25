@@ -195,7 +195,7 @@ export default function WorkflowEditor({ initialNodes = [], initialEdges = [], w
                         {suggesting ? <span className="animate-spin">✨</span> : "✨"} AI Magic Suggest
                     </button>
 
-                    <button onClick={handleSave} className="flex items-center justify-center gap-2 px-3 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:bg-primary shadow-lg shadow-primary/40 transition">
+                    <button data-write onClick={handleSave} className="flex items-center justify-center gap-2 px-3 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:bg-primary shadow-lg shadow-primary/40 transition">
                         Save Workflow
                     </button>
                 </Panel>

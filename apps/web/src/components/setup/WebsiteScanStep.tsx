@@ -90,7 +90,7 @@ export default function WebsiteScanStep(props: {
         />
         <button
           type="button"
-          onClick={() => void scan()}
+          data-write onClick={() => void scan()}
           disabled={scanning || state.url.trim().length < 3}
           className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-card px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-50"
         >

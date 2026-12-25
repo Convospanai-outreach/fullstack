@@ -89,14 +89,14 @@ export function StalledNudgeList({ onCountChange, header }: {
                         <div className="flex gap-3 w-full md:w-auto">
                             <button
                                 disabled={!!processing}
-                                onClick={() => handleNudgeAction(nudge.id, "DISMISSED")}
+                                data-write onClick={() => handleNudgeAction(nudge.id, "DISMISSED")}
                                 className="flex-1 md:flex-none px-4 py-2 rounded-lg border border-border text-muted-foreground hover:bg-muted transition-colors disabled:opacity-50 text-sm font-medium flex items-center justify-center gap-2"
                             >
                                 <X className="w-4 h-4" /> Dismiss
                             </button>
                             <button
                                 disabled={!!processing}
-                                onClick={() => handleNudgeAction(nudge.id, "ACTED")}
+                                data-write onClick={() => handleNudgeAction(nudge.id, "ACTED")}
                                 className="flex-1 md:flex-none px-6 py-2 rounded-lg bg-primary text-primary-foreground hover:opacity-90 transition-all disabled:opacity-50 text-sm font-medium flex items-center justify-center gap-2"
                             >
                                 <Check className="w-4 h-4" /> Mark Acted

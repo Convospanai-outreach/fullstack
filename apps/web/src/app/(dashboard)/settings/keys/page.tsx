@@ -130,7 +130,7 @@ export default function ApiKeysPage() {
                                 onChange={e => setCreateName(e.target.value)}
                             />
                         </div>
-                        <button onClick={handleCreate} className="px-4 py-2 bg-success text-background rounded font-medium">
+                        <button data-write onClick={handleCreate} className="px-4 py-2 bg-success text-background rounded font-medium">
                             Generate
                         </button>
                     </div>
@@ -162,7 +162,7 @@ export default function ApiKeysPage() {
                                 </div>
                             </div>
                             <button
-                                onClick={() => handleDelete(key.id)}
+                                data-write onClick={() => handleDelete(key.id)}
                                 className="text-destructive hover:text-destructive hover:bg-destructive/10 p-2 rounded"
                             >
                                 <Trash2 className="w-5 h-5" />

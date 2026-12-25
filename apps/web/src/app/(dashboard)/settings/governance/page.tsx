@@ -427,7 +427,7 @@ export default function GovernancePage() {
                     Discard
                 </button>
                 <button
-                    onClick={handleSave}
+                    data-write onClick={handleSave}
                     disabled={saving}
                     className="px-8 py-2 bg-primary hover:bg-primary disabled:bg-primary/30 text-primary-foreground font-bold rounded-xl transition-all shadow-lg shadow-primary/20"
                 >

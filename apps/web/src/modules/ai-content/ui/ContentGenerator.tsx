@@ -30,7 +30,7 @@ export default function ContentGenerator({ lead, onDraftGenerated }: { lead: any
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                 <h4 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>AI Assistant</h4>
                 <button
-                    onClick={handleGenerate}
+                    data-write onClick={handleGenerate}
                     disabled={loading}
                     style={{
                         padding: "6px 12px",

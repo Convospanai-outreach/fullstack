@@ -158,11 +158,11 @@ export function LaunchPlanReview({ id }: { id: string }) {
                 </div>
                 <div className="flex gap-2">
                     {canRetry && (
-                        <button type="button" onClick={retry} disabled={busy !== null} className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50">
+                        <button type="button" data-write onClick={retry} disabled={busy !== null} className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50">
                             {busy === "retry" ? "Starting..." : "Try again"}
                         </button>
                     )}
-                    <button type="button" onClick={remove} disabled={busy !== null} className="h-9 rounded-md border border-destructive/30 px-3 text-sm text-destructive disabled:opacity-50">
+                    <button type="button" data-write onClick={remove} disabled={busy !== null} className="h-9 rounded-md border border-destructive/30 px-3 text-sm text-destructive disabled:opacity-50">
                         {busy === "delete" ? "Deleting..." : "Delete plan and drafts"}
                     </button>
                 </div>
@@ -224,7 +224,7 @@ export function LaunchPlanReview({ id }: { id: string }) {
                                             </span>
                                             {!nurtureOn && mailboxPicker}
                                             <button type="button" disabled={busy !== null || (!nurtureOn && !mailboxId)}
-                                                onClick={() => post("nurture", nurtureOn ? { active: false } : { active: true, mailboxId }, (r) => (r?.active ? "Nurture emails switched on." : "Nurture emails switched off."))}
+                                                data-write onClick={() => post("nurture", nurtureOn ? { active: false } : { active: true, mailboxId }, (r) => (r?.active ? "Nurture emails switched on." : "Nurture emails switched off."))}
                                                 className="h-9 rounded-md border border-border px-3 text-sm text-foreground disabled:opacity-50">
                                                 {nurtureOn ? "Switch off" : "Switch on"}
                                             </button>
@@ -246,7 +246,7 @@ export function LaunchPlanReview({ id }: { id: string }) {
                                                 <span className="text-foreground">Use the checkout reminder and after-purchase sequences on {data.product.name}</span>
                                                 {!nurtureSeq || nurtureOn ? mailboxPicker : null}
                                                 <button type="button" disabled={busy !== null || !mailboxId}
-                                                    onClick={() => post("product", { mailboxId }, (r) =>
+                                                    data-write onClick={() => post("product", { mailboxId }, (r) =>
                                                         r?.cartAbandon || r?.postPurchase
                                                             ? "Added to the product. They send once you switch its automations on in Settings > Payments."
                                                             : "The product already uses other sequences; nothing changed.")}

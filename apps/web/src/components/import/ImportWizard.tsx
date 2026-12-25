@@ -231,7 +231,7 @@ export default function ImportWizard({ onClose }: { onClose: () => void }) {
                                 <p className="text-sm text-muted-foreground">{mappedCount > 0 ? `${mappedCount} mapped columns ready to import.` : "Map at least one column to continue."}</p>
                                 <button
                                     type="button"
-                                    onClick={handleImport}
+                                    data-write onClick={handleImport}
                                     disabled={isImporting || mappedCount === 0}
                                     className="mt-2 inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 font-medium text-primary-foreground transition hover:bg-primary disabled:cursor-not-allowed disabled:opacity-50"
                                 >

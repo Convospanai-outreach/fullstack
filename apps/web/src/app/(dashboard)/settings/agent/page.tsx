@@ -103,7 +103,7 @@ export default function AgentSettingsPage() {
                             placeholder="Example: Keep it professional but witty. Use clear, concise language."
                         />
                         <button
-                            onClick={() => handleSave("tone_preference", settings.tone_preference)}
+                            data-write onClick={() => handleSave("tone_preference", settings.tone_preference)}
                             disabled={saving}
                             className="self-end p-3 bg-primary rounded-xl hover:bg-primary/90 transition disabled:opacity-50"
                         >
@@ -127,7 +127,7 @@ export default function AgentSettingsPage() {
                             placeholder="Example: We reduce outreach time by 70%. We provide 99% accurate lead data."
                         />
                         <button
-                            onClick={() => handleSave("value_propositions", settings.value_propositions)}
+                            data-write onClick={() => handleSave("value_propositions", settings.value_propositions)}
                             disabled={saving}
                             className="self-end p-3 bg-primary rounded-xl hover:bg-primary/90 transition disabled:opacity-50"
                         >
@@ -151,7 +151,7 @@ export default function AgentSettingsPage() {
                             placeholder="Example: Never mention pricing in the first email. Avoid using the word 'partnership'."
                         />
                         <button
-                            onClick={() => handleSave("forbidden_words", settings.forbidden_words)}
+                            data-write onClick={() => handleSave("forbidden_words", settings.forbidden_words)}
                             disabled={saving}
                             className="self-end p-3 bg-destructive rounded-xl hover:bg-destructive/90 transition disabled:opacity-50"
                         >

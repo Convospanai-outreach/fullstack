@@ -551,7 +551,7 @@ export default function MailboxesSettingsPage() {
                 <div className="mb-8 grid grid-cols-1 sm:grid-cols-4 gap-3">
                     {/* Connect Google */}
                     <button
-                        onClick={connectGmail}
+                        data-write onClick={connectGmail}
                         disabled={connecting}
                         className="flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground px-4 py-3 rounded-xl font-semibold text-sm transition shadow-lg shadow-primary/20"
                     >
@@ -637,7 +637,7 @@ export default function MailboxesSettingsPage() {
                                         <div className="flex items-center gap-2 shrink-0">
                                             {mb.status === "NEEDS_RECONNECT" && (
                                                 <button
-                                                    onClick={connectGmail}
+                                                    data-write onClick={connectGmail}
                                                     className="px-3 py-1.5 rounded-lg bg-warning hover:bg-warning text-primary-foreground font-semibold text-xs transition shadow"
                                                 >
                                                     Reconnect
@@ -650,7 +650,7 @@ export default function MailboxesSettingsPage() {
                                                 ⚙️ Controls
                                             </button>
                                             <button
-                                                onClick={() => disconnectMailbox(mb.id)}
+                                                data-write onClick={() => disconnectMailbox(mb.id)}
                                                 className="px-3 py-1.5 rounded-lg text-destructive hover:bg-chart-4/10 font-semibold text-xs transition"
                                             >
                                                 Disconnect
@@ -784,7 +784,7 @@ export default function MailboxesSettingsPage() {
                                 className="flex-1 bg-muted border border-border rounded-lg p-2 text-foreground text-sm"
                             />
                             <button
-                                onClick={() => checkOrAddResendDomain(newDomainInput)}
+                                data-write onClick={() => checkOrAddResendDomain(newDomainInput)}
                                 disabled={!newDomainInput.trim() || domainActionBusy === newDomainInput}
                                 className="bg-primary hover:bg-primary/90 disabled:opacity-50 px-4 py-2 rounded-lg text-primary-foreground font-semibold text-xs shrink-0"
                             >
@@ -814,14 +814,14 @@ export default function MailboxesSettingsPage() {
                                                 </div>
                                                 <div className="flex items-center gap-2 shrink-0">
                                                     <button
-                                                        onClick={() => checkOrAddResendDomain(d.domain)}
+                                                        data-write onClick={() => checkOrAddResendDomain(d.domain)}
                                                         disabled={busy}
                                                         className="px-3 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground text-xs font-semibold disabled:opacity-50"
                                                     >
                                                         {busy ? "Checking…" : "Re-check"}
                                                     </button>
                                                     <button
-                                                        onClick={() => removeResendDomain(d.domain)}
+                                                        data-write onClick={() => removeResendDomain(d.domain)}
                                                         disabled={busy}
                                                         className="px-3 py-1.5 rounded-lg bg-chart-4/10 hover:bg-chart-4/20 border border-chart-4/20 text-destructive text-xs font-semibold disabled:opacity-50"
                                                     >
@@ -875,7 +875,7 @@ export default function MailboxesSettingsPage() {
                             <h2 id="controls-modal-title" className="text-lg font-bold text-foreground">Mailbox Controls — {editingMailbox.email}</h2>
                             <button onClick={() => setEditingMailbox(null)} aria-label="Close dialog" className="text-muted-foreground hover:text-foreground">✕</button>
                         </div>
-                        <form onSubmit={handleSaveControls} className="space-y-4 text-sm">
+                        <form data-write onSubmit={handleSaveControls} className="space-y-4 text-sm">
                             <div>
                                 <label className="block text-muted-foreground text-xs mb-1">From Display Name</label>
                                 <input aria-label="From Display Name"
@@ -984,7 +984,7 @@ export default function MailboxesSettingsPage() {
                             <h2 id="smtp-modal-title" className="text-xl font-bold text-foreground">Connect Custom SMTP Mailbox</h2>
                             <button onClick={() => setShowSmtpModal(false)} aria-label="Close dialog" className="text-muted-foreground hover:text-foreground">✕</button>
                         </div>
-                        <form onSubmit={handleSaveSmtp} className="space-y-3 text-sm">
+                        <form data-write onSubmit={handleSaveSmtp} className="space-y-3 text-sm">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="block text-muted-foreground text-xs mb-1">SMTP Host</label>
@@ -1030,7 +1030,7 @@ export default function MailboxesSettingsPage() {
                                 <label className="block text-muted-foreground text-xs mb-1">Send Verification Test Email To:</label>
                                 <div className="flex gap-2">
                                     <input type="email" placeholder="mytest@domain.com" value={smtpTestRecipient} onChange={(e) => setSmtpTestRecipient(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground text-xs" />
-                                    <button type="button" onClick={handleTestSmtp} disabled={smtpTesting} className="bg-primary hover:bg-primary/90 px-3 py-1.5 rounded-lg text-primary-foreground font-semibold text-xs shrink-0">
+                                    <button type="button" data-write onClick={handleTestSmtp} disabled={smtpTesting} className="bg-primary hover:bg-primary/90 px-3 py-1.5 rounded-lg text-primary-foreground font-semibold text-xs shrink-0">
                                         {smtpTesting ? "Testing…" : "Send Test"}
                                     </button>
                                 </div>
@@ -1058,7 +1058,7 @@ export default function MailboxesSettingsPage() {
                             <h2 id="resend-modal-title" className="text-xl font-bold text-foreground">Connect Resend Mailbox</h2>
                             <button onClick={() => { setResendCloudflareToken(""); setResendConnectError(""); setShowResendModal(false); }} aria-label="Close dialog" className="text-muted-foreground hover:text-foreground">✕</button>
                         </div>
-                        <form onSubmit={handleSaveResend} className="space-y-3 text-sm">
+                        <form data-write onSubmit={handleSaveResend} className="space-y-3 text-sm">
                             <div>
                                 <label className="block text-muted-foreground text-xs mb-1">Resend API Key</label>
                                 <input type="password" placeholder="re_xxxxxxxxxxxx" value={resendApiKey} onChange={(e) => setResendApiKey(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
@@ -1118,7 +1118,7 @@ export default function MailboxesSettingsPage() {
                                 <label className="block text-muted-foreground text-xs mb-1">Send Verification Test Email To:</label>
                                 <div className="flex gap-2">
                                     <input type="email" placeholder="mytest@domain.com" value={resendTestRecipient} onChange={(e) => setResendTestRecipient(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground text-xs" />
-                                    <button type="button" onClick={handleTestResend} disabled={resendTesting} className="bg-primary hover:bg-primary/90 px-3 py-1.5 rounded-lg text-primary-foreground font-semibold text-xs shrink-0">
+                                    <button type="button" data-write onClick={handleTestResend} disabled={resendTesting} className="bg-primary hover:bg-primary/90 px-3 py-1.5 rounded-lg text-primary-foreground font-semibold text-xs shrink-0">
                                         {resendTesting ? "Testing…" : "Send Test"}
                                     </button>
                                 </div>

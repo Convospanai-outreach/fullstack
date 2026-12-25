@@ -104,7 +104,7 @@ export default function DiscoverLeadsPage() {
                 </p>
             </div>
 
-            <form onSubmit={search} className="rounded-lg border bg-card p-4 grid gap-4 md:grid-cols-3">
+            <form data-write onSubmit={search} className="rounded-lg border bg-card p-4 grid gap-4 md:grid-cols-3">
                 <label className="space-y-1 text-sm">
                     <span className="font-medium">Business type</span>
                     <select className={fieldClass} value={term} onChange={e => setTerm(e.target.value)} required>

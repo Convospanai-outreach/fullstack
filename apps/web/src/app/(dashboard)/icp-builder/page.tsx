@@ -195,8 +195,7 @@ export default function ICPBuilderPage() {
                         <Button
                             variant="default"
                             className="w-full py-4 text-lg font-medium bg-gradient-to-r from-primary to-primary/60 hover:from-primary hover:to-primary/60 transition-all shadow-lg shadow-primary/25"
-                            data-write
-                            onClick={handleGenerate}
+                            data-write onClick={handleGenerate}
                             disabled={loading}
                         >
                             {loading ? (
