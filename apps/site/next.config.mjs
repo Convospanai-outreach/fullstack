@@ -59,7 +59,7 @@ const config = {
                 { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), interest-cohort=()' },
                 { key: 'X-XSS-Protection', value: '0' },
                 { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains; preload' },
-                // The build a page came from; deploy-site.yml waits for it, then checks the CDN copy.
+                // The build a page came from. deploy-site.yml waits for it on Render; `curl -I` shows a CDN copy's.
                 ...(process.env.RENDER_GIT_COMMIT ? [{ key: 'X-Site-Commit', value: process.env.RENDER_GIT_COMMIT }] : []),
             ],
         }];
