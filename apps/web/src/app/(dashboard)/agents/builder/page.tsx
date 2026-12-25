@@ -293,7 +293,7 @@ export default function AgentBuilderPage() {
                     {/* Floating Add Node Palette */}
                     <div className="absolute top-4 left-4 z-10">
                         <div className="relative">
-                            <Button
+                            <Button data-write
                                 size="sm"
                                 onClick={() => setShowAddMenu(!showAddMenu)}
                                 className="bg-muted hover:bg-accent text-foreground border border-border text-xs shadow-xl backdrop-blur-md gap-1.5"

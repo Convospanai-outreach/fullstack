@@ -18,7 +18,7 @@ export function QuickStartGuide() {
                     </p>
 
                     <div className="flex flex-wrap gap-4">
-                        <Link href="/campaigns/new">
+                        <Link data-write href="/campaigns/new">
                             <Button variant="default" className="px-6 py-6 text-lg">
                                 Create first campaign
                             </Button>

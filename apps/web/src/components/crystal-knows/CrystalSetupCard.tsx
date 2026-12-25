@@ -54,7 +54,7 @@ export function CrystalSetupCard({ settings, onSaved }: { settings: CrystalSetti
                 <div className="text-sm text-muted-foreground space-y-2">
                     <p>Lead enrichment looks up DISC personality profiles automatically, and AI drafts are tuned to match each recipient&apos;s communication style.</p>
                     <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Change key</Button>
+                        <Button data-write size="sm" variant="outline" onClick={() => setEditing(true)}>Change key</Button>
                         <Button size="sm" variant="outline" data-write onClick={() => save(false)} disabled={saving}>Disconnect</Button>
                     </div>
                 </div>
@@ -75,7 +75,7 @@ export function CrystalSetupCard({ settings, onSaved }: { settings: CrystalSetti
             ) : (
                 <div className="text-sm text-muted-foreground space-y-2">
                     <p>No Crystal Knows key connected. Lead enrichment and AI drafting will skip personality data until one is added.</p>
-                    <Button size="sm" onClick={() => setEditing(true)}>Connect Crystal Knows</Button>
+                    <Button data-write size="sm" onClick={() => setEditing(true)}>Connect Crystal Knows</Button>
                 </div>
             )}
         </Card>
