@@ -368,6 +368,12 @@ describe("lead journey route", () => {
             });
         });
 
+        it.each([{ outcome: "WON" }, { outcome: undefined }, { status: "CONTACTED" }])("stays as saved on an already lost lead for %o", async (body) => {
+            expect((await save({ ...body, lostReason: "OTHER" }, LOST)).status).toBe(200);
+            expect(mockPrisma.lead.updateMany).not.toHaveBeenCalled();
+            expect(written()).toBeUndefined();
+        });
+
         it("stays as saved when none is given for a lead that is already lost", async () => {
             expect((await save({}, LOST)).status).toBe(200);
             expect(written()).toBeUndefined();

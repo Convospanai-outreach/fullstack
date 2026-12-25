@@ -94,6 +94,11 @@ describe("closed deals on the Growth Pulse page", () => {
         expect(Array.from(section.querySelectorAll("a")).map((link) => link.getAttribute("href"))).toEqual(["/pipeline"]);
     });
 
+    it("shows the numbers when every closed deal was lost", async () => {
+        const section = await show({ closed: { ...CLOSED, won: 0, lost: 25, winRate: 0, medianDaysToWin: null }, stalled: NONE });
+        expect(facts(section)).toMatchObject({ Won: ["0"], Lost: ["25"], "Win rate": ["0%", "Of deals won or lost"] });
+    });
+
     it("says so when the week shown is from before the first lead", async () => {
         const section = await show({ closed: null, stalled: null });
         expect(section.textContent).toContain("This week is from before your first lead");
