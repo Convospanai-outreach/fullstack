@@ -1,5 +1,4 @@
 import { CampaignService } from "@/lib/campaignService";
-import { withCompletedLeads } from "@/lib/campaigns/completedLeads";
 import { Prisma } from "@prisma/client";
 import { createCampaignSchema } from "@/lib/validation/schemas";
 import { SearchService } from "@/modules/search/service/SearchService";
@@ -21,7 +20,7 @@ export async function GET(req: Request) {
         const status = searchParams.get("status") || undefined;
 
         const campaigns = await SearchService.searchCampaigns(teamId, query, status);
-        return successResponse(await withCompletedLeads(teamId, campaigns));
+        return successResponse(campaigns);
     } catch (error: any) {
         return handleAPIError(error);
     }

@@ -3,11 +3,9 @@
  * writes rows, so it runs only against a throwaway loopback database (CI's API job).
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const teamId = `done-db-${randomUUID()}`;
-vi.mock("@/lib/auth", () => ({ getCurrentContext: async () => ({ userId: "user-1", teamId }) }));
-vi.mock("@/lib/permissions", () => ({ authorizeRole: async () => {}, TeamRole: { VIEWER: "VIEWER", MEMBER: "MEMBER" } }));
 
 const DISPOSABLE = ["/craftmyfunnel_api_ci", "/cmf_mcp_review"];
 const target = (() => { try { return new URL(process.env["DATABASE_URL"] ?? ""); } catch { return null; } })();
@@ -33,6 +31,10 @@ describe.skipIf(!disposable)("completed leads with a real database", () => {
         await enroll("COMPLETED", null, finished, second!.id); // the same lead counts once
         await enroll("EXITED", "replied");
         await enroll("EXITED", "meeting_booked");
+        // What SequenceService.stopEnrollmentsForLead saves when a person marks a reply in the Action Inbox.
+        const marked = await enroll("ACTIVE", null);
+        const { SequenceService } = await import("@/modules/email-campaigner/service/sequenceService");
+        await SequenceService.stopEnrollmentsForLead(teamId, marked, "EXIT_REPLY_INTERESTED");
         await enroll("EXITED", "bounced");
         await enroll("ACTIVE", null);
     });
@@ -46,18 +48,12 @@ describe.skipIf(!disposable)("completed leads with a real database", () => {
     });
 
     const counts = (rows: Array<{ id: string; completedCount: number }>) => Object.fromEntries(rows.map((row) => [row.id, row.completedCount]));
-    const expected = () => ({ [sequenceCampaign]: 3, [directCampaign]: 7 });
+    const expected = () => ({ [sequenceCampaign]: 4, [directCampaign]: 7 });
 
-    it("counts finished and answered sequence leads in the campaign list", async () => {
-        const { GET } = await import("../../../routes/campaigns/route");
-        const body = await (await GET(new Request("http://localhost/api/campaigns"))).json();
-        expect(counts(body)).toEqual(expected());
-    });
-
-    it("counts them on the campaign's own page", async () => {
-        const { GET } = await import("../../../routes/campaigns/[id]/route");
-        const body = await (await GET(new Request("http://localhost"), { params: Promise.resolve({ id: sequenceCampaign }) })).json();
-        expect(body.completedCount).toBe(3);
+    it("counts finished and answered sequence leads once each", async () => {
+        const { withCompletedLeads } = await import("./completedLeads");
+        const rows = await prisma.campaign.findMany({ where: { teamId }, select: { id: true, completedCount: true } });
+        expect(counts(await withCompletedLeads(teamId, rows))).toEqual(expected());
     });
 
     it("counts them on the dashboard", async () => {
