@@ -374,6 +374,15 @@ describe("lead journey route", () => {
             expect(written()).toBeUndefined();
         });
 
+        it.each([
+            ["lost", { ...LOST, lostAt: null }, {}],
+            ["lost", { ...LOST, lostAt: null }, { status: "CONTACTED", outcome: undefined }],
+            ["won", { status: "WON", pipelineState: "CLOSED_WON", wonAt: null }, { status: "CONTACTED", outcome: undefined }],
+        ])("an old deal marked %s with no date does not get today's date from later activity", async (_what, lead, body) => {
+            expect((await save(body, lead)).status).toBe(200);
+            expect(written()).toBeUndefined();
+        });
+
         it("stays as saved when none is given for a lead that is already lost", async () => {
             expect((await save({}, LOST)).status).toBe(200);
             expect(written()).toBeUndefined();

@@ -86,8 +86,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             });
             if (!moved) throw new APIError("The lead changed meanwhile, so it was not closed. Reload the page and try again.", 409, "LEAD_CHANGED");
         } else if (lost && isLost(next) && !isWon(next)) {
-            // Already lost: only the reason is added or put right. That does not date a loss that has no date.
-            delete leadPatch.lostAt;
+            // Already lost: only the reason is added or put right.
             const { count } = await prisma.lead.updateMany({
                 where: { id: lead.id, teamId, status: lead.status, pipelineState: lead.pipelineState }, data: lostColumns(lost),
             });

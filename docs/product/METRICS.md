@@ -199,7 +199,7 @@ Closed deals:
 - They cover the 13 weeks that end with the week shown, or up to now for this week so far, and start no earlier than the India-time
   day of the team's first lead. The page prints the dates. For weeks from before the first lead it says so instead.
 - Won and lost are counted by the day the deal closed (`wonAt`, `lostAt`). The win rate needs 20 closed deals.
-- Deals marked won or lost with no date are left out, and the page gives their number, of all time, when there are any.
+- Deals marked won or lost with no date are left out, and the page gives their number, of all time, when there are any. Later activity on such a lead does not date it.
 - A lead won or reopened after a loss is no longer lost, so it also leaves the count of a past week.
 - `lostReason` holds one of eight fixed codes (`LOST_REASONS` in `packages/db/leadStage.ts`). It is optional, asked when a person closes
   a lead as lost or not relevant, and on the caller screen for "Not Interested". "Other" can have a short text (`lostNote`), shown only on

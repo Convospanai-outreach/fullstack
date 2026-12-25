@@ -87,6 +87,7 @@ describe("why a deal was lost, on the close form", () => {
         expect(note()).toBeNull();
         pick("OTHER");
         expect(note()!.maxLength).toBe(200);
+        expect(document.getElementById(note()!.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Optional. Up to 200 characters.");
         change(note()!, "Merged with a rival");
         expect(await submit()).toMatchObject({ lostReason: "OTHER", lostNote: "Merged with a rival" });
 
@@ -140,18 +141,21 @@ describe("why a deal was lost, on the close form", () => {
 
 describe("why a deal was lost, on the lead page", () => {
     it.each([
-        [{ ...LOST, lostReason: "PRICE" }, "Reason: Price"],
-        [{ ...LOST, lostReason: "OTHER", lostNote: "Moved abroad" }, "Reason: Other (Moved abroad)"],
-        [{ ...LOST, lostAt: null, lostReason: "NO_BUDGET" }, "Reason: No budget"],
-    ])("is shown with the date it was lost: %o", async (shown, text) => {
+        [{ ...LOST, lostReason: "PRICE" }, "Reason: Price", `Lost on ${new Date(LOST.lostAt).toLocaleDateString()}`],
+        [{ ...LOST, lostReason: "OTHER", lostNote: "Moved abroad" }, "Reason: Other (Moved abroad)", `Lost on ${new Date(LOST.lostAt).toLocaleDateString()}`],
+        [{ ...LOST, lostAt: null, lostReason: "NO_BUDGET" }, "Reason: No budget", "Outcome summary"],
+    ])("is shown under the date it was lost, if there is one: %o", async (shown, text, date) => {
         await show(shown);
-        expect([...container.querySelectorAll("p")].some((line) => line.textContent === text)).toBe(true);
+        const line = [...container.querySelectorAll("p")].find((p) => p.textContent === text);
+        expect(line?.previousElementSibling?.textContent).toBe(date);
     });
 
     it.each([
         ["none was given, or the API is older", LOST],
         ["the code is not known", { ...LOST, lostReason: "SOMETHING_NEW" }],
         ["the deal was won after all", { ...lead, status: "WON", pipelineState: "CLOSED_WON", wonAt: "2026-12-01T10:00:00.000Z", lostReason: "PRICE" }],
+        ["a win with no date also says lost", { ...LOST, pipelineState: "CLOSED_WON", lostReason: "PRICE" }],
+        ["the older status says won", { ...LOST, status: "CLOSED_WON", lostReason: "PRICE" }],
     ])("is left out when %s", async (_what, shown) => {
         await show(shown);
         expect([...container.querySelectorAll("p")].some((line) => line.textContent?.startsWith("Reason:"))).toBe(false);

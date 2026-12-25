@@ -225,7 +225,9 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
     const markingWon = journeyUpdate.status === "CLOSED" && journeyUpdate.outcome === "WON";
     const markingLost = journeyUpdate.status === "CLOSED" && ["LOST", "NOT_RELEVANT"].includes(journeyUpdate.outcome);
-    const isLost = !lead.wonAt && (["LOST", "CLOSED_LOST"].includes(lead.status) || lead.pipelineState === "CLOSED_LOST");
+    // A lead marked both ways is won (docs/product/METRICS.md).
+    const isWon = Boolean(lead.wonAt) || ["WON", "CLOSED_WON"].includes(lead.status) || lead.pipelineState === "CLOSED_WON";
+    const isLost = !isWon && (["LOST", "CLOSED_LOST"].includes(lead.status) || lead.pipelineState === "CLOSED_LOST");
     const savedReason = isLost ? lostReasonLabel(lead.lostReason) : null;
 
     const handleJourneyUpdate = async () => {
@@ -725,12 +727,14 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                 <label htmlFor="journey-lost-note" className="mb-1.5 block text-xs font-medium text-muted-foreground">The reason, in a few words</label>
                                 <input
                                     id="journey-lost-note"
+                                    aria-describedby="journey-lost-note-hint"
                                     type="text"
                                     maxLength={LOST_NOTE_MAX}
                                     value={journeyUpdate.lostNote}
                                     onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, lostNote: event.target.value }))}
                                     className="h-10 w-full rounded-lg border border-foreground/10 bg-background px-3 text-sm text-foreground transition focus:border-primary/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                                 />
+                                <p id="journey-lost-note-hint" className="mt-1.5 text-xs text-muted-foreground">Optional. Up to {LOST_NOTE_MAX} characters.</p>
                             </div>
                         )}
 
