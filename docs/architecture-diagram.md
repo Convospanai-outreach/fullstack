@@ -475,7 +475,7 @@ flowchart TB
     normalizer --> shadowSignal
     normalizer -->|matched| lead
     normalizer -->|trusted| intelKb
-    normalizer -->|safe and hot| jobQueue
+    normalizer -->|"safe, and hot or at least 75% strong"| jobQueue
 
     shadowSignal --> intelDashboard
     intelDashboard -->|unmatched| createLead --> lead
