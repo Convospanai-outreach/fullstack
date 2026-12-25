@@ -165,7 +165,7 @@ export default function LandingPageList() {
                 </div>
             </GlassCard>
 
-            <GlassCard className="p-6 space-y-3">
+            <GlassCard data-write className="p-6 space-y-3">
                 <h2 className="text-base font-semibold text-foreground">New page at /something</h2>
                 <p className="text-sm text-muted-foreground">Choose a template, a domain and a path. The page is saved as a draft and goes live only when you publish it.</p>
                 <div className="flex flex-wrap items-end gap-3">

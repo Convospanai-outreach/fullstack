@@ -182,7 +182,7 @@ export function DmFlowSection({
             )}
 
             {editing && (
-                <div className="space-y-4">
+                <div data-write className="space-y-4">
                     <label className="block space-y-1 text-sm">
                         <span className="font-medium text-foreground">Flow name</span>
                         <input
