@@ -224,7 +224,7 @@ function winRateFalling({ deals: { closed }, closedBefore }: PulseFacts): PulseA
     if (missing === null || leads.current * 10 < leads.previous * 9) return null;
     return {
         key: "win_rate_falling",
-        what: "Go through the deals you lost and save why",
+        what: closed.reasons.some(({ key }) => key === "NOT_GIVEN") ? "Go through the deals you lost and save why" : "Go through the reasons you lost deals",
         why: `${partOf(closed.won, closed.won + closed.lost)} closed deals were won (${rate(closed.won, closed.won + closed.lost)}%) from ${periodText(closed)}. `
             + `From ${periodText(closedBefore)} it was ${partOf(won, won + lost)} (${rate(won, won + lost)}%). `
             + `New leads were ${leads.current.toLocaleString("en-US")}, against ${leads.previous.toLocaleString("en-US")} before.`,

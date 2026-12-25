@@ -251,7 +251,7 @@ describe("cost rising", () => {
 
 describe("win rate falling", () => {
     const closed = (won: number, lost: number): NonNullable<PulseFacts["deals"]["closed"]> =>
-        ({ from: at("2026-09-21"), to: at("2026-12-21"), won, lost, winRate: null, reasons: [], medianDaysToWin: null, undated: { won: 0, lost: 0 } });
+        ({ from: at("2026-09-21"), to: at("2026-12-21"), won, lost, winRate: null, reasons: [{ key: "NOT_GIVEN", label: "Not given", count: lost }], medianDaysToWin: null, undated: { won: 0, lost: 0 } });
     const before = (won: number, lost: number, leads = { current: 100, previous: 100 }) => ({ from: at("2026-06-22"), to: at("2026-09-21"), won, lost, leads });
     const rate = (now: PulseFacts["deals"]["closed"], then: PulseFacts["closedBefore"]) => find("win_rate_falling", facts({ deals: { closed: now, stalled: null }, closedBefore: then }));
 
@@ -264,6 +264,12 @@ describe("win rate falling", () => {
             worth: { value: 9, unit: "deals", how: "fewer deals won than at the earlier win rate" },
             href: "/leads?pipelineState=CLOSED_LOST",
         });
+    });
+
+    it("asks for a reason only while a lost deal has none", () => {
+        const reasons = [{ key: "PRICE" as const, label: "Price", count: 24 }];
+        expect(rate({ ...closed(6, 24), reasons }, before(20, 20))!.what).toBe("Go through the reasons you lost deals");
+        expect(rate({ ...closed(6, 25), reasons: [...reasons, { key: "NOT_GIVEN", label: "Not given", count: 1 }] }, before(20, 20))!.what).toBe("Go through the deals you lost and save why");
     });
 
     it("needs 20 closed deals in both", () => {
@@ -453,7 +459,7 @@ describe("reply mood dropping", () => {
 describe("actionsFor", () => {
     // Every rule at once. In meetings: the drop-off is 10, the leads not contacted 3 and the goal 3.
     const spent = (spend: number) => ({ spend, isPart: false, coveredDays: 7, days: 7, leads: 20, meetings: 0, costPerLead: spend / 20, costPerMeeting: null });
-    const closed = { from: at("2026-09-21"), to: at("2026-12-21"), won: 6, lost: 24, winRate: 20, reasons: [], medianDaysToWin: null, undated: { won: 0, lost: 0 } };
+    const closed = { from: at("2026-09-21"), to: at("2026-12-21"), won: 6, lost: 24, winRate: 20, reasons: [{ key: "NOT_GIVEN", label: "Not given", count: 24 }], medianDaysToWin: null, undated: { won: 0, lost: 0 } };
     const stalled = { count: 5, value: 9_000_000, withoutValue: 0, longest: [{ id: "a", name: "a", days: 20, value: null }] };
     const mood = (interested: number) => ({ from: at("2026-12-14"), to: at("2026-12-21"), soFar: false, total: 40, away: 0, rates: null, counts: { interested, question: 0, notInterested: 40 - interested, askedToStop: 0, notRead: 0 } });
     const all = facts({
@@ -580,7 +586,7 @@ describe("the size of a new action, in words", () => {
         return `Size: ${size} (${how})`;
     }
     const closed = (won: number, lost: number) =>
-        ({ from: at("2026-09-21"), to: at("2026-12-21"), won, lost, winRate: null, reasons: [], medianDaysToWin: null, undated: { won: 0, lost: 0 } });
+        ({ from: at("2026-09-21"), to: at("2026-12-21"), won, lost, winRate: null, reasons: [{ key: "NOT_GIVEN", label: "Not given", count: lost }], medianDaysToWin: null, undated: { won: 0, lost: 0 } });
     const spent = (spend: number) => ({ spend, isPart: false, coveredDays: 7, days: 7, leads: 20, meetings: 0, costPerLead: spend / 20, costPerMeeting: null });
     const sizes: Array<[string, PulseAction["key"], Partial<PulseFacts>, string]> = [
         ...([[200, 340, "Too early to size"], [200, 350, "Size: about 2 INR ("], [200_000, 325_050, "Size: about 1,251 INR ("], [200_000, 300_000, "Size: 1,000 INR ("]] as const).map(([before, now, text]): typeof sizes[number] =>
