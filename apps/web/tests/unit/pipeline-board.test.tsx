@@ -93,7 +93,19 @@ describe("pipeline board", () => {
         expect(column("Cold").textContent).not.toContain("Latest");
     }, 20_000);
 
-    it("drops a page that arrives after a move has loaded the board again", async () => {
+    it("shows a lead once, in its new column, when someone else moved it before more leads were loaded", async () => {
+        saved = [...Array.from({ length: 130 }, (_, i) => lead(`cold-${i}`, "COLD")), lead("hot-1", "HOT")];
+        await render();
+        saved = saved.map((l) => (l.id === "hot-1" ? { ...l, pipelineState: "COLD" } : l));
+        await act(async () => more()!.click());
+        await settle();
+        expect(cards("Cold")).toContain("hot-1");
+        expect(cards("Cold")).toHaveLength(131);
+        expect(cards("Hot")).toEqual([]);
+        expect(column("Hot").textContent).toContain("🔥0");
+    });
+
+    it("drops an answer that arrives after a move has loaded the board again", async () => {
         saved = [...Array.from({ length: 130 }, (_, i) => lead(`cold-${i}`, "COLD")), lead("hot-lead", "HOT")];
         await render();
         let arrive = () => {};
@@ -106,10 +118,6 @@ describe("pipeline board", () => {
         await settle();
         expect(cards("Warm")).toEqual(["cold-5"]);
         expect(cards("Cold")).not.toContain("cold-5");
-        expect(cards("Cold")).toHaveLength(100);
-
-        await act(async () => more()!.click());
-        await settle();
         expect(cards("Cold")).toHaveLength(129);
     });
 
@@ -120,13 +128,6 @@ describe("pipeline board", () => {
         expect(column("Hot").textContent).not.toContain("Latest");
         expect(column("Cold").querySelectorAll(".glass")).toHaveLength(100);
         expect(column("Cold").textContent).toContain("Latest 100 of 130");
-        leadsAnswer = () => json(503, { error: "Lead list is temporarily unavailable." });
-        await act(async () => more()!.click());
-        await settle();
-        expect(toast.error).toHaveBeenCalledWith("Could not load more leads");
-        expect(column("Cold").querySelectorAll(".glass")).toHaveLength(100);
-
-        leadsAnswer = null;
         await act(async () => more()!.click());
         await settle();
         expect(column("Cold").querySelectorAll(".glass")).toHaveLength(130);
@@ -148,6 +149,12 @@ describe("pipeline board", () => {
         expect(column("Hot").textContent).not.toContain("Could not load these leads");
         expect(toast.error).toHaveBeenCalledTimes(1);
         expect(toast.error).toHaveBeenCalledWith("Failed to load pipeline data");
+
+        leadsAnswer = null;
+        await act(async () => [...column("Warm").querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click());
+        await settle();
+        expect(card("warm-lead")).toBeDefined();
+        expect(column("Warm").textContent).not.toContain("Could not load these leads");
     });
 
     it("marks only the Hot leads that went quiet", async () => {

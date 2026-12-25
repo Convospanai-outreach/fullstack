@@ -15,8 +15,8 @@ import { formatDistanceToNow } from "date-fns";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { TaskWidget } from "@/components/dashboard/TaskWidget";
 
-const PAGE = 100; // what GET /leads returns unless told otherwise
-const MAX_PAGE = 500; // the most it returns in one call
+const PAGE = 100; // leads a column starts with, and how many "Show more" adds
+const MAX_PAGE = 500; // the most GET /leads returns in one call
 const STAGES = ["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED"];
 
 const STAGE_CONFIG: Record<string, { color: string; dot: string; label: string }> = {
@@ -37,11 +37,18 @@ async function read(path: string): Promise<any> {
     }
 }
 
+async function readColumn(stage: string, size: number): Promise<{ leads: any[]; total: number } | null> {
+    const pages = await Promise.all(Array.from({ length: Math.ceil(size / MAX_PAGE) }, (_, i) =>
+        read(`/leads?pipelineState=${stage}&limit=${Math.min(size - i * MAX_PAGE, MAX_PAGE)}&offset=${i * MAX_PAGE}`)));
+    return pages.includes(null) ? null : { leads: pages.flatMap((page) => page.leads), total: pages[0].total };
+}
+
 export default function PipelinePage() {
     const [leads, setLeads] = useState<any[]>([]);
     const [totals, setTotals] = useState<Record<string, number | null>>({}); // null: that column could not be loaded
     const boardLoad = useRef(0); // counts loads of the whole board, so an answer to an older one is dropped
-    const [loadingMore, setLoadingMore] = useState<string | null>(null);
+    const sizes = useRef<Record<string, number>>({}); // leads asked for per column, PAGE unless "Show more" was pressed
+    const [loadingMore, setLoadingMore] = useState(false);
     const [stats, setStats] = useState<any>({ totalValue: 0 });
     const [loading, setLoading] = useState(true);
     const [aiSuggestions, setAiSuggestions] = useState<any[]>([]);
@@ -62,33 +69,26 @@ export default function PipelinePage() {
             .then((res) => (res.ok ? res.json() : { leads: [] }))
             .then(({ leads }) => setQuietDays(Object.fromEntries(leads.map((l: any) => [l.leadId, l.quietDays]))))
             .catch(() => setQuietDays({}));
-        // One call per column: a call returns the 100 leads changed last, so a single one would leave out the deals that wait longest.
+        // One call per column: the leads changed last come first, so a single one would leave out the deals that wait longest.
         const [statsData, ...columns] = await Promise.all([
             read("/pipeline/stats"),
-            ...STAGES.map((stage) => read(`/leads?pipelineState=${stage}`)),
+            ...STAGES.map((stage) => readColumn(stage, sizes.current[stage] ?? PAGE)),
         ]);
 
         if (load !== boardLoad.current) return;
-        setLeads(columns.flatMap((column) => column?.leads ?? []));
+        setLeads([...new Map(columns.flatMap((column) => column?.leads ?? []).map((lead) => [lead.id, lead])).values()]);
         setTotals(Object.fromEntries(STAGES.map((stage, i) => [stage, columns[i]?.total ?? null])));
         if (statsData) setStats(statsData.data || { totalValue: 0 });
         if (!statsData || columns.includes(null)) toast.error("Failed to load pipeline data");
         setLoading(false);
     };
 
-    const loadMore = async (stage: string) => {
-        const load = boardLoad.current;
-        const wanted = leads.filter((l) => l.pipelineState === stage).length + PAGE;
-        setLoadingMore(stage);
-        // From the top, not only the next leads: one that changed since moves up the list, and would be missed.
-        const pages = await Promise.all(Array.from({ length: Math.ceil(wanted / MAX_PAGE) }, (_, i) =>
-            read(`/leads?pipelineState=${stage}&limit=${Math.min(wanted - i * MAX_PAGE, MAX_PAGE)}&offset=${i * MAX_PAGE}`)));
-        setLoadingMore(null);
-        if (load !== boardLoad.current) return;
-        if (pages.includes(null)) return void toast.error("Could not load more leads");
-        const column = new Map(pages.flatMap((page) => page.leads).map((l: any) => [l.id, l]));
-        setLeads((prev) => [...prev.filter((l) => l.pipelineState !== stage), ...column.values()]);
-        setTotals((prev) => ({ ...prev, [stage]: pages[0].total }));
+    // Loads the whole board again: a lead that changed meanwhile is then in one column only, and none is missed.
+    const showMore = async (stage: string) => {
+        sizes.current[stage] = (sizes.current[stage] ?? PAGE) + PAGE;
+        setLoadingMore(true);
+        await loadData();
+        setLoadingMore(false);
     };
 
     const analyzeLead = async (leadId: string) => {
@@ -279,11 +279,14 @@ export default function PipelinePage() {
                                 </div>
                                 );
                             })}
-                            {totals[stage] === null && <p className="py-2 text-center text-xs text-muted-foreground">Could not load these leads. Reload the page to try again.</p>}
+                            {totals[stage] === null && <p className="py-2 text-center text-xs text-muted-foreground">
+                                Could not load these leads.{" "}
+                                <button type="button" onClick={() => loadData()} className="text-primary hover:underline">Try again</button>
+                            </p>}
                             {(totals[stage] ?? 0) > stageLeads.length && (
                                 <p className="py-2 text-center text-xs text-muted-foreground">
                                     Latest {stageLeads.length} of {totals[stage]}.{" "}
-                                    <button type="button" disabled={loadingMore !== null} onClick={() => loadMore(stage)} className="text-primary hover:underline disabled:opacity-50">Show more</button>
+                                    <button type="button" disabled={loadingMore} onClick={() => showMore(stage)} className="text-primary hover:underline disabled:opacity-50">Show more</button>
                                 </p>
                             )}
                             <Link
