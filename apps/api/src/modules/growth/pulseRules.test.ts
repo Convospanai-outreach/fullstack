@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sizeText } from "@/lib/growth/pulseCopy";
 import { actionsFor, funnelFor, headlineFor, notSeen, type PulseAction, type PulseFacts, type Steps, type WeekNumbers } from "./pulseRules";
 
 /** Midnight in India. */
@@ -472,6 +473,46 @@ describe("actionsFor", () => {
     it("gives none in a quiet week, and the same ones for the same numbers", () => {
         expect(actionsFor(facts())).toEqual([]);
         expect(actionsFor(busy)).toEqual(actionsFor(structuredClone(busy)));
+    });
+});
+
+describe("the size of a new action, in words", () => {
+    /** sizeText as it was before these actions. The API goes live hours before the page, which prints its answers with this. */
+    function oldSizeText(worth: { value: number; unit: string; how: string } | null): string {
+        if (!worth) return "Too early to size";
+        const { value, unit, how } = worth;
+        const one = ({ meetings: "meeting", replies: "reply", leads: "lead" } as Record<string, string>)[unit];
+        const whole = Math.round(value);
+        const size = value < 1 ? `less than 1 ${one}`
+            : `${Number.isInteger(value) ? "" : "about "}${whole.toLocaleString("en-US")} ${whole === 1 ? one : unit}`;
+        return `Size: ${size} (${how})`;
+    }
+    const closed = (won: number, lost: number) =>
+        ({ from: at("2026-09-21"), to: at("2026-12-21"), won, lost, winRate: null, reasons: [], medianDaysToWin: null, undated: { won: 0, lost: 0 } });
+    const spent = (spend: number) => ({ spend, isPart: false, coveredDays: 7, days: 7, leads: 20, meetings: 0, costPerLead: spend / 20, costPerMeeting: null });
+    const sizes: Array<[string, PulseAction["key"], Partial<PulseFacts>, string]> = [
+        ...([[200, 340, "Too early to size"], [200, 350, "Size: about 2 INR ("], [200_000, 325_050, "Size: about 1,251 INR ("], [200_000, 300_000, "Size: 1,000 INR ("]] as const).map(([before, now, text]): typeof sizes[number] =>
+            [`spend ${before} to ${now}`, "cost_rising", { spend: { hasSpend: true, lines: [{ channel: "meta_ads", label: "Ads", currency: "INR", current: spent(now), previous: spent(before) }] } }, text]),
+        // 0.2, 1, 1.5 and 9 deals missing.
+        ...([[20, 1, 100, "Size: less than 1 lead (fewer deals won"], [20, 1, 20, "Size: 1 lead ("], [30, 1, 20, "Size: about 2 deals ("], [90, 2, 20, "Size: 9 deals ("]] as const).map(([lost, won, of, text]): typeof sizes[number] =>
+            [`${won} of ${of} to 0 of ${lost}`, "win_rate_falling", { deals: { closed: closed(0, lost), stalled: null }, closedBefore: { from: at("2026-06-22"), to: at("2026-09-21"), won, lost: of - won, leads: { current: 9, previous: 9 } } }, text]),
+        ...([[1, 0, "Size: 1 lead (not won yet"], [2, 0, "Size: 2 deals ("], [1, 0.4, "Size: 1 lead (not won yet, with a deal value of 0.4 together)"], [3, 1, "Size: 3 deals ("], [1, 1.4, "Size: 1 lead ("], [1, 2, "Size: 2 in deal value (not won yet)"], [4, 12_500.5, "Size: about 12,501 in deal value ("]] as const).map(([count, value, text]): typeof sizes[number] =>
+            [`${count} deals worth ${value}`, "stalled_deals", { deals: { closed: null, stalled: { count, value, withoutValue: value === 0 ? count : 0, longest: [{ id: "a", name: "a", days: 20, value: null }] } } }, text]),
+        ...([[40, "Too early to size"], [100, "Too early to size"], [140, "Too early to size"], [200, "Size: 2 INR ("], [840_000, "Size: 8,400 INR ("]] as const).map(([amount, text]): typeof sizes[number] =>
+            [`a product with ${amount}`, "one_product_carries_sales", { sales: { ...facts().sales, products: 2, currencies: [{ currency: "INR", revenue: { current: amount, previous: 0 }, paidOrders: { current: 10, previous: 0 }, refunded: { current: 0, previous: 0 }, top: [{ id: "a", name: "a", revenue: { current: amount, previous: 0 }, paidOrders: 10 }], bottom: [] }] } }, text]),
+    ];
+
+    it.each(sizes)("reads the same on the older page and on this one: %s", (_, key, over, text) => {
+        const { worth } = find(key, facts(over))!;
+        expect(oldSizeText(worth)).toContain(text);
+        expect(oldSizeText(worth)).not.toMatch(/undefined|NaN/);
+        expect(sizeText(worth)).toBe(oldSizeText(worth));
+    });
+
+    it("this page would word any size, also of a unit it does not know", () => {
+        const say = (value: number, unit: string) => sizeText({ value, unit, how: "x" });
+        expect([say(1, "deals"), say(0.4, "deals"), say(1, "INR"), say(0.4, "INR"), say(1, "in deal value"), say(1, "replies")])
+            .toEqual(["Size: 1 deal (x)", "Size: less than 1 deal (x)", "Size: 1 INR (x)", "Size: less than 1 INR (x)", "Size: 1 in deal value (x)", "Size: 1 reply (x)"]);
     });
 });
 
