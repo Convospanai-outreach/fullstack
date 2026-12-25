@@ -159,22 +159,22 @@ function Products({ title, note, currency, products }: { title: string; note?: s
         <div className="min-w-0">
             <h3 id={id} className="font-medium text-foreground">{title}</h3>
             {note && <p className="text-xs">{note}</p>}
-            <table aria-labelledby={id} className="mt-3 w-full border-collapse text-left">
+            <table aria-labelledby={id} className="mt-3 w-full max-w-2xl border-collapse text-left">
                 <thead>
                     <tr className="text-xs">
                         <th scope="col" className="pb-2 align-bottom font-medium">Product</th>
-                        <th scope="col" className="pb-2 pl-4 text-right align-bottom font-medium">Paid orders</th>
+                        <th scope="col" className="pb-2 pl-4 text-right align-bottom font-medium sm:whitespace-nowrap">Paid orders</th>
                         <th scope="col" className="pb-2 pl-4 text-right align-bottom font-medium">Net revenue</th>
                     </tr>
                 </thead>
                 <tbody>
                     {products.map(({ id: productId, name, revenue, paidOrders }) => (
                         <tr key={productId} className="border-t border-border align-top">
-                            <th scope="row" className="py-2.5 font-medium text-foreground [overflow-wrap:anywhere]">{name}</th>
+                            <th scope="row" className="min-w-28 py-2.5 font-medium text-foreground [overflow-wrap:anywhere]">{name}</th>
                             <td className="py-2.5 pl-4 text-right tabular-nums text-foreground">{shown(paidOrders)}</td>
                             <td className="py-2.5 pl-4 text-right tabular-nums text-foreground">
-                                {amount(revenue.current)}
-                                <span className="block text-xs text-muted-foreground">{changeText(revenue.current, revenue.previous, amount)}</span>
+                                <span className="whitespace-nowrap">{amount(revenue.current)}</span>
+                                <span className="block text-xs text-muted-foreground sm:whitespace-nowrap">{changeText(revenue.current, revenue.previous, amount)}</span>
                             </td>
                         </tr>
                     ))}

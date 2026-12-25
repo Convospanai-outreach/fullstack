@@ -37,8 +37,9 @@ Leads created in the month that have a signal **and** a campaign, divided by all
 # Growth metrics
 
 Read-only, per team. Code: `apps/api/src/modules/growth/`. New growth reports use these definitions.
-The channel report is on for everyone: `GET /analytics/channels?from=&to=`, page `/analytics/channels`. The Growth Pulse is
-behind a switch and has its own section below.
+The channel report and the product report are on for everyone: `GET /analytics/channels?from=&to=` and
+`GET /analytics/products?from=&to=`, pages `/analytics/channels` and `/analytics/products`. The Growth Pulse is behind a switch.
+Products and the Growth Pulse have their own sections below.
 
 ## Periods
 
@@ -88,9 +89,11 @@ invitations and opt-outs do not count.
 
 - A part refund keeps the order `CAPTURED`: it still counts as a purchase, with less revenue. A refund of the whole amount sets
   `REFUNDED`: the order is no purchase and adds no revenue.
-- A refund lowers the period in which checkout started, not the period of the refund, because neither has a saved date. So the
+- A refund lowers the period in which checkout started, not the period of the refund, because no refund date is saved. So the
   numbers of a past period can go down.
 - Refunds made before this was saved, or before the event was switched on in Razorpay, are not taken off.
+- A refund of a payment that never marked its order as paid changes no order. It is written to the audit log
+  (`WEBHOOK_REFUND_NOT_APPLIED`).
 - All order revenue follows this: channels, Content ROI and products.
 
 **Order revenue by channel.** An order counts for a channel when its lead was created in the same period, even if checkout
@@ -142,6 +145,26 @@ Spend is what the team enters, typed in or from a CSV (`AdSpend`). It is not rea
   (no campaign name) beside any of its campaigns. If two rows of one file overlap, both are refused. Different campaigns may overlap.
 - A CSV has at most 5,000 rows and about 1 MB, the most the API takes in one request. In an Ads Manager export, a row with no
   campaign name beside named ones is read as the export's total and refused.
+
+## Products
+
+What checkout products brought in, on `/analytics/products`. Code: `growth/productReport.ts`. API: `GET /analytics/products?from=&to=`
+(viewer role, 90 days at most). Periods are the ones above. Orders are dated by `Order.createdAt`, when checkout started.
+
+| Number | Rule |
+|---|---|
+| Net revenue | Order revenue as defined above, per currency, against the period before |
+| Paid orders | Orders with status `CAPTURED`. One refunded in full is not a paid order |
+| Refunded | Sum of `Order.refundedAmount` on orders with status `CAPTURED` or `REFUNDED` that started checkout in the period |
+| Top and bottom three | Products with at least one paid order in the period, by net revenue in that currency, then by name. With six or fewer there is one list of all of them, so no product is in both |
+| Products with no paid order | All other products of the team, switched off or not, in any currency. Only counted |
+| Repeat buyers | Of the people with a paid order in the period, those with two or more paid orders by its end, for any product and in any currency, however old. A person is an email, without outer spaces and ignoring capitals |
+| Refund rate | Orders with any refund divided by orders that were paid (`CAPTURED` or `REFUNDED`), started in the period. Needs 20 orders |
+
+- Currencies are saved as typed and compared in capitals, so "Inr" and "INR" are one. They are never added or converted.
+- Repeat buyers and the refund rate are one number for the team, not per currency, because they count people and orders and not money.
+- Paid orders with no email are left out of repeat buyers, and the page gives their number.
+- A currency that sold only in the period before is still shown, with nothing sold now.
 
 ## Growth Pulse
 
