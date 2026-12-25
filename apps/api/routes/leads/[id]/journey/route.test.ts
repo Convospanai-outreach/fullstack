@@ -201,6 +201,8 @@ describe("lead journey route", () => {
                 pipelineState: "CLOSED_WON",
                 pipelineStateChangedAt: expect.any(Date),
                 wonAt: expect.any(Date),
+                lostReason: null,
+                lostNote: null,
                 leadActivities: { create: expect.objectContaining({
                     type: "STAGE_CHANGED",
                     title: "Meeting Confirmed to Won: closed by the team",
@@ -225,13 +227,13 @@ describe("lead journey route", () => {
 
         it("can be won, with its deal value", async () => {
             expect(await record({ status: "CLOSED", outcome: "WON", dealValue: 900 })).toEqual({
-                status: "WON", pipelineState: "CLOSED_WON", pipelineStateChangedAt: expect.any(Date), wonAt: expect.any(Date), value: 900, leadActivities: expect.anything(),
+                status: "WON", pipelineState: "CLOSED_WON", pipelineStateChangedAt: expect.any(Date), wonAt: expect.any(Date), value: 900, lostReason: null, lostNote: null, leadActivities: expect.anything(),
             });
         });
 
         it.each(["LOST", "NOT_RELEVANT"])("can be closed as %s", async (outcome) => {
             expect(await record({ status: "CLOSED", outcome })).toEqual({
-                status: "LOST", pipelineState: "CLOSED_LOST", pipelineStateChangedAt: expect.any(Date), lostAt: expect.any(Date), leadActivities: expect.anything(),
+                status: "LOST", pipelineState: "CLOSED_LOST", pipelineStateChangedAt: expect.any(Date), lostAt: expect.any(Date), lostReason: null, lostNote: null, leadActivities: expect.anything(),
             });
         });
 
@@ -291,6 +293,108 @@ describe("lead journey route", () => {
         it.each([-1, "900"])("rejects %s and saves nothing", async (dealValue) => {
             expect((await save({ status: "CLOSED", outcome: "WON", dealValue })).status).toBe(400);
             expect(mockPrisma.leadActivity.create).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("why a deal was lost", () => {
+        const save = async (body: object, lead: object = {}) => {
+            mockPrisma.lead.findFirst
+                .mockReset()
+                .mockResolvedValue({ id: "lead-1", teamId: "team-1", status: "REPLIED", pipelineState: "HOT", hotAt: new Date(), channelStatuses: [], ...lead });
+            const { POST } = await import("./route");
+            return POST(request({ channel: "CALL", status: "CLOSED", outcome: "LOST", ...body }), params());
+        };
+        const LOST = { status: "LOST", pipelineState: "CLOSED_LOST", lostAt: new Date("2026-11-01"), lostReason: "PRICE", lostNote: null };
+
+        it.each(["LOST", "NOT_RELEVANT"])("is saved with the loss, for %s", async (outcome) => {
+            expect((await save({ outcome, lostReason: "COMPETITOR" })).status).toBe(200);
+            expect(written()).toMatchObject({ pipelineState: "CLOSED_LOST", lostReason: "COMPETITOR", lostNote: null });
+        });
+
+        it("is not needed to close a deal, as from an older page", async () => {
+            expect((await save({})).status).toBe(200);
+            expect(written()).toMatchObject({ status: "LOST", pipelineState: "CLOSED_LOST", lostReason: null, lostNote: null });
+        });
+
+        it("keeps a note only with Other", async () => {
+            await save({ lostReason: "OTHER", lostNote: "  Merged with a rival " });
+            expect(written()).toMatchObject({ lostReason: "OTHER", lostNote: "Merged with a rival" });
+            mockPrisma.lead.update.mockClear();
+            await save({ lostReason: "PRICE", lostNote: "left in the field" });
+            expect(written()).toMatchObject({ lostReason: "PRICE", lostNote: null });
+        });
+
+        it.each([{ lostReason: "TOO_FAR" }, { lostReason: "" }, { lostReason: "OTHER", lostNote: "x".repeat(201) }])("refuses %o and saves nothing", async (body) => {
+            expect((await save(body)).status).toBe(400);
+            expect(mockPrisma.lead.update).not.toHaveBeenCalled();
+            expect(mockPrisma.leadActivity.create).not.toHaveBeenCalled();
+        });
+
+        it("is saved for an opted-out lead, which keeps that status", async () => {
+            await save({ lostReason: "BAD_TIMING" }, { status: "UNSUBSCRIBED" });
+            expect(written()).toMatchObject({ pipelineState: "CLOSED_LOST", lostReason: "BAD_TIMING" });
+            expect(written()).not.toHaveProperty("status");
+        });
+
+        it.each([
+            ["won", { status: "CLOSED", outcome: "WON" }],
+            ["contacted", { status: "CONTACTED", outcome: "LOST" }],
+            ["closed with no outcome", { status: "CLOSED", outcome: undefined }],
+        ])("is ignored for a lead that is %s", async (_what, body) => {
+            expect((await save({ ...body, lostReason: "PRICE" })).status).toBe(200);
+            expect(written()?.lostReason ?? null).toBeNull();
+        });
+
+        it.each([
+            ["won", { status: "WON", pipelineState: "CLOSED_WON", wonAt: new Date() }],
+            ["won, in the older spelling", { status: "CLOSED_WON" }],
+            ["won, with a status that says lost", { status: "LOST", pipelineState: "CLOSED_WON", wonAt: new Date() }],
+        ])("does not turn a deal that is %s into a lost one", async (_what, lead) => {
+            await save({ lostReason: "PRICE" }, lead);
+            expect(written()).toBeUndefined();
+        });
+
+        it.each([
+            ["", LOST],
+            [", only by its status", { status: "CLOSED_LOST" }],
+            [", with no date, which it does not get from this", { ...LOST, lostAt: null }],
+            [" and opted out", { ...LOST, status: "DNC" }],
+        ])("can be put right on a lead that is already lost%s", async (_what, lead) => {
+            expect((await save({ lostReason: "OTHER", lostNote: "Moved abroad" }, lead)).status).toBe(200);
+            expect(mockPrisma.lead.update).not.toHaveBeenCalled();
+            expect(mockPrisma.lead.updateMany).toHaveBeenCalledExactlyOnceWith({
+                where: { id: "lead-1", teamId: "team-1", status: lead.status, pipelineState: "pipelineState" in lead ? lead.pipelineState : "HOT" },
+                data: { lostReason: "OTHER", lostNote: "Moved abroad" },
+            });
+        });
+
+        it.each([{ outcome: "WON" }, { outcome: undefined }, { status: "CONTACTED" }])("stays as saved on an already lost lead for %o", async (body) => {
+            expect((await save({ ...body, lostReason: "OTHER" }, LOST)).status).toBe(200);
+            expect(mockPrisma.lead.updateMany).not.toHaveBeenCalled();
+            expect(written()).toBeUndefined();
+        });
+
+        it.each([
+            ["lost", { ...LOST, lostAt: null }, {}],
+            ["lost", { ...LOST, lostAt: null }, { status: "CONTACTED", outcome: undefined }],
+            ["won", { status: "WON", pipelineState: "CLOSED_WON", wonAt: null }, { status: "CONTACTED", outcome: undefined }],
+        ])("an old deal marked %s with no date does not get today's date from later activity", async (_what, lead, body) => {
+            expect((await save(body, lead)).status).toBe(200);
+            expect(written()).toBeUndefined();
+        });
+
+        it("stays as saved when none is given for a lead that is already lost", async () => {
+            expect((await save({}, LOST)).status).toBe(200);
+            expect(written()).toBeUndefined();
+        });
+
+        it("says so when an already lost lead changed meanwhile, and logs nothing", async () => {
+            mockPrisma.lead.updateMany.mockResolvedValue({ count: 0 });
+            const response = await save({ lostReason: "PRICE" }, LOST);
+            expect(response.status).toBe(409);
+            expect((await response.json()).error).toMatch(/reason was not saved/);
+            expect(mockPrisma.leadActivity.create).not.toHaveBeenCalled();
+            expect(mockPrisma.leadChannelStatus.upsert).not.toHaveBeenCalled();
         });
     });
 

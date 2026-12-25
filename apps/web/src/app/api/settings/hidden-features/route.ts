@@ -82,10 +82,17 @@ export async function GET() {
             };
         });
 
+        // Platform switch for one page of the Measure menu (lib/navSections.ts). A failed read leaves it out of the menu.
+        const { prisma } = await import("@/lib/db");
+        const growthPulse = await prisma.featureFlag
+            .findUnique({ where: { key: "growth_pulse" }, select: { isEnabled: true } })
+            .catch(() => null);
+
         return NextResponse.json({
             defaults: Array.from(enabledFeatures),
             features,
             canEdit,
+            growthPulse: growthPulse?.isEnabled === true,
         });
     } catch (error: any) {
         console.error("[settings:hidden-features:get]", error);

@@ -33,7 +33,8 @@ import {
 import { WorkspaceSwitcher } from "@/components/dashboard/WorkspaceSwitcher";
 import { EdgeStatusPlate } from "@/components/dashboard/EdgeStatusPlate";
 import { LogoMark } from "@/components/brand/LogoMark";
-import { NAV_SECTIONS, SETTINGS_PREFIXES, isLinkActive, matchesPath } from "@/lib/navSections";
+import { useMenuStatus } from "@/components/dashboard/SectionTabs";
+import { NAV_SECTIONS, SETTINGS_PREFIXES, isLinkActive, matchesPath, visibleTabs } from "@/lib/navSections";
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
@@ -115,6 +116,7 @@ export function DashboardSidebar({ isOpen, onClose, collapsed = false }: Dashboa
   // One combined badge: unread replies plus approvals waiting on you (both live in Inbox).
   const inboxBadge = (inboxCounts?.unreadReplies ?? 0) + (approvals?.requests?.length ?? 0);
 
+  const menuStatus = useMenuStatus();
   const homeSections = NAV_SECTIONS.filter((s) => s.key === 'home');
   const funnelSections = NAV_SECTIONS.filter((s) => s.step);
   const otherSections = NAV_SECTIONS.filter((s) => s.key !== 'home' && !s.step);
@@ -194,7 +196,7 @@ export function DashboardSidebar({ isOpen, onClose, collapsed = false }: Dashboa
               {group.map((section) => (
                 <NavEntry
                   key={section.key}
-                  href={section.tabs[0]!.href}
+                  href={visibleTabs(section, menuStatus)[0]!.href}
                   label={section.label}
                   icon={section.step ? STEP_ICONS[section.step - 1]! : SECTION_ICONS[section.key] ?? LayoutDashboard}
                   active={section.tabs.some((tab) => isLinkActive(tab, pathname))}

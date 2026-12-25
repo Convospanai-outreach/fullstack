@@ -7,6 +7,7 @@ import { unstable_getResponseFromNextConfig } from "next/experimental/testing/se
 // One home per concept: duplicate dashboard pages redirect to their canonical page.
 const DASHBOARD = path.resolve(__dirname, "../../src/app/(dashboard)");
 const APP = path.resolve(__dirname, "../../src/app");
+const AUTH = path.resolve(__dirname, "../../src/app/(marketing)");
 const SITE = path.resolve(__dirname, "../../../site/src/app");
 const SITE_PUBLIC = path.resolve(__dirname, "../../../site/public");
 
@@ -57,6 +58,8 @@ describe("IA redirects", async () => {
             ["/use-cases", 308, "https://site.example.test/industries"],
             ["/pricing?checkout=cancelled", 307, "https://app.example.test/pricing/manage?checkout=cancelled"],
             ["/team", 307, "https://app.example.test/settings/team"],
+            ["/dashboard/settings/compliance", 307, "https://app.example.test/edge"],
+            ["/magic-link", 307, "https://app.example.test/login"],
         ] as const) {
             const response = await unstable_getResponseFromNextConfig({ url: "https://app.example.test" + path, nextConfig });
             expect(response.status, path).toBe(status);
@@ -88,7 +91,7 @@ describe("IA redirects", async () => {
                 ? pageExists(SITE, sitePath) || childPageExists(SITE, sitePath) || existsSync(path.join(SITE_PUBLIC, sitePath)) ||
                     existsSync(path.join(SITE, sitePath, "route.ts")) ||
                     ["/robots.txt", "/sitemap.xml", "/manifest.webmanifest"].includes(sitePath)
-                : existsSync(path.join(DASHBOARD, destinationPath, "page.tsx")) || pageExists(APP, destinationPath);
+                : existsSync(path.join(DASHBOARD, destinationPath, "page.tsx")) || pageExists(APP, destinationPath) || pageExists(AUTH, destinationPath);
             expect(destinationExists, r.destination).toBe(true);
             if (!external) expect(sources.has(destinationPath), `${r.source} -> ${r.destination} chains`).toBe(false);
             expect(r.source.startsWith("/api")).toBe(false);

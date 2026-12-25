@@ -146,6 +146,8 @@ model Lead {
   value        Float?    @default(0.0) // Potential Deal Value
   wonAt        DateTime? // When it was marked CLOSED_WON
   lostAt       DateTime? // When it was marked CLOSED_LOST
+  lostReason   String? // Why it was lost: a code from LOST_REASONS in packages/db/leadStage.ts. Null means not given
+  lostNote     String? // A few words of the team's own, only with the reason OTHER
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   campaignId   String?
@@ -811,6 +813,26 @@ model Order {
   @@index([status, abandonHandledAt])
 }
 
+// What a team spent on ads, typed in or imported on the Channels page. Rules: apps/api/src/modules/growth/adSpendRules.ts.
+model AdSpend {
+  id           String   @id @default(uuid())
+  teamId       String
+  channel      String // a key from growth/channels.ts
+  campaignName String   @default("") // empty = the channel's total, or not known
+  startDate    DateTime @db.Date // India dates, both included
+  endDate      DateTime @db.Date
+  amount       Int // smallest unit of the currency, like Order.amount
+  currency     String
+  entry        String // MANUAL | CSV
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, channel, campaignName, startDate, endDate, currency])
+}
+
 model Job {
   id             String    @id @default(uuid())
   type           String
@@ -1357,6 +1379,7 @@ model NotificationSettings {
   emailLeads    Boolean  @default(true)
   inAppGlobal   Boolean  @default(true)
   digestEnabled Boolean  @default(true) // daily Action Inbox digest email (see dailyDigestService.ts)
+  weeklyPulseEnabled Boolean @default(true) // Monday Growth Pulse email (see growth/weeklyPulseService.ts)
   // Slack incoming-webhook URL for hot-reply alerts, encrypted (credentialVault EncryptedCredential); null = off.
   // Never returned by settings reads (omitted in settingsService.getSettings).
   slackWebhook  Json?
@@ -1377,6 +1400,21 @@ model DigestLog {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, sentOn])
+}
+
+// One row per person, team and week the Monday Growth Pulse email was sent. weekStart is the India Monday of the week
+// the email is about. The unique constraint is the claim, as in DigestLog.
+model WeeklyPulseLog {
+  id        String   @id @default(uuid())
+  userId    String
+  teamId    String
+  weekStart DateTime @db.Date
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, teamId, weekStart])
+  @@index([weekStart])
 }
 
 model Notification {
@@ -1569,6 +1607,8 @@ model Team {
   paymentAccounts            PaymentAccount[]
   products                   Product[]
   orders                     Order[]
+  adSpend                    AdSpend[]
+  weeklyPulseLogs            WeeklyPulseLog[]
   approvalRequests           ApprovalRequest[]
   caseStudies                CaseStudy[]
   agentTasks                 AgentTask[]
@@ -2174,6 +2214,7 @@ model User {
   superAdminCredential SuperAdminCredential?
   superAdminAuditLogs  SuperAdminAuditLog[]
   digestLogs           DigestLog[]
+  weeklyPulseLogs      WeeklyPulseLog[]
 
   // Caller Role (Part 4)
   isCaller           Boolean                    @default(false)

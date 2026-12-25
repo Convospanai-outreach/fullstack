@@ -3,13 +3,18 @@ import { prisma } from "@/lib/db";
 
 // Moving a lead to won or lost writes status WON/LOST and pipelineState CLOSED_WON/CLOSED_LOST (see
 // leadStageTransitions.ts). Older rows may carry either spelling, so both fields count.
-export const WON_WHERE = { OR: [{ status: { in: ["WON", "CLOSED_WON"] } }, { pipelineState: "CLOSED_WON" }] };
+export const WON_STATUSES = ["WON", "CLOSED_WON"];
+export const WON_PIPELINE_STATE = "CLOSED_WON";
+export const LOST_STATUSES = ["LOST", "CLOSED_LOST"];
+export const LOST_PIPELINE_STATE = "CLOSED_LOST";
+export const WON_WHERE = { OR: [{ status: { in: WON_STATUSES } }, { pipelineState: WON_PIPELINE_STATE }] };
 // An Email row can also be an unsent draft, queued or failed. These are the statuses of mail that went
 // out, including what a sent row later turns into (reply, bounce, unsubscribe).
-export const SENT_EMAIL_WHERE = { status: { in: ["sent", "delivered", "opened", "clicked", "replied", "bounced", "complained", "unsubscribed"] } };
+export const SENT_EMAIL_STATUSES = ["sent", "delivered", "opened", "clicked", "replied", "bounced", "complained", "unsubscribed"];
+export const SENT_EMAIL_WHERE = { status: { in: SENT_EMAIL_STATUSES } };
 type StageFields = { status?: string | null; pipelineState?: string | null };
 export const isWon = (l: StageFields) => l.status === "WON" || l.status === "CLOSED_WON" || l.pipelineState === "CLOSED_WON";
-const isLost = (l: StageFields) => l.status === "LOST" || l.status === "CLOSED_LOST" || l.pipelineState === "CLOSED_LOST";
+export const isLost = (l: StageFields) => l.status === "LOST" || l.status === "CLOSED_LOST" || l.pipelineState === "CLOSED_LOST";
 
 class AnalyticsService {
     async getStats(teamId?: string) {

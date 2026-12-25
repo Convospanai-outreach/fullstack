@@ -39,7 +39,7 @@ export const DASHBOARD_PREFIXES = [
 // Top-level pages like /about, /pricing, /contact, /privacy, /terms are NOT in that
 // route group and rely on LayoutShell's generic Header/Footer fallback below.
 const MARKETING_PREFIXES = [
-    "/", "/login", "/signup", "/forgot-password", "/magic-link",
+    "/", "/login", "/signup", "/forgot-password",
     "/verify-email", "/p", "/accept-invite", "/agent-login",
     "/client-login",
 ];

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/db", () => ({ prisma: { organizationPolicy: { findUnique: vi.fn() } } }));
 
-import { mayMove, stagePatch, type StageCause } from "../../../../../packages/db/leadStage";
+import { LOST_REASONS, mayMove, stagePatch, type StageCause } from "../../../../../packages/db/leadStage";
 import { moveLeadStage } from "./leadStage";
 
 const STAGES = ["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED", "CLOSED_WON", "CLOSED_LOST"];
@@ -64,6 +64,29 @@ describe("what a move saves", () => {
         expect(patch).not.toHaveProperty("hotAt");
     });
 
+    it("why it was lost, and nothing left over from an earlier loss when no reason is given", () => {
+        const close = (lost?: Parameters<typeof stagePatch>[2]["lost"]) => stagePatch({ pipelineState: "HOT" }, "CLOSED_LOST", { cause: "PERSON", why: "x", lost }, now);
+        expect(close({ reason: "PRICE", note: "left over" })).toMatchObject({ lostAt: now, lostReason: "PRICE", lostNote: null });
+        expect(close({ reason: "OTHER", note: "Merged with a rival" })).toMatchObject({ lostReason: "OTHER", lostNote: "Merged with a rival" });
+        expect(close({ reason: "OTHER" })).toMatchObject({ lostReason: "OTHER", lostNote: null });
+        expect(close()).toMatchObject({ lostAt: now, lostReason: null, lostNote: null });
+    });
+
+    it.each([
+        ["CLOSED_LOST", "HOT"], // reopened
+        ["CLOSED_LOST", "CLOSED_WON"],
+        ["HOT", "CLOSED_WON"], // lost only by its status, as older rows are
+    ])("no reason any more after %s to %s, also when one is sent", (from, to) => {
+        const patch = stagePatch({ pipelineState: from }, to, { cause: "PERSON", why: "x", lost: { reason: "PRICE" } }, now);
+        expect(patch).toMatchObject({ lostReason: null, lostNote: null });
+    });
+
+    it("the eight reasons the owner chose, in this order", () => {
+        expect(LOST_REASONS.map(({ label }) => label)).toEqual([
+            "Price", "No budget", "Bad timing", "Chose a competitor", "Already has a solution", "Not a fit", "No response", "Other",
+        ]);
+    });
+
     it("nothing when the rules do not allow it", () => {
         expect(stagePatch({ pipelineState: "CLOSED_WON" }, "HOT", { cause: "REPLY", why: "x" })).toBeNull();
         expect(stagePatch({ pipelineState: null }, "COLD", { cause: "POINTS", why: "x" })).toBeNull();
@@ -99,6 +122,14 @@ describe("moving a lead while someone else does too", () => {
         const { db, update } = store("COLD");
         expect(await moveLeadStage(db, { ...hot, where: { status: "NEW" }, data: { status: "REPLIED" } })).toEqual({ moved: true, from: "COLD" });
         expect(update.mock.calls[0]![0]).toMatchObject({ where: { id: "l1", teamId: "t1", status: "NEW", pipelineState: "COLD" }, data: { status: "REPLIED", pipelineState: "HOT" } });
+    });
+
+    it("saves why a lead was lost with the move, and drops it when the lead is reopened", async () => {
+        const { db, lead } = store("HOT");
+        await moveLeadStage(db, { ...hot, to: "CLOSED_LOST", cause: "PERSON", lost: { reason: "NO_BUDGET" } });
+        expect(lead).toMatchObject({ pipelineState: "CLOSED_LOST", lostReason: "NO_BUDGET", lostNote: null });
+        await moveLeadStage(db, { ...hot, cause: "PERSON" });
+        expect(lead).toMatchObject({ pipelineState: "HOT", lostAt: null, lostReason: null, lostNote: null });
     });
 
     it("passes on any other database error", async () => {

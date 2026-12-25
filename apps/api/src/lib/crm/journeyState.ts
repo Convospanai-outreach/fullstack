@@ -2,8 +2,8 @@
 // route and the LinkedIn events logged from the extension.
 import { isOptedOutStatus } from "@/lib/leadOptOut";
 
-const CLOSED_LEAD_STATUSES = new Set(["WON", "LOST", "CONVERTED", "CLOSED_WON", "CLOSED_LOST"]);
-const CLOSED_PIPELINE_STATES = new Set(["CLOSED_WON", "CLOSED_LOST"]);
+export const CLOSED_LEAD_STATUSES = new Set(["WON", "LOST", "CONVERTED", "CLOSED_WON", "CLOSED_LOST"]);
+export const CLOSED_PIPELINE_STATES = new Set(["CLOSED_WON", "CLOSED_LOST"]);
 
 // The stage records buyer interest, so what we did (a call, a message, a reminder) and a reply nobody has judged
 // change only the status. Here only closing the lead with an outcome changes the stage.
@@ -59,16 +59,14 @@ export function resolveOverallState(input: {
 }
 
 // The columns to change on the lead, apart from the stage itself (moveLeadStage writes that). Recording activity never
-// replaces a do-not-contact status.
+// replaces a do-not-contact status, and it does not date a win or loss: only the move itself does (stagePatch).
 export function journeyLeadPatch(
-    lead: { status?: string | null; pipelineState?: string | null; hotAt?: Date | null; wonAt?: Date | null; lostAt?: Date | null },
+    lead: { status?: string | null; pipelineState?: string | null; hotAt?: Date | null },
     next: { status: string; pipelineState: string },
     now: Date,
 ) {
     const patch: Record<string, any> = {};
     if (next.status !== (lead.status || "NEW") && !isOptedOutStatus(lead.status)) patch.status = next.status;
     if (next.pipelineState === "HOT" && !lead.hotAt) patch.hotAt = now;
-    if (next.pipelineState === "CLOSED_WON" && !lead.wonAt) patch.wonAt = now;
-    if (next.pipelineState === "CLOSED_LOST" && !lead.lostAt) patch.lostAt = now;
     return patch;
 }

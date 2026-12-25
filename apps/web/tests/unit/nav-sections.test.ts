@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PRODUCT_FLAGS } from "@/lib/productFlags";
-import { NAV_SECTIONS, SETTINGS_GROUPS, sectionForPath } from "@/lib/navSections";
+import { NAV_SECTIONS, SETTINGS_GROUPS, sectionForPath, visibleTabs } from "@/lib/navSections";
 
 const APP = path.resolve(__dirname, "../../src/app");
 const SITE = path.resolve(__dirname, "../../../site/src/app");
@@ -71,6 +71,18 @@ describe("navigation sections", () => {
     it("lists the channels under Engage, whether or not they're on", () => {
         const engage = NAV_SECTIONS.find((section) => section.key === "engage")!;
         expect(engage.tabs.map((tab) => tab.href)).toEqual(["/campaigns", "/linkedin-runner", "/whatsapp", "/caller"]);
+    });
+
+    it("lists the channel report under Measure, for everyone", () => {
+        const measure = NAV_SECTIONS.find((section) => section.key === "measure")!;
+        expect(measure.tabs).toContainEqual({ label: "Channels", href: "/analytics/channels" });
+    });
+
+    it("lists the Growth Pulse first in Measure while its switch is on, and leaves it out otherwise", () => {
+        const measure = NAV_SECTIONS.find((section) => section.key === "measure")!;
+        expect(visibleTabs(measure, { growthPulse: true })[0]).toMatchObject({ label: "Growth Pulse", href: "/analytics/pulse" });
+        for (const off of [{}, { growthPulse: false }, undefined]) expect(visibleTabs(measure, off)[0]!.href).toBe("/analytics/roi");
+        for (const section of NAV_SECTIONS.filter((item) => item !== measure)) expect(visibleTabs(section, {})).toEqual(section.tabs);
     });
 
     it("puts system tools under Settings > Labs", () => {

@@ -96,7 +96,7 @@ describe("PipelineService", () => {
             const { where, data } = (prisma.lead.update as any).mock.calls[0][0];
             // The status in the filter: an opt-out saved in between is not overwritten.
             expect(where).toEqual({ id: "lead-1", teamId: "team-1", pipelineState: "CLOSED_LOST", status: "LOST" });
-            expect(data).toMatchObject({ pipelineState: "HOT", status: "REPLIED", lostAt: null, leadActivities: { create: { title: "Lost to Hot: reopened by the team" } } });
+            expect(data).toMatchObject({ pipelineState: "HOT", status: "REPLIED", lostAt: null, lostReason: null, lostNote: null, leadActivities: { create: { title: "Lost to Hot: reopened by the team" } } });
         });
 
         it("keeps an opted-out status when a lost lead is reopened", async () => {

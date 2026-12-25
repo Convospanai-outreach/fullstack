@@ -473,7 +473,7 @@ export async function markLinkedInOutreachDone(params: {
 async function findTeamLead(teamId: string, leadId: string) {
     const lead = await prisma.lead.findFirst({
         where: { id: leadId, teamId },
-        select: { id: true, status: true, pipelineState: true, hotAt: true, wonAt: true, lostAt: true },
+        select: { id: true, status: true, pipelineState: true, hotAt: true },
     });
     if (!lead) throw new Error("Lead not found");
     return lead;

@@ -7512,3 +7512,25 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-384 (In review 2026-12-23 - save the ad and campaign on Facebook leads):** the lead-ad poll now asks Meta for the ad, ad set and campaign ids and names and keeps those returned in the
   `LEAD_CAPTURED` activity metadata. If Meta refuses them (codes 10, 100, 200-299) the form is fetched again with the earlier fields, so leads still import, with one warning per page per process.
   Earlier leads are not backfilled. Meta's guide asks for `ads_management` to read ad fields; the Lead Ads connect does not request it, so live leads may arrive without them. Not checked against Meta.
+- **OPEN-387 (In review 2026-12-25 - ad spend and cost per lead):** the Channels page takes ad spend, typed in or from a CSV (our columns or an Ads Manager export), and shows cost per lead and per meeting by
+  channel, per currency, against the period before, and cost by campaign for Facebook and Instagram ads. New table `AdSpend` (migration `20261225000000_ad_spend`, additive). Rules are in
+  `docs/product/METRICS.md`. Entries that would count the same money twice are refused on save. Until the migration is applied, the ad spend section shows an error with Retry and the rest of the page works.
+  Known limits: spend is not read from ad accounts; currencies without two decimals are not accepted; files over about 1 MB must be split. The column names of an Ads Manager export were not checked against a live export.
+- **OPEN-385 (In review 2026-12-24 - new leads by channel):** Measure has a Channels page and `GET /analytics/channels?from=&to=` (viewer role, 90 days at most): new leads, contacted, replied, meetings, won, deal value and
+  order revenue per currency for each channel, against the period before. Definitions and limits are in `docs/product/METRICS.md`. No schema change. Known limits: LinkedIn outreach and
+  replies count only when a person marks them (extension or lead page); phone calls are not counted; two older LinkedIn capture routes (`/extension/leads`, scraper bridge) save no `Lead.source`, so their leads show as Not recorded; refunds are not taken off.
+  Not changed: the landing page funnel still dates first contact by `Email.createdAt` and counts unsent drafts.
+- **OPEN-386 (In review 2026-12-24 - Growth Pulse, switched off):** Measure has a Growth Pulse page and `GET /analytics/pulse?week=` (viewer role) for one India-time week: what changed, where new leads are lost, and up to
+  three next actions from fixed rules. Platform switch `growth_pulse`, default off: no tab, page and API answer not found. Definitions are in `docs/product/METRICS.md`. No schema change. Known limits: ad spend is not connected;
+  "leads not contacted" opens every lead in the Cold stage, not only the week's uncontacted ones; Home's unread count includes AI agents' internal notes and the pulse leaves them out (Home not changed).
+- **OPEN-388 (In review 2026-12-25 - weekly reply mood, behind the Growth Pulse switch):** the Growth Pulse page and `GET /analytics/pulse` show what replies said over eight weeks, as counts from the labels already saved:
+  interested, question, not interested, asked to stop and not read by AI, with automatic away messages left out. Definitions are in `docs/product/METRICS.md`. No schema change, no new AI call. Known limits: email, Instagram and
+  Facebook messages only (the WhatsApp label is not saved, LinkedIn replies have none); no screen lets a person correct a label yet, though a saved correction is used.
+
+- **OPEN-390 (In review 2026-12-25 - loss reasons and deals, behind the Growth Pulse switch):** closing a lead as lost can save a reason (optional, on the lead page and the caller screen), and the Growth Pulse page
+  shows win rate, loss reasons, median time to win and stalled deals. Definitions are in `docs/product/METRICS.md`. Migration `20261226000000_lost_reason` (two nullable columns on `Lead`) must be applied before the API
+  and the web app deploy. The reason fields are not behind the switch. Known limits: replies marked not interested, the browser extension and the MCP tool save no reason; earlier losses have none.
+- **OPEN-389 (In review 2026-12-25 - Growth Pulse by email on Monday):** active members get last week's Growth Pulse by email, one per team, on Monday between 9:00 and 12:59 India time, only while the
+  `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
+  (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
+  that email for the week, as in the daily one; links open the team used last, since no link can choose a team. A live Resend answer for a reused idempotency key was not checked.

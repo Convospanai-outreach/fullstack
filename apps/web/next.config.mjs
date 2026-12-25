@@ -99,7 +99,7 @@ const nextConfig = {
                 ],
             },
             {
-                source: '/:flow(login|signup|forgot-password|magic-link|verify-email|accept-invite|client-login|agent-login|complete-profile|onboarding|setup)/:path*',
+                source: '/:flow(login|signup|forgot-password|verify-email|accept-invite|client-login|agent-login|complete-profile|onboarding|setup)/:path*',
                 headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
             },
             {
@@ -145,6 +145,8 @@ const nextConfig = {
             ['/team', '/settings/team'],
             ['/crm', '/settings/crm'],
             ['/dashboard/settings', '/settings'],
+            ['/dashboard/settings/compliance', '/edge'],
+            ['/magic-link', '/login'],
         ];
         const legacy = [
             // Old marketing URLs -> Industries / Regions (Nov 2026 site rework).

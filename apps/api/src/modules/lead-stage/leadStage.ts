@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { stagePatch, type LeadStage, type StageCause } from "../../../../../packages/db/leadStage";
+import { stagePatch, type LeadStage, type Lost, type StageCause } from "../../../../../packages/db/leadStage";
 
 /** Our prisma client (an extended one, so not a plain PrismaClient) or a transaction of it. */
 type LeadWriter = { lead: { findFirst: (args: any) => Promise<any>; update: (args: any) => Promise<any> } };
@@ -13,6 +13,8 @@ export type StageMove = {
     /** Shown to people in the lead's timeline. */
     why: string;
     userId?: string | null | undefined;
+    /** Why it was lost, for a move to CLOSED_LOST. */
+    lost?: Lost | undefined;
     /** The stage the decision was made on. The lead does not move when it is in another one by now. */
     from?: string;
     /** Extra conditions for the write, such as a status that must not have changed. */

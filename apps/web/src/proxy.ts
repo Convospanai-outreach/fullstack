@@ -315,7 +315,6 @@ async function appProxy(req: NextRequest) {
         "/r",
         "/accept-invite",
         "/forgot-password",
-        "/magic-link",
         "/verify-email",
         "/favicon.ico",
         "/favicon.svg",

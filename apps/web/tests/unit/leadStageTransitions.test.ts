@@ -272,6 +272,13 @@ describe("lead stage transitions", () => {
         expect(lostUpdate.args.data.pipelineState).toBe("CLOSED_LOST");
         expect(lostUpdate.args.data.lostAt).toBeInstanceOf(Date);
     });
+
+    it("clears why a deal was lost once it is won", async () => {
+        const lead = { id: "lead-1", status: "LOST", pipelineState: "CLOSED_LOST", lostReason: "PRICE", lostNote: null };
+        const won = createPrismaLeadMock(lead);
+        await advanceLeadToWon(won.prisma, { leadId: lead.id });
+        expect(won.calls.find((call) => call.method === "update").args.data).toMatchObject({ lostAt: null, lostReason: null, lostNote: null });
+    });
 });
 
 describe("funnel normalization", () => {
