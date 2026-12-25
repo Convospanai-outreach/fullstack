@@ -647,8 +647,39 @@ describe("funnelFor", () => {
 });
 
 describe("notSeen", () => {
-    it("always names ad spend, and nothing else that is not true for the team", () => {
-        expect(notSeen(now({ meetingGoal: goal(20, 4, 0) }))).toEqual(["Ad spend is not on this page yet. The Channels page shows cost per lead for spend you enter there."]);
+    it("says nothing at all when nothing is missing, so a team with no ads and no spend gets no line about them", () => {
+        expect(notSeen(now({ meetingGoal: goal(20, 4, 0) }))).toEqual([]);
+        expect(notSeen(facts({ rightNow: null }))).toEqual([]);
+    });
+
+    describe("ad spend", () => {
+        const NONE = "No ad spend is entered for the week shown, so we cannot say what its leads cost. You can add it on the Channels page.";
+        const some = (names: string) => `Ad spend for ${names} is entered for only some days of the two weeks, so its cost per lead is not compared.`;
+        const side = (coveredDays: number) => ({ spend: coveredDays ? 100 : null, isPart: false, coveredDays, days: 7, leads: 5, meetings: 0, costPerLead: null, costPerMeeting: null });
+        const line = (now: number, before: number, over: Partial<PulseFacts["spend"]["lines"][number]> = {}) =>
+            ({ channel: "meta_ads" as const, label: "Facebook and Instagram ads", currency: "INR", current: side(now), previous: side(before), ...over });
+        const say = (lines: PulseFacts["spend"]["lines"], over: Partial<PulseFacts> = {}) => notSeen(facts({ rightNow: null, spend: { hasSpend: true, lines }, ...over }));
+        const ads = (current: number, previous = 0) => [channel("meta_ads", "Facebook and Instagram ads", current, previous)];
+
+        it("is missing for the week when the team has ads leads in it, or has entered spend before", () => {
+            expect(say([])).toEqual([NONE]);
+            expect(say([line(0, 7)])).toEqual([NONE]);
+            expect(say([], { channels: ads(1), spend: { hasSpend: false, lines: [] } })).toEqual([NONE]);
+            expect(say([], { channels: ads(0, 9), spend: { hasSpend: false, lines: [] } })).toEqual([]);
+        });
+
+        it("is not compared when only some days have it, in either week", () => {
+            expect(say([line(7, 7)])).toEqual([]);
+            expect(say([line(6, 7)])).toEqual([some("Facebook and Instagram ads (INR)")]);
+            expect(say([line(7, 6)])).toEqual([some("Facebook and Instagram ads (INR)")]);
+            expect(say([line(7, 0)])).toEqual([some("Facebook and Instagram ads (INR)")]);
+        });
+
+        it("names only the lines it is true for, each currency on its own", () => {
+            expect(say([line(7, 7), line(7, 3, { currency: "USD" })])).toEqual([some("Facebook and Instagram ads (USD)")]);
+            expect(say([line(0, 7), line(7, 3, { channel: "linkedin", label: "LinkedIn and browser extension", currency: "USD" })]))
+                .toEqual([some("Facebook and Instagram ads (INR), LinkedIn and browser extension (USD)")]);
+        });
     });
 
     it("names each thing that is missing", () => {
@@ -666,6 +697,8 @@ describe("notSeen", () => {
     });
 
     it("says nothing about now when an older week is shown", () => {
-        expect(notSeen(facts({ rightNow: null }))).toHaveLength(1);
+        const waiting = { ...facts().rightNow!, whatsAppWaiting: 2 };
+        expect(notSeen(facts({ rightNow: waiting }))).toHaveLength(2);
+        expect(notSeen(facts({ rightNow: null }))).toEqual([]);
     });
 });

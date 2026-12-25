@@ -91,6 +91,28 @@ describe("renderPulseEmail", () => {
         expect(render({ pulse: behind }).text).toContain("\"Right now\" is when");
     });
 
+    it("says what right now means for stalled deals too, and words their value", () => {
+        const deals = { closed: null, stalled: { count: 5, value: 12_500, withoutValue: 2, longest: [{ id: "a", name: "a", days: 20, value: 100 }] } };
+        const { html, text } = render({ pulse: pulse({ deals }) });
+        for (const body of [seen(html), flat(text)]) {
+            expect(body).toContain("Follow up on the 5 deals that have stalled");
+            expect(body).toContain("Right now 5 open deals have been in the same stage");
+            expect(body).toContain("Size: 12,500 in deal value (not won yet; 2 of the 5 have no value)");
+            expect(body).toContain("\"Right now\" is when this email was sent, not the week above.");
+        }
+    });
+
+    it("escapes a product's name, and keeps one over several lines from breaking the plain text", () => {
+        const top = [{ id: "a", name: `<b>Kit</b>\n- Buy "now"`, revenue: { current: 90_000, previous: 0 }, paidOrders: 10 }];
+        const sales = { period: { from: new Date("2026-11-22T18:30:00Z"), to: new Date("2026-12-20T18:30:00Z") }, products: 2,
+            currencies: [{ currency: "INR", revenue: { current: 100_000, previous: 0 }, paidOrders: { current: 10, previous: 0 }, refunded: { current: 0, previous: 0 }, top, bottom: [] }] };
+        const { html, text } = render({ pulse: pulse({ sales }) });
+        expect(html).not.toContain("<b>");
+        expect(html.split("&lt;b&gt;Kit&lt;/b&gt; - Buy &quot;now&quot;")).toHaveLength(3); // what and why
+        expect(text).toContain(`- Promote another product next to "<b>Kit</b> - Buy "now""\n`);
+        expect(text).toContain("Size: 900 INR (net revenue");
+    });
+
     it("names the team only when it is given one, and says which team the links open", () => {
         for (const body of [seen(render({ teamName: "North" }).html), flat(render({ teamName: "North" }).text)]) {
             expect(body).toContain("Team: North");

@@ -366,12 +366,14 @@ export function funnelFor({ current, usual }: PulseFacts["steps"]) {
     });
 }
 
-/** What the pulse could not count, only when it is true for this team. Ad spend is true for everyone for now. */
-export function notSeen({ channels, rightNow, missing }: PulseFacts): string[] {
+/** What the pulse could not count, only when it is true for this team. */
+export function notSeen({ channels, rightNow, missing, spend }: PulseFacts): string[] {
     const channel = (key: string) => channels.find((item) => item.key === key);
     const noSource = channel("not_recorded")?.current.leads ?? 0;
     const linkedIn = channel("linkedin");
     const { undatedWins, callsLogged } = missing;
+    const noSpend = spend.lines.every(({ current }) => current.spend === null);
+    const spendGaps = spend.lines.filter(({ current, previous }) => current.coveredDays < current.days || previous.coveredDays < previous.days);
     return [
         undatedWins > 0 && `${plural(undatedWins, "deal is", "deals are")} marked won with no win date, so ${undatedWins === 1 ? "it is" : "they are"} in no week.`,
         noSource > 0 && `${noSource.toLocaleString("en-US")} of the week's new leads ${noSource === 1 ? "has" : "have"} no source recorded, so we cannot say which channel brought ${noSource === 1 ? "it" : "them"}.`,
@@ -381,6 +383,9 @@ export function notSeen({ channels, rightNow, missing }: PulseFacts): string[] {
         !!rightNow && rightNow.whatsAppWaiting > 0
             && `Right now ${plural(rightNow.whatsAppWaiting, "WhatsApp message has", "WhatsApp messages have")} been unread for more than a day. ${rightNow.whatsAppWaiting === 1 ? "It is" : "They are"} not in the replies waiting.`,
         !!rightNow && !rightNow.meetingGoal.goal && "No monthly meeting goal is set, so the pulse cannot say whether you are on pace.",
-        "Ad spend is not on this page yet. The Channels page shows cost per lead for spend you enter there.",
+        noSpend && (spend.hasSpend || (channel("meta_ads")?.current.leads ?? 0) > 0)
+            && "No ad spend is entered for the week shown, so we cannot say what its leads cost. You can add it on the Channels page.",
+        !noSpend && spendGaps.length > 0
+            && `Ad spend for ${spendGaps.map(({ label, currency }) => `${label} (${currency})`).join(", ")} is entered for only some days of the two weeks, so its cost per lead is not compared.`,
     ].filter((line): line is string => typeof line === "string");
 }
