@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
+import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { createLeadSchema } from "@/lib/validation/schemas";
 import { tryNormalizeDomain } from "@/lib/crm/domain";
 import { linkedInForStorage } from "@/lib/crm/linkedin";
@@ -76,6 +77,7 @@ export async function POST(req: NextRequest) {
     try {
         const { userId, teamId } = await getCurrentContext();
         if (!userId || !teamId) return jsonError("Unauthorized", 401, "UNAUTHORIZED");
+        if (!(await checkTeamPermission(userId, teamId, TeamRole.MEMBER))) return jsonError("Insufficient permissions", 403, "FORBIDDEN");
 
         const body = await req.json();
         const validation = createLeadSchema.safeParse(body);

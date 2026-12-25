@@ -8,6 +8,7 @@ const { mockGetCurrentContext, mockPrisma } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
+vi.mock("@/lib/permissions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/permissions")>()), checkTeamPermission: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 
 function postRequest(body: unknown) {

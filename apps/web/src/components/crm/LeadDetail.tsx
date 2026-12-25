@@ -456,6 +456,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button
                         variant={lead.consentObtained ? "outline" : "destructive"}
                         className={`gap-1.5 font-bold ${lead.consentObtained ? 'bg-success/10 hover:bg-success/20 text-success border border-success/20' : 'bg-chart-4/10 hover:bg-chart-4/20 text-chart-4 border border-chart-4/20'}`}
+                        data-write
                         onClick={handleToggleConsent}
                         disabled={loading}
                     >
@@ -475,6 +476,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button
                         variant="outline"
                         className="gap-1.5 hover:bg-foreground/5"
+                        data-write
                         onClick={handleReScore}
                         disabled={loading || isOffline}
                     >
@@ -493,6 +495,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button
                         variant="outline"
                         className="gap-1.5 hover:bg-foreground/5"
+                        data-write
                         onClick={loadWorkflows}
                         disabled={workflowsLoading || loading || isOffline}
                     >
@@ -520,13 +523,13 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             View LinkedIn
                         </Button>
                     )}
-                    <Button variant="outline" onClick={handleEnrich} disabled={loading || lead.isEnriched || isOffline}>
+                    <Button data-write variant="outline" onClick={handleEnrich} disabled={loading || lead.isEnriched || isOffline}>
                         {lead.isEnriched ? "Enriched" : "Enrich Data"}
                     </Button>
-                    <Button variant="default" onClick={() => handleAction("CONNECT")} disabled={loading || isOffline || !lead.linkedIn}>
+                    <Button data-write variant="default" onClick={() => handleAction("CONNECT")} disabled={loading || isOffline || !lead.linkedIn}>
                         Add LinkedIn connect task
                     </Button>
-                    <Button variant="outline" onClick={() => handleAction("MESSAGE")} disabled={loading || isOffline || !lead.linkedIn}>
+                    <Button data-write variant="outline" onClick={() => handleAction("MESSAGE")} disabled={loading || isOffline || !lead.linkedIn}>
                         Add LinkedIn message task
                     </Button>
                 </div>
@@ -755,6 +758,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             </p>
                             <Button
                                 variant="default"
+                                data-write
                                 onClick={handleJourneyUpdate}
                                 disabled={journeySaving || loading || isOffline}
                                 className="gap-2"

@@ -331,7 +331,7 @@ export default function NewCampaignPage() {
                                     Cancel
                                 </Button>
                             </Link>
-                            <Button type="submit" disabled={submitting || icps.length === 0} className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold">
+                            <Button data-write type="submit" disabled={submitting || icps.length === 0} className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold">
                                 {submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                                 Create Campaign
                             </Button>

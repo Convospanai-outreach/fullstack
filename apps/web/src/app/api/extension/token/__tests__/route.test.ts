@@ -13,6 +13,7 @@ const { mockSessionCreate, mockSessionDeleteMany, mockGetCurrentContext, mockTea
 }));
 
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
+vi.mock("@/lib/permissions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/permissions")>()), checkTeamPermission: vi.fn().mockResolvedValue(true) }));
 vi.mock("next/headers", () => ({ cookies: async () => ({}) }));
 vi.mock("next-auth/jwt", () => ({ getToken: mockGetToken }));
 vi.mock("@/lib/db", () => ({
