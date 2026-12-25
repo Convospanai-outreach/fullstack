@@ -224,7 +224,7 @@ export default function SsoSettingsPage() {
                     </GlassCard>
 
                     <button
-                        onClick={handleSave}
+                        data-write onClick={handleSave}
                         disabled={saving}
                         className="w-full py-3 bg-primary hover:bg-primary disabled:bg-primary/30 text-primary-foreground font-bold rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2"
                     >

@@ -43,7 +43,7 @@ export default function DraftScorePanel({ campaignId, subject, body }: { campaig
         <div className="space-y-2 rounded-md border border-border p-2.5 text-xs" aria-label="Draft score">
             <div className="flex items-center justify-between gap-2">
                 <p className="text-muted-foreground">Score this draft against the campaign&apos;s conversion strategies.</p>
-                <Button type="button" variant="outline" size="sm" onClick={score} disabled={loading || !body.trim()}>
+                <Button type="button" variant="outline" size="sm" data-write onClick={score} disabled={loading || !body.trim()}>
                     {loading ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
                     Score this draft
                 </Button>

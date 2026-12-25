@@ -114,7 +114,7 @@ export default function CalendarPage() {
                 footer={
                     <>
                         <Button variant="outline" onClick={() => { setShowScheduleModal(false); resetForm(); }} disabled={saving}>Cancel</Button>
-                        <Button variant="default" onClick={handleScheduleMeeting} disabled={saving}>
+                        <Button variant="default" data-write onClick={handleScheduleMeeting} disabled={saving}>
                             {saving ? "Scheduling..." : "Schedule"}
                         </Button>
                     </>

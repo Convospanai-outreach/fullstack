@@ -161,12 +161,12 @@ function SlackAlerts() {
             {data?.connected ? (
                 <div className="flex items-center justify-between">
                     <span className="text-sm text-foreground">Connected</span>
-                    <button type="button" disabled={saving} onClick={() => save(null)} className="text-sm text-muted-foreground hover:text-foreground disabled:opacity-50">
+                    <button type="button" disabled={saving} data-write onClick={() => save(null)} className="text-sm text-muted-foreground hover:text-foreground disabled:opacity-50">
                         Turn off
                     </button>
                 </div>
             ) : (
-                <form
+                <form data-write
                     className="flex flex-col gap-2 sm:flex-row"
                     onSubmit={(event) => {
                         event.preventDefault();

@@ -89,10 +89,10 @@ export function WabaSetupCard({ settings, onSaved }: { settings: WabaSettings; o
                     {formError && <p className="text-xs text-destructive">{formError}</p>}
                     <div className="flex gap-2">
                         {settings.embeddedSignup && (
-                            <Button size="sm" variant="outline" onClick={connectWithWhatsApp} disabled={saving}>Reconnect with WhatsApp</Button>
+                            <Button size="sm" variant="outline" data-write onClick={connectWithWhatsApp} disabled={saving}>Reconnect with WhatsApp</Button>
                         )}
                         <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Change credentials</Button>
-                        <Button size="sm" variant="outline" onClick={() => save(false)} disabled={saving}>Disable automation</Button>
+                        <Button size="sm" variant="outline" data-write onClick={() => save(false)} disabled={saving}>Disable automation</Button>
                     </div>
                 </div>
             ) : editing ? (
@@ -103,7 +103,7 @@ export function WabaSetupCard({ settings, onSaved }: { settings: WabaSettings; o
                     <Input placeholder="Business Account ID (for templates, optional)" inputMode="numeric" value={businessAccountId} onChange={(e) => setBusinessAccountId(e.target.value)} />
                     {formError && <p className="text-xs text-destructive">{formError}</p>}
                     <div className="flex gap-2">
-                        <Button size="sm" onClick={() => save(true)} disabled={saving || !phoneNumberId || !accessToken}>
+                        <Button size="sm" data-write onClick={() => save(true)} disabled={saving || !phoneNumberId || !accessToken}>
                             {saving ? "Verifying..." : "Save"}
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => { setEditing(false); setFormError(null); }}>Cancel</Button>
@@ -115,7 +115,7 @@ export function WabaSetupCard({ settings, onSaved }: { settings: WabaSettings; o
                     {formError && <p className="text-xs text-destructive">{formError}</p>}
                     <div className="flex gap-2">
                         {settings.embeddedSignup && (
-                            <Button size="sm" onClick={connectWithWhatsApp} disabled={saving}>
+                            <Button size="sm" data-write onClick={connectWithWhatsApp} disabled={saving}>
                                 {saving ? "Connecting..." : "Connect with WhatsApp"}
                             </Button>
                         )}

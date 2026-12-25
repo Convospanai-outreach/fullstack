@@ -66,7 +66,7 @@ export default function NewLeadPage() {
                 <SectionHeader title="Add New Lead" subtitle="Manually enter a contact into your leads." />
             </div>
 
-            <form onSubmit={handleSubmit} className="rounded-lg border bg-card text-card-foreground shadow-sm p-6 space-y-4">
+            <form data-write onSubmit={handleSubmit} className="rounded-lg border bg-card text-card-foreground shadow-sm p-6 space-y-4">
                 <div>
                     <label className="block text-xs font-medium text-muted-foreground mb-1">
                         Full Name
@@ -143,8 +143,7 @@ export default function NewLeadPage() {
                         Cancel
                     </Link>
                     <button
-                        data-write
-                        type="submit"
+                        data-write type="submit"
                         disabled={saving}
                         className="px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium rounded-md shadow-sm transition-all flex items-center gap-2 disabled:opacity-50"
                     >

@@ -184,7 +184,7 @@ export default function WebhooksPage() {
                                 </div>
                                 <div className="flex justify-end gap-3 pt-2">
                                     <button onClick={() => setShowCreate(false)} className="px-4 py-2 text-xs text-muted-foreground hover:text-foreground">Cancel</button>
-                                    <button onClick={handleCreate} className="px-4 py-2 bg-primary hover:bg-primary rounded-lg text-xs font-bold">Create</button>
+                                    <button data-write onClick={handleCreate} className="px-4 py-2 bg-primary hover:bg-primary rounded-lg text-xs font-bold">Create</button>
                                 </div>
                             </div>
                         </GlassCard>
@@ -219,7 +219,7 @@ export default function WebhooksPage() {
                                                         {wh.secret ? `${wh.secret.substring(0, 4)}...${wh.secret.substring(wh.secret.length - 4)}` : 'No Secret'}
                                                     </code>
                                                     <button
-                                                        onClick={() => rotateSecret(wh.id)}
+                                                        data-write onClick={() => rotateSecret(wh.id)}
                                                         className="text-[9px] text-primary hover:text-primary font-bold uppercase"
                                                     >
                                                         Rotate
@@ -230,7 +230,7 @@ export default function WebhooksPage() {
                                     </div>
                                     <div className="flex gap-1">
                                         <button
-                                            onClick={() => sendTest(wh.id)}
+                                            data-write onClick={() => sendTest(wh.id)}
                                             className="p-2 text-primary hover:text-primary hover:bg-primary/10 rounded"
                                             title="Send Test Event"
                                         >
@@ -244,7 +244,7 @@ export default function WebhooksPage() {
                                             <Eye className="w-4 h-4" />
                                         </button>
                                         <button
-                                            onClick={() => handleDelete(wh.id)}
+                                            data-write onClick={() => handleDelete(wh.id)}
                                             className="p-2 text-destructive/50 hover:text-destructive hover:bg-destructive/10 rounded"
                                         >
                                             <Trash2 className="w-4 h-4" />

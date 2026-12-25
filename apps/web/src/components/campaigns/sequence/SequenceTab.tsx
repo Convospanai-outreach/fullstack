@@ -248,7 +248,7 @@ export default function SequenceTab({ campaignId }: { campaignId: string }) {
                     </button>
                     <button
                         type="button"
-                        onClick={handleEnroll}
+                        data-write onClick={handleEnroll}
                         disabled={saving || enrolling || steps.length === 0}
                         className="inline-flex items-center gap-2 rounded-md bg-success px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-success disabled:opacity-60"
                     >
@@ -257,7 +257,7 @@ export default function SequenceTab({ campaignId }: { campaignId: string }) {
                     </button>
                     <button
                         type="button"
-                        onClick={handleSave}
+                        data-write onClick={handleSave}
                         disabled={saving || enrolling}
                         className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary disabled:opacity-60"
                     >
@@ -282,7 +282,7 @@ export default function SequenceTab({ campaignId }: { campaignId: string }) {
                         />
                         <button
                             type="button"
-                            onClick={saveStrategy}
+                            data-write onClick={saveStrategy}
                             disabled={savingStrategy}
                             className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary disabled:opacity-60"
                         >

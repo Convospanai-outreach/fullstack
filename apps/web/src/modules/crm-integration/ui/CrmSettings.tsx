@@ -147,7 +147,7 @@ export default function CrmSettings() {
             </div>
 
             <button
-                onClick={handleSave}
+                data-write onClick={handleSave}
                 disabled={saving}
                 style={{
                     padding: "10px 20px",

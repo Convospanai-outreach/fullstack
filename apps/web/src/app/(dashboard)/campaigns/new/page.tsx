@@ -184,7 +184,7 @@ export default function NewCampaignPage() {
                         </p>
                     </div>
                 </div>
-                <form onSubmit={handleSubmit} className="space-y-6">
+                <form data-write onSubmit={handleSubmit} className="space-y-6">
                         {senders.length > 0 && <label className="block space-y-2 text-sm">
                             <span className="block font-semibold">Sender mailbox</span>
                             <select value={senderMailboxId} onChange={(event) => setSenderMailboxId(event.target.value)}

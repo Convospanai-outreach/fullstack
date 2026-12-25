@@ -344,7 +344,7 @@ export default function BrandingSettingsPage() {
                     </div>
 
                     <button
-                        onClick={handleSave}
+                        data-write onClick={handleSave}
                         disabled={loading || !emailFooterText.trim()}
                         className="px-6 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-md font-semibold text-sm w-full shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-50"
                     >
@@ -373,7 +373,7 @@ export default function BrandingSettingsPage() {
                                 onChange={(e) => setNewDomain(e.target.value)}
                             />
                             <button
-                                onClick={handleConnectDomain}
+                                data-write onClick={handleConnectDomain}
                                 disabled={connecting || !newDomain.trim()}
                                 className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-md font-semibold text-sm shadow-sm transition-colors disabled:opacity-50"
                             >
@@ -472,7 +472,7 @@ export default function BrandingSettingsPage() {
                                         </div>
                                     )}
                                     <button
-                                        onClick={() => handleRemoveDomain(d)}
+                                        data-write onClick={() => handleRemoveDomain(d)}
                                         className="text-xs font-semibold text-destructive dark:text-destructive hover:underline"
                                     >
                                         Disconnect

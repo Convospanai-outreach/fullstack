@@ -141,7 +141,7 @@ export default function AutomationsPage() {
                                 </div>
                                 <div className="flex gap-2">
                                     <button
-                                        onClick={() => toggleAutomation(automation.id, automation.isActive)}
+                                        data-write onClick={() => toggleAutomation(automation.id, automation.isActive)}
                                         className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${automation.isActive
                                                 ? "bg-warning/10 text-warning border border-warning/20 hover:bg-warning/20"
                                                 : "bg-success/10 text-success border border-success/20 hover:bg-success/20"

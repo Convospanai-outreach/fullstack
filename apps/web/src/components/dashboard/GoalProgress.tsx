@@ -61,7 +61,7 @@ export function GoalProgress() {
   };
 
   const editor = (
-    <form
+    <form data-write
       className="flex items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();

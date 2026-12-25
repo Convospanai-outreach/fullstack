@@ -108,7 +108,7 @@ export function TaskWidget() {
                             Cancel
                         </button>
                         <button
-                            onClick={handleCreateTask}
+                            data-write onClick={handleCreateTask}
                             disabled={!newTaskTitle.trim()}
                             className="px-3 py-1.5 bg-primary hover:bg-primary text-primary-foreground text-xs rounded-lg transition-colors disabled:opacity-50">
                             Add Task
@@ -129,7 +129,7 @@ export function TaskWidget() {
                     tasks.map((task) => (
                         <div key={task.id} className="flex items-start gap-4 p-4 rounded-xl border bg-muted border-border">
                             <button
-                                onClick={() => markDone(task.id)}
+                                data-write onClick={() => markDone(task.id)}
                                 aria-label={`Mark done: ${task.title}`}
                                 title="Mark done"
                                 className="mt-0.5 text-muted-foreground hover:text-primary transition-colors"

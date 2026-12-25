@@ -116,7 +116,7 @@ export function ApprovalGate() {
                                 <Button
                                     size="sm"
                                     variant="ghost"
-                                    onClick={() => handleAction(request.id, "REJECT")}
+                                    data-write onClick={() => handleAction(request.id, "REJECT")}
                                     disabled={loadingId === request.id}
                                     className="text-destructive hover:text-destructive hover:bg-destructive/10 dark:hover:bg-destructive/20"
                                 >
@@ -125,7 +125,7 @@ export function ApprovalGate() {
                                 </Button>
                                 <Button
                                     size="sm"
-                                    onClick={() => handleAction(request.id, "APPROVE")}
+                                    data-write onClick={() => handleAction(request.id, "APPROVE")}
                                     disabled={loadingId === request.id}
                                     className="bg-success hover:bg-success/90 text-primary-foreground"
                                 >

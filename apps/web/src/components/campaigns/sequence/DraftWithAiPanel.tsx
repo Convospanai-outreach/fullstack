@@ -54,7 +54,7 @@ export default function DraftWithAiPanel({
             </p>
             <div className="flex items-center gap-2">
                 <Input value={instruction} onChange={(e) => setInstruction(e.target.value)} maxLength={300} placeholder="Optional: e.g. shorter, mention the free audit" />
-                <Button type="button" variant="outline" size="sm" onClick={draft} disabled={loading}>
+                <Button type="button" variant="outline" size="sm" data-write onClick={draft} disabled={loading}>
                     {loading ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
                     {hasText ? "Improve with AI" : "Draft with AI"}
                 </Button>

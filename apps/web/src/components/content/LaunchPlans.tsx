@@ -132,7 +132,7 @@ export function LaunchPlans() {
 
     return (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <form onSubmit={submit} className="space-y-5 rounded-lg border border-border p-5">
+            <form data-write onSubmit={submit} className="space-y-5 rounded-lg border border-border p-5">
                 <div>
                     <h3 className="text-sm font-semibold text-foreground">New launch plan</h3>
                     <p className="text-xs text-muted-foreground">
