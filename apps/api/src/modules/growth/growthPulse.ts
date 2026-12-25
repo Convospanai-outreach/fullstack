@@ -117,6 +117,7 @@ export async function getPulseFacts(teamId: string, period: Period, now: Date): 
         getProductSales(teamId, { from: new Date(period.from.getTime() - 3 * WEEK_MS), to: period.to }, now),
     ]);
     return {
+        period,
         numbers: events.numbers,
         steps: { current, usual },
         channels: report.channels,

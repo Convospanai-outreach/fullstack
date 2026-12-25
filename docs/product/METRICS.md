@@ -219,14 +219,15 @@ together. For this week so far, each earlier week is cut at the same point. Unde
   is named, ties by channel key and then currency.
 - **Reply mood dropping** is left out for this week so far, which the page does not compare.
 - **One product carries sales** gives its dates. When it is true in several currencies, it names the one with most paid orders. Names over 60 letters are cut.
-- An action states numbers and never a cause.
+- An action states numbers and never a cause. One that opens Channels or Products opens it on the dates the action is about.
 - **One deal, or very little money.** A web page older than the API has no word for one of a new unit. So one deal is sized as "1 lead",
   a total deal value that rounds to 1 or less is sized by the number of deals, and other amounts that small read "Too early to size".
 - With no action the page says "Nothing needs to change this week".
 
 **What we could not see** names only what is true for the team (wins with no date, leads with no source, LinkedIn marks, phone
-calls, unread WhatsApp messages, no meeting goal). About ad spend it says one of two things: none is entered for the week, when the
-week has new leads from Facebook and Instagram ads or the team has entered spend for other dates; or it is entered for only some days of the two weeks,
+calls, unread WhatsApp messages, no meeting goal). About ad spend it can say that none is entered for the week, when the
+week has new leads from Facebook and Instagram ads or the team has entered spend for other dates; that none is entered for those ads, when only other
+channels have spend; or that it is entered for only some days of the two weeks,
 so cost per lead is not compared, naming the channel and currency. With nothing missing, the page leaves this part out.
 
 **Reply mood** shows what replies said, as counts, for the week shown and the seven before it (`growth/replyMood.ts`).

@@ -10,8 +10,15 @@ export const PERIODS = [
     { key: "90_days", label: "Last 90 days" },
 ] as const;
 export type PeriodKey = (typeof PERIODS)[number]["key"];
+/** Dates from a link, such as an action on the Growth Pulse. The API checks them. */
+export type LinkedDates = { from: string; to: string };
 
-export function periodQuery(key: PeriodKey, now: Date): string {
+export function linkedDates({ from, to }: { from?: string | string[]; to?: string | string[] }): LinkedDates | null {
+    return typeof from === "string" && typeof to === "string" ? { from, to } : null;
+}
+
+export function periodQuery(key: PeriodKey | LinkedDates, now: Date): string {
+    if (typeof key !== "string") return new URLSearchParams(key).toString();
     const day = Math.floor((now.getTime() + INDIA_OFFSET_MS) / DAY_MS);
     // Day 0 was a Thursday, three days after a Monday.
     const monday = (day - ((day + 3) % 7)) * DAY_MS - INDIA_OFFSET_MS;

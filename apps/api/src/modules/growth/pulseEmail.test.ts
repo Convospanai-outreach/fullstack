@@ -7,6 +7,7 @@ const channel = (key: string, label: string, current: number, previous: number) 
     ({ key, label, current: { leads: current }, previous: { leads: previous } }) as unknown as PulseFacts["channels"][number];
 
 const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
+    period: { from: new Date("2026-12-13T18:30:00Z"), to: new Date("2026-12-20T18:30:00Z") },
     numbers: { current: { leads: 1064, replies: 12, meetings: 3, won: 1 }, previous: { leads: 40, replies: 12, meetings: 6, won: 0 } },
     steps: { current: steps(64, 52, 9, 3, 1), usual: steps(100, 80, 40, 20, 10) },
     channels: [], notContacted: 0, rightNow: null, missing: { undatedWins: 0, callsLogged: 0 },
@@ -17,7 +18,7 @@ const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
 const pulse = (over: Partial<PulseFacts> = {}): PulseEmailData["pulse"] => {
     const all = facts(over);
     return {
-        period: { from: new Date("2026-12-13T18:30:00Z"), to: new Date("2026-12-20T18:30:00Z") },
+        period: all.period,
         previousPeriod: { from: new Date("2026-12-06T18:30:00Z"), to: new Date("2026-12-13T18:30:00Z") },
         headline: headlineFor(all.numbers), numbers: all.numbers, funnel: funnelFor(all.steps), actions: actionsFor(all),
     };

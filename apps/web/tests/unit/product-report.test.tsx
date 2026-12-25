@@ -29,11 +29,12 @@ const NOTHING = { ...REPORT, currencies: [], productsWithoutSales: 0, buyers: { 
 let container: HTMLDivElement;
 let root: Root;
 let fetched: string[];
+const page = (query: Record<string, string | string[]> = {}) => ProductsPage({ searchParams: Promise.resolve(query) });
 
-const show = async (status = 200, body: unknown = REPORT) => {
+const show = async (status = 200, body: unknown = REPORT, query: Record<string, string | string[]> = {}) => {
     fetched = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string) => { fetched.push(url); return { ok: status === 200, status, json: async () => body } as Response; }));
-    await act(async () => { root.render(<ProductsPage />); });
+    await act(async () => { root.render(await page(query)); });
     await act(async () => { await Promise.resolve(); });
     return container.textContent ?? "";
 };
@@ -133,6 +134,26 @@ describe("Products page", () => {
         expect(container.querySelector("dl, table")).toBeNull();
     });
 
+    it("opens on the dates in the link, until another choice is made", async () => {
+        const dates = { from: "2026-11-22T18:30:00.000Z", to: "2026-12-20T18:30:00.000Z" };
+        const pressed = () => Array.from(container.querySelectorAll('button[aria-pressed="true"]')).map((b) => b.textContent);
+        const asked = () => Object.fromEntries(new URLSearchParams(fetched.at(-1)!.split("?")[1]));
+        await show(200, REPORT, dates);
+        expect(asked()).toEqual(dates);
+        expect(pressed()).toEqual([]);
+        const choice = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Last 30 days")!;
+        await act(async () => { choice.click(); });
+        expect(asked()).not.toEqual(dates);
+        expect(pressed()).toEqual(["Last 30 days"]);
+    });
+
+    it("opens on the last 30 days when a link has only half of the dates", async () => {
+        await show(200, REPORT, { from: "2026-11-22T18:30:00.000Z" });
+        expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe("Last 30 days");
+        await show(200, REPORT, { from: ["2026-11-22T18:30:00.000Z", "x"], to: "2026-12-20T18:30:00.000Z" });
+        expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe("Last 30 days");
+    });
+
     it("asks for the same dates as Channels", async () => {
         await show();
         expect(fetched[0]).toMatch(/^\/api\/proxy\/analytics\/products\?from=[^&]+&to=[^&]+$/);
@@ -165,7 +186,7 @@ describe("Products page", () => {
         const status = kind === "an error" ? 500 : 200;
         let calls = 0;
         vi.stubGlobal("fetch", vi.fn(async () => { const first = calls++ === 0; return { ok: !first || status === 200, status: first ? status : 200, json: answers.shift() } as unknown as Response; }));
-        await act(async () => { root.render(<ProductsPage />); });
+        await act(async () => { root.render(await page()); });
         await act(async () => { button("Last week").click(); });
         await act(async () => { await Promise.resolve(); });
         await act(async () => { finishFirst({ ...REPORT, currencies: [], error: "Old" }); });
@@ -179,7 +200,7 @@ describe("Products page", () => {
         vi.stubGlobal("fetch", vi.fn(() => (calls++ === 0
             ? new Promise((_, reject) => { cancelFirst = reject; })
             : Promise.resolve({ ok: true, status: 200, json: async () => REPORT }))));
-        await act(async () => { root.render(<ProductsPage />); });
+        await act(async () => { root.render(await page()); });
         await act(async () => { button("Last week").click(); });
         await act(async () => { cancelFirst(new DOMException("Aborted", "AbortError")); });
         expect(container.querySelector("[role=alert]")).toBeNull();
@@ -188,7 +209,7 @@ describe("Products page", () => {
 
     it("shows a loading block until the answer is there", async () => {
         vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-        await act(async () => { root.render(<ProductsPage />); });
+        await act(async () => { root.render(await page()); });
         expect(container.querySelector("[role=status]")!.textContent).toBe("Loading the product report");
         expect(container.querySelector("[role=alert], table, dl")).toBeNull();
     });

@@ -14,6 +14,7 @@ const goal = (value: number, booked: number, behindBy: number) =>
     ({ goal: value, booked, pace: { expected: booked + behindBy, onPace: behindBy === 0, behindBy } });
 
 const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
+    period: { from: at("2026-12-14"), to: at("2026-12-21") },
     numbers: { current: QUIET, previous: QUIET },
     steps: { current: steps(), usual: steps() },
     channels: [],
@@ -148,6 +149,8 @@ describe("channel falling", () => {
     it("names the channel that lost most leads, the first by key when two lost the same", () => {
         expect(fall(channel("imported", "Imported", 0, 30), channel("linkedin", "LinkedIn and browser extension", 60, 100))!.why).toContain("LinkedIn");
         expect(fall(channel("netjana", "NetJana", 0, 30), channel("imported", "Imported", 0, 30))!.why).toContain("Imported");
+        const link = fall(channel("imported", "Imported", 0, 30), channel("linkedin", "LinkedIn and browser extension", 60, 100))!.href;
+        expect(link).toBe("/analytics/channels?from=2026-12-13T18%3A30%3A00.000Z&to=2026-12-20T18%3A30%3A00.000Z");
     });
 
     it("does not call leads without a known source a channel", () => {
@@ -189,7 +192,7 @@ describe("cost rising", () => {
             what: "Check your spend on Facebook and Instagram ads before you add more",
             why: "Facebook and Instagram ads: a new lead cost 150 INR, up from 100 INR. Spend was 3,000 INR, up from 2,500 INR.",
             worth: { value: 1000, unit: "INR", how: "above the earlier cost per lead, for the week's 20 new leads" },
-            href: "/analytics/channels",
+            href: "/analytics/channels?from=2026-12-13T18%3A30%3A00.000Z&to=2026-12-20T18%3A30%3A00.000Z",
         });
     });
 
@@ -364,7 +367,7 @@ describe("one product carries sales", () => {
             what: 'Promote another product next to "Course"',
             why: 'From 23 Nov to 20 Dec, "Course" brought in 8,400 INR of the 10,000 INR net revenue (84%). There were 12 paid orders in INR.',
             worth: { value: 8400, unit: "INR", how: "net revenue from that product in those four weeks" },
-            href: "/analytics/products",
+            href: "/analytics/products?from=2026-11-22T18%3A30%3A00.000Z&to=2026-12-20T18%3A30%3A00.000Z",
         });
     });
 
@@ -676,6 +679,17 @@ describe("notSeen", () => {
             expect(say([line(0, 7)])).toEqual([NONE]);
             expect(say([], { channels: ads(1), spend: { hasSpend: false, lines: [] } })).toEqual([NONE]);
             expect(say([], { channels: ads(0, 9), spend: { hasSpend: false, lines: [] } })).toEqual([]);
+        });
+
+        it("is missing for the ads when only other channels have spend", () => {
+            const adsMissing = "No ad spend is entered for Facebook and Instagram ads in the week shown, so we cannot say what its leads cost. You can add it on the Channels page.";
+            const pages = line(7, 7, { channel: "landing_pages", label: "Landing pages" });
+            expect(say([pages], { channels: ads(1) })).toEqual([adsMissing]);
+            expect(say([{ ...pages, current: side(6) }], { channels: ads(1) })).toEqual([adsMissing, some("Landing pages (INR)")]);
+            expect(say([pages], { channels: ads(0, 9) })).toEqual([]);
+            expect(say([pages, line(7, 7)], { channels: ads(1) })).toEqual([]);
+            // Spend only in the week before is already a gap.
+            expect(say([pages, line(0, 7)], { channels: ads(1) })).toEqual([some("Facebook and Instagram ads (INR)")]);
         });
 
         it("is not compared when only some days have it, in either week", () => {

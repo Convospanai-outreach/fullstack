@@ -261,7 +261,7 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
                 what: "Check your spend on Facebook and Instagram ads before you add more",
                 why: "Facebook and Instagram ads: a new lead cost 150 INR, up from 100 INR. Spend was 3,000 INR, up from 2,500 INR.",
                 worth: { value: 1000, unit: "INR", how: "above the earlier cost per lead, for the week's 20 new leads" },
-                href: "/analytics/channels",
+                href: "/analytics/channels?from=2026-12-13T18%3A30%3A00.000Z&to=2026-12-20T18%3A30%3A00.000Z",
             },
             {
                 key: "reply_mood_dropping",
@@ -275,7 +275,7 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
                 what: "Promote another product next to \"Ana & Tom's course\"",
                 why: "From 23 Nov to 20 Dec, \"Ana & Tom's course\" brought in 7,600 INR of the 9,500 INR net revenue (80%). There were 12 paid orders in INR.",
                 worth: { value: 7600, unit: "INR", how: "net revenue from that product in those four weeks" },
-                href: "/analytics/products",
+                href: "/analytics/products?from=2026-11-22T18%3A30%3A00.000Z&to=2026-12-20T18%3A30%3A00.000Z",
             },
         ]);
         expect(pulse.notSeen.join()).not.toContain("d spend");
@@ -287,7 +287,7 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
             "- Check your spend on Facebook and Instagram ads before you add more",
             "  Facebook and Instagram ads: a new lead cost 150 INR, up from 100 INR. Spend was 3,000 INR, up from 2,500 INR.",
             "  Size: 1,000 INR (above the earlier cost per lead, for the week's 20 new leads)",
-            "  https://app.example.test/analytics/channels",
+            "  https://app.example.test/analytics/channels?from=2026-12-13T18%3A30%3A00.000Z&to=2026-12-20T18%3A30%3A00.000Z",
             "",
             "- Read the week's replies before you send more messages",
             "  4 of 20 replies on email, Instagram and Facebook were interested (20%). The week before it was 10 of 25 (40%).",
@@ -297,7 +297,7 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
             "- Promote another product next to \"Ana & Tom's course\"",
             "  From 23 Nov to 20 Dec, \"Ana & Tom's course\" brought in 7,600 INR of the 9,500 INR net revenue (80%). There were 12 paid orders in INR.",
             "  Size: 7,600 INR (net revenue from that product in those four weeks)",
-            "  https://app.example.test/analytics/products",
+            "  https://app.example.test/analytics/products?from=2026-11-22T18%3A30%3A00.000Z&to=2026-12-20T18%3A30%3A00.000Z",
         ]);
         expect(html).toContain("&quot;Ana &amp; Tom&#39;s course&quot; brought in 7,600 INR");
         expect(html).not.toContain("Ana & Tom's");

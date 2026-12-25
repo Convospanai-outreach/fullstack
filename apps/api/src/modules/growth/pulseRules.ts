@@ -5,6 +5,7 @@ import type { MeetingPace } from "@/modules/inbox/meetingGoalService";
 import type { SpendLine } from "./adSpendReport";
 import type { ChannelReport } from "./channelReport";
 import type { ClosedBefore, Deals } from "./deals";
+import type { Period } from "./period";
 import type { ProductSales } from "./productReport";
 import { RATE_MINIMUM, rate } from "./rate";
 import type { ReplyMoodWeek } from "./replyMood";
@@ -15,6 +16,8 @@ export type WeekNumbers = { leads: number; replies: number; meetings: number; wo
 export type Steps = { leads: number; contacted: number; replied: number; meetings: number; won: number };
 
 export type PulseFacts = {
+    /** The week shown. */
+    period: Period;
     numbers: { current: WeekNumbers; previous: WeekNumbers };
     /** `usual` is the four weeks before, added together. */
     steps: { current: Steps; usual: Steps };
@@ -50,6 +53,9 @@ export type PulseAction = {
 const ACTIONS_AT_MOST = 3;
 // By stage, not status: enriching a lead or adding it to a campaign takes it out of status NEW before anyone contacts it.
 const COLD_LEADS = "/leads?pipelineState=COLD";
+/** The report on the dates an action is about. Without them it opens on the last 30 days, with other numbers. */
+const reportOn = (page: "channels" | "products", { from, to }: Period) =>
+    `/analytics/${page}?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() })}`;
 const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 
 const STEPS = [
@@ -147,13 +153,13 @@ const CHANNEL_ACTION: Record<string, { what: string; href: string }> = {
     imported: { what: "Import the next list of leads", href: "/leads/import" },
 };
 
-function channelFalling({ channels }: PulseFacts): PulseAction | null {
+function channelFalling({ channels, period }: PulseFacts): PulseAction | null {
     const fallen = channels
         .map(({ key, label, current, previous }) => ({ key, label, now: current.leads, before: previous.leads }))
         .filter(({ key, now, before }) => !NOT_A_CHANNEL.includes(key) && before >= RATE_MINIMUM && now * 10 <= before * 7)
         .sort((a, b) => b.before - b.now - (a.before - a.now) || a.key.localeCompare(b.key))[0];
     if (!fallen) return null;
-    const { what, href } = CHANNEL_ACTION[fallen.key] ?? { what: `Compare ${fallen.label} with your other channels`, href: "/analytics/channels" };
+    const { what, href } = CHANNEL_ACTION[fallen.key] ?? { what: `Compare ${fallen.label} with your other channels`, href: reportOn("channels", period) };
     return {
         key: "channel_falling",
         what,
@@ -195,7 +201,7 @@ function missingShare(now: { part: number; whole: number }, before: { part: numb
 }
 
 // Rule 6. Both 20% higher, compared without dividing. A day with no spend entered would make the other week look dearer.
-function costRising({ spend }: PulseFacts): PulseAction | null {
+function costRising({ spend, period }: PulseFacts): PulseAction | null {
     const rises = spend.lines.flatMap(({ channel, label, currency, current, previous }) => {
         const [now, before] = [current.spend ?? 0, previous.spend ?? 0];
         if (current.coveredDays < current.days || previous.coveredDays < previous.days) return [];
@@ -212,7 +218,7 @@ function costRising({ spend }: PulseFacts): PulseAction | null {
         why: `${label}: a new lead cost ${money(current.costPerLead!, currency)}, up from ${money(previous.costPerLead!, currency)}. `
             + `Spend was ${money(now, currency)}, up from ${money(before, currency)}.`,
         worth: inMoney(now - (before * current.leads) / previous.leads, currency, `above the earlier cost per lead, for the week's ${plural(current.leads, "new lead")}`),
-        href: "/analytics/channels",
+        href: reportOn("channels", period),
     };
 }
 
@@ -275,7 +281,7 @@ function oneProductCarriesSales({ sales }: PulseFacts): PulseAction | null {
         why: `From ${periodText(sales.period)}, "${name}" brought in ${money(part, currency)} of the ${money(total, currency)} net revenue`
             + `${share === null ? "" : ` (${share}%)`}. There were ${orders.toLocaleString("en-US")} paid orders in ${currency}.`,
         worth: inMoney(part, currency, "net revenue from that product in those four weeks"),
-        href: "/analytics/products",
+        href: reportOn("products", sales.period),
     };
 }
 
@@ -374,6 +380,9 @@ export function notSeen({ channels, rightNow, missing, spend }: PulseFacts): str
     const linkedIn = channel("linkedin");
     const { undatedWins, callsLogged } = missing;
     const noSpend = spend.lines.every(({ current }) => current.spend === null);
+    const adsLeads = channel("meta_ads")?.current.leads ?? 0;
+    // With a line for the ads, spend missing from this week is one of the gaps.
+    const noAdsLine = adsLeads > 0 && !spend.lines.some((line) => line.channel === "meta_ads");
     const spendGaps = spend.lines.filter(({ current, previous }) => current.coveredDays < current.days || previous.coveredDays < previous.days);
     return [
         undatedWins > 0 && `${plural(undatedWins, "deal is", "deals are")} marked won with no win date, so ${undatedWins === 1 ? "it is" : "they are"} in no week.`,
@@ -384,8 +393,10 @@ export function notSeen({ channels, rightNow, missing, spend }: PulseFacts): str
         !!rightNow && rightNow.whatsAppWaiting > 0
             && `Right now ${plural(rightNow.whatsAppWaiting, "WhatsApp message has", "WhatsApp messages have")} been unread for more than a day. ${rightNow.whatsAppWaiting === 1 ? "It is" : "They are"} not in the replies waiting.`,
         !!rightNow && !rightNow.meetingGoal.goal && "No monthly meeting goal is set, so the pulse cannot say whether you are on pace.",
-        noSpend && (spend.hasSpend || (channel("meta_ads")?.current.leads ?? 0) > 0)
+        noSpend && (spend.hasSpend || adsLeads > 0)
             && "No ad spend is entered for the week shown, so we cannot say what its leads cost. You can add it on the Channels page.",
+        !noSpend && noAdsLine
+            && "No ad spend is entered for Facebook and Instagram ads in the week shown, so we cannot say what its leads cost. You can add it on the Channels page.",
         !noSpend && spendGaps.length > 0
             && `Ad spend for ${spendGaps.map(({ label, currency }) => `${label} (${currency})`).join(", ")} is entered for only some days of the two weeks, so its cost per lead is not compared.`,
     ].filter((line): line is string => typeof line === "string");
