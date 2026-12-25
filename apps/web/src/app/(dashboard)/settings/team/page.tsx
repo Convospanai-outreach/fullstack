@@ -258,7 +258,7 @@ export default function TeamSettingsPage() {
                                 <td className="px-6 py-5 text-right">
                                     {canManage && member.role !== TeamRole.OWNER && (
                                         <button
-                                            onClick={() => handleRemove(member.id)}
+                                            data-write onClick={() => handleRemove(member.id)}
                                             className="p-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-all"
                                         >
                                             <Trash2 className="w-4 h-4" />
@@ -281,7 +281,7 @@ export default function TeamSettingsPage() {
                         <h2 id="invite-collaborator-title" className="text-2xl font-bold text-foreground mb-2">Invite Collaborator</h2>
                         <p className="text-sm text-muted-foreground mb-8">We&apos;ll email them a link to join your team workspace.</p>
 
-                        <form onSubmit={handleInvite} className="space-y-6">
+                        <form data-write onSubmit={handleInvite} className="space-y-6">
                             <div>
                                 <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Email Address</label>
                                 <input aria-label="Email Address"

@@ -402,7 +402,7 @@ export default function BillingPage() {
                 footer={
                     <>
                         <Button variant="outline" onClick={() => setBillingModalOpen(false)}>Cancel</Button>
-                        <Button
+                        <Button data-write
                             disabled={topUpLoading || (billingCountry === "OTHER" && !billingCustomCountry.trim())}
                             onClick={() => {
                                 setBillingModalOpen(false);

@@ -158,7 +158,7 @@ function ProductRow({ product, onChanged }: { product: Product; onChanged: () =>
                     </div>
                 </div>
                 <button
-                    onClick={handleDelete}
+                    data-write onClick={handleDelete}
                     disabled={deleting}
                     aria-label={`Delete ${product.name}`}
                     className="p-2 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
@@ -219,7 +219,7 @@ function ProductModal({ open, onClose, onSaved }: { open: boolean; onClose: () =
             footer={
                 <>
                     <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-                    <Button onClick={handleSave} disabled={saving}>{saving ? "Saving..." : "Create"}</Button>
+                    <Button data-write onClick={handleSave} disabled={saving}>{saving ? "Saving..." : "Create"}</Button>
                 </>
             }
         >
@@ -310,7 +310,7 @@ function RazorpayConnectModal({ open, onClose, onConnected }: { open: boolean; o
             footer={
                 <>
                     <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-                    <Button onClick={handleSubmit} disabled={saving}>{saving ? "Connecting..." : "Connect"}</Button>
+                    <Button data-write onClick={handleSubmit} disabled={saving}>{saving ? "Connecting..." : "Connect"}</Button>
                 </>
             }
         >

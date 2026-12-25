@@ -299,7 +299,7 @@ export default function BillingPage() {
                         ].map(pack => (
                             <button
                                 key={pack.credits}
-                                onClick={() => handleTopUp(pack.tierId)}
+                                data-write onClick={() => handleTopUp(pack.tierId)}
                                 disabled={!!loading}
                                 className="relative group p-4 rounded-xl border border-foreground/10 bg-foreground/5 hover:bg-foreground/10 hover:border-success/50 transition-all text-left"
                             >
@@ -336,7 +336,7 @@ export default function BillingPage() {
                                     onChange={(e) => setSeatTotal(Math.max(seatInfo.paidSeats + 1, Math.min(1000, Number(e.target.value) || 0)))}
                                     className="w-20 bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                                 />
-                                <Button onClick={handleAddSeats} disabled={!!loading}>
+                                <Button data-write onClick={handleAddSeats} disabled={!!loading}>
                                     {loading === "seats" ? "Processing..." : "Add seats"}
                                 </Button>
                             </div>
@@ -428,7 +428,7 @@ export default function BillingPage() {
                         <Button variant="outline" onClick={() => setAddressModalOpen(false)}>Cancel</Button>
                         <Button
                             disabled={billingCountry === "OTHER" && !billingCustomCountry.trim()}
-                            onClick={confirmUpgrade}
+                            data-write onClick={confirmUpgrade}
                         >
                             Confirm & Pay
                         </Button>

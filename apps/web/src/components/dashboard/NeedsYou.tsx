@@ -151,7 +151,7 @@ export function NeedsYou({ hasLeads }: { hasLeads: boolean }) {
                     {item.type === "approvals" && (
                       <button
                         type="button"
-                        onClick={() => void approve(entry.id)}
+                        data-write onClick={() => void approve(entry.id)}
                         disabled={approving !== null}
                         className="shrink-0 rounded-md border border-success/40 px-2 py-1 text-[11px] font-medium text-success hover:bg-success/10 disabled:opacity-50"
                       >

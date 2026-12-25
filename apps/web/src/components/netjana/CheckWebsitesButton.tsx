@@ -55,7 +55,7 @@ export function CheckWebsitesButton({ campaignId, onDone }: { campaignId: string
     }
 
     return (
-        <Button type="button" variant="outline" size="sm" onClick={run} disabled={busy} title="Read the companies' own websites for the ICP's signs, then re-score fit">
+        <Button type="button" variant="outline" size="sm" data-write onClick={run} disabled={busy} title="Read the companies' own websites for the ICP's signs, then re-score fit">
             {busy ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
             Check websites
         </Button>

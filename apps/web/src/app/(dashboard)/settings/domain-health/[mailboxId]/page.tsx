@@ -123,20 +123,20 @@ export default function MailboxReputationPage() {
                                 {data.candidates.map((mailbox) => <option key={mailbox.id} value={mailbox.id}>{mailbox.email}</option>)}
                             </select>
                         </label>
-                        <Button disabled={busy || !replacementId} onClick={() => void act("switch")}>Approve automatic switch</Button>
+                        <Button disabled={busy || !replacementId} data-write onClick={() => void act("switch")}>Approve automatic switch</Button>
                         <Link href="/settings/mailboxes" className="text-sm text-primary underline">Connect a mailbox and set up DNS</Link>
                     </>}
-                    {reputation.state === "SWITCH_SCHEDULED" && <Button variant="outline" disabled={busy} onClick={() => void act("delay")}>Delay one day</Button>}
-                    {data.mailbox.status === "CONNECTED" && <Button variant="outline" disabled={busy} onClick={() => void act("recheck")}>Recheck DNS and reputation</Button>}
+                    {reputation.state === "SWITCH_SCHEDULED" && <Button variant="outline" disabled={busy} data-write onClick={() => void act("delay")}>Delay one day</Button>}
+                    {data.mailbox.status === "CONNECTED" && <Button variant="outline" disabled={busy} data-write onClick={() => void act("recheck")}>Recheck DNS and reputation</Button>}
                     {reputation.level === "WARNING" && reputation.state === "OPEN" && !reputation.sendingHold && <>
                         <label className="space-y-1 text-sm">
                             <span className="block">Type KEEP SENDING to confirm</span>
                             <input className="rounded border border-border bg-background p-2" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} />
                         </label>
-                        <Button variant="outline" disabled={busy || confirmation !== "KEEP SENDING"} onClick={() => void act("keep")}>Keep sending</Button>
+                        <Button variant="outline" disabled={busy || confirmation !== "KEEP SENDING"} data-write onClick={() => void act("keep")}>Keep sending</Button>
                     </>}
-                    {canResume && <Button disabled={busy} onClick={() => void act("resume")}>Resume at a low volume</Button>}
-                    {canDisconnect && <Button variant="outline" disabled={busy} onClick={() => void act("disconnect")}>Disconnect old mailbox</Button>}
+                    {canResume && <Button disabled={busy} data-write onClick={() => void act("resume")}>Resume at a low volume</Button>}
+                    {canDisconnect && <Button variant="outline" disabled={busy} data-write onClick={() => void act("disconnect")}>Disconnect old mailbox</Button>}
                 </div> : <p className="text-sm text-muted-foreground">{data.guardEnabled ? "Team admins can change these settings." : "Replacement and corrective actions are unavailable while the guard is off."}</p>}
             </GlassCard>
             <GlassCard className="space-y-2 p-5">

@@ -456,8 +456,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button
                         variant={lead.consentObtained ? "outline" : "destructive"}
                         className={`gap-1.5 font-bold ${lead.consentObtained ? 'bg-success/10 hover:bg-success/20 text-success border border-success/20' : 'bg-chart-4/10 hover:bg-chart-4/20 text-chart-4 border border-chart-4/20'}`}
-                        data-write
-                        onClick={handleToggleConsent}
+                        data-write onClick={handleToggleConsent}
                         disabled={loading}
                     >
                         {lead.consentObtained ? <ShieldCheck className="w-4 h-4" /> : <ShieldAlert className="w-4 h-4" />}
@@ -476,8 +475,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button
                         variant="outline"
                         className="gap-1.5 hover:bg-foreground/5"
-                        data-write
-                        onClick={handleReScore}
+                        data-write onClick={handleReScore}
                         disabled={loading || isOffline}
                     >
                         <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -495,8 +493,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button
                         variant="outline"
                         className="gap-1.5 hover:bg-foreground/5"
-                        data-write
-                        onClick={loadWorkflows}
+                        data-write onClick={loadWorkflows}
                         disabled={workflowsLoading || loading || isOffline}
                     >
                         <Activity className={`w-4 h-4 ${workflowsLoading ? "animate-pulse" : ""}`} />
@@ -758,8 +755,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             </p>
                             <Button
                                 variant="default"
-                                data-write
-                                onClick={handleJourneyUpdate}
+                                data-write onClick={handleJourneyUpdate}
                                 disabled={journeySaving || loading || isOffline}
                                 className="gap-2"
                             >

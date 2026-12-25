@@ -100,7 +100,7 @@ export default function SettingsPage() {
                 </div>
             )}
 
-            <form onSubmit={handleSubmit} className="glass p-6 rounded-xl border border-foreground/10 space-y-6">
+            <form data-write onSubmit={handleSubmit} className="glass p-6 rounded-xl border border-foreground/10 space-y-6">
                 <div>
                     <h3 className="text-lg font-semibold text-foreground mb-1">AI Provider Keys</h3>
                     <p className="text-xs text-muted-foreground mb-4">Configure credentials for AI draft generation, email enrichment, and strategic analysis.</p>

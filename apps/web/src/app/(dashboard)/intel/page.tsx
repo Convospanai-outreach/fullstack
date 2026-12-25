@@ -539,7 +539,7 @@ export default function IntelPage() {
                                                 size="sm"
                                                 variant="outline"
                                                 disabled={creatingLeadForSignalId === signal.id}
-                                                onClick={() => handleCreateLead(signal.id)}
+                                                data-write onClick={() => handleCreateLead(signal.id)}
                                             >
                                                 {creatingLeadForSignalId === signal.id ? "Creating..." : "Create Lead"}
                                             </Button>

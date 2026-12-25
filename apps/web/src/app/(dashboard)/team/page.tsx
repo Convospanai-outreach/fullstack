@@ -153,7 +153,7 @@ export default function TeamPage() {
                                 </div>
 
                                 <div className="pt-4 border-t border-border text-right">
-                                    <PrimaryButton onClick={handlePolicyUpdate}>Save Policies</PrimaryButton>
+                                    <PrimaryButton data-write onClick={handlePolicyUpdate}>Save Policies</PrimaryButton>
                                 </div>
                             </div>
                         </GlassCard>

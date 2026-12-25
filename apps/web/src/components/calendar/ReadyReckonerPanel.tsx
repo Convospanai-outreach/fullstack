@@ -248,7 +248,7 @@ export default function ReadyReckonerPanel({ meetings }: ReadyReckonerPanelProps
             </div>
 
             <div className="flex flex-wrap gap-3">
-                <Button onClick={() => prepareDraft(false)} disabled={isPreparing || isSending}>
+                <Button data-write onClick={() => prepareDraft(false)} disabled={isPreparing || isSending}>
                     <Mail className="h-4 w-4" />
                     {isPreparing ? "Preparing" : "Prepare email"}
                 </Button>
@@ -262,7 +262,7 @@ export default function ReadyReckonerPanel({ meetings }: ReadyReckonerPanelProps
                         Open mail
                     </a>
                 </Button>
-                <Button variant="outline" onClick={() => prepareDraft(true)} disabled={isPreparing || isSending}>
+                <Button variant="outline" data-write onClick={() => prepareDraft(true)} disabled={isPreparing || isSending}>
                     <Send className="h-4 w-4" />
                     {isSending ? "Sending" : "Send via SMTP"}
                 </Button>

@@ -185,7 +185,7 @@ export default function CallerPage() {
                                     size="sm"
                                     variant="secondary"
                                     disabled={processingId === item.lead.id}
-                                    onClick={() => handleClaim(item.lead.id)}
+                                    data-write onClick={() => handleClaim(item.lead.id)}
                                 >
                                     Claim
                                 </Button>
@@ -354,16 +354,16 @@ export default function CallerPage() {
                             </div>
 
                             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                                <Button onClick={() => handleOutcome("booked")} className="bg-success hover:bg-success/90 text-primary-foreground rounded-xl py-5 font-bold shadow-lg shadow-success/20 transition-all hover:scale-[1.01]">
+                                <Button data-write onClick={() => handleOutcome("booked")} className="bg-success hover:bg-success/90 text-primary-foreground rounded-xl py-5 font-bold shadow-lg shadow-success/20 transition-all hover:scale-[1.01]">
                                     Meeting Booked
                                 </Button>
-                                <Button onClick={() => handleOutcome("callback")} variant="outline" className="rounded-xl py-5 font-bold hover:bg-muted/80">
+                                <Button data-write onClick={() => handleOutcome("callback")} variant="outline" className="rounded-xl py-5 font-bold hover:bg-muted/80">
                                     Callback Needed
                                 </Button>
-                                <Button onClick={() => handleOutcome("vm")} variant="outline" className="rounded-xl py-5 font-bold hover:bg-muted/80">
+                                <Button data-write onClick={() => handleOutcome("vm")} variant="outline" className="rounded-xl py-5 font-bold hover:bg-muted/80">
                                     Left Voicemail
                                 </Button>
-                                <Button onClick={() => handleOutcome("closed")} variant="destructive" className="rounded-xl py-5 font-bold shadow-lg shadow-destructive/20 transition-all hover:scale-[1.01]">
+                                <Button data-write onClick={() => handleOutcome("closed")} variant="destructive" className="rounded-xl py-5 font-bold shadow-lg shadow-destructive/20 transition-all hover:scale-[1.01]">
                                     Not Interested
                                 </Button>
                             </div>

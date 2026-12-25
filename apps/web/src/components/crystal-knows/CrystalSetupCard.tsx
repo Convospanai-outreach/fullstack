@@ -55,7 +55,7 @@ export function CrystalSetupCard({ settings, onSaved }: { settings: CrystalSetti
                     <p>Lead enrichment looks up DISC personality profiles automatically, and AI drafts are tuned to match each recipient&apos;s communication style.</p>
                     <div className="flex gap-2">
                         <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Change key</Button>
-                        <Button size="sm" variant="outline" onClick={() => save(false)} disabled={saving}>Disconnect</Button>
+                        <Button size="sm" variant="outline" data-write onClick={() => save(false)} disabled={saving}>Disconnect</Button>
                     </div>
                 </div>
             ) : editing ? (
@@ -66,7 +66,7 @@ export function CrystalSetupCard({ settings, onSaved }: { settings: CrystalSetti
                     <Input placeholder="API key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
                     {formError && <p className="text-xs text-destructive">{formError}</p>}
                     <div className="flex gap-2">
-                        <Button size="sm" onClick={() => save(true)} disabled={saving || !apiKey}>
+                        <Button size="sm" data-write onClick={() => save(true)} disabled={saving || !apiKey}>
                             {saving ? "Verifying..." : "Save"}
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => { setEditing(false); setFormError(null); }}>Cancel</Button>

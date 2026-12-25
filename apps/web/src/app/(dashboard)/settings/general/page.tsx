@@ -235,7 +235,7 @@ export default function GeneralSettingsPage() {
                         className="w-full flex-1 rounded-lg border border-border bg-muted p-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none"
                     />
                     <button
-                        onClick={handleSaveAddress}
+                        data-write onClick={handleSaveAddress}
                         disabled={savingAddress}
                         className="shrink-0 rounded-lg bg-primary/15 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
                     >

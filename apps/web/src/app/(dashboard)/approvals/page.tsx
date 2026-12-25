@@ -343,14 +343,14 @@ export default function ApprovalsPage() {
                                 <>
                                     <button
                                         disabled={bulkBusy || !!processing}
-                                        onClick={() => handleBulk("APPROVE")}
+                                        data-write onClick={() => handleBulk("APPROVE")}
                                         className="px-4 py-1.5 rounded-lg bg-success text-primary-foreground hover:bg-success/90 disabled:opacity-50 font-medium"
                                     >
                                         {bulkBusy ? "Working..." : `Approve ${picked.length}`}
                                     </button>
                                     <button
                                         disabled={bulkBusy || !!processing}
-                                        onClick={() => handleBulk("REJECT")}
+                                        data-write onClick={() => handleBulk("REJECT")}
                                         className="px-4 py-1.5 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 disabled:opacity-50 font-medium"
                                     >
                                         Reject {picked.length}
@@ -478,14 +478,14 @@ export default function ApprovalsPage() {
                             <div className="flex gap-3 w-full md:w-auto">
                                 <button
                                     disabled={!!processing}
-                                    onClick={() => handleAction(req.id, "REJECT")}
+                                    data-write onClick={() => handleAction(req.id, "REJECT")}
                                     className="flex-1 md:flex-none px-4 py-2 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50 text-sm font-medium"
                                 >
                                     Reject
                                 </button>
                                 <button
                                     disabled={!!processing}
-                                    onClick={() => handleAction(req.id, "APPROVE")}
+                                    data-write onClick={() => handleAction(req.id, "APPROVE")}
                                     className="flex-1 md:flex-none px-6 py-2 rounded-lg bg-success text-primary-foreground hover:bg-success/90 transition-all disabled:opacity-50 disabled:shadow-none text-sm font-medium flex items-center justify-center gap-2"
                                 >
                                     {processing === req.id ? "Processing..." : (
@@ -536,7 +536,7 @@ export default function ApprovalsPage() {
                                             />
                                             <button
                                                 disabled={!!processing || !drafts[item.id]?.body?.trim()}
-                                                onClick={() => handleAttention(item, "WRITE")}
+                                                data-write onClick={() => handleAttention(item, "WRITE")}
                                                 className="px-4 py-2 rounded-lg bg-success text-primary-foreground hover:bg-success/90 disabled:opacity-50 text-sm font-medium"
                                             >
                                                 Send this message
@@ -548,7 +548,7 @@ export default function ApprovalsPage() {
                                             <>
                                                 <button
                                                     disabled={!!processing}
-                                                    onClick={() => handleAttention(item, "RETRY")}
+                                                    data-write onClick={() => handleAttention(item, "RETRY")}
                                                     className="px-3 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors disabled:opacity-50 text-xs font-medium"
                                                 >
                                                     Retry generation
@@ -565,7 +565,7 @@ export default function ApprovalsPage() {
                                         {item.canResend && (
                                             <button
                                                 disabled={!!processing}
-                                                onClick={() => handleAttention(item, "RESEND")}
+                                                data-write onClick={() => handleAttention(item, "RESEND")}
                                                 className="px-3 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors disabled:opacity-50 text-xs font-medium"
                                             >
                                                 Send again
@@ -573,7 +573,7 @@ export default function ApprovalsPage() {
                                         )}
                                         <button
                                             disabled={!!processing}
-                                            onClick={() => handleAttention(item, "SKIP")}
+                                            data-write onClick={() => handleAttention(item, "SKIP")}
                                             className="px-3 py-1.5 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50 text-xs font-medium"
                                         >
                                             Skip step

@@ -91,7 +91,7 @@ export function SignOffCard({ id, draft, onDecided }: { id: string; draft: SignO
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => void decide("APPROVE")}
+          data-write onClick={() => void decide("APPROVE")}
           disabled={busy !== null || (editing && !body.trim())}
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
         >
@@ -113,7 +113,7 @@ export function SignOffCard({ id, draft, onDecided }: { id: string; draft: SignO
         )}
         <button
           type="button"
-          onClick={() => void decide("REJECT")}
+          data-write onClick={() => void decide("REJECT")}
           disabled={busy !== null}
           className="rounded-md px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
         >

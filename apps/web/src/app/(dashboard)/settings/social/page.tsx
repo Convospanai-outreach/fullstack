@@ -189,7 +189,7 @@ export default function SocialAccountsPage() {
                                                 Reconnect
                                             </button>
                                         )}
-                                        <button type="button" onClick={() => disconnect(account)} disabled={busy !== null} className="text-muted-foreground hover:text-foreground disabled:opacity-50">
+                                        <button type="button" data-write onClick={() => disconnect(account)} disabled={busy !== null} className="text-muted-foreground hover:text-foreground disabled:opacity-50">
                                             {busy === account.id ? "Disconnecting..." : "Disconnect"}
                                         </button>
                                     </div>
