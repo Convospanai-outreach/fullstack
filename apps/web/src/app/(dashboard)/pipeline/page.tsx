@@ -223,7 +223,7 @@ export default function PipelinePage() {
                                         <div className="flex items-center gap-2">
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); analyzeLead(lead.id); }}
-                                                className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all opacity-0 group-hover:opacity-100"
+                                                className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                                                 title="AI Analyze"
                                             >
                                                 <Zap className="w-3.5 h-3.5" />

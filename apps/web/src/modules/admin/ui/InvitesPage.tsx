@@ -104,7 +104,7 @@ export default function InvitesPage() {
                     </Link>
                 </div>
 
-                <div className="mb-8 overflow-hidden rounded-xl border border-foreground/10">
+                <div className="mb-8 overflow-x-auto rounded-xl border border-foreground/10">
                     <table className="w-full text-left">
                         <thead className="bg-foreground/5 text-sm uppercase text-muted-foreground">
                             <tr>
@@ -179,7 +179,7 @@ export default function InvitesPage() {
                     </table>
                 </div>
 
-                <div className="overflow-hidden rounded-xl border border-foreground/10">
+                <div className="overflow-x-auto rounded-xl border border-foreground/10">
                     <table className="w-full text-left">
                         <thead className="bg-foreground/5 text-sm uppercase text-muted-foreground">
                             <tr>

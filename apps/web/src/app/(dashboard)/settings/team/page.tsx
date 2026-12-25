@@ -166,109 +166,112 @@ export default function TeamSettingsPage() {
 
             {/* Members List */}
             <div className="glass-panel overflow-hidden border border-border rounded-2xl">
-                <table className="w-full text-left">
-                    <thead>
-                        <tr className="bg-muted border-b border-border">
-                            <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-muted-foreground">Collaborator</th>
-                            <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-muted-foreground">Access Role</th>
-                            <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-muted-foreground">Status</th>
-                            <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-muted-foreground text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-foreground/5">
-                        {members.length === 0 ? (
-                            <tr>
-                                <td colSpan={4} className="px-6 py-12 text-center text-muted-foreground">
-                                    <div className="flex flex-col items-center justify-center space-y-3">
-                                        <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
-                                            <UserCheck className="w-6 h-6" />
-                                        </div>
-                                        <div className="font-medium text-foreground">No team members found</div>
-                                        <p className="text-xs text-muted-foreground max-w-sm">
-                                            Add collaborators to manage campaigns, approval queues, and domain settings together.
-                                        </p>
-                                        {canManage && (
-                                            <button
-                                                onClick={() => setIsInviteModalOpen(true)}
-                                                className="mt-2 text-xs font-semibold text-primary hover:text-primary transition-colors"
-                                            >
-                                                + Invite your first collaborator
-                                            </button>
-                                        )}
-                                    </div>
-                                </td>
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left">
+                        <thead>
+                            <tr className="bg-muted border-b border-border">
+                                <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-muted-foreground">Collaborator</th>
+                                <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-muted-foreground">Access Role</th>
+                                <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-muted-foreground">Status</th>
+                                <th className="px-6 py-4 text-xs font-bold uppercase tracking-widest text-muted-foreground text-right">Actions</th>
                             </tr>
-                        ) : (
-                            members.map((member) => (
-                            <tr key={member.id} className="hover:bg-muted transition-colors group">
-                                <td className="px-6 py-5">
-                                    <div className="flex items-center gap-4">
-                                        <div className="relative">
-                                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center text-foreground font-bold shadow-lg">
-                                                {(member.user?.name || member.email || "?")[0]?.toUpperCase()}
+                        </thead>
+                        <tbody className="divide-y divide-foreground/5">
+                            {members.length === 0 ? (
+                                <tr>
+                                    <td colSpan={4} className="px-6 py-12 text-center text-muted-foreground">
+                                        <div className="flex flex-col items-center justify-center space-y-3">
+                                            <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
+                                                <UserCheck className="w-6 h-6" />
                                             </div>
-                                            {member.status === 'active' && (
-                                                <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-success border-2 border-background flex items-center justify-center">
-                                                    <CheckCircle2 className="w-2.5 h-2.5 text-foreground" />
-                                                </div>
+                                            <div className="font-medium text-foreground">No team members found</div>
+                                            <p className="text-xs text-muted-foreground max-w-sm">
+                                                Add collaborators to manage campaigns, approval queues, and domain settings together.
+                                            </p>
+                                            {canManage && (
+                                                <button
+                                                    onClick={() => setIsInviteModalOpen(true)}
+                                                    className="mt-2 text-xs font-semibold text-primary hover:text-primary transition-colors"
+                                                >
+                                                    + Invite your first collaborator
+                                                </button>
                                             )}
                                         </div>
-                                        <div>
-                                            <div className="text-sm font-bold text-foreground flex items-center gap-2">
-                                                {member.user?.name || "Pending Account"}
-                                                {member.email === members.find(m => m.status === 'active')?.email && (
-                                                    <span className="text-[10px] bg-primary/20 text-primary px-1.5 py-0.5 rounded uppercase tracking-tighter">You</span>
+                                    </td>
+                                </tr>
+                            ) : (
+                                members.map((member) => (
+                                <tr key={member.id} className="hover:bg-muted transition-colors group">
+                                    <td className="px-6 py-5">
+                                        <div className="flex items-center gap-4">
+                                            <div className="relative">
+                                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center text-foreground font-bold shadow-lg">
+                                                    {(member.user?.name || member.email || "?")[0]?.toUpperCase()}
+                                                </div>
+                                                {member.status === 'active' && (
+                                                    <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-success border-2 border-background flex items-center justify-center">
+                                                        <CheckCircle2 className="w-2.5 h-2.5 text-foreground" />
+                                                    </div>
                                                 )}
                                             </div>
-                                            <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-                                                <Mail className="w-3 h-3" /> {member.email}
+                                            <div>
+                                                <div className="text-sm font-bold text-foreground flex items-center gap-2">
+                                                    {member.user?.name || "Pending Account"}
+                                                    {member.email === members.find(m => m.status === 'active')?.email && (
+                                                        <span className="text-[10px] bg-primary/20 text-primary px-1.5 py-0.5 rounded uppercase tracking-tighter">You</span>
+                                                    )}
+                                                </div>
+                                                <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                                                    <Mail className="w-3 h-3" /> {member.email}
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-                                </td>
-                                <td className="px-6 py-5">
-                                    {canManage ? (
-                                        <select
-                                            aria-label={`Role for ${member.email || "member"}`}
-                                            disabled={member.role === TeamRole.OWNER && !isOwner}
-                                            value={member.role}
-                                            onChange={(e) => handleRoleUpdate(member.id, e.target.value)}
-                                            className="bg-card border border-input rounded-lg px-2 py-1 text-xs font-semibold text-foreground focus:outline-none focus:border-primary"
-                                        >
-                                            <option value="member">Member</option>
-                                            <option value="admin">Admin</option>
-                                            <option value="viewer">Viewer</option>
-                                            {isOwner && <option value="owner">Owner</option>}
-                                        </select>
-                                    ) : (
-                                        <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground capitalize">
-                                            {member.role === 'owner' ? <ShieldAlert className="w-3 h-3 text-destructive" /> :
-                                                member.role === 'admin' ? <ShieldCheck className="w-3 h-3 text-primary" /> :
-                                                    <UserCheck className="w-3 h-3 text-muted-foreground" />}
-                                            {member.role}
-                                        </div>
-                                    )}
-                                </td>
-                                <td className="px-6 py-5">
-                                    <span className={`inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${member.status === 'active' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'
-                                        }`}>
-                                        {member.status}
-                                    </span>
-                                </td>
-                                <td className="px-6 py-5 text-right">
-                                    {canManage && member.role !== TeamRole.OWNER && (
-                                        <button
-                                            onClick={() => handleRemove(member.id)}
-                                            className="p-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-all"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
-                                    )}
-                                </td>
-                            </tr>
-                        )))}
-                    </tbody>
-                </table>
+                                    </td>
+                                    <td className="px-6 py-5">
+                                        {canManage ? (
+                                            <select
+                                                aria-label={`Role for ${member.email || "member"}`}
+                                                disabled={member.role === TeamRole.OWNER && !isOwner}
+                                                value={member.role}
+                                                onChange={(e) => handleRoleUpdate(member.id, e.target.value)}
+                                                className="bg-card border border-input rounded-lg px-2 py-1 text-xs font-semibold text-foreground focus:outline-none focus:border-primary"
+                                            >
+                                                <option value="member">Member</option>
+                                                <option value="admin">Admin</option>
+                                                <option value="viewer">Viewer</option>
+                                                {isOwner && <option value="owner">Owner</option>}
+                                            </select>
+                                        ) : (
+                                            <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground capitalize">
+                                                {member.role === 'owner' ? <ShieldAlert className="w-3 h-3 text-destructive" /> :
+                                                    member.role === 'admin' ? <ShieldCheck className="w-3 h-3 text-primary" /> :
+                                                        <UserCheck className="w-3 h-3 text-muted-foreground" />}
+                                                {member.role}
+                                            </div>
+                                        )}
+                                    </td>
+                                    <td className="px-6 py-5">
+                                        <span className={`inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${member.status === 'active' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'
+                                            }`}>
+                                            {member.status}
+                                        </span>
+                                    </td>
+                                    <td className="px-6 py-5 text-right">
+                                        {canManage && member.role !== TeamRole.OWNER && (
+                                            <button
+                                                onClick={() => handleRemove(member.id)}
+                                                aria-label={`Remove ${member.email || "member"}`}
+                                                className="p-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-all"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        )}
+                                    </td>
+                                </tr>
+                            )))}
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             {/* Invite Modal */}

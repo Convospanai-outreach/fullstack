@@ -202,92 +202,94 @@ export default function UserManagementPage() {
 
                 {/* Users Table */}
                 <div className="glass rounded-xl border border-foreground/10 overflow-hidden">
-                    <table className="w-full text-left">
-                        <thead className="bg-foreground/5 text-muted-foreground text-sm uppercase">
-                            <tr>
-                                <th className="px-6 py-4">User</th>
-                                <th className="px-6 py-4">Role</th>
-                                <th className="px-6 py-4">Enterprise Role</th>
-                                <th className="px-6 py-4">Joined</th>
-                                <th className="px-6 py-4 text-right">Teams</th>
-                                <th className="px-6 py-4 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-foreground/10">
-                            {loading ? (
-                                <tr><td className="px-6 py-6 text-muted-foreground" colSpan={6}>Loading users...</td></tr>
-                            ) : error ? (
-                                <tr><td className="px-6 py-6 text-destructive" colSpan={6}>{error}</td></tr>
-                            ) : users.length === 0 ? (
-                                <tr><td className="px-6 py-6 text-muted-foreground" colSpan={6}>No users yet.</td></tr>
-                            ) : users.map((user) => (
-                                <tr key={user.id} className="hover:bg-foreground/5 transition-colors">
-                                    <td className="px-6 py-4">
-                                        <div className="text-foreground font-medium">{user.name || "Unknown"}</div>
-                                        <div className="text-muted-foreground text-sm">{user.email}</div>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <select
-                                            aria-label={`Role for ${user.email}`}
-                                            value={roleEdits[user.id]?.role || user.role || "user"}
-                                            onChange={(e) =>
-                                                setRoleEdits((prev) => ({
-                                                    ...prev,
-                                                    [user.id]: {
-                                                        role: e.target.value,
-                                                        enterpriseRole: prev[user.id]?.enterpriseRole || user.enterpriseRole || "SALES_USER"
-                                                    }
-                                                }))
-                                            }
-                                            className="bg-foreground/5 border border-foreground/10 rounded-lg px-3 py-2 text-foreground text-sm"
-                                        >
-                                            {roleOptions.map((role) => (
-                                                <option key={role} value={role}>
-                                                    {role}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <select
-                                            aria-label={`Enterprise role for ${user.email}`}
-                                            value={roleEdits[user.id]?.enterpriseRole || user.enterpriseRole || "SALES_USER"}
-                                            onChange={(e) =>
-                                                setRoleEdits((prev) => ({
-                                                    ...prev,
-                                                    [user.id]: {
-                                                        role: prev[user.id]?.role || user.role || "user",
-                                                        enterpriseRole: e.target.value
-                                                    }
-                                                }))
-                                            }
-                                            className="bg-foreground/5 border border-foreground/10 rounded-lg px-3 py-2 text-foreground text-sm"
-                                        >
-                                            {enterpriseRoleOptions.map((role) => (
-                                                <option key={role} value={role}>
-                                                    {role}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </td>
-                                    <td className="px-6 py-4 text-muted-foreground text-sm">
-                                        {new Date(user.createdAt).toLocaleDateString()}
-                                    </td>
-                                    <td className="px-6 py-4 text-right text-muted-foreground text-sm">
-                                        {user.memberships?.length || 0}
-                                    </td>
-                                    <td className="px-6 py-4 text-right">
-                                        <button
-                                            onClick={() => handleRoleUpdate(user.id)}
-                                            className="px-3 py-1.5 rounded-lg bg-foreground/10 text-foreground text-sm hover:bg-foreground/20"
-                                        >
-                                            Save
-                                        </button>
-                                    </td>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left">
+                            <thead className="bg-foreground/5 text-muted-foreground text-sm uppercase">
+                                <tr>
+                                    <th className="px-6 py-4">User</th>
+                                    <th className="px-6 py-4">Role</th>
+                                    <th className="px-6 py-4">Enterprise Role</th>
+                                    <th className="px-6 py-4">Joined</th>
+                                    <th className="px-6 py-4 text-right">Teams</th>
+                                    <th className="px-6 py-4 text-right">Actions</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-foreground/10">
+                                {loading ? (
+                                    <tr><td className="px-6 py-6 text-muted-foreground" colSpan={6}>Loading users...</td></tr>
+                                ) : error ? (
+                                    <tr><td className="px-6 py-6 text-destructive" colSpan={6}>{error}</td></tr>
+                                ) : users.length === 0 ? (
+                                    <tr><td className="px-6 py-6 text-muted-foreground" colSpan={6}>No users yet.</td></tr>
+                                ) : users.map((user) => (
+                                    <tr key={user.id} className="hover:bg-foreground/5 transition-colors">
+                                        <td className="px-6 py-4">
+                                            <div className="text-foreground font-medium">{user.name || "Unknown"}</div>
+                                            <div className="text-muted-foreground text-sm">{user.email}</div>
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            <select
+                                                aria-label={`Role for ${user.email}`}
+                                                value={roleEdits[user.id]?.role || user.role || "user"}
+                                                onChange={(e) =>
+                                                    setRoleEdits((prev) => ({
+                                                        ...prev,
+                                                        [user.id]: {
+                                                            role: e.target.value,
+                                                            enterpriseRole: prev[user.id]?.enterpriseRole || user.enterpriseRole || "SALES_USER"
+                                                        }
+                                                    }))
+                                                }
+                                                className="bg-foreground/5 border border-foreground/10 rounded-lg px-3 py-2 text-foreground text-sm"
+                                            >
+                                                {roleOptions.map((role) => (
+                                                    <option key={role} value={role}>
+                                                        {role}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            <select
+                                                aria-label={`Enterprise role for ${user.email}`}
+                                                value={roleEdits[user.id]?.enterpriseRole || user.enterpriseRole || "SALES_USER"}
+                                                onChange={(e) =>
+                                                    setRoleEdits((prev) => ({
+                                                        ...prev,
+                                                        [user.id]: {
+                                                            role: prev[user.id]?.role || user.role || "user",
+                                                            enterpriseRole: e.target.value
+                                                        }
+                                                    }))
+                                                }
+                                                className="bg-foreground/5 border border-foreground/10 rounded-lg px-3 py-2 text-foreground text-sm"
+                                            >
+                                                {enterpriseRoleOptions.map((role) => (
+                                                    <option key={role} value={role}>
+                                                        {role}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </td>
+                                        <td className="px-6 py-4 text-muted-foreground text-sm">
+                                            {new Date(user.createdAt).toLocaleDateString()}
+                                        </td>
+                                        <td className="px-6 py-4 text-right text-muted-foreground text-sm">
+                                            {user.memberships?.length || 0}
+                                        </td>
+                                        <td className="px-6 py-4 text-right">
+                                            <button
+                                                onClick={() => handleRoleUpdate(user.id)}
+                                                className="px-3 py-1.5 rounded-lg bg-foreground/10 text-foreground text-sm hover:bg-foreground/20"
+                                            >
+                                                Save
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

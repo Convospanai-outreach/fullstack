@@ -197,7 +197,7 @@ export default function WorkflowsPage() {
                                 >
                                     <div>
                                         {/* Status Header row */}
-                                        <div className="flex justify-between items-center gap-2 mb-4">
+                                        <div className="flex justify-between items-center gap-2 mb-4 [@media(hover:none)]:pr-7">
                                             <span className="text-[8px] font-mono text-muted-foreground tracking-widest select-none">
                                                 AUTOMATION 0{index + 1}
                                             </span>
@@ -239,7 +239,7 @@ export default function WorkflowsPage() {
                                     <button
                                         onClick={(e) => handleDelete(wf.id, e)}
                                         disabled={isDeleting}
-                                        className="absolute top-4 right-4 text-muted-foreground hover:text-destructive p-1 opacity-0 group-hover:opacity-100 hover:bg-destructive/5 border border-transparent hover:border-destructive/20 transition-all rounded"
+                                        className="absolute top-4 right-4 text-muted-foreground hover:text-destructive p-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-destructive/5 border border-transparent hover:border-destructive/20 transition-all rounded"
                                         title="Delete configuration"
                                     >
                                         {isDeleting ? (
