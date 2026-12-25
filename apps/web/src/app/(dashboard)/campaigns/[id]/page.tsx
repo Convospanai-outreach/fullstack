@@ -300,6 +300,9 @@ export default function CampaignDetailPage({
         );
     }
 
+    const totalLeads = Object.values<number>(analytics?.leadsByStatus ?? {}).reduce((a, b) => a + b, 0);
+    const leadCount = totalLeads || campaign.targetCount;
+
     return (
         <div className="min-h-screen text-foreground">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -560,7 +563,7 @@ export default function CampaignDetailPage({
                                         <div>
                                             <p className="text-sm text-muted-foreground">Total Leads</p>
                                             <p className="text-2xl font-bold text-foreground">
-                                                {Object.values<number>(analytics?.leadsByStatus ?? {}).reduce((a, b) => a + b, 0)}
+                                                {totalLeads}
                                             </p>
                                         </div>
                                         <div>
@@ -570,13 +573,13 @@ export default function CampaignDetailPage({
                                         <div>
                                             <p className="text-sm text-muted-foreground">Completed</p>
                                             <p className="text-2xl font-bold text-foreground">
-                                                {Math.min(campaign.completedCount, analytics?.totalLeads || campaign.targetCount || campaign.completedCount)}
+                                                {Math.min(campaign.completedCount, leadCount || campaign.completedCount)}
                                             </p>
                                         </div>
                                         <div>
                                             <p className="text-sm text-muted-foreground">Completion Rate</p>
                                             <p className="text-2xl font-bold text-foreground">
-                                                {analytics?.completionRate || 0}%
+                                                {leadCount > 0 ? Math.min(100, Math.round((campaign.completedCount / leadCount) * 100)) : 0}%
                                             </p>
                                         </div>
                                     </div>
