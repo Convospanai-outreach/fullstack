@@ -461,3 +461,8 @@
 [data-sonner-toaster][data-sonner-theme="light"] [data-sonner-toast][data-type="error"] {
   --error-text: hsl(0, 100%, 38%);
 }
+
+/* View-only members: anything that changes data is marked data-write and is not shown to them (the server refuses their writes too). */
+[data-view-only="true"] [data-write] {
+  display: none !important;
+}

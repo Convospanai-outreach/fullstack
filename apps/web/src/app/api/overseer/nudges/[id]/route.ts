@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
+import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { internalErrorMessage } from "@/lib/internalError";
 
 export async function POST(
@@ -12,6 +13,9 @@ export async function POST(
     const { prisma } = await import("@/lib/db");
     const ctx = await getCurrentContext();
     if (!ctx.userId || !ctx.teamId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!(await checkTeamPermission(ctx.userId, ctx.teamId, TeamRole.MEMBER))) {
+      return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
+    }
 
     const { action } = await req.json(); // action: "ACTED" | "DISMISSED"
     if (action !== "ACTED" && action !== "DISMISSED") {

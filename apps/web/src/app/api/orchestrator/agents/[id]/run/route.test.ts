@@ -13,6 +13,7 @@ const { mockGetCurrentContext, mockPrisma, mockEnqueue, mockEnforcePolicy, mockC
 }));
 
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
+vi.mock("@/lib/permissions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/permissions")>()), checkTeamPermission: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/queue", () => ({ JobQueue: { enqueue: mockEnqueue } }));
 vi.mock("@/lib/governance/guard", () => ({ enforcePolicy: mockEnforcePolicy }));

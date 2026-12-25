@@ -362,6 +362,7 @@ export default function CampaignDetailPage({
                                     </select>
                                     <div className="space-x-2">
                                         <button
+                                            data-write
                                             onClick={handleSaveEdit}
                                             className="bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition"
                                         >
@@ -441,6 +442,7 @@ export default function CampaignDetailPage({
                                         {campaign.icpId ? <CheckWebsitesButton campaignId={campaignId} onDone={loadCampaign} /> : null}
                                         {!isEditing && (
                                             <button
+                                                data-write
                                                 onClick={() => setIsEditing(true)}
                                                 className="bg-muted text-foreground px-4 py-2 rounded-lg hover:bg-accent transition"
                                             >
@@ -454,6 +456,7 @@ export default function CampaignDetailPage({
                                                 enabled={true}
                                             >
                                                 <button
+                                                    data-write
                                                     onClick={handleStart}
                                                     disabled={starting || !!checkCampaignPolicy(campaign)}
                                                     className={`px-4 py-2 rounded-lg text-primary-foreground transition ${checkCampaignPolicy(campaign) || starting
@@ -467,6 +470,7 @@ export default function CampaignDetailPage({
                                         )}
                                         {campaign.status === "active" && (
                                             <button
+                                                data-write
                                                 onClick={() => handleStatusChange("paused")}
                                                 className="bg-warning text-primary-foreground px-4 py-2 rounded-lg hover:bg-warning/90 transition"
                                             >
@@ -476,6 +480,7 @@ export default function CampaignDetailPage({
                                         {campaign.status === "paused" && (
                                             <PolicyGuard restriction="none">
                                                 <button
+                                                    data-write
                                                     onClick={() => handleStatusChange("active")}
                                                     className="bg-success text-primary-foreground px-4 py-2 rounded-lg hover:bg-success/90 transition"
                                                 >
@@ -485,6 +490,7 @@ export default function CampaignDetailPage({
                                         )}
                                         {campaign.status !== "completed" && (
                                             <button
+                                                data-write
                                                 onClick={() => handleStatusChange("completed")}
                                                 className="bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition"
                                             >
@@ -492,6 +498,7 @@ export default function CampaignDetailPage({
                                             </button>
                                         )}
                                         <button
+                                            data-write
                                             onClick={handleDelete}
                                             className="bg-chart-4 text-primary-foreground px-4 py-2 rounded-lg hover:bg-chart-4/90 transition"
                                         >
@@ -527,6 +534,7 @@ export default function CampaignDetailPage({
                                                         </p>
                                                     </div>
                                                     <button
+                                                        data-write
                                                         onClick={() => handleAttachmentDelete(a.id)}
                                                         className="text-chart-4 hover:text-chart-4 text-sm font-medium ml-3 shrink-0"
                                                     >

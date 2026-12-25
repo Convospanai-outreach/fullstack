@@ -73,7 +73,7 @@ export default function PlaybooksPage() {
             <DripPlaybooks />
             <div className="flex justify-between items-center mb-8">
                 <SectionHeader title="Playbooks" subtitle="Standardized templates for your team." />
-                <PrimaryButton onClick={handleCreate} disabled={creating}>
+                <PrimaryButton data-write onClick={handleCreate} disabled={creating}>
                     {creating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
                     {creating ? "Creating..." : "New Playbook"}
                 </PrimaryButton>
@@ -90,7 +90,7 @@ export default function PlaybooksPage() {
                         <div className="rounded-[4px] border border-dashed border-border bg-[var(--glass-fill)] text-center py-20 ">
                             <h2 className="text-lg font-semibold text-foreground">No playbooks yet</h2>
                             <p className="text-muted-foreground mb-4 text-sm">Create your first template to get started.</p>
-                            <PrimaryButton onClick={handleCreate} disabled={creating}>
+                            <PrimaryButton data-write onClick={handleCreate} disabled={creating}>
                                 {creating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                                 {creating ? "Creating..." : "Create Playbook"}
                             </PrimaryButton>
