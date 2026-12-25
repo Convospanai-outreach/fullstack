@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db";
 // leadStageTransitions.ts). Older rows may carry either spelling, so both fields count.
 export const WON_STATUSES = ["WON", "CLOSED_WON"];
 export const WON_PIPELINE_STATE = "CLOSED_WON";
+export const LOST_STATUSES = ["LOST", "CLOSED_LOST"];
+export const LOST_PIPELINE_STATE = "CLOSED_LOST";
 export const WON_WHERE = { OR: [{ status: { in: WON_STATUSES } }, { pipelineState: WON_PIPELINE_STATE }] };
 // An Email row can also be an unsent draft, queued or failed. These are the statuses of mail that went
 // out, including what a sent row later turns into (reply, bounce, unsubscribe).

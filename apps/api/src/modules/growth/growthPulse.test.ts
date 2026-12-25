@@ -9,7 +9,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { getGrowthPulse } from "./growthPulse";
-import { lastWeek, thisWeekSoFar } from "./period";
+import { lastWeek, parseWeek, thisWeekSoFar } from "./period";
 
 const NOW = new Date("2026-12-24T08:45:00.000Z");
 const ZERO = { leads: 0, replies: 0, won: 0 };
@@ -21,6 +21,8 @@ describe("getGrowthPulse", () => {
         queryRaw.mockReset().mockImplementation(async ({ sql }: { sql: string }) => {
             if (sql.includes("undatedWins") && sql.includes("json_build_object")) return [{ current: ZERO, previous: ZERO, undatedWins: 0 }];
             if (sql.includes('AS "perPeriod"')) return []; // reply mood
+            if (sql.includes('AS "undatedLost"')) return [{ won: 1, lost: 1, undatedWon: 0, undatedLost: 0, medianDays: 3, reasons: null }];
+            if (sql.includes('AS "withoutValue"')) return [];
             if (sql.includes("UNION ALL") || sql.includes(") new_leads")) return [{ leads: 0, contacted: 0, replied: 0, meetings: 0, won: 0 }];
             return sql.includes("AS count") ? [{ count: 0 }] : [];
         });
@@ -42,6 +44,14 @@ describe("getGrowthPulse", () => {
         // The first lead came on Tuesday 1 December, in the week of Monday 30 November.
         expect(pulse).toMatchObject({ replyMood: [{ ...lastWeek(NOW), total: 0 }, { total: 0 }, { from: new Date("2026-11-29T18:30:00.000Z") }] });
         expect(findFirst).toHaveBeenCalledWith({ where: { teamId: "team" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+    });
+
+    it("carries the deals closed since the team's first lead, and what is stalled only while that is news", async () => {
+        const nothing = { count: 0, value: 0, withoutValue: 0, longest: [] };
+        expect(await getGrowthPulse("team", lastWeek(NOW), NOW)).toMatchObject({
+            deals: { closed: { from: new Date("2026-11-30T18:30:00.000Z"), to: lastWeek(NOW).to, won: 1, lost: 1 }, stalled: nothing },
+        });
+        expect(await getGrowthPulse("team", parseWeek("2026-12-09", NOW)!, NOW)).toMatchObject({ deals: { stalled: null } });
     });
 
     it("says when the week is not over", async () => {
