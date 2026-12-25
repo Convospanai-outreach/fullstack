@@ -33,7 +33,6 @@ jobs:
           TOKEN: ${{ secrets.CLOUDFLARE_PURGE_TOKEN }}
           SHA: ${{ github.sha }}
           ORIGIN_URL: https://craftmyfunnel-site.onrender.com/privacy
-          PUBLIC_URL: https://craftmyfunnel.live/privacy
         run: |
           if [ -z "$HOOK" ] || [ -z "$ZONE" ] || [ -z "$TOKEN" ]; then
             echo "::error::Set the three secrets named at the top of this workflow." >&2
@@ -75,17 +74,10 @@ jobs:
           # nothing, just after a deploy started elsewhere.
           sleep 90
 
-          # The purge takes a moment to reach the edge; check the public page and purge again if it is old.
-          for _ in 1 2 3 4 5; do
-            curl --fail --silent --show-error --max-time 30 -X POST "https://api.cloudflare.com/client/v4/zones/${ZONE}/purge_cache" \
-              -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
-              --data '{"hosts":["craftmyfunnel.live"]}'
-            echo
-            sleep 30
-            if serves_commit "$PUBLIC_URL"; then
-              echo "${PUBLIC_URL} serves ${SHA}."
-              exit 0
-            fi
-          done
-          echo "::error::The CDN still serves an older build at ${PUBLIC_URL}." >&2
-          exit 1
+          curl --fail --silent --show-error --max-time 30 -X POST "https://api.cloudflare.com/client/v4/zones/${ZONE}/purge_cache" \
+            -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+            --data '{"hosts":["craftmyfunnel.live"]}'
+          echo
+          # The public page cannot be checked from here: Cloudflare answers GitHub's runners with a
+          # challenge. To check by hand, run `curl -I` on it and compare x-site-commit.
+          echo "Purged. ${SHA} is live on Render."
