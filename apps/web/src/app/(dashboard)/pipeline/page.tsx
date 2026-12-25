@@ -28,6 +28,7 @@ const STAGE_CONFIG: Record<string, { color: string; dot: string; label: string }
 
 export default function PipelinePage() {
     const [leads, setLeads] = useState<any[]>([]);
+    const [totals, setTotals] = useState<Record<string, number>>({});
     const [stats, setStats] = useState<any>({ totalValue: 0 });
     const [loading, setLoading] = useState(true);
     const [aiSuggestions, setAiSuggestions] = useState<any[]>([]);
@@ -48,15 +49,20 @@ export default function PipelinePage() {
             .then(({ leads }) => setQuietDays(Object.fromEntries(leads.map((l: any) => [l.leadId, l.quietDays]))))
             .catch(() => setQuietDays({}));
         try {
-            const [leadsRes, statsRes] = await Promise.all([
-                fetch(getBrowserApiUrl("/leads")),
+            // One call per column: a call returns the 100 leads changed last, so a single one would leave out the deals that wait longest.
+            const [columns, statsRes] = await Promise.all([
+                Promise.all(STAGES.map(async (stage): Promise<{ leads: any[]; total: number }> => {
+                    const res = await fetch(getBrowserApiUrl(`/leads?pipelineState=${stage}`));
+                    if (!res.ok) throw new Error("Failed to load leads");
+                    return res.json();
+                })),
                 fetch(getBrowserApiUrl("/pipeline/stats"))
             ]);
 
-            const leadsData = await leadsRes.json();
             const statsData = await statsRes.json();
 
-            setLeads(leadsData.data?.leads || []);
+            setLeads(columns.flatMap(({ leads }) => leads));
+            setTotals(Object.fromEntries(STAGES.map((stage, i) => [stage, columns[i]!.total])));
             setStats(statsData.data || { totalValue: 0 });
         } catch (error) {
             toast.error("Failed to load pipeline data");
@@ -161,7 +167,7 @@ export default function PipelinePage() {
             <div className="flex gap-6 overflow-x-auto pb-8 custom-scrollbar min-h-[70vh]">
                 {STAGES.map(stage => {
                     const cfg = STAGE_CONFIG[stage];
-                    const stageLeads = leads.filter(l => (l.pipelineState || "COLD") === stage);
+                    const stageLeads = leads.filter(l => l.pipelineState === stage);
                     return (
                     <div key={stage} className="min-w-[320px] flex-1 flex flex-col gap-4">
                         <div className="flex items-center justify-between px-2">
@@ -169,7 +175,7 @@ export default function PipelinePage() {
                                 <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
                                 <h3 className={`font-bold text-xs uppercase tracking-widest ${cfg.color}`}>{cfg.label}</h3>
                                 <span className="text-[10px] bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
-                                    {stageLeads.length}
+                                    {totals[stage] ?? 0}
                                 </span>
                             </div>
                         </div>
@@ -251,6 +257,11 @@ export default function PipelinePage() {
                                 </div>
                                 );
                             })}
+                            {(totals[stage] ?? 0) > stageLeads.length && (
+                                <Link href={`/leads?pipelineState=${stage}`} className="py-2 text-center text-xs text-primary hover:underline">
+                                    Latest {stageLeads.length} of {totals[stage]}. See all
+                                </Link>
+                            )}
                             <Link
                                 href={`/leads/new?stage=${stage}`}
                                 className="py-3 items-center justify-center flex gap-2 text-[10px] font-bold text-muted-foreground hover:text-foreground uppercase tracking-widest border border-dashed border-border rounded-xl hover:bg-accent transition-all"

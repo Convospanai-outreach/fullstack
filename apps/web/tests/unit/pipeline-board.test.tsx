@@ -17,6 +17,8 @@ describe("pipeline board", () => {
     let container: HTMLDivElement;
     let root: Root;
     let quiet: () => Response;
+    let saved: ReturnType<typeof lead>[];
+    let leadsAnswer: ((stage: string) => Response) | null;
     const fetchMock = vi.fn();
     const settle = async () => { for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0))); };
     const card = (id: string) => [...container.querySelectorAll<HTMLElement>(".glass")].find((el) => el.textContent?.includes(id))!;
@@ -28,10 +30,19 @@ describe("pipeline board", () => {
         vi.clearAllMocks();
         vi.stubGlobal("fetch", fetchMock);
         quiet = () => json(200, { leads: [{ leadId: "hot-quiet", quietDays: 21 }, { leadId: "warm-lead", quietDays: 30 }] });
+        saved = [lead("hot-quiet", "HOT", 0.2), lead("hot-active", "HOT"), lead("warm-lead", "WARM", 0.9)];
+        leadsAnswer = null;
         fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
             if (init?.method === "PATCH") return json(409, { error: "This lead is already further along." });
             if (url.endsWith("/lead-stages/quiet")) return quiet();
-            if (url.endsWith("/leads")) return json(200, { data: { leads: [lead("hot-quiet", "HOT", 0.2), lead("hot-active", "HOT"), lead("warm-lead", "WARM", 0.9)] } });
+            const { pathname, searchParams } = new URL(url, "http://localhost");
+            if (pathname.endsWith("/leads")) {
+                // As app/api/leads/route.ts answers: the newest 100 of the stage asked for, and how many there are.
+                const stage = searchParams.get("pipelineState") ?? "";
+                if (leadsAnswer) return leadsAnswer(stage);
+                const found = saved.filter((l) => !stage || l.pipelineState === stage);
+                return json(200, { leads: found.slice(0, 100), total: found.length });
+            }
             if (url.includes("/pipeline/tasks")) return json(200, { data: [] });
             return json(200, { data: { totalValue: 5 } });
         });
@@ -45,6 +56,24 @@ describe("pipeline board", () => {
         await act(async () => root.render(<PipelinePage />));
         await settle();
     };
+
+    const column = (name: string) => [...container.querySelectorAll("h3")].find((h) => h.textContent?.startsWith(name))!.closest<HTMLElement>(".flex-col")!;
+
+    it("shows a stage's leads however many newer leads other stages have, and says when a column is cut short", async () => {
+        saved = [...Array.from({ length: 130 }, (_, i) => lead(`cold-${i}`, "COLD")), lead("stalled-deal", "HOT")];
+        await render();
+        expect(column("Hot").textContent).toContain("stalled-deal");
+        expect(column("Hot").textContent).not.toContain("Latest");
+        expect(column("Cold").querySelectorAll(".glass")).toHaveLength(100);
+        expect(column("Cold").textContent).toContain("Latest 100 of 130");
+        expect(column("Cold").querySelector('a[href="/leads?pipelineState=COLD"]')).not.toBeNull();
+    });
+
+    it("says so when the leads can't be loaded, instead of showing an empty board", async () => {
+        leadsAnswer = () => json(503, { error: "Lead list is temporarily unavailable." });
+        await render();
+        expect(toast.error).toHaveBeenCalledWith("Failed to load pipeline data");
+    });
 
     it("marks only the Hot leads that went quiet", async () => {
         await render();
