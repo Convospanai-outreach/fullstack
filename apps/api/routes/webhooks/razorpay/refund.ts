@@ -53,6 +53,6 @@ export async function applyRefund(payload: unknown) {
         UPDATE "Order"
         SET "refundedAmount" = LEAST(amount, ${total}::bigint),
             status = CASE WHEN ${total}::bigint >= amount THEN 'REFUNDED' ELSE status END
-        WHERE id = ${order.id} AND status IN ('CAPTURED', 'REFUNDED') AND LEAST(amount, ${total}::bigint) > "refundedAmount"
+        WHERE id = ${order.id} AND ${total}::bigint > "refundedAmount"
     `;
 }

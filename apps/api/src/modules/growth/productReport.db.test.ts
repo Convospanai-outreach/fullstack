@@ -30,7 +30,8 @@ const LONG_AGO = new Date("2026-06-01T06:00:00.000Z");
  *   Unsold        one PENDING, one FAILED                         -        0     0
  *   Total  INR                                                    2307     5     400 + 900 + 800 = 2100
  *   All: 8 orders were paid, 3 of them have a refund. 2 products (Gone, Unsold) have no paid order.
- * The week before: Course INR 300 + edge 11 = 311 (100 of 400 back), Guide nothing, Gone 50. Total 361, 3 orders, 100 refunded. EUR 60.
+ * The week before: Course INR 300 + edge 11 = 311 (100 of 400 back), Guide nothing, Gone 50. Total 361, 3 orders,
+ * and 100 + 70 refunded (one of Gone, 70, in full). EUR 60.
  *
  * Buyers of the week, from its paid orders (CAPTURED): ann (3, spelled three ways), bob (one now, one long ago), cat (one now, one
  * refunded in full) and dan (one now, one after the week). So 4 buyers, 2 of them repeat. eve's only order was refunded in full.
@@ -78,6 +79,7 @@ describe.skipIf(!disposable)("the product report with a real database", () => {
         await a.order(course, 400, BEFORE, null, { refundedAmount: 100 });
         await a.order(gone, 50, PREVIOUS_FROM, null);
         await a.order(gone, 60, BEFORE, null, { currency: "EUR" });
+        await a.order(gone, 70, BEFORE, null, { status: "REFUNDED", refundedAmount: 70 });
 
         await a.order(guide, 9000, LONG_AGO, "bob@example.com");
         await a.order(guide, 9000, JUST_BEFORE(PREVIOUS_FROM), "gil@example.com");
@@ -90,6 +92,8 @@ describe.skipIf(!disposable)("the product report with a real database", () => {
         await b.order(theirs, 88, DURING, null, { currency: "EUR", refundedAmount: 8 });
         await b.order(theirs, 88, DURING, "   ", { currency: "EUR" });
         await b.order(theirs, 77, LONG_AGO, "dan@example.com", { currency: "EUR" });
+
+        await (await newTeam()).order(course, 5000, DURING, null); // another team's order is never counted, not even on this team's product
 
         report = await getProductReport(a.id, { from: FROM, to: TO }, NOW);
     }, 60_000);
@@ -109,7 +113,7 @@ describe.skipIf(!disposable)("the product report with a real database", () => {
 
     it("gives the hand-worked numbers per currency, with refunds taken off and no two currencies added", () => {
         expect(report.currencies.map(({ top, bottom, ...numbers }) => numbers)).toEqual([
-            { currency: "INR", revenue: { current: 2307, previous: 361 }, paidOrders: { current: 5, previous: 3 }, refunded: { current: 2100, previous: 100 } },
+            { currency: "INR", revenue: { current: 2307, previous: 361 }, paidOrders: { current: 5, previous: 3 }, refunded: { current: 2100, previous: 170 } },
             { currency: "USD", revenue: { current: 30, previous: 0 }, paidOrders: { current: 1, previous: 0 }, refunded: { current: 0, previous: 0 } },
             { currency: "EUR", revenue: { current: 0, previous: 60 }, paidOrders: { current: 0, previous: 1 }, refunded: { current: 0, previous: 0 } },
         ]);
@@ -135,7 +139,7 @@ describe.skipIf(!disposable)("the product report with a real database", () => {
         expect(report.buyers).toEqual({ total: 4, repeat: 2, ordersWithoutEmail: 0 });
     });
 
-    it("shows another team only its own numbers, and counts its orders without an email apart", async () => {
+    it("shows another team only its own numbers, and counts its paid orders without an email apart", async () => {
         const other = await getProductReport(teamB, { from: FROM, to: TO }, NOW);
         expect(other.currencies.map(({ currency, revenue, paidOrders }) => [currency, revenue.current, paidOrders.current])).toEqual([["EUR", 245, 3]]);
         expect(other.currencies[0]!.top.map(({ name }) => name)).toEqual(["Their product"]);

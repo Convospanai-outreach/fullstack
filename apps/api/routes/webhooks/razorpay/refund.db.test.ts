@@ -94,6 +94,12 @@ describe.skipIf(!disposable)("Razorpay refunds with a real database", () => {
         expect(await stored(id)).toEqual(["REFUNDED", AMOUNT]);
     });
 
+    it("keeps an order that is already marked refunded that way, whatever total arrives", async () => {
+        const { id } = await newOrder({ gatewayPaymentId: paymentId, status: "REFUNDED" });
+        await refund(190_000);
+        expect(await stored(id)).toEqual(["REFUNDED", 190_000]);
+    });
+
     it("never saves more than the order's amount", async () => {
         const { id } = await newOrder();
         await capture();
@@ -109,15 +115,21 @@ describe.skipIf(!disposable)("Razorpay refunds with a real database", () => {
         expect(await stored(id)).toEqual(["CAPTURED", 450_000]);
     });
 
-    it("touches only the order with that payment, on Razorpay", async () => {
+    it("leaves another gateway's order alone when its ids are the same", async () => {
+        const paid = await newOrder({ gateway: "STRIPE", gatewaySessionId: "cs_1", gatewayPaymentId: paymentId, status: "CAPTURED" });
+        const unpaid = await newOrder({ gateway: "STRIPE" });
+        expect((await refund(190_000)).status).toBe(200);
+        expect(await stored(paid.id)).toEqual(["CAPTURED", 0]);
+        expect((await audits()).filter((row) => [paid.id, unpaid.id].includes(row.entityId!))).toEqual([]);
+    });
+
+    it("touches only the order with that payment", async () => {
         const mine = await newOrder();
         await capture();
         const other = await newOrder({ gatewaySessionId: "order_other", gatewayPaymentId: `pay_${randomUUID()}`, status: "CAPTURED" });
-        const elsewhere = await newOrder({ gateway: "STRIPE", gatewayPaymentId: paymentId, status: "CAPTURED" });
         await refund(190_000);
         expect(await stored(mine.id)).toEqual(["CAPTURED", 190_000]);
         expect(await stored(other.id)).toEqual(["CAPTURED", 0]);
-        expect(await stored(elsewhere.id)).toEqual(["CAPTURED", 0]);
     });
 
     it("publishes nothing, starts no delivery and leaves the time of the last delivery change alone", async () => {

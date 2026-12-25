@@ -172,6 +172,19 @@ describe("Products page", () => {
         expect(section("Sales in INR")).toBeDefined();
     });
 
+    it("shows no error for a request that was cancelled before any answer", async () => {
+        let cancelFirst: (reason: Error) => void = () => {};
+        let calls = 0;
+        vi.stubGlobal("fetch", vi.fn(() => (calls++ === 0
+            ? new Promise((_, reject) => { cancelFirst = reject; })
+            : Promise.resolve({ ok: true, status: 200, json: async () => REPORT }))));
+        await act(async () => { root.render(<ProductsPage />); });
+        await act(async () => { button("Last week").click(); });
+        await act(async () => { cancelFirst(new DOMException("Aborted", "AbortError")); });
+        expect(container.querySelector("[role=alert]")).toBeNull();
+        expect(section("Sales in INR")).toBeDefined();
+    });
+
     it("shows a loading block until the answer is there", async () => {
         vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
         await act(async () => { root.render(<ProductsPage />); });
