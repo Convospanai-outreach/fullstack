@@ -5,7 +5,8 @@ vi.mock("@/lib/db", () => ({ prisma: { adSpend: { count, findMany }, $queryRaw: 
 vi.mock("./channelReport", () => ({ getChannelReport }));
 
 import { CHANNELS } from "./channels";
-import { getSpendReport } from "./adSpendReport";
+import { getSpendReport, readSpendEntries, spendLines } from "./adSpendReport";
+import type { ChannelReport } from "./channelReport";
 
 // Mon 14 Dec to Sun 20 Dec, against Mon 7 Dec to Sun 13 Dec.
 const india = (date: string) => new Date(`${date}T00:00:00+05:30`);
@@ -64,6 +65,18 @@ describe("getSpendReport", () => {
         findMany.mockResolvedValue([entry({ currency: "USD", amount: 500 }), entry(), entry({ channel: "landing_pages" })]);
         const { lines } = await getSpendReport("team-1", WEEK, NOW);
         expect(lines.map(({ channel, currency, current }) => [channel, currency, current.spend])).toEqual([["landing_pages", "INR", 100_000], ["meta_ads", "INR", 100_000], ["meta_ads", "USD", 500]]);
+    });
+
+    it("gives the Growth Pulse the same lines from a channel report it already has, without reading campaigns", async () => {
+        const before = { from: india("2026-12-07"), to: WEEK.from };
+        const { hasSpend, entries } = await readSpendEntries("team-1", WEEK, before);
+        const { channels } = await getChannelReport() as ChannelReport;
+        getChannelReport.mockClear();
+        const lines = spendLines(entries, channels, WEEK, before);
+        expect(hasSpend).toBe(true);
+        expect(getChannelReport).not.toHaveBeenCalled();
+        expect(queryRaw).not.toHaveBeenCalled();
+        expect(lines).toEqual((await getSpendReport("team-1", WEEK, NOW)).lines);
     });
 
     it("has no lines when the team's spend is for other dates", async () => {

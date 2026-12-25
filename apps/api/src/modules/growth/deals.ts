@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { localDayRange } from "@/modules/inbox/localDay";
 import { LOST_REASONS, lostReasonLabel, type LostReason } from "../../../../../packages/db/leadStage";
 import { IS_LOST, IS_OPEN, IS_WON, contactedSql, dealSql, doNotContactSql, repliedSql } from "./channelReport";
-import { WEEK_MS, lastWeek, type Period } from "./period";
+import { WEEK_MS, lastWeek, previousPeriod, type Period } from "./period";
 import { rate } from "./rate";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -38,6 +38,9 @@ export type StalledDeals = {
 /** `closed` is null when the weeks are from before the team's first lead, `stalled` when the week shown is an older one. */
 export type Deals = { closed: ClosedDeals | null; stalled: StalledDeals | null };
 
+/** The equal length of time before `closed`, and the new leads of both. Only the win rate rule uses it. */
+export type ClosedBefore = Period & { won: number; lost: number; leads: { current: number; previous: number } };
+
 type ClosedRow = { won: number; lost: number; undatedWon: number; undatedLost: number; medianDays: number | null; reasons: Array<{ reason: string | null; count: number }> | null };
 
 function reasonsFrom(rows: ClosedRow["reasons"]): ClosedDeals["reasons"] {
@@ -49,12 +52,15 @@ function reasonsFrom(rows: ClosedRow["reasons"]): ClosedDeals["reasons"] {
     return notGiven === 0 ? given : [...given, { key: "NOT_GIVEN", label: "Not given", count: notGiven }];
 }
 
-async function readClosed(teamId: string, { from, to }: Period): Promise<ClosedDeals> {
-    const [row] = await prisma.$queryRaw<ClosedRow[]>(Prisma.sql`
-        WITH closed AS MATERIALIZED (
+/** The team's closed deals, each dated by the day it closed. */
+const closedSql = (teamId: string) => Prisma.sql`
             SELECT ${IS_WON} AS won, CASE WHEN ${IS_WON} THEN l."wonAt" ELSE l."lostAt" END AS closed_at, l."createdAt", l."lostReason" AS reason
             FROM "Lead" l
-            WHERE l."teamId" = ${teamId} AND (${IS_WON} OR ${IS_LOST}) AND ${dealSql(teamId)}
+            WHERE l."teamId" = ${teamId} AND (${IS_WON} OR ${IS_LOST}) AND ${dealSql(teamId)}`;
+
+async function readClosed(teamId: string, { from, to }: Period): Promise<ClosedDeals> {
+    const [row] = await prisma.$queryRaw<ClosedRow[]>(Prisma.sql`
+        WITH closed AS MATERIALIZED (${closedSql(teamId)}
         ), dated AS (
             SELECT * FROM closed WHERE closed_at >= ${from} AND closed_at < ${to}
         )
@@ -114,9 +120,26 @@ async function readStalled(teamId: string, now: Date): Promise<StalledDeals> {
     };
 }
 
+const closedWeeksFrom = (period: Period) => new Date(period.from.getTime() - (CLOSED_WEEKS - 1) * WEEK_MS);
+
+/** Null unless the team's first lead is from before these weeks: with a half-empty span, new leads would look up. */
+export async function getClosedBefore(teamId: string, period: Period, firstLeadAt: Date, now: Date): Promise<ClosedBefore | null> {
+    const current = { from: closedWeeksFrom(period), to: period.to };
+    const { from, to } = previousPeriod(current, now);
+    if (firstLeadAt >= from) return null;
+    const [row] = await prisma.$queryRaw<Array<{ won: number; lost: number; leads: number; leadsBefore: number }>>(Prisma.sql`
+        SELECT COUNT(*) FILTER (WHERE won)::int AS won,
+               COUNT(*) FILTER (WHERE NOT won)::int AS lost,
+               (SELECT COUNT(*)::int FROM "Lead" l WHERE l."teamId" = ${teamId} AND l."createdAt" >= ${current.from} AND l."createdAt" < ${current.to}) AS leads,
+               (SELECT COUNT(*)::int FROM "Lead" l WHERE l."teamId" = ${teamId} AND l."createdAt" >= ${from} AND l."createdAt" < ${to}) AS "leadsBefore"
+        FROM (${closedSql(teamId)}) closed WHERE closed_at >= ${from} AND closed_at < ${to}`);
+    const { won, lost, leads, leadsBefore } = row!;
+    return { from, to, won, lost, leads: { current: leads, previous: leadsBefore } };
+}
+
 /** Deals closed in the 13 weeks that end with this one, never before the day of the first lead, and what is stalled at this moment. */
 export async function getDeals(teamId: string, period: Period, firstLeadAt: Date, now: Date): Promise<Deals> {
-    const from = new Date(Math.max(period.from.getTime() - (CLOSED_WEEKS - 1) * WEEK_MS, localDayRange(firstLeadAt).start.getTime()));
+    const from = new Date(Math.max(closedWeeksFrom(period).getTime(), localDayRange(firstLeadAt).start.getTime()));
     const [closed, stalled] = await Promise.all([
         from < period.to ? readClosed(teamId, { from, to: period.to }) : null,
         // An older week is history: what is stalled now says nothing about it.
