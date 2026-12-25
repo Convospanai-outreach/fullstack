@@ -7543,3 +7543,6 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
   (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
   that email for the week, as in the daily one; links open the team used last, since no link can choose a team. A live Resend answer for a reused idempotency key was not checked.
+- **OPEN-394 (In review 2026-12-25 - /api/proxy request body cap):** apps/web's `/api/proxy` read every request body whole (`req.arrayBuffer()`) before forwarding it, with no size limit, so one
+  request could make the web process hold any amount of memory. It now counts the body as it arrives and answers 413 (`PROXY_BODY_TOO_LARGE`) without forwarding once it passes 20 MiB, or at once when
+  Content-Length says it will. 20 MiB is the largest body a proxied route takes (upload/csv's JSON form). No schema change. Known limits: apps/api still refuses bodies over 1 MiB on most routes (Fastify's default), unchanged.
