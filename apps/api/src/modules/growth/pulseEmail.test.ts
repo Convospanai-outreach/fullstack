@@ -9,7 +9,9 @@ const channel = (key: string, label: string, current: number, previous: number) 
 const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
     numbers: { current: { leads: 1064, replies: 12, meetings: 3, won: 1 }, previous: { leads: 40, replies: 12, meetings: 6, won: 0 } },
     steps: { current: steps(64, 52, 9, 3, 1), usual: steps(100, 80, 40, 20, 10) },
-    channels: [], notContacted: 0, rightNow: null, missing: { undatedWins: 0, callsLogged: 0 }, ...over,
+    channels: [], notContacted: 0, rightNow: null, missing: { undatedWins: 0, callsLogged: 0 },
+    spend: { hasSpend: false, lines: [] }, sales: { period: { from: new Date(0), to: new Date(0) }, currencies: [], products: 0 },
+    deals: { closed: null, stalled: null }, closedBefore: null, replyMood: [], ...over,
 });
 /** The same three calls getGrowthPulse makes, so the email is given exactly what the page is given. */
 const pulse = (over: Partial<PulseFacts> = {}): PulseEmailData["pulse"] => {

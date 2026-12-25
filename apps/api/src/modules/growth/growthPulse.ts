@@ -5,11 +5,13 @@ import { prisma } from "@/lib/db";
 import { localDate } from "@/modules/inbox/localDay";
 import { getMeetingGoal } from "@/modules/inbox/meetingGoalService";
 import { unreadRepliesWhere } from "@/modules/inbox/needsYouService";
+import { readSpendEntries, spendLines } from "./adSpendReport";
 import { IS_OPEN, IS_WON, contactedSql, doNotContactSql, getChannelReport, metSql, repliedLeadsSql, repliedSql, sinceCreated } from "./channelReport";
-import { getDeals, type Deals } from "./deals";
-import { fourWeeksBefore, lastWeek, previousPeriod, thisWeekSoFar, type Period } from "./period";
+import { getClosedBefore, getDeals } from "./deals";
+import { WEEK_MS, fourWeeksBefore, lastWeek, previousPeriod, thisWeekSoFar, type Period } from "./period";
+import { getProductSales } from "./productReport";
 import { actionsFor, funnelFor, headlineFor, notSeen, type PulseFacts, type Steps, type WeekNumbers } from "./pulseRules";
-import { getReplyMood, type ReplyMoodWeek } from "./replyMood";
+import { getReplyMood } from "./replyMood";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -91,12 +93,13 @@ async function readRightNow(teamId: string, now: Date) {
 }
 
 /** Null for a team that never had a lead: there is nothing to count yet. */
-export async function getPulseFacts(teamId: string, period: Period, now: Date): Promise<(PulseFacts & { replyMood: ReplyMoodWeek[]; deals: Deals }) | null> {
+export async function getPulseFacts(teamId: string, period: Period, now: Date): Promise<PulseFacts | null> {
     const firstLead = await prisma.lead.findFirst({ where: { teamId }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
     if (!firstLead) return null;
 
-    const [events, current, usual, notContacted, report, callsLogged, rightNow, replyMood, deals] = await Promise.all([
-        countEvents(teamId, period, previousPeriod(period, now)),
+    const before = previousPeriod(period, now);
+    const [events, current, usual, notContacted, report, callsLogged, rightNow, replyMood, deals, closedBefore, { hasSpend, entries }, sales] = await Promise.all([
+        countEvents(teamId, period, before),
         countSteps(teamId, [period]),
         countSteps(teamId, fourWeeksBefore(period)),
         countNotContacted(teamId, period, now),
@@ -108,6 +111,10 @@ export async function getPulseFacts(teamId: string, period: Period, now: Date): 
         period.from >= lastWeek(now).from ? readRightNow(teamId, now) : null,
         getReplyMood(teamId, period, firstLead.createdAt),
         getDeals(teamId, period, firstLead.createdAt, now),
+        getClosedBefore(teamId, period, firstLead.createdAt, now),
+        readSpendEntries(teamId, period, before),
+        // The four weeks that end with this one: a week seldom has enough orders.
+        getProductSales(teamId, { from: new Date(period.from.getTime() - 3 * WEEK_MS), to: period.to }, now),
     ]);
     return {
         numbers: events.numbers,
@@ -116,8 +123,11 @@ export async function getPulseFacts(teamId: string, period: Period, now: Date): 
         notContacted,
         rightNow,
         missing: { undatedWins: events.undatedWins, callsLogged },
-        replyMood,
+        spend: { hasSpend, lines: spendLines(entries, report.channels, period, before) },
+        sales,
         deals,
+        closedBefore,
+        replyMood,
     };
 }
 

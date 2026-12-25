@@ -1,8 +1,13 @@
 // What the Growth Pulse says about a week. Pure: the numbers come in already counted (growthPulse.ts), the same numbers
 // always give the same words, and nothing here is written by AI. Definitions are in docs/product/METRICS.md.
+import { periodText } from "@/lib/growth/pulseCopy";
 import type { MeetingPace } from "@/modules/inbox/meetingGoalService";
+import type { SpendLine } from "./adSpendReport";
 import type { ChannelReport } from "./channelReport";
+import type { ClosedBefore, Deals } from "./deals";
+import type { ProductSales } from "./productReport";
 import { RATE_MINIMUM, rate } from "./rate";
+import type { ReplyMoodWeek } from "./replyMood";
 
 /** Things that happened in the week, whoever the lead is. */
 export type WeekNumbers = { leads: number; replies: number; meetings: number; won: number };
@@ -18,14 +23,27 @@ export type PulseFacts = {
     /** Null when an older week is shown. */
     rightNow: { repliesWaiting: number; whatsAppWaiting: number; meetingGoal: { goal: number | null; booked: number; pace: MeetingPace | null } } | null;
     missing: { undatedWins: number; callsLogged: number };
+    /** `hasSpend`: the team has entered spend, for whatever dates. */
+    spend: { hasSpend: boolean; lines: SpendLine[] };
+    /** The four weeks that end with the week shown. */
+    sales: ProductSales;
+    deals: Deals;
+    closedBefore: ClosedBefore | null;
+    /** The week shown, then the weeks before it. */
+    replyMood: ReplyMoodWeek[];
 };
 
 export type PulseAction = {
-    key: "leads_not_contacted" | "replies_waiting" | "biggest_drop_off" | "channel_falling" | "meeting_goal_behind";
+    key:
+        | "leads_not_contacted" | "replies_waiting" | "biggest_drop_off" | "channel_falling" | "meeting_goal_behind"
+        | "cost_rising" | "win_rate_falling" | "stalled_deals" | "one_product_carries_sales" | "reply_mood_dropping";
     what: string;
     why: string;
-    /** Null when there is too little to size it with. Meetings are an estimate and can be a fraction. */
-    worth: { value: number; unit: "meetings" | "replies" | "leads"; how: string } | null;
+    /**
+     * Null when there is too little to size it with. Estimates can be a fraction. `unit` is "meetings", "replies", "leads" or
+     * "deals", else words that sizeText prints after the number, such as a currency code.
+     */
+    worth: { value: number; unit: string; how: string } | null;
     href: string;
 };
 
@@ -158,8 +176,126 @@ function meetingGoalBehind({ rightNow }: PulseFacts): PulseAction | null {
     };
 }
 
+// A page older than this API words only meetings, replies and leads in the singular. For any other unit it prints "undefined"
+// after a size that rounds to 1 or less, so none is sent.
+const FEWEST = 1.5;
+const inDeals = (value: number, how: string) => ({ value, unit: value < FEWEST ? "leads" : "deals", how }); // a deal is a lead
+/** `amount` is in the currency's smallest unit, and is shown as the Channels and Products pages show it. */
+const inMoney = (amount: number, currency: string, how: string) => (amount / 100 < FEWEST ? null : { value: amount / 100, unit: currency, how });
+const money = (amount: number, currency: string) => `${(amount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
+const partOf = (part: number, whole: number) => `${part.toLocaleString("en-US")} of ${whole.toLocaleString("en-US")}`;
+
+const FALLEN_SHARE = 8; // of 10
+
+/** What is missing to reach the earlier share. Null with too little in either, or when the share is not under 0.8 of the earlier one. */
+function missingShare(now: { part: number; whole: number }, before: { part: number; whole: number }): number | null {
+    if (now.whole < RATE_MINIMUM || before.whole < RATE_MINIMUM) return null;
+    if (now.part * before.whole * 10 >= FALLEN_SHARE * before.part * now.whole) return null;
+    return (before.part * now.whole - now.part * before.whole) / before.whole;
+}
+
+// Rule 6. Both 20% higher, compared without dividing. A day with no spend entered would make the other week look dearer.
+function costRising({ spend }: PulseFacts): PulseAction | null {
+    const rises = spend.lines.flatMap(({ channel, label, currency, current, previous }) => {
+        const [now, before] = [current.spend ?? 0, previous.spend ?? 0];
+        if (current.coveredDays < current.days || previous.coveredDays < previous.days) return [];
+        if (before === 0 || current.leads === 0 || previous.leads < RATE_MINIMUM) return [];
+        if (now * 10 < before * 12 || now * previous.leads * 10 < before * current.leads * 12) return [];
+        return [{ channel, label, currency, now, before, current, previous, rise: (now * previous.leads) / (before * current.leads) }];
+    });
+    const most = rises.sort((a, b) => b.rise - a.rise || a.channel.localeCompare(b.channel) || a.currency.localeCompare(b.currency))[0];
+    if (!most) return null;
+    const { label, currency, now, before, current, previous } = most;
+    return {
+        key: "cost_rising",
+        what: `Check your spend on ${label} before you add more`,
+        why: `${label}: a new lead cost ${money(current.costPerLead!, currency)}, up from ${money(previous.costPerLead!, currency)}. `
+            + `Spend was ${money(now, currency)}, up from ${money(before, currency)}.`,
+        worth: inMoney(now - (before * current.leads) / previous.leads, currency, `above the earlier cost per lead, for the week's ${plural(current.leads, "new lead")}`),
+        href: "/analytics/channels",
+    };
+}
+
+// Rule 7. Fewer wins with fewer leads is another story, so new leads must be steady or up.
+function winRateFalling({ deals: { closed }, closedBefore }: PulseFacts): PulseAction | null {
+    if (!closed || !closedBefore) return null;
+    const { won, lost, leads } = closedBefore;
+    const missing = missingShare({ part: closed.won, whole: closed.won + closed.lost }, { part: won, whole: won + lost });
+    if (missing === null || leads.current * 10 < leads.previous * 9) return null;
+    return {
+        key: "win_rate_falling",
+        what: "Go through the deals you lost and save why",
+        why: `${partOf(closed.won, closed.won + closed.lost)} closed deals were won (${rate(closed.won, closed.won + closed.lost)}%) from ${periodText(closed)}. `
+            + `From ${periodText(closedBefore)} it was ${partOf(won, won + lost)} (${rate(won, won + lost)}%). `
+            + `New leads were ${leads.current.toLocaleString("en-US")}, against ${leads.previous.toLocaleString("en-US")} before.`,
+        worth: inDeals(missing, "fewer deals won than at the earlier win rate"),
+        href: "/leads?pipelineState=CLOSED_LOST",
+    };
+}
+
+// Rule 8. Deal value has no currency, and none of it is won yet.
+function stalledDeals({ deals: { stalled } }: PulseFacts): PulseAction | null {
+    if (!stalled || stalled.count === 0) return null;
+    const { count, value, withoutValue, longest } = stalled;
+    const days = plural(longest[0]!.days, "day");
+    const noValue = withoutValue === 0 ? "" : `; ${withoutValue.toLocaleString("en-US")} of the ${count.toLocaleString("en-US")} ${withoutValue === 1 ? "has" : "have"} no value`;
+    return {
+        key: "stalled_deals",
+        what: count === 1 ? "Follow up on the deal that has stalled" : `Follow up on the ${plural(count, "deal")} that have stalled`,
+        why: `Right now ${plural(count, "open deal has", "open deals have")} been in the same stage for ${count === 1 ? days : "14 days or more"}, `
+            + `with no message, call or meeting in the last 14 days.${count === 1 ? "" : ` The longest has been there for ${days}.`}`,
+        worth: value >= FEWEST
+            ? { value, unit: "in deal value", how: `not won yet${noValue}` }
+            : inDeals(count, `not won yet, with ${value > 0 ? `a deal value of ${value.toLocaleString("en-US")} together` : "no deal value entered"}`),
+        href: "/pipeline",
+    };
+}
+
+// Rule 9. With one product in the shop it would be true every week, and there would be nothing to do about it.
+const SALES_ORDERS = 10;
+const NAME_LENGTH = 60;
+
+/** A name a person typed, on one line and short enough to read in a sentence. */
+function shortName(name: string): string {
+    const letters = [...name.replace(/\s+/g, " ").trim()];
+    return letters.length > NAME_LENGTH ? `${letters.slice(0, NAME_LENGTH - 1).join("")}…` : letters.join("");
+}
+
+function oneProductCarriesSales({ sales }: PulseFacts): PulseAction | null {
+    if (sales.products < 2) return null;
+    // Currencies come with the most paid orders first, and their products with the most revenue first.
+    const [found] = sales.currencies.flatMap(({ currency, revenue: { current: total }, paidOrders: { current: orders }, top: [best] }) =>
+        (best && orders >= SALES_ORDERS && best.revenue.current * 10 > total * 7 ? [{ currency, total, orders, part: best.revenue.current, name: shortName(best.name) }] : []));
+    if (!found) return null;
+    const { currency, total, orders, part, name } = found;
+    const share = rate(part, total);
+    return {
+        key: "one_product_carries_sales",
+        what: `Promote another product next to "${name}"`,
+        why: `From ${periodText(sales.period)}, "${name}" brought in ${money(part, currency)} of the ${money(total, currency)} net revenue`
+            + `${share === null ? "" : ` (${share}%)`}. There were ${orders.toLocaleString("en-US")} paid orders in ${currency}.`,
+        worth: inMoney(part, currency, "net revenue from that product in those four weeks"),
+        href: "/analytics/products",
+    };
+}
+
+// Rule 10. Whole weeks only: the page does not compare this week so far.
+function replyMoodDropping({ replyMood: [now, before] }: PulseFacts): PulseAction | null {
+    if (!now || !before || now.soFar) return null;
+    const missing = missingShare({ part: now.counts.interested, whole: now.total }, { part: before.counts.interested, whole: before.total });
+    if (missing === null) return null;
+    return {
+        key: "reply_mood_dropping",
+        what: "Read the week's replies before you send more messages",
+        why: `${partOf(now.counts.interested, now.total)} replies were interested (${rate(now.counts.interested, now.total)}%). `
+            + `The week before it was ${partOf(before.counts.interested, before.total)} (${rate(before.counts.interested, before.total)}%).`,
+        worth: { value: missing, unit: "replies", how: "fewer interested replies than at the earlier share" },
+        href: "/inbox",
+    };
+}
+
 // The order here is the order of actions that are not sized in meetings.
-const RULES = [repliesWaiting, channelFalling, leadsNotContacted, biggestDropOff, meetingGoalBehind];
+const RULES = [repliesWaiting, channelFalling, leadsNotContacted, biggestDropOff, meetingGoalBehind, stalledDeals, winRateFalling, costRising, replyMoodDropping, oneProductCarriesSales];
 
 /** Zero to three actions: sizes in meetings first, largest first, then other sizes, then what cannot be sized. */
 export function actionsFor(facts: PulseFacts): PulseAction[] {
