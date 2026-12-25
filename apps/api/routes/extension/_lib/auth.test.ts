@@ -120,7 +120,7 @@ describe("validateExtensionAuth", () => {
         email: true,
         name: true,
         suspendedAt: true,
-        memberships: { where: { status: "active" }, select: { teamId: true } },
+        memberships: { where: { status: "active" }, select: { teamId: true, role: true } },
       },
     });
   });
@@ -177,5 +177,34 @@ describe("validateExtensionAuth", () => {
     const result = await validateExtensionAuth(request({ bearer: "valid-token" }));
 
     expect(result).toMatchObject({ ok: false, status: 403, code: "ACCOUNT_SUSPENDED" });
+  });
+
+  describe("view-only members", () => {
+    const viewerUser = (memberships: Array<{ teamId: string; role: string }>) => ({ id: "user-1", email: "u@example.com", name: "User", memberships });
+    const write = (bearer: string, method = "POST") =>
+      new Request("http://localhost/api/extension/leads/capture", { method, headers: { authorization: `Bearer ${bearer}` } }) as any;
+
+    it("lets a viewer read but refuses their writes", async () => {
+      mockPrisma.session.findUnique.mockResolvedValue({ userId: "user-1", expires: new Date(Date.now() + 60_000), teamId: "team-a" });
+      mockPrisma.user.findUnique.mockResolvedValue(viewerUser([{ teamId: "team-a", role: "viewer" }]));
+
+      expect(await validateExtensionAuth(request({ bearer: "t" }))).toMatchObject({ ok: true, teamIds: ["team-a"] });
+      expect(await validateExtensionAuth(write("t"))).toMatchObject({ ok: false, status: 403, code: "VIEW_ONLY_MEMBER" });
+      expect(await validateExtensionAuth(write("t", "DELETE"))).toMatchObject({ ok: false, status: 403, code: "VIEW_ONLY_MEMBER" });
+    });
+
+    it("refuses a token-less-team write when every team is view-only", async () => {
+      mockPrisma.session.findUnique.mockResolvedValue({ userId: "user-1", expires: new Date(Date.now() + 60_000), teamId: null });
+      mockPrisma.user.findUnique.mockResolvedValue(viewerUser([{ teamId: "team-a", role: "viewer" }, { teamId: "team-b", role: "viewer" }]));
+
+      expect(await validateExtensionAuth(write("t"))).toMatchObject({ ok: false, code: "VIEW_ONLY_MEMBER" });
+    });
+
+    it("writes only in the teams where the user is more than a viewer", async () => {
+      mockPrisma.session.findUnique.mockResolvedValue({ userId: "user-1", expires: new Date(Date.now() + 60_000), teamId: null });
+      mockPrisma.user.findUnique.mockResolvedValue(viewerUser([{ teamId: "team-a", role: "viewer" }, { teamId: "team-b", role: "member" }]));
+
+      expect(await validateExtensionAuth(write("t"))).toMatchObject({ ok: true, teamIds: ["team-b"] });
+    });
   });
 });

@@ -113,7 +113,7 @@ export function PlaybookCard({ playbook }: PlaybookCardProps) {
                         >
                             Cancel
                         </button>
-                        <PrimaryButton onClick={handleUse} disabled={loading}>
+                        <PrimaryButton data-write onClick={handleUse} disabled={loading}>
                             {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : "Create Campaign"}
                         </PrimaryButton>
                     </div>

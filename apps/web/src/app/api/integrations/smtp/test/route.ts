@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendViaSMTP } from "@/lib/email/smtpClient";
 import { getCurrentContext } from "@/lib/auth";
+import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { internalErrorMessage } from "@/lib/internalError";
 
 export async function POST(req: NextRequest) {
@@ -8,6 +9,9 @@ export async function POST(req: NextRequest) {
     const { userId, teamId } = await getCurrentContext();
     if (!userId || !teamId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!(await checkTeamPermission(userId, teamId, TeamRole.MEMBER))) {
+      return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
     }
 
     const body = await req.json();

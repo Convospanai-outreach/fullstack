@@ -195,6 +195,7 @@ export default function ICPBuilderPage() {
                         <Button
                             variant="default"
                             className="w-full py-4 text-lg font-medium bg-gradient-to-r from-primary to-primary/60 hover:from-primary hover:to-primary/60 transition-all shadow-lg shadow-primary/25"
+                            data-write
                             onClick={handleGenerate}
                             disabled={loading}
                         >
@@ -243,7 +244,7 @@ export default function ICPBuilderPage() {
                                     </p>
                                 </GlassCard>
 
-                                <Button className="w-full mt-4" variant="outline" onClick={handleSaveProfile} disabled={saving || saved}>
+                                <Button data-write className="w-full mt-4" variant="outline" onClick={handleSaveProfile} disabled={saving || saved}>
                                     <Save className="w-4 h-4 mr-2" />
                                     {saving ? "Saving..." : saved ? "Saved" : "Save Profile"}
                                 </Button>

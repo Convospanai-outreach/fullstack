@@ -4,7 +4,7 @@
 import { AgentExecutor } from "@/modules/agent/core/AgentExecutor";
 import { ApprovalService } from "@/modules/governance/ApprovalService";
 import { getCurrentContext } from "@/lib/auth";
-import { authorizePermission, Permission } from "@/lib/permissions";
+import { authorizePermission, authorizeRole, Permission, TeamRole } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
 import { isBlockedSelfApproval } from "@/lib/governance/campaignStartApproval";
 import { revalidatePath } from "next/cache";
@@ -18,6 +18,7 @@ import { revalidatePath } from "next/cache";
 export async function startAgentTask(goal: string, _teamId: string) {
     const { userId, teamId } = await getCurrentContext();
     if (!userId || !teamId) throw new Error("Unauthorized");
+    await authorizeRole(userId, teamId, TeamRole.MEMBER);
 
     console.log("[Action] Starting Agent Task:", goal);
     const executor = new AgentExecutor();

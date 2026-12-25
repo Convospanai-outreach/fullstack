@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
+import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { ApprovalService } from "@/modules/governance/ApprovalService";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const context = await getCurrentContext();
     const teamId = await resolveTeamId();
     if (!context.userId || !teamId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!(await checkTeamPermission(context.userId, teamId, TeamRole.MEMBER))) {
+        return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
+    }
 
     const lead = await prisma.lead.findFirst({ where: { id, teamId } });
     if (!lead) return NextResponse.json({ error: "Lead not found" }, { status: 404 });

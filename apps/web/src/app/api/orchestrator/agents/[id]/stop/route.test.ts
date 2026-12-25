@@ -10,6 +10,7 @@ const { mockGetCurrentContext, mockPrisma, mockAudit } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
+vi.mock("@/lib/permissions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/permissions")>()), checkTeamPermission: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/governance/audit", () => ({ audit: mockAudit }));
 

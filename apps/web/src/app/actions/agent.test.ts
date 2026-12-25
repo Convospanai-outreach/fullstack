@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetCurrentContext, mockAuthorizePermission, mockPrisma, mockApprovalService, mockStartTask, mockRunToCompletion } = vi.hoisted(() => ({
+const { mockGetCurrentContext, mockAuthorizePermission, mockAuthorizeRole, mockPrisma, mockApprovalService, mockStartTask, mockRunToCompletion } = vi.hoisted(() => ({
     mockGetCurrentContext: vi.fn(),
     mockAuthorizePermission: vi.fn(),
+    mockAuthorizeRole: vi.fn(),
     mockPrisma: {
         approvalRequest: { findFirst: vi.fn(), findMany: vi.fn() },
         teamMember: { count: vi.fn() },
@@ -18,7 +19,7 @@ const { mockGetCurrentContext, mockAuthorizePermission, mockPrisma, mockApproval
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
 vi.mock("@/lib/permissions", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/permissions")>();
-    return { ...actual, authorizePermission: mockAuthorizePermission };
+    return { ...actual, authorizePermission: mockAuthorizePermission, authorizeRole: mockAuthorizeRole };
 });
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/modules/governance/ApprovalService", () => ({ ApprovalService: mockApprovalService }));
@@ -35,6 +36,7 @@ describe("agent.ts server actions - identity/tenancy cannot be spoofed by the ca
         vi.clearAllMocks();
         mockGetCurrentContext.mockResolvedValue({ userId: "real-user", teamId: "real-team" });
         mockAuthorizePermission.mockResolvedValue(undefined);
+        mockAuthorizeRole.mockResolvedValue(undefined);
         mockRunToCompletion.mockResolvedValue(undefined);
         mockStartTask.mockResolvedValue("task-1");
     });
@@ -45,6 +47,16 @@ describe("agent.ts server actions - identity/tenancy cannot be spoofed by the ca
         await startAgentTask("goal", "attacker-supplied-team");
 
         expect(mockStartTask).toHaveBeenCalledWith("real-team", "goal");
+    });
+
+    it("startAgentTask refuses a view-only member without starting anything", async () => {
+        mockAuthorizeRole.mockRejectedValue(new Error("Insufficient permissions"));
+        const { startAgentTask } = await import("./agent");
+
+        await expect(startAgentTask("goal", "any")).rejects.toThrow("Insufficient permissions");
+
+        expect(mockAuthorizeRole).toHaveBeenCalledWith("real-user", "real-team", "member");
+        expect(mockStartTask).not.toHaveBeenCalled();
     });
 
     it("approveTask rejects a request that doesn't belong to the session's team (cross-tenant IDOR)", async () => {

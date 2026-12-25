@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import crypto from "crypto";
 import { getCurrentContext } from "@/lib/auth";
+import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { AuditService } from "@/modules/audit/auditService";
 
 // background.js has no re-mint/refresh flow, so this is a standing credential, not a copy-paste window.
@@ -15,6 +16,10 @@ export async function POST() {
     const { userId, teamId } = await getCurrentContext();
     if (!userId) {
         return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+    }
+    // The extension saves leads, so a view-only member gets no token for it.
+    if (teamId && !(await checkTeamPermission(userId, teamId, TeamRole.MEMBER))) {
+        return NextResponse.json({ ok: false, error: "Insufficient permissions" }, { status: 403 });
     }
     // The session version this browser's sign-in carries (sign-in checks are cached for 30 seconds, so the
     // cookie, not a fresh read, says which version the caller really holds). Null when there is no cookie.

@@ -22,7 +22,7 @@ export default function TemplateList({ templates, onSelect, onDelete, onCreate }
         <div className="space-y-4">
             <div className="flex justify-between items-center">
                 <h2 className="text-lg font-semibold text-foreground">Email Templates</h2>
-                <Button onClick={onCreate} variant="default" className="px-3 py-1 text-sm">
+                <Button data-write onClick={onCreate} variant="default" className="px-3 py-1 text-sm">
                     + New Template
                 </Button>
             </div>
@@ -36,6 +36,7 @@ export default function TemplateList({ templates, onSelect, onDelete, onCreate }
                                 <p className="text-sm text-muted-foreground mt-1 truncate w-64">{template.subject}</p>
                             </div>
                             <button
+                                data-write
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     onDelete(template.id);

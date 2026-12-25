@@ -222,6 +222,7 @@ export default function PipelinePage() {
                                     <div className="flex items-center justify-between pt-3 border-t border-border">
                                         <div className="flex items-center gap-2">
                                             <button
+                                                data-write
                                                 onClick={(e) => { e.stopPropagation(); analyzeLead(lead.id); }}
                                                 className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-all opacity-0 group-hover:opacity-100"
                                                 title="AI Analyze"
@@ -230,6 +231,7 @@ export default function PipelinePage() {
                                             </button>
                                             {STAGES.indexOf(tier) < STAGES.length - 1 && (
                                                 <select
+                                                    data-write
                                                     value=""
                                                     disabled={movingLeadId === lead.id}
                                                     onClick={(e) => e.stopPropagation()}
@@ -281,6 +283,7 @@ export default function PipelinePage() {
                                 <div className="mt-2 flex items-center justify-between">
                                     <span className="text-[8px] uppercase font-bold text-primary px-1.5 py-0.5 bg-primary/10 rounded">{s.priority}</span>
                                     <button
+                                        data-write
                                         onClick={() => acceptSuggestion(s, i)}
                                         disabled={acceptingIndex === i}
                                         className="text-[10px] font-bold text-primary flex items-center gap-1 hover:underline disabled:opacity-50"

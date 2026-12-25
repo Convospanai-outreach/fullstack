@@ -26,6 +26,7 @@ import { registerMcp } from '@/mcp/server';
 import { isInternalOnlyRoute } from '@/lib/internalOnlyRoutes';
 import { isPublicRoutePath } from '@/lib/publicRoutes';
 import { serializeRequestForLog } from '@/lib/requestLogSerializer';
+import { isViewerWriteBlocked } from '@/lib/viewerWriteGuard';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -350,6 +351,12 @@ const nextAdapter = (handler: any, registeredPath: string) => async (request: an
       value: url,
       configurable: true
     });
+
+    // View-only members change nothing (apart from their own account): one gate for every write route.
+    if (!isPublic && authUserId && await isViewerWriteBlocked(nextReq, method, registeredPath)) {
+      reply.status(403).send({ error: 'Insufficient permissions' });
+      return;
+    }
 
     const paramsPayload = Promise.resolve((request.params || {}) as Record<string, string>);
     const correlationId = headers.get('x-correlation-id') || randomUUID();
