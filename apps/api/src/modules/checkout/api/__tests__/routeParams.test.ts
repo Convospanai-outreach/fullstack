@@ -6,7 +6,7 @@ const product = vi.hoisted(() => ({ update: vi.fn(), delete: vi.fn(), getActiveB
 const icp = vi.hoisted(() => ({ getById: vi.fn(), update: vi.fn(), delete: vi.fn() }));
 vi.mock("../../service/productService", () => ({ productService: product }));
 vi.mock("../../../icp-builder/service/icpService", () => ({ icpService: icp }));
-vi.mock("@/lib/permissions", () => ({ authorizeRole: vi.fn(), TeamRole: { ADMIN: "ADMIN" } }));
+vi.mock("@/lib/permissions", () => ({ authorizeRole: vi.fn(), forbiddenUnlessRole: vi.fn().mockResolvedValue(null), TeamRole: { ADMIN: "ADMIN", MEMBER: "MEMBER" } }));
 vi.mock("@/lib/auth", () => ({
     getCurrentContext: vi.fn(async () => ({ userId: "u1", teamId: "t1" })),
     getCurrentContextFromRequest: vi.fn(async () => ({ userId: "u1", teamId: "t1" })),
