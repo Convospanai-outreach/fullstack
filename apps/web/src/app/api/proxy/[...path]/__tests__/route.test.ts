@@ -262,7 +262,8 @@ describe("request body cap", () => {
         let sent = 0;
         return new ReadableStream<Uint8Array>({
             pull(controller) {
-                if (sent++ < chunks) controller.enqueue(new Uint8Array(chunkBytes));
+                // Each chunk has its own byte value, so a changed or reordered byte shows.
+                if (sent < chunks) controller.enqueue(new Uint8Array(chunkBytes).fill(++sent));
                 else controller.close();
             },
         });
@@ -292,5 +293,8 @@ describe("request body cap", () => {
         expect(res.status).toBe(200);
         const sent = (global.fetch as any).mock.calls[0][1].body as Uint8Array;
         expect(sent.byteLength).toBe(MAX_PROXY_BODY_BYTES);
+        const expected = new Uint8Array(MAX_PROXY_BODY_BYTES);
+        for (let i = 0; i < 20; i++) expected.fill(i + 1, i * 1024 * 1024, (i + 1) * 1024 * 1024);
+        expect(Buffer.from(sent).equals(Buffer.from(expected))).toBe(true);
     });
 });
