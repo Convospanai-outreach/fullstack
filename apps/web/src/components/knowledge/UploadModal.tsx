@@ -64,8 +64,8 @@ export function UploadModal({ knowledgeBaseId, onUploadComplete }: UploadModalPr
 
                 <div className="space-y-4 py-4">
                     <div className="space-y-2">
-                        <label className="text-sm font-medium">Document Title</label>
-                        <Input
+                        <label htmlFor="knowledge-uploadmodal-document-title" className="text-sm font-medium">Document Title</label>
+                        <Input id="knowledge-uploadmodal-document-title"
                             placeholder="e.g. Q3 Pricing Guide"
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
@@ -73,8 +73,8 @@ export function UploadModal({ knowledgeBaseId, onUploadComplete }: UploadModalPr
                     </div>
 
                     <div className="space-y-2">
-                        <label className="text-sm font-medium">Content / Context</label>
-                        <textarea
+                        <label htmlFor="knowledge-uploadmodal-content-context" className="text-sm font-medium">Content / Context</label>
+                        <textarea id="knowledge-uploadmodal-content-context"
                             className="glass w-full h-40 p-3 text-sm focus:outline-none focus:border-primary"
                             placeholder="Paste the text content here..."
                             value={content}

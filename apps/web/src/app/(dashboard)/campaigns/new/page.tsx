@@ -194,7 +194,7 @@ export default function NewCampaignPage() {
                             </select>
                         </label>}
                         <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+                            <label htmlFor="campaign-icp" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                                 Target ICP <span className="text-destructive">*</span>
                             </label>
                             {!loadingIcps && icps.length === 0 ? (
@@ -204,6 +204,7 @@ export default function NewCampaignPage() {
                                 </p>
                             ) : (
                                 <select
+                                    id="campaign-icp"
                                     aria-label="Ideal customer profile"
                                     required
                                     value={icpId}
@@ -220,10 +221,10 @@ export default function NewCampaignPage() {
                         </div>
 
                         <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+                            <label htmlFor="new-page-campaign-name" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                                 Campaign Name <span className="text-destructive">*</span>
                             </label>
-                            <input aria-label="Campaign Name"
+                            <input id="new-page-campaign-name" aria-label="Campaign Name"
                                 type="text"
                                 required
                                 value={name}
@@ -234,10 +235,10 @@ export default function NewCampaignPage() {
                         </div>
 
                         <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+                            <label htmlFor="new-page-description-objective-optional" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                                 Description / Objective <span className="text-muted-foreground">(Optional)</span>
                             </label>
-                            <textarea aria-label="Description / Objective"
+                            <textarea id="new-page-description-objective-optional" aria-label="Description / Objective"
                                 rows={3}
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
@@ -247,9 +248,9 @@ export default function NewCampaignPage() {
                         </div>
 
                         <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+                            <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                                 Strategy <span className="text-muted-foreground">(Optional)</span>
-                            </label>
+                            </span>
                             <StrategyPicker
                                 value={strategies}
                                 objective={objective}
@@ -264,10 +265,10 @@ export default function NewCampaignPage() {
                         </div>
 
                         <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+                            <label htmlFor="new-page-draft-generation" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                                 Draft generation
                             </label>
-                            <select aria-label="Draft generation"
+                            <select id="new-page-draft-generation" aria-label="Draft generation"
                                 value={draftGenerationMode}
                                 onChange={(e) => setDraftGenerationMode(e.target.value as "REALTIME" | "BATCH")}
                                 className="w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary/30"
@@ -291,10 +292,10 @@ export default function NewCampaignPage() {
                             {targetStageEnabled && (
                                 <div className="space-y-3">
                                     <div>
-                                        <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                                        <label htmlFor="new-page-funnel-stage" className="block text-xs font-semibold text-muted-foreground mb-1">
                                             Funnel stage
                                         </label>
-                                        <select aria-label="Funnel stage"
+                                        <select id="new-page-funnel-stage" aria-label="Funnel stage"
                                             value={stage}
                                             onChange={(e) => setStage(e.target.value)}
                                             className="w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-1 focus:ring-primary/30"
@@ -307,10 +308,10 @@ export default function NewCampaignPage() {
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                                        <label htmlFor="new-page-account-domain-optional" className="block text-xs font-semibold text-muted-foreground mb-1">
                                             Account domain <span className="text-muted-foreground">(optional)</span>
                                         </label>
-                                        <input aria-label="Account domain"
+                                        <input id="new-page-account-domain-optional" aria-label="Account domain"
                                             type="text"
                                             value={domain}
                                             onChange={(e) => setDomain(e.target.value)}
