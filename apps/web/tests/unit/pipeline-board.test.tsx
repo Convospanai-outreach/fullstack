@@ -69,9 +69,17 @@ describe("pipeline board", () => {
         expect(column("Cold").querySelector('a[href="/leads?pipelineState=COLD"]')).not.toBeNull();
     });
 
-    it("says so when the leads can't be loaded, instead of showing an empty board", async () => {
-        leadsAnswer = () => json(503, { error: "Lead list is temporarily unavailable." });
+    it.each([
+        ["answers with an error", () => json(503, { error: "Lead list is temporarily unavailable." })],
+        ["cannot be reached", () => { throw new Error("offline"); }],
+    ])("keeps the other columns when one %s, and says that one is missing", async (_, answer) => {
+        leadsAnswer = (stage) => stage === "WARM" ? answer() : json(200, { leads: saved.filter((l) => l.pipelineState === stage), total: 2 });
         await render();
+        expect(card("hot-quiet")).toBeDefined();
+        expect(card("hot-active")).toBeDefined();
+        expect(column("Warm").textContent).toContain("Could not load these leads");
+        expect(column("Hot").textContent).not.toContain("Could not load these leads");
+        expect(toast.error).toHaveBeenCalledTimes(1);
         expect(toast.error).toHaveBeenCalledWith("Failed to load pipeline data");
     });
 

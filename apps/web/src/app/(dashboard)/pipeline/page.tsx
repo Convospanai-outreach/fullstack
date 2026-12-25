@@ -28,7 +28,7 @@ const STAGE_CONFIG: Record<string, { color: string; dot: string; label: string }
 
 export default function PipelinePage() {
     const [leads, setLeads] = useState<any[]>([]);
-    const [totals, setTotals] = useState<Record<string, number>>({});
+    const [totals, setTotals] = useState<Record<string, number | null>>({}); // null: that column could not be loaded
     const [stats, setStats] = useState<any>({ totalValue: 0 });
     const [loading, setLoading] = useState(true);
     const [aiSuggestions, setAiSuggestions] = useState<any[]>([]);
@@ -48,27 +48,25 @@ export default function PipelinePage() {
             .then((res) => (res.ok ? res.json() : { leads: [] }))
             .then(({ leads }) => setQuietDays(Object.fromEntries(leads.map((l: any) => [l.leadId, l.quietDays]))))
             .catch(() => setQuietDays({}));
-        try {
-            // One call per column: a call returns the 100 leads changed last, so a single one would leave out the deals that wait longest.
-            const [columns, statsRes] = await Promise.all([
-                Promise.all(STAGES.map(async (stage): Promise<{ leads: any[]; total: number }> => {
-                    const res = await fetch(getBrowserApiUrl(`/leads?pipelineState=${stage}`));
-                    if (!res.ok) throw new Error("Failed to load leads");
-                    return res.json();
-                })),
-                fetch(getBrowserApiUrl("/pipeline/stats"))
-            ]);
+        const read = async (path: string): Promise<any> => {
+            try {
+                const res = await fetch(getBrowserApiUrl(path));
+                return res.ok ? await res.json() : null;
+            } catch {
+                return null;
+            }
+        };
+        // One call per column: a call returns the 100 leads changed last, so a single one would leave out the deals that wait longest.
+        const [statsData, ...columns] = await Promise.all([
+            read("/pipeline/stats"),
+            ...STAGES.map((stage) => read(`/leads?pipelineState=${stage}`)),
+        ]);
 
-            const statsData = await statsRes.json();
-
-            setLeads(columns.flatMap(({ leads }) => leads));
-            setTotals(Object.fromEntries(STAGES.map((stage, i) => [stage, columns[i]!.total])));
-            setStats(statsData.data || { totalValue: 0 });
-        } catch (error) {
-            toast.error("Failed to load pipeline data");
-        } finally {
-            setLoading(false);
-        }
+        setLeads(columns.flatMap((column) => column?.leads ?? []));
+        setTotals(Object.fromEntries(STAGES.map((stage, i) => [stage, columns[i]?.total ?? null])));
+        if (statsData) setStats(statsData.data || { totalValue: 0 });
+        if (!statsData || columns.includes(null)) toast.error("Failed to load pipeline data");
+        setLoading(false);
     };
 
     const analyzeLead = async (leadId: string) => {
@@ -175,7 +173,7 @@ export default function PipelinePage() {
                                 <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
                                 <h3 className={`font-bold text-xs uppercase tracking-widest ${cfg.color}`}>{cfg.label}</h3>
                                 <span className="text-[10px] bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
-                                    {totals[stage] ?? 0}
+                                    {totals[stage] ?? "–"}
                                 </span>
                             </div>
                         </div>
@@ -257,6 +255,7 @@ export default function PipelinePage() {
                                 </div>
                                 );
                             })}
+                            {totals[stage] === null && <p className="py-2 text-center text-xs text-muted-foreground">Could not load these leads. Reload the page to try again.</p>}
                             {(totals[stage] ?? 0) > stageLeads.length && (
                                 <Link href={`/leads?pipelineState=${stage}`} className="py-2 text-center text-xs text-primary hover:underline">
                                     Latest {stageLeads.length} of {totals[stage]}. See all
