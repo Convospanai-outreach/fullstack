@@ -14,7 +14,7 @@ export type PulseEmailData = {
     pulse: Pick<FilledPulse, "period" | "previousPeriod" | "headline" | "numbers" | "funnel" | "actions">;
 };
 
-const ABOUT_NOW = ["replies_waiting", "meeting_goal_behind"];
+const ABOUT_NOW = ["replies_waiting", "stalled_deals", "meeting_goal_behind"];
 const RIGHT_NOW = "\"Right now\" is when this email was sent, not the week above.";
 
 function escapeHtml(value: string) {

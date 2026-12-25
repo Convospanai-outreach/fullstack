@@ -10,7 +10,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { money } from "@/components/content/ContentRoi";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { AdSpend } from "./AdSpend";
-import { PERIODS, changeText, periodQuery, periodText, type PeriodKey } from "./channelReportCopy";
+import { PeriodPicker } from "./PeriodPicker";
+import { changeText, periodQuery, periodText, type LinkedDates, type PeriodKey } from "./channelReportCopy";
 
 // New leads by channel, against the period before (GET /analytics/channels, docs/product/METRICS.md).
 
@@ -39,8 +40,8 @@ const CHANNEL_COLUMN = "min-w-[130px] pr-4 max-md:sticky max-md:left-0 max-md:bg
 
 const hasAnything = ({ leads, orderRevenue }: Numbers) => leads > 0 || orderRevenue.length > 0;
 
-export function ChannelReport() {
-    const [period, setPeriod] = useState<PeriodKey>("30_days");
+export function ChannelReport({ dates }: { dates: LinkedDates | null }) {
+    const [period, setPeriod] = useState<PeriodKey | LinkedDates>(dates ?? "30_days");
     const [report, setReport] = useState<Report | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
@@ -69,20 +70,7 @@ export function ChannelReport() {
                     <h1 className="text-[40px] leading-[1.15] font-medium text-foreground mb-1">Channels</h1>
                     <p className="text-muted-foreground max-w-xl">See where new leads come from, and how far the leads from each channel get.</p>
                 </div>
-                <div className="inline-flex flex-wrap items-center gap-[3px] self-start rounded-lg border border-border bg-card p-[3px] md:self-auto">
-                    {PERIODS.map(({ key, label }) => (
-                        <Button
-                            key={key}
-                            size="sm"
-                            variant={period === key ? "default" : "ghost"}
-                            className={period === key ? "" : "text-muted-foreground"}
-                            aria-pressed={period === key}
-                            onClick={() => setPeriod(key)}
-                        >
-                            {label}
-                        </Button>
-                    ))}
-                </div>
+                <PeriodPicker period={period} onChange={setPeriod} />
             </div>
 
             {error ? (
@@ -194,7 +182,7 @@ function Results({ report }: { report: Report }) {
                         <li>LinkedIn outreach (connection requests too) and replies count when your team marks them in the browser extension or on the lead. Unmarked ones are missing.</li>
                         <li>In WhatsApp, Instagram and Facebook messages, a new lead&apos;s own first message counts as a reply.</li>
                         <li>Deal value is what your team typed in on won leads. It has no currency and is not money received.</li>
-                        <li>Order revenue is paid checkout orders, dated by when checkout started. Refunds are not taken off.</li>
+                        <li>Order revenue is paid checkout orders less refunds, dated by when checkout started. A refund lowers the period in which checkout started, not the period of the refund.</li>
                         <li>Not recorded means the lead was saved without a source, such as one added by hand or through the API.</li>
                     </ul>
                 </CardContent>

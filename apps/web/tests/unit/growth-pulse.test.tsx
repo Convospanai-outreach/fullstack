@@ -132,6 +132,23 @@ describe("Growth Pulse page", () => {
         expect(section("What we could not see")!.textContent).toContain("Ad spend is not on this page yet");
     });
 
+    it("has no empty list when nothing was missing from the week", async () => {
+        await show(200, { ...BUSY, notSeen: [] });
+        expect(section("What we could not see")).toBeUndefined();
+        expect(section("Do this next")).toBeDefined();
+    });
+
+    it("words sizes in deals and money, and breaks a long product name instead of the page", async () => {
+        const name = "x".repeat(60);
+        await show(200, { ...BUSY, actions: [
+            { key: "win_rate_falling", what: "Go through the deals you lost and save why", why: "6 of 30 closed deals were won (20%).", worth: { value: 9, unit: "deals", how: "fewer deals won" }, href: "/leads?pipelineState=CLOSED_LOST" },
+            { key: "one_product_carries_sales", what: `Promote another product next to "${name}"`, why: `"${name}" brought in 8,400 INR.`, worth: { value: 8400.5, unit: "INR", how: "net revenue" }, href: "/analytics/products" },
+        ] });
+        const items = Array.from(section("Do this next")!.querySelectorAll("li"));
+        expect(items.map((item) => item.querySelector("p:last-child")!.textContent)).toEqual(["Size: 9 deals (fewer deals won)", "Size: about 8,401 INR (net revenue)"]);
+        expect(items[1]!.className).toContain("overflow-wrap:anywhere"); // break-words still makes the page as wide as the name
+    });
+
     it("says nothing needs to change in a quiet week", async () => {
         const text = await show(200, QUIET);
         expect(text).toContain("Nothing needs to change this week");

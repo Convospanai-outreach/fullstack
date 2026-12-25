@@ -7,15 +7,18 @@ const channel = (key: string, label: string, current: number, previous: number) 
     ({ key, label, current: { leads: current }, previous: { leads: previous } }) as unknown as PulseFacts["channels"][number];
 
 const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
+    period: { from: new Date("2026-12-13T18:30:00Z"), to: new Date("2026-12-20T18:30:00Z") },
     numbers: { current: { leads: 1064, replies: 12, meetings: 3, won: 1 }, previous: { leads: 40, replies: 12, meetings: 6, won: 0 } },
     steps: { current: steps(64, 52, 9, 3, 1), usual: steps(100, 80, 40, 20, 10) },
-    channels: [], notContacted: 0, rightNow: null, missing: { undatedWins: 0, callsLogged: 0 }, ...over,
+    channels: [], notContacted: 0, rightNow: null, missing: { undatedWins: 0, callsLogged: 0 },
+    spend: { hasSpend: false, lines: [] }, sales: { period: { from: new Date(0), to: new Date(0) }, currencies: [], products: 0 },
+    deals: { closed: null, stalled: null }, closedBefore: null, replyMood: [], ...over,
 });
 /** The same three calls getGrowthPulse makes, so the email is given exactly what the page is given. */
 const pulse = (over: Partial<PulseFacts> = {}): PulseEmailData["pulse"] => {
     const all = facts(over);
     return {
-        period: { from: new Date("2026-12-13T18:30:00Z"), to: new Date("2026-12-20T18:30:00Z") },
+        period: all.period,
         previousPeriod: { from: new Date("2026-12-06T18:30:00Z"), to: new Date("2026-12-13T18:30:00Z") },
         headline: headlineFor(all.numbers), numbers: all.numbers, funnel: funnelFor(all.steps), actions: actionsFor(all),
     };
@@ -87,6 +90,28 @@ describe("renderPulseEmail", () => {
         expect(render().text).not.toContain("ight now");
         const behind = pulse({ rightNow: { repliesWaiting: 0, whatsAppWaiting: 0, meetingGoal: { goal: 20, booked: 2, pace: { expected: 9, onPace: false, behindBy: 7 } } } });
         expect(render({ pulse: behind }).text).toContain("\"Right now\" is when");
+    });
+
+    it("says what right now means for stalled deals too, and words their value", () => {
+        const deals = { closed: null, stalled: { count: 5, value: 12_500, withoutValue: 2, longest: [{ id: "a", name: "a", days: 20, value: 100 }] } };
+        const { html, text } = render({ pulse: pulse({ deals }) });
+        for (const body of [seen(html), flat(text)]) {
+            expect(body).toContain("Follow up on the 5 deals that have stalled");
+            expect(body).toContain("Right now 5 open deals have been in the same stage");
+            expect(body).toContain("Size: 12,500 in deal value (not won yet; 2 of the 5 have no value)");
+            expect(body).toContain("\"Right now\" is when this email was sent, not the week above.");
+        }
+    });
+
+    it("escapes a product's name, and keeps one over several lines from breaking the plain text", () => {
+        const top = [{ id: "a", name: `<b>Kit</b>\n- Buy "now"`, revenue: { current: 90_000, previous: 0 }, paidOrders: 10 }];
+        const sales = { period: { from: new Date("2026-11-22T18:30:00Z"), to: new Date("2026-12-20T18:30:00Z") }, products: 2,
+            currencies: [{ currency: "INR", revenue: { current: 100_000, previous: 0 }, paidOrders: { current: 10, previous: 0 }, refunded: { current: 0, previous: 0 }, top, bottom: [] }] };
+        const { html, text } = render({ pulse: pulse({ sales }) });
+        expect(html).not.toContain("<b>");
+        expect(html.split("&lt;b&gt;Kit&lt;/b&gt; - Buy &quot;now&quot;")).toHaveLength(3); // what and why
+        expect(text).toContain(`- Promote another product next to "<b>Kit</b> - Buy "now""\n`);
+        expect(text).toContain("Size: 900 INR (net revenue");
     });
 
     it("names the team only when it is given one, and says which team the links open", () => {

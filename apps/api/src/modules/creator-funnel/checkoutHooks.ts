@@ -68,7 +68,11 @@ export async function onOrderCaptured(teamId: string, orderId: string) {
             where: { id: orderId, teamId, status: "CAPTURED" },
             include: { product: true },
         });
-        if (!order) return;
+        if (!order) {
+            // Refunded in full before this ran: nothing is delivered or started, but the sales emails still end.
+            await stopBuyerSequences(teamId, orderId);
+            return;
+        }
 
         const leadId = order.leadId ?? (await leadForBuyer(order));
         if (leadId) {
@@ -94,12 +98,12 @@ export async function onOrderCaptured(teamId: string, orderId: string) {
     }
 }
 
-// Teams without the creator funnel get only this: the buyer's live sequences end so a paying customer
-// stops receiving sales emails. It acts on a lead the team already has (never creates one, never
+// Teams without the creator funnel, and orders refunded by now, get only this: the buyer's live
+// sequences end so a paying customer stops receiving sales emails. It acts on a lead the team already has (never creates one, never
 // changes the funnel stage or sends a delivery email) and a missing buyer email or lead is a no-op.
 async function stopBuyerSequences(teamId: string, orderId: string) {
     const order = await prisma.order.findFirst({
-        where: { id: orderId, teamId, status: "CAPTURED" },
+        where: { id: orderId, teamId, status: { in: ["CAPTURED", "REFUNDED"] } },
         select: { customerEmail: true, leadId: true },
     });
     if (!order) return;
@@ -265,7 +269,8 @@ export async function processAbandonedCarts(now = new Date()) {
             if (!(await flagOn(order.teamId))) continue;
             const leadId = order.leadId!;
             const paid = await prisma.order.findFirst({
-                where: { teamId: order.teamId, productId: order.productId, leadId, status: "CAPTURED" },
+                // Someone who paid and was refunded isn't chased either.
+                where: { teamId: order.teamId, productId: order.productId, leadId, status: { in: ["CAPTURED", "REFUNDED"] } },
                 select: { id: true },
             });
             if (paid) continue;

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const TABS = [
     { href: "/analytics/roi", label: "Campaign ROI" },
     { href: "/analytics/channels", label: "Channels" },
+    { href: "/analytics/products", label: "Products" },
     { href: "/analytics/journey", label: "Lead journey funnel" },
     { href: "/analytics/ai", label: "AI fleet performance" },
 ] as const;

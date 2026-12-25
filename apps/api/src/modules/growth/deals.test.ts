@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { queryRaw } = vi.hoisted(() => ({ queryRaw: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: { $queryRaw: queryRaw } }));
 
-import { getDeals } from "./deals";
+import { getClosedBefore, getDeals } from "./deals";
 import { lastWeek, parseWeek, thisWeekSoFar } from "./period";
 
 /** A time on the India clock. */
@@ -70,5 +70,25 @@ describe("deals on the Growth Pulse", () => {
             { id: "b", name: "a@example.com", days: 22, value: null },
             { id: "c", name: "Unnamed lead", days: 22, value: null },
         ] });
+    });
+});
+
+describe("the 13 weeks before, for the win rate rule", () => {
+    const row = { won: 3, lost: 4, leads: 50, leadsBefore: 40 };
+    const before = (period = lastWeek(NOW), firstLeadAt = LONG_AGO) => getClosedBefore("team", period, firstLeadAt, NOW);
+    beforeEach(() => { queryRaw.mockReset().mockResolvedValue([row]); });
+
+    it("covers the same length of time, up to where the page's closed deals start", async () => {
+        expect(await before()).toEqual({ from: at("2026-06-22T00:00"), to: at("2026-09-21T00:00"), won: 3, lost: 4, leads: { current: 50, previous: 40 } });
+        // The week so far: from Mon 28 Sep up to now is 87 days, 14 hours and 15 minutes.
+        expect(await before(thisWeekSoFar(NOW))).toMatchObject({ from: at("2026-07-02T09:45"), to: at("2026-09-28T00:00") });
+    });
+
+    it("is not there, and not counted, unless the first lead is from before those weeks", async () => {
+        expect(await before(undefined, new Date(at("2026-06-22T00:00").getTime() - 1))).not.toBeNull();
+        queryRaw.mockClear();
+        expect(await before(undefined, at("2026-06-22T00:00"))).toBeNull();
+        expect(await before(undefined, at("2026-12-01T00:00"))).toBeNull();
+        expect(queryRaw).not.toHaveBeenCalled();
     });
 });

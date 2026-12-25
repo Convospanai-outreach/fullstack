@@ -57,7 +57,7 @@ describe("getContentRoi", () => {
     it("credits comment -> DM -> opt-in -> checkout -> paid to the post the comment was on", async () => {
         mockDb.landingEvent.groupBy.mockResolvedValue([{ utmContent: "post-p", sessionId: "sess-1", _count: { _all: 2 } }]);
         mockDb.landingLead.groupBy.mockResolvedValue([{ utmContent: "post-p", _count: { _all: 1 } }]);
-        mockDb.order.findMany.mockResolvedValue([{ amount: 49900, currency: "INR", utmContent: null, lead: { firstTouchPostId: "post-p" } }]);
+        mockDb.order.findMany.mockResolvedValue([{ amount: 49900, refundedAmount: 0, currency: "INR", utmContent: null, lead: { firstTouchPostId: "post-p" } }]);
 
         const report = await getContentRoi("team-a", 30, NOW);
 
@@ -85,9 +85,9 @@ describe("getContentRoi", () => {
             { utmContent: "post-q", sessionId: null, _count: { _all: 3 } },
         ]);
         mockDb.order.findMany.mockResolvedValue([
-            { amount: 1000, currency: "INR", utmContent: "post-q", lead: { firstTouchPostId: "post-p" } },
-            { amount: 2000, currency: "INR", utmContent: "step-1", lead: { firstTouchPostId: "post-other-team" } },
-            { amount: 500, currency: "USD", utmContent: null, lead: null },
+            { amount: 1000, refundedAmount: 0, currency: "INR", utmContent: "post-q", lead: { firstTouchPostId: "post-p" } },
+            { amount: 2000, refundedAmount: 0, currency: "INR", utmContent: "step-1", lead: { firstTouchPostId: "post-other-team" } },
+            { amount: 500, refundedAmount: 0, currency: "USD", utmContent: null, lead: null },
         ]);
         const report = await getContentRoi("team-a", 30, NOW);
         const q = report.posts.find((p) => p.id === "post-q")!;
@@ -97,10 +97,23 @@ describe("getContentRoi", () => {
         expect(report.mainCurrency).toBe("INR");
     });
 
+    it("takes refunds off revenue and the ranking, and still counts the purchase", async () => {
+        mockDb.order.findMany.mockResolvedValue([
+            { amount: 9000, refundedAmount: 8500, currency: "INR", utmContent: "post-p", lead: null },
+            { amount: 1000, refundedAmount: 0, currency: "INR", utmContent: "post-q", lead: null },
+            { amount: 2000, refundedAmount: 500, currency: "INR", utmContent: null, lead: null },
+        ]);
+        const report = await getContentRoi("team-a", 30, NOW);
+        expect(mockDb.order.findMany).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ refundedAmount: true }) }));
+        expect(report.posts.map(({ id, purchases, revenue }) => [id, purchases, revenue[0]!.amount])).toEqual([["post-q", 1, 1000], ["post-p", 1, 500]]);
+        expect(report.unattributed).toEqual({ purchases: 1, revenue: [{ currency: "INR", amount: 1500 }] });
+        expect(report.totalRevenue).toEqual([{ currency: "INR", amount: 3000 }]);
+    });
+
     it("ranks posts by revenue in the main currency", async () => {
         mockDb.order.findMany.mockResolvedValue([
-            { amount: 1000, currency: "INR", utmContent: "post-p", lead: null },
-            { amount: 9000, currency: "INR", utmContent: "post-q", lead: null },
+            { amount: 1000, refundedAmount: 0, currency: "INR", utmContent: "post-p", lead: null },
+            { amount: 9000, refundedAmount: 0, currency: "INR", utmContent: "post-q", lead: null },
         ]);
         const report = await getContentRoi("team-a", 30, NOW);
         expect(report.posts.map((p) => p.id)).toEqual(["post-q", "post-p"]);

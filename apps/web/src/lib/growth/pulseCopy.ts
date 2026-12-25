@@ -34,11 +34,14 @@ export function changeText(current: number, previous: number, format: (value: nu
     return `${current > previous ? "up" : "down"} from ${format(previous)}`;
 }
 
+/** What one of a unit is called. Any other unit, such as a currency code, reads the same after every number. */
+const ONE: Record<string, string> = { meetings: "meeting", replies: "reply", leads: "lead", deals: "deal" };
+
 /** What an action is worth. Estimates are fractions. Shown whole, because a decimal would look more certain than it is. */
-export function sizeText(worth: { value: number; unit: "meetings" | "replies" | "leads"; how: string } | null): string {
+export function sizeText(worth: { value: number; unit: string; how: string } | null): string {
     if (!worth) return "Too early to size";
     const { value, unit, how } = worth;
-    const one = { meetings: "meeting", replies: "reply", leads: "lead" }[unit];
+    const one = ONE[unit] ?? unit;
     const whole = Math.round(value);
     const size = value < 1 ? `less than 1 ${one}`
         : `${Number.isInteger(value) ? "" : "about "}${whole.toLocaleString("en-US")} ${whole === 1 ? one : unit}`;

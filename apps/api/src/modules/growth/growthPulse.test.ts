@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { findFirst, queryRaw, count } = vi.hoisted(() => ({ findFirst: vi.fn(), queryRaw: vi.fn(), count: vi.fn() }));
+const { findFirst, queryRaw, count, spendCount, spendEntries } = vi.hoisted(() => ({ findFirst: vi.fn(), queryRaw: vi.fn(), count: vi.fn(), spendCount: vi.fn(), spendEntries: vi.fn() }));
 vi.mock("@/lib/db", () => ({
     prisma: {
         $queryRaw: queryRaw, lead: { findFirst }, meeting: { count }, message: { count }, whatsAppMessage: { count }, leadActivity: { count },
+        adSpend: { count: spendCount, findMany: spendEntries },
         team: { findUnique: async () => ({ monthlyMeetingGoal: null }) },
     },
 }));
@@ -17,12 +18,15 @@ const ZERO = { leads: 0, replies: 0, won: 0 };
 describe("getGrowthPulse", () => {
     beforeEach(() => {
         count.mockReset().mockResolvedValue(0);
+        spendCount.mockReset().mockResolvedValue(0);
+        spendEntries.mockReset().mockResolvedValue([]);
         findFirst.mockReset().mockResolvedValue({ createdAt: new Date("2026-12-01T06:00:00.000Z") });
         queryRaw.mockReset().mockImplementation(async ({ sql }: { sql: string }) => {
             if (sql.includes("undatedWins") && sql.includes("json_build_object")) return [{ current: ZERO, previous: ZERO, undatedWins: 0 }];
             if (sql.includes('AS "perPeriod"')) return []; // reply mood
             if (sql.includes('AS "undatedLost"')) return [{ won: 1, lost: 1, undatedWon: 0, undatedLost: 0, medianDays: 3, reasons: null }];
             if (sql.includes('AS "withoutValue"')) return [];
+            if (sql.includes('AS "leadsBefore"')) return [{ won: 0, lost: 0, leads: 0, leadsBefore: 0 }];
             if (sql.includes("UNION ALL") || sql.includes(") new_leads")) return [{ leads: 0, contacted: 0, replied: 0, meetings: 0, won: 0 }];
             return sql.includes("AS count") ? [{ count: 0 }] : [];
         });
@@ -65,8 +69,42 @@ describe("getGrowthPulse", () => {
         expect(queryRaw).not.toHaveBeenCalled();
     });
 
+    it("runs the channel report once although spend uses it too, and does not count buyers", async () => {
+        spendCount.mockResolvedValue(1);
+        const entry = { id: "x", channel: "meta_ads", campaignName: "Diwali", startDate: new Date("2026-12-07"), endDate: new Date("2026-12-20"), amount: 1400, currency: "INR" };
+        spendEntries.mockResolvedValue([entry]);
+        await getGrowthPulse("team", lastWeek(NOW), NOW);
+        const asked = (text: string) => queryRaw.mock.calls.filter(([{ sql }]) => sql.includes(text)).length;
+        expect(asked("WITH new_leads AS")).toBe(2); // one for each week
+        expect(asked('FROM "Product"')).toBe(1);
+        expect(asked("customerEmail")).toBe(0);
+        expect(asked("LEAD_CAPTURED")).toBe(0); // cost by campaign is only on the Channels page
+        expect(spendEntries).toHaveBeenCalledTimes(1);
+        // Entries that touch 7 to 20 Dec. Monday the 21st comes with them, and spendLines leaves it out.
+        expect(spendEntries.mock.calls[0]![0].where).toMatchObject({ startDate: { lte: new Date("2026-12-21") }, endDate: { gte: new Date("2026-12-07") } });
+    });
+
+    it("fails as a whole when one of the newer numbers fails, as it does for the others", async () => {
+        const answer = queryRaw.getMockImplementation()!;
+        findFirst.mockResolvedValue({ createdAt: new Date("2026-01-01T06:00:00.000Z") });
+        for (const text of ['FROM "Product"', 'AS "leadsBefore"', 'AS "undatedLost"']) {
+            queryRaw.mockImplementation(async (query: { sql: string }) => {
+                if (query.sql.includes(text)) throw new Error(`no answer for ${text}`);
+                return answer(query);
+            });
+            await expect(getGrowthPulse("team", lastWeek(NOW), NOW)).rejects.toThrow(text);
+        }
+        queryRaw.mockImplementation(answer);
+        spendCount.mockRejectedValue(new Error("no spend"));
+        await expect(getGrowthPulse("team", lastWeek(NOW), NOW)).rejects.toThrow("no spend");
+    });
+
     it("passes the team as a parameter to every query", async () => {
+        findFirst.mockResolvedValue({ createdAt: new Date("2026-01-01T06:00:00.000Z") }); // old enough for every query
+        spendCount.mockResolvedValue(1);
         await getGrowthPulse("team-1", lastWeek(NOW), NOW);
+        expect(spendCount).toHaveBeenCalledWith({ where: { teamId: "team-1" } });
+        expect(spendEntries.mock.calls[0]![0].where).toMatchObject({ teamId: "team-1" });
         expect(queryRaw.mock.calls.length).toBeGreaterThan(3);
         for (const [query] of queryRaw.mock.calls) {
             expect(query.values).toContain("team-1");

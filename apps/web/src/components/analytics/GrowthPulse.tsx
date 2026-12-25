@@ -14,7 +14,7 @@ import { changeText, periodText } from "./channelReportCopy";
 // from the API as they are: apps/api/src/modules/growth/pulseRules.ts.
 
 type Compared<T> = { current: T; previous: T };
-type Action = { key: string; what: string; why: string; worth: { value: number; unit: "meetings" | "replies" | "leads"; how: string } | null; href: string };
+type Action = { key: string; what: string; why: string; worth: { value: number; unit: string; how: string } | null; href: string };
 type Week = {
     weekStart: string;
     thisWeekStart: string;
@@ -208,7 +208,7 @@ function Results({ pulse }: { pulse: Filled }) {
                 {actions.length === 0 ? <p className="text-sm text-foreground">{NO_ACTIONS}</p> : (
                     <ol className="divide-y divide-border">
                         {actions.map(({ key, what, why, worth, href }) => (
-                            <li key={key} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
+                            <li key={key} className="space-y-1 py-3 text-sm [overflow-wrap:anywhere] first:pt-0 last:pb-0">
                                 <Link href={href} className="font-medium text-primary hover:underline">{what}</Link>
                                 <p className="text-foreground">{why}</p>
                                 <p className="text-muted-foreground">{sizeText(worth)}</p>
@@ -222,11 +222,13 @@ function Results({ pulse }: { pulse: Filled }) {
 
             {pulse.deals && <Panel title="Deals"><Deals deals={pulse.deals} /></Panel>}
 
-            <Panel title="What we could not see">
-                <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-                    {pulse.notSeen.map((line) => <li key={line}>{line}</li>)}
-                </ul>
-            </Panel>
+            {pulse.notSeen.length > 0 && (
+                <Panel title="What we could not see">
+                    <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
+                        {pulse.notSeen.map((line) => <li key={line}>{line}</li>)}
+                    </ul>
+                </Panel>
+            )}
         </>
     );
 }

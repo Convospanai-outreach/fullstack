@@ -57,7 +57,7 @@ export function ContentRoi() {
                 <p className="max-w-2xl text-sm text-muted-foreground">
                     Visits and opt-ins count landing page sessions and sign-ups from each post&apos;s links in the last {data.days} days.
                     Purchases count paid checkouts started in that time, credited to the post in the order&apos;s link, or else to the post
-                    that first brought the buyer in.
+                    that first brought the buyer in. Revenue is less refunds, and an order refunded in full is not a purchase.
                 </p>
                 <div className="flex gap-1" role="group" aria-label="Time window">
                     {WINDOWS.map((w) => (

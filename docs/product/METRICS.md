@@ -37,8 +37,9 @@ Leads created in the month that have a signal **and** a campaign, divided by all
 # Growth metrics
 
 Read-only, per team. Code: `apps/api/src/modules/growth/`. New growth reports use these definitions.
-The channel report is on for everyone: `GET /analytics/channels?from=&to=`, page `/analytics/channels`. The Growth Pulse is
-behind a switch and has its own section below.
+The channel report and the product report are on for everyone: `GET /analytics/channels?from=&to=` and
+`GET /analytics/products?from=&to=`, pages `/analytics/channels` and `/analytics/products`. The Growth Pulse is behind a switch.
+Products and the Growth Pulse have their own sections below.
 
 ## Periods
 
@@ -71,7 +72,7 @@ The channel report shows the second kind, and the Growth Pulse shows both. A rep
 | Deal | A lead with `hotAt` set, with a meeting, or marked won. A lost lead that was none of these is in no deal number |
 | Win rate | Deals won divided by deals won plus deals lost, closed in the period |
 | Deal value | Sum of `Lead.value` on won leads. People type it in and it has no currency. Never called revenue |
-| Order revenue | Orders with status `CAPTURED`, per currency, dated by `Order.createdAt`, which is when checkout started. Currencies are never added or converted. Refunds are not taken off yet |
+| Order revenue | `Order.amount` less `Order.refundedAmount` on orders with status `CAPTURED`, per currency, dated by `Order.createdAt`, which is when checkout started. Currencies are never added or converted |
 
 A lead counts once in each column, however many emails, replies, meetings or orders it has.
 
@@ -82,6 +83,18 @@ A lead counts once in each column, however many emails, replies, meetings or ord
 **LinkedIn marks.** `LeadActivity` types `LINKEDIN_OUTREACH_DONE`, `LINKEDIN_CONTACTED` and `LINKEDIN_REPLIED` count as contacted, and
 `LINKEDIN_REPLIED` as replied, dated by `createdAt`. The Home overview uses the same types. Captured profiles, accepted
 invitations and opt-outs do not count.
+
+**Refunds.** `Order.refundedAmount` is the running total of what was refunded, saved from Razorpay's `refund.processed` event
+(`apps/api/routes/webhooks/razorpay/refund.ts`). It only goes up and is never more than the order's amount.
+
+- A part refund keeps the order `CAPTURED`: it still counts as a purchase, with less revenue. A refund of the whole amount sets
+  `REFUNDED`: the order is no purchase and adds no revenue.
+- A refund lowers the period in which checkout started, not the period of the refund, because no refund date is saved. So the
+  numbers of a past period can go down.
+- Refunds made before this was saved, or before the event was switched on in Razorpay, are not taken off.
+- A refund of a payment that never marked its order as paid changes no order. It is written to the audit log
+  (`WEBHOOK_REFUND_NOT_APPLIED`).
+- All order revenue follows this: channels, Content ROI and products.
 
 **Order revenue by channel.** An order counts for a channel when its lead was created in the same period, even if checkout
 started first: a buyer the team did not know becomes a lead when the payment arrives. Every other paid order in the period
@@ -133,6 +146,26 @@ Spend is what the team enters, typed in or from a CSV (`AdSpend`). It is not rea
 - A CSV has at most 5,000 rows and about 1 MB, the most the API takes in one request. In an Ads Manager export, a row with no
   campaign name beside named ones is read as the export's total and refused.
 
+## Products
+
+What checkout products brought in, on `/analytics/products`. Code: `growth/productReport.ts`. API: `GET /analytics/products?from=&to=`
+(viewer role, 90 days at most). Periods are the ones above. Orders are dated by `Order.createdAt`, when checkout started.
+
+| Number | Rule |
+|---|---|
+| Net revenue | Order revenue as defined above, per currency, against the period before |
+| Paid orders | Orders with status `CAPTURED`. One refunded in full is not a paid order |
+| Refunded | Sum of `Order.refundedAmount` on orders with status `CAPTURED` or `REFUNDED` that started checkout in the period |
+| Top and bottom three | Products with at least one paid order in the period, by net revenue in that currency, then by name. With six or fewer there is one list of all of them, so no product is in both |
+| Products with no paid order | All other products of the team, switched off or not, in any currency. Only counted |
+| Repeat buyers | Of the people with a paid order in the period, those with two or more paid orders by its end, for any product and in any currency, however old. A person is an email, without outer spaces and ignoring capitals |
+| Refund rate | Orders with any refund divided by orders that were paid (`CAPTURED` or `REFUNDED`), started in the period. Needs 20 orders |
+
+- Currencies are saved as typed and compared in capitals, so "Inr" and "INR" are one. They are never added or converted.
+- Repeat buyers and the refund rate are one number for the team, not per currency, because they count people and orders and not money.
+- Paid orders with no email are left out of repeat buyers, and the page gives their number.
+- A currency that sold only in the period before is still shown, with nothing sold now.
+
 ## Growth Pulse
 
 One week on one page: what changed, where leads are lost and what to do next. Behind the platform switch `growth_pulse`,
@@ -156,26 +189,46 @@ loses the most leads is marked only with 20 or more new leads.
 **The usual rate** is the four weeks before the week shown, each week's leads followed only to the end of their own week, added
 together. For this week so far, each earlier week is cut at the same point. Under 20 at the bottom there is no usual rate.
 
-**Actions**, three at most. "Usual" is the four weeks above.
+**Actions**, three at most, from three groups. "Usual" is the four weeks above.
 
-| Action | Shown when | Size |
-|---|---|---|
-| Leads not contacted | A new lead of the week still has no contact now | Those leads times usual meetings per contacted lead |
-| Replies waiting | Home's unread replies, over 24 hours old, without AI agents' notes | The number of unread messages |
-| Biggest drop-off | Both bottoms are 20 or more, the step's rate is under 0.8 of usual, and 5 or more leads are missing | Missing leads times usual meetings per lead at that step. For the Won step, the missing leads |
-| Channel falling | New leads are down 30% or more, from 20 or more the week before. Not for Not recorded or Other | The leads fewer |
-| Behind on meeting goal | Home's monthly goal is behind pace | The meetings behind |
+| Group | Action | Shown when | Size |
+|---|---|---|---|
+| 1. People waiting on you | Replies waiting | Home's unread replies, over 24 hours old, without AI agents' notes | The number of unread messages |
+| 1 | Stalled deals | Any deal is stalled now, as in Deals below | Their total deal value, not won yet, and how many have none. With no value on any, the number of deals |
+| 2. Meetings you could still book | Leads not contacted | A new lead of the week still has no contact now | Those leads times usual meetings per contacted lead |
+| 2 | Biggest drop-off | Both bottoms are 20 or more, the step's rate is under 0.8 of usual, and 5 or more leads are missing | Missing leads times usual meetings per lead at that step. For the Won step, the missing leads |
+| 2 | Behind on meeting goal | Home's monthly goal is behind pace | The meetings behind |
+| 3. Warning signs | Win rate falling | 20 or more closed deals in the 13 weeks of Deals below and in the equal length of time before them, a win rate under 0.8 of the earlier one, and new leads at least 90% of the earlier ones | Deals fewer than at the earlier rate |
+| 3 | Cost rising | For one channel and currency of Ad spend above, spend and cost per lead are both 20% or more above the week before, with 20 or more new leads that week and at least one now | What the week's leads cost above the earlier cost per lead, in that currency |
+| 3 | Reply mood dropping | 20 or more replies in the week and in the one before, and an interested share under 0.8 of the one before | Interested replies fewer than at the earlier share |
+| 3 | Channel falling | New leads are down 30% or more, from 20 or more the week before. Not for Not recorded or Other | The leads fewer |
+| 3 | One product carries sales | In the four weeks that end with the week shown, one product brought in more than 70% of net revenue in one currency, from 10 or more paid orders in it, and the team has two or more products | That product's net revenue |
 
 - Not contacted leaves out leads that wrote first, booked, were called or were marked as contacted by hand, are won or lost, or
   must not be contacted: opted out or bounced, on the suppression list, consent withdrawn, or rejected in the lead check.
-- Replies waiting and the meeting goal are about now. They are left out when the week shown is older than the last full week.
+- Replies waiting, stalled deals and the meeting goal are about now. They are left out when the week shown is older than the last full week.
 - The drop-off at Contacted is left out when leads are still not contacted, because those are the same leads.
-- Sizes in meetings come first, largest first, and ties go by key. Then replies waiting, channel falling, leads not contacted and
-  drop-off, with those that cannot be sized last. A size taken from a usual rate needs 20 at its bottom and at least one usual meeting.
+- **Which three.** The first action of each group. A place that a group does not fill goes to the next action of group 1, then of
+  group 2, then of group 3. The three are shown in group order, and inside a group in its own order.
+- **Order inside a group** is the order of the table, except in group 2: actions sized in meetings come first, largest first and ties
+  by key, then the others, leads not contacted before drop-off.
+- Money and meetings are never converted or compared, and no two currencies are added. A size taken from a usual rate needs 20 at its bottom and at least one usual meeting.
+- **Win rate falling** uses the closed deals the page shows. It needs a first lead from before the earlier weeks began, or a half-empty
+  span would make new leads look up.
+- **Cost rising** needs spend entered for every day of both weeks, or a gap would look like a rise. With several, the largest rise in cost per lead
+  is named, ties by channel key and then currency.
+- **Reply mood dropping** is left out for this week so far, which the page does not compare.
+- **One product carries sales** gives its dates. When it is true in several currencies, it names the one with most paid orders. Names over 60 letters are cut.
+- An action states numbers and never a cause. One that opens Channels or Products opens it on the dates the action is about.
+- **One deal, or very little money.** A web page older than the API has no word for one of a new unit. So one deal is sized as "1 lead",
+  a total deal value that rounds to 1 or less is sized by the number of deals, and other amounts that small read "Too early to size".
 - With no action the page says "Nothing needs to change this week".
 
 **What we could not see** names only what is true for the team (wins with no date, leads with no source, LinkedIn marks, phone
-calls, unread WhatsApp messages, no meeting goal), and always that ad spend is not on this page.
+calls, unread WhatsApp messages, no meeting goal). About ad spend it can say that none is entered for the week, when the
+week has new leads from Facebook and Instagram ads or the team has entered spend for other dates; that none is entered for those ads, when only other
+channels have spend; or that it is entered for only some days of the two weeks,
+so cost per lead is not compared, naming the channel and currency. With nothing missing, the page leaves this part out.
 
 **Reply mood** shows what replies said, as counts, for the week shown and the seven before it (`growth/replyMood.ts`).
 
@@ -192,7 +245,8 @@ calls, unread WhatsApp messages, no meeting goal), and always that ad spend is n
 - This week so far is marked and not compared. The seven weeks before it are always whole.
 - A week that ended before the team's first lead is left out, and a line under the table says so. The week the first lead came in is shown.
 
-**Deals** shows closed deals and stalled deals (`growth/deals.ts`). It changes no headline, action or email.
+**Deals** shows closed deals and stalled deals (`growth/deals.ts`). Two actions use these numbers, on the page and in the email: stalled
+deals and win rate falling. The headline does not.
 
 Closed deals:
 
@@ -233,8 +287,8 @@ that both write are in `lib/growth/pulseCopy.ts`.
 - **Skipped teams:** one that never had a lead, and one with no new leads, replies, meetings or wins in both weeks.
 - **Once:** `WeeklyPulseLog` holds one row per person, team and week, saved before sending and removed when sending fails. Every
   try uses the same Resend idempotency key, so an email whose answer was lost is not sent again.
-- Replies waiting and the meeting goal are as of when the email was sent, and the email says so.
-- The most lost step is named only when the page marks one. What we could not see and the channel table are only on the page.
+- Replies waiting, stalled deals and the meeting goal are as of when the email was sent, and the email says so.
+- The most lost step is named only when the page marks one. What we could not see, the channel table, reply mood and Deals are only on the page.
 - Links open the team the person used last. With more than one team, the email names its team and says how to switch.
 
 ## Limits

@@ -38,11 +38,12 @@ const stubReport = (answer: (url: string) => unknown) =>
 let container: HTMLDivElement;
 let root: Root;
 let fetched: string[];
+const page = (query: Record<string, string | string[]> = {}) => ChannelsPage({ searchParams: Promise.resolve(query) });
 
-const show = async (status = 200, body: unknown = REPORT) => {
+const show = async (status = 200, body: unknown = REPORT, query: Record<string, string | string[]> = {}) => {
     fetched = [];
     stubReport((url) => { fetched.push(url); return { ok: status === 200, status, json: async () => body }; });
-    await act(async () => { root.render(<ChannelsPage />); });
+    await act(async () => { root.render(await page(query)); });
     await act(async () => { await Promise.resolve(); });
     return container.textContent ?? "";
 };
@@ -117,8 +118,29 @@ describe("Channels page", () => {
         expect(text).toContain("2 of the new leads are marked won with no win date");
         expect(text).toContain("150 INR");
         expect(text).toContain("a new lead's own first message counts as a reply");
-        expect(text).toContain("Refunds are not taken off");
+        expect(text).toContain("Order revenue is paid checkout orders less refunds");
+        expect(text).toContain("A refund lowers the period in which checkout started, not the period of the refund.");
         expect(text).not.toMatch(/\$|undefined|NaN/);
+    });
+
+    it("opens on the dates in the link, until another choice is made", async () => {
+        const dates = { from: "2026-11-22T18:30:00.000Z", to: "2026-12-20T18:30:00.000Z" };
+        const pressed = () => Array.from(container.querySelectorAll('button[aria-pressed="true"]')).map((b) => b.textContent);
+        const asked = () => Object.fromEntries(new URLSearchParams(fetched.at(-1)!.split("?")[1]));
+        await show(200, REPORT, dates);
+        expect(asked()).toEqual(dates);
+        expect(pressed()).toEqual([]);
+        const choice = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Last 30 days")!;
+        await act(async () => { choice.click(); });
+        expect(asked()).not.toEqual(dates);
+        expect(pressed()).toEqual(["Last 30 days"]);
+    });
+
+    it("opens on the last 30 days when a link has only half of the dates", async () => {
+        await show(200, REPORT, { from: "2026-11-22T18:30:00.000Z" });
+        expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe("Last 30 days");
+        await show(200, REPORT, { from: ["2026-11-22T18:30:00.000Z", "x"], to: "2026-12-20T18:30:00.000Z" });
+        expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe("Last 30 days");
     });
 
     it("asks for the chosen dates", async () => {
@@ -147,7 +169,7 @@ describe("Channels page", () => {
         let dropFirst: (reason: Error) => void = () => {};
         const answers = [() => new Promise((_, reject) => { dropFirst = reject; }), async () => REPORT];
         stubReport(() => ({ ok: true, status: 200, json: answers.shift() }));
-        await act(async () => { root.render(<ChannelsPage />); });
+        await act(async () => { root.render(await page()); });
         const lastWeek = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Last week")!;
         await act(async () => { lastWeek.click(); });
         await act(async () => { dropFirst(new DOMException("Aborted", "AbortError")); });
