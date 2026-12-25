@@ -15,6 +15,8 @@ const disposable = !!target && ["localhost", "127.0.0.1"].includes(target.hostna
 /** A time on the India clock. */
 const at = (value: string) => new Date(`${value}+05:30`);
 const day = (date: string) => new Date(`${date}T00:00:00Z`); // how AdSpend holds a date
+/** "Sep" or "Sept": the short month depends on the runtime. */
+const SEPT = new Intl.DateTimeFormat("en-GB", { month: "short" }).format(new Date("2026-09-15"));
 const NOW = at("2026-12-24T14:15");
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000);
 
@@ -213,7 +215,7 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
             {
                 key: "win_rate_falling",
                 what: "Go through the deals you lost and save why",
-                why: "6 of 30 closed deals were won (20%) from 21 Sept to 20 Dec. From 22 Jun to 20 Sept it was 20 of 40 (50%). New leads were 9, against 10 before.",
+                why: `6 of 30 closed deals were won (20%) from 21 ${SEPT} to 20 Dec. From 22 Jun to 20 ${SEPT} it was 20 of 40 (50%). New leads were 9, against 10 before.`,
                 worth: { value: 9, unit: "deals", how: "fewer deals won than at the earlier win rate" },
                 href: "/leads?pipelineState=CLOSED_LOST",
             },
@@ -234,7 +236,7 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
             "  https://app.example.test/leads?pipelineState=COLD",
             "",
             "- Go through the deals you lost and save why",
-            "  6 of 30 closed deals were won (20%) from 21 Sept to 20 Dec. From 22 Jun to 20 Sept it was 20 of 40 (50%). New leads were 9, against 10 before.",
+            `  6 of 30 closed deals were won (20%) from 21 ${SEPT} to 20 Dec. From 22 Jun to 20 ${SEPT} it was 20 of 40 (50%). New leads were 9, against 10 before.`,
             "  Size: 9 deals (fewer deals won than at the earlier win rate)",
             "  https://app.example.test/leads?pipelineState=CLOSED_LOST",
             "",

@@ -4,6 +4,8 @@ import { actionsFor, funnelFor, headlineFor, notSeen, type PulseAction, type Pul
 
 /** Midnight in India. */
 const at = (date: string) => new Date(`${date}T00:00:00+05:30`);
+/** "Sep" or "Sept": the short month depends on the runtime. */
+const SEPT = new Intl.DateTimeFormat("en-GB", { month: "short" }).format(new Date("2026-09-15"));
 const QUIET: WeekNumbers = { leads: 0, replies: 0, meetings: 0, won: 0 };
 const steps = (leads = 0, contacted = 0, replied = 0, meetings = 0, won = 0): Steps => ({ leads, contacted, replied, meetings, won });
 const channel = (key: string, label: string, current: number, previous: number) =>
@@ -258,7 +260,7 @@ describe("win rate falling", () => {
         expect(rate(closed(6, 24), before(20, 20, { current: 950, previous: 1000 }))).toEqual({
             key: "win_rate_falling",
             what: "Go through the deals you lost and save why",
-            why: "6 of 30 closed deals were won (20%) from 21 Sept to 20 Dec. From 22 Jun to 20 Sept it was 20 of 40 (50%). New leads were 950, against 1,000 before.",
+            why: `6 of 30 closed deals were won (20%) from 21 ${SEPT} to 20 Dec. From 22 Jun to 20 ${SEPT} it was 20 of 40 (50%). New leads were 950, against 1,000 before.`,
             worth: { value: 9, unit: "deals", how: "fewer deals won than at the earlier win rate" },
             href: "/leads?pipelineState=CLOSED_LOST",
         });
@@ -299,7 +301,7 @@ describe("win rate falling", () => {
     it("gives the times when the week is not over, and works for an older week", () => {
         const now = { ...closed(6, 24), from: at("2026-09-28"), to: new Date("2026-12-24T14:15:00+05:30") };
         const then = { ...before(20, 20), from: new Date("2026-07-02T09:45:00+05:30"), to: at("2026-09-28") };
-        expect(rate(now, then)!.why).toContain("from 28 Sept to 24 Dec, 2:15 pm. From 2 Jul, 9:45 am to 27 Sept it was");
+        expect(rate(now, then)!.why).toContain(`from 28 ${SEPT} to 24 Dec, 2:15 pm. From 2 Jul, 9:45 am to 27 ${SEPT} it was`);
         expect(find("win_rate_falling", facts({ rightNow: null, deals: { closed: now, stalled: null }, closedBefore: then }))).toBeDefined();
     });
 });
