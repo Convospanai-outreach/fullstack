@@ -3,6 +3,7 @@ import { ConversationState } from "@prisma/client";
 import { ConversationService } from "@/modules/conversation/ConversationService";
 import { moveLeadStage } from "@/modules/lead-stage/leadStage";
 import { optedOutStatuses } from "@/lib/leadOptOut";
+import { lostColumns, type LostReason } from "../../../../../packages/db/leadStage";
 
 export class CallerService {
 
@@ -225,7 +226,7 @@ export class CallerService {
     /**
      * Completes the calling task.
      */
-    static async completeTask(leadId: string, userId: string, teamId: string, outcome: ConversationState, notes?: string) {
+    static async completeTask(leadId: string, userId: string, teamId: string, outcome: ConversationState, notes?: string, lostReason?: LostReason) {
         const lead = await prisma.lead.findFirst({ where: { id: leadId, teamId }, select: { id: true } });
         if (!lead) throw new Error("LEAD_NOT_FOUND");
 
@@ -263,7 +264,7 @@ export class CallerService {
                 where: { leadId },
                 data: { status: "COMPLETED" }
             });
-            const lost = { leadId, teamId, to: "CLOSED_LOST", cause: "CALLER", why: "caller marked it lost", userId } as const;
+            const lost = { leadId, teamId, to: "CLOSED_LOST", cause: "CALLER", why: "caller marked it lost", userId, lost: lostReason && { reason: lostReason } } as const;
             // An opted-out, bounced or stopped lead keeps that status: LOST would let email send to it again.
             // The check is in the write itself, so an opt-out saved just before this still holds. A won deal stays won.
             const notWon = { status: { not: "WON" } };
@@ -275,6 +276,13 @@ export class CallerService {
                     where: { id: leadId, teamId, pipelineState: "CLOSED_LOST", ...maySetLost },
                     data: { status: "LOST", lostAt: new Date() }
                 });
+                // Apart from the status, so an opted-out lead gets its reason too.
+                if (lost.lost) {
+                    await prisma.lead.updateMany({
+                        where: { id: leadId, teamId, pipelineState: "CLOSED_LOST", ...notWon },
+                        data: lostColumns(lost.lost)
+                    });
+                }
             } else if (!moved) {
                 await moveLeadStage(prisma, { ...lost, where: notWon });
             }

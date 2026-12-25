@@ -2,13 +2,11 @@
 // Everything is counted in Postgres. What the numbers mean is decided in pulseRules.ts, which has no database access.
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { CLOSED_LEAD_STATUSES, CLOSED_PIPELINE_STATES } from "@/lib/crm/journeyState";
-import { optedOutStatuses } from "@/lib/leadOptOut";
 import { localDate } from "@/modules/inbox/localDay";
 import { getMeetingGoal } from "@/modules/inbox/meetingGoalService";
 import { unreadRepliesWhere } from "@/modules/inbox/needsYouService";
-import { DECISION } from "@/modules/lead-check/leadCheckQuery";
-import { IS_WON, contactedSql, getChannelReport, metSql, repliedLeadsSql, repliedSql, sinceCreated } from "./channelReport";
+import { IS_OPEN, IS_WON, contactedSql, doNotContactSql, getChannelReport, metSql, repliedLeadsSql, repliedSql, sinceCreated } from "./channelReport";
+import { getDeals, type Deals } from "./deals";
 import { fourWeeksBefore, lastWeek, previousPeriod, thisWeekSoFar, type Period } from "./period";
 import { actionsFor, funnelFor, headlineFor, notSeen, type PulseFacts, type Steps, type WeekNumbers } from "./pulseRules";
 import { getReplyMood, type ReplyMoodWeek } from "./replyMood";
@@ -65,24 +63,6 @@ async function countSteps(teamId: string, periods: Period[]): Promise<Steps> {
     return steps!;
 }
 
-/** Any of the signs that this lead (l) must not be contacted: its own state, the team's list, withdrawn consent, or a person's no. */
-const doNotContactSql = (teamId: string) => Prisma.sql`(
-    lower(l.status) IN (${Prisma.join(optedOutStatuses())})
-    OR l."pipelineState" IN ('UNSUBSCRIBED', 'BOUNCED')
-    OR EXISTS (SELECT 1 FROM "SuppressionEntry" s WHERE s."teamId" = ${teamId} AND (s."leadId" = l.id OR lower(s.email) = lower(trim(l.email))))
-    OR EXISTS (SELECT 1 FROM "LeadActivity" a WHERE a."leadId" = l.id AND a.type = 'LINKEDIN_OPT_OUT')
-    -- The newest row for a channel decides. An INBOUND_REPLY row is a reply window, not consent (consentChannels.ts).
-    OR EXISTS (
-        SELECT 1 FROM (
-            SELECT DISTINCT ON (c.channel) c.status FROM "ConsentLedger" c
-            WHERE c."leadId" = l.id AND c.purpose <> 'INBOUND_REPLY' ORDER BY c.channel, c."grantedAt" DESC
-        ) newest WHERE newest.status = 'REVOKED')
-    -- A person said no to this lead for the audience it has now.
-    OR EXISTS (
-        SELECT 1 FROM "LeadCheck" k
-        JOIN "Campaign" c ON c.id = l."campaignId" AND c."teamId" = ${teamId} AND c."icpId" = k."icpId"
-        WHERE k."leadId" = l.id AND k."teamId" = ${teamId} AND ${DECISION} = 'REJECT'))`;
-
 /** The period's new leads that nobody has contacted up to now, and who can still be contacted. */
 async function countNotContacted(teamId: string, { from, to }: Period, now: Date): Promise<number> {
     const byNow = (column: Prisma.Sql) => Prisma.sql`${column} <= ${now}`;
@@ -93,7 +73,7 @@ async function countNotContacted(teamId: string, { from, to }: Period, now: Date
           AND NOT ${contactedSql(teamId, byNow)} AND NOT ${repliedSql(byNow)} AND NOT ${metSql(teamId, byNow)}
           -- Phone calls, and other contact a person marked by hand, are not in the Contacted number. Those leads were still reached.
           AND NOT EXISTS (SELECT 1 FROM "LeadActivity" a WHERE a."leadId" = l.id AND a.type ~ '_(CONTACTED|REPLIED)$')
-          AND l.status NOT IN (${Prisma.join([...CLOSED_LEAD_STATUSES])}) AND l."pipelineState" NOT IN (${Prisma.join([...CLOSED_PIPELINE_STATES])})
+          AND ${IS_OPEN}
           AND NOT ${doNotContactSql(teamId)}`);
     return row!.count;
 }
@@ -111,11 +91,11 @@ async function readRightNow(teamId: string, now: Date) {
 }
 
 /** Null for a team that never had a lead: there is nothing to count yet. */
-export async function getPulseFacts(teamId: string, period: Period, now: Date): Promise<(PulseFacts & { replyMood: ReplyMoodWeek[] }) | null> {
+export async function getPulseFacts(teamId: string, period: Period, now: Date): Promise<(PulseFacts & { replyMood: ReplyMoodWeek[]; deals: Deals }) | null> {
     const firstLead = await prisma.lead.findFirst({ where: { teamId }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
     if (!firstLead) return null;
 
-    const [events, current, usual, notContacted, report, callsLogged, rightNow, replyMood] = await Promise.all([
+    const [events, current, usual, notContacted, report, callsLogged, rightNow, replyMood, deals] = await Promise.all([
         countEvents(teamId, period, previousPeriod(period, now)),
         countSteps(teamId, [period]),
         countSteps(teamId, fourWeeksBefore(period)),
@@ -127,6 +107,7 @@ export async function getPulseFacts(teamId: string, period: Period, now: Date): 
         // An older week is history: what is waiting now says nothing about it.
         period.from >= lastWeek(now).from ? readRightNow(teamId, now) : null,
         getReplyMood(teamId, period, firstLead.createdAt),
+        getDeals(teamId, period, firstLead.createdAt, now),
     ]);
     return {
         numbers: events.numbers,
@@ -136,6 +117,7 @@ export async function getPulseFacts(teamId: string, period: Period, now: Date): 
         rightNow,
         missing: { undatedWins: events.undatedWins, callsLogged },
         replyMood,
+        deals,
     };
 }
 
@@ -165,5 +147,6 @@ export async function getGrowthPulse(teamId: string, period: Period, now: Date) 
         actions: actionsFor(facts),
         notSeen: notSeen(facts),
         replyMood: facts.replyMood,
+        deals: facts.deals,
     };
 }

@@ -39,6 +39,7 @@ import { NetjanaIntelCard } from "@/components/leads/NetjanaIntelCard";
 import { StageBadge } from "@/components/leads/StageBadge";
 import { fetcher } from "@/lib/fetcher";
 import type { LeadFitView } from "@/lib/icpScoring";
+import { LOST_NOTE_MAX, LOST_REASONS, lostReasonLabel } from "../../../../../packages/db/leadStage";
 
 interface Lead {
     id: string;
@@ -82,6 +83,9 @@ interface Lead {
     hotAt?: string | Date;
     wonAt?: string | Date;
     lostAt?: string | Date;
+    /** Missing while the API is older than this page. */
+    lostReason?: string | null;
+    lostNote?: string | null;
 }
 
 interface LeadDetailProps {
@@ -169,6 +173,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
         status: "CONTACTED",
         outcome: "",
         dealValue: "",
+        lostReason: "",
+        lostNote: "",
         notes: "",
     });
     const dealValueRef = useRef<HTMLInputElement>(null);
@@ -218,6 +224,11 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
     };
 
     const markingWon = journeyUpdate.status === "CLOSED" && journeyUpdate.outcome === "WON";
+    const markingLost = journeyUpdate.status === "CLOSED" && ["LOST", "NOT_RELEVANT"].includes(journeyUpdate.outcome);
+    // A lead marked both ways is won (docs/product/METRICS.md).
+    const isWon = Boolean(lead.wonAt) || ["WON", "CLOSED_WON"].includes(lead.status) || lead.pipelineState === "CLOSED_WON";
+    const isLost = !isWon && (["LOST", "CLOSED_LOST"].includes(lead.status) || lead.pipelineState === "CLOSED_LOST");
+    const savedReason = isLost ? lostReasonLabel(lead.lostReason) : null;
 
     const handleJourneyUpdate = async () => {
         // Ask the input, not our state: the browser reports text it can't read as an empty value.
@@ -236,13 +247,15 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     status: journeyUpdate.status,
                     outcome: journeyUpdate.outcome || undefined,
                     dealValue: markingWon && journeyUpdate.dealValue ? Number(journeyUpdate.dealValue) : undefined,
+                    lostReason: (markingLost && journeyUpdate.lostReason) || undefined,
+                    lostNote: markingLost && journeyUpdate.lostReason === "OTHER" ? journeyUpdate.lostNote : undefined,
                     notes: journeyUpdate.notes || undefined,
                 }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data?.error || "Journey update failed");
             if (data?.lead) setLead(data.lead);
-            setJourneyUpdate((prev) => ({ ...prev, notes: "", outcome: "", dealValue: "" }));
+            setJourneyUpdate((prev) => ({ ...prev, notes: "", outcome: "", dealValue: "", lostReason: "", lostNote: "" }));
             await Promise.all([refreshLead(), refreshTimeline(), refreshScore()]);
         } catch (error) {
             console.error("Failed to update lead journey", error);
@@ -686,6 +699,45 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             </div>
                         )}
 
+                        {markingLost && (
+                            <div>
+                                <label htmlFor="journey-lost-reason" className="mb-1.5 block text-xs font-medium text-muted-foreground">Why was it lost?</label>
+                                <select
+                                    id="journey-lost-reason"
+                                    aria-describedby="journey-lost-reason-hint"
+                                    value={journeyUpdate.lostReason}
+                                    onChange={(event) => setJourneyUpdate((prev) => ({
+                                        ...prev,
+                                        lostReason: event.target.value,
+                                        lostNote: event.target.value === "OTHER" && lead.lostReason === "OTHER" ? lead.lostNote ?? "" : "",
+                                    }))}
+                                    className="h-10 w-full rounded-lg border border-foreground/10 bg-background px-3 text-sm text-foreground transition focus:border-primary/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                >
+                                    <option value="">Not given</option>
+                                    {LOST_REASONS.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
+                                </select>
+                                <p id="journey-lost-reason-hint" className="mt-1.5 text-xs text-muted-foreground">
+                                    {savedReason ? `Saved now: ${savedReason}. Leave this on "Not given" to keep it.` : "Optional. Helps your team see why deals are lost."}
+                                </p>
+                            </div>
+                        )}
+
+                        {markingLost && journeyUpdate.lostReason === "OTHER" && (
+                            <div>
+                                <label htmlFor="journey-lost-note" className="mb-1.5 block text-xs font-medium text-muted-foreground">The reason, in a few words</label>
+                                <input
+                                    id="journey-lost-note"
+                                    aria-describedby="journey-lost-note-hint"
+                                    type="text"
+                                    maxLength={LOST_NOTE_MAX}
+                                    value={journeyUpdate.lostNote}
+                                    onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, lostNote: event.target.value }))}
+                                    className="h-10 w-full rounded-lg border border-foreground/10 bg-background px-3 text-sm text-foreground transition focus:border-primary/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                />
+                                <p id="journey-lost-note-hint" className="mt-1.5 text-xs text-muted-foreground">Optional. Up to {LOST_NOTE_MAX} characters.</p>
+                            </div>
+                        )}
+
                         <div>
                             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Notes</label>
                             <textarea aria-label="Notes"
@@ -1121,6 +1173,9 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                             : 'Outcome summary'
                                         }
                                     </p>
+                                    {savedReason && (
+                                        <p className="text-xs text-muted-foreground break-words">Reason: {savedReason}{lead.lostNote && ` (${lead.lostNote})`}</p>
+                                    )}
                                 </div>
                             </div>
                         </div>

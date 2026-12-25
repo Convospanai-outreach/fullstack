@@ -6,6 +6,7 @@ import { NO_ACTIONS, NUMBERS_COVER, PULSE_NUMBERS, sizeText } from "@/lib/growth
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
+import { Deals, type DealsData } from "./Deals";
 import { ReplyMood, type ReplyMoodWeek } from "./ReplyMood";
 import { changeText, periodText } from "./channelReportCopy";
 
@@ -31,6 +32,7 @@ type Filled = Week & {
     notSeen: string[];
     /** Missing while the API is older than this page. */
     replyMood?: ReplyMoodWeek[] | undefined;
+    deals?: DealsData | undefined;
 };
 type Pulse = (Week & { isNewTeam: true }) | Filled;
 
@@ -217,6 +219,8 @@ function Results({ pulse }: { pulse: Filled }) {
             </Panel>
 
             {pulse.replyMood && <Panel title="Reply mood"><ReplyMood weeks={pulse.replyMood} /></Panel>}
+
+            {pulse.deals && <Panel title="Deals"><Deals deals={pulse.deals} /></Panel>}
 
             <Panel title="What we could not see">
                 <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">

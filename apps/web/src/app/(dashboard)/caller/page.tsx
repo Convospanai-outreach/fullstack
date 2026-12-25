@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 import { StageBadge } from "@/components/leads/StageBadge";
+import { LOST_REASONS } from "../../../../../../packages/db/leadStage";
 
 interface QueueItem {
     id: string; // queue id
@@ -53,6 +54,9 @@ export default function CallerPage() {
     // Active Focus State
     const [activeLead, setActiveLead] = useState<QueueItem | null>(null);
     const [notes, setNotes] = useState("");
+    const [lostReason, setLostReason] = useState("");
+    // A reason chosen for one lead must not be saved on the next.
+    useEffect(() => setLostReason(""), [activeLead?.lead.id]);
 
     // `silent` is the background refresh: no loading screen, and it never changes the lead being worked on.
     const fetchQueue = async (silent = false) => {
@@ -125,7 +129,8 @@ export default function CallerPage() {
                     action: "complete",
                     leadId: activeLead.lead.id,
                     outcome: enumOutcome,
-                    notes
+                    notes,
+                    lostReason: (outcome === "closed" && lostReason) || undefined
                 })
             });
             if (res.ok) {
@@ -334,6 +339,19 @@ export default function CallerPage() {
                                 onChange={(e) => setNotes(e.target.value)}
                                 className="min-h-[90px] rounded-xl border-border bg-background focus-visible:ring-primary"
                             />
+
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                                <label htmlFor="caller-lost-reason" className="text-sm text-muted-foreground">Reason, if not interested</label>
+                                <select
+                                    id="caller-lost-reason"
+                                    value={lostReason}
+                                    onChange={(e) => setLostReason(e.target.value)}
+                                    className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                >
+                                    <option value="">Not given</option>
+                                    {LOST_REASONS.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
+                                </select>
+                            </div>
 
                             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                                 <Button onClick={() => handleOutcome("booked")} className="bg-success hover:bg-success/90 text-primary-foreground rounded-xl py-5 font-bold shadow-lg shadow-success/20 transition-all hover:scale-[1.01]">

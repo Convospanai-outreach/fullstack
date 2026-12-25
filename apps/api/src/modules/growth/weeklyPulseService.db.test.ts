@@ -138,7 +138,10 @@ describe.skipIf(!disposable)("the Monday email with a real database", () => {
         };
         let sends = 0;
         resend.answer = (key) => { if (key.includes(id)) sends++; return "ok"; };
-        await Promise.all([runWeeklyPulse(NINE), runWeeklyPulse(NINE)]);
+        // Started one after the other: when a file imports a mocked module twice at once, vitest gives the second import the real one.
+        const first = runWeeklyPulse(NINE);
+        await vi.waitFor(() => expect(waiting).toBe(1), 10_000);
+        await Promise.all([first, runWeeklyPulse(NINE)]);
         expect(waiting).toBe(2);
         expect(sends).toBe(1);
         expect(await claims(id)).toBe(1);

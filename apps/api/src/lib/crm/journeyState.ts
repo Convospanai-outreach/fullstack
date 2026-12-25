@@ -59,16 +59,14 @@ export function resolveOverallState(input: {
 }
 
 // The columns to change on the lead, apart from the stage itself (moveLeadStage writes that). Recording activity never
-// replaces a do-not-contact status.
+// replaces a do-not-contact status, and it does not date a win or loss: only the move itself does (stagePatch).
 export function journeyLeadPatch(
-    lead: { status?: string | null; pipelineState?: string | null; hotAt?: Date | null; wonAt?: Date | null; lostAt?: Date | null },
+    lead: { status?: string | null; pipelineState?: string | null; hotAt?: Date | null },
     next: { status: string; pipelineState: string },
     now: Date,
 ) {
     const patch: Record<string, any> = {};
     if (next.status !== (lead.status || "NEW") && !isOptedOutStatus(lead.status)) patch.status = next.status;
     if (next.pipelineState === "HOT" && !lead.hotAt) patch.hotAt = now;
-    if (next.pipelineState === "CLOSED_WON" && !lead.wonAt) patch.wonAt = now;
-    if (next.pipelineState === "CLOSED_LOST" && !lead.lostAt) patch.lostAt = now;
     return patch;
 }

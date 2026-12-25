@@ -2,8 +2,11 @@
 // are in docs/product/METRICS.md. Everything is counted in Postgres, two queries per period. The lead query asks yes/no
 // questions about each lead (EXISTS), so several emails, replies or meetings can't count a lead or its value twice.
 import { Prisma } from "@prisma/client";
+import { CLOSED_LEAD_STATUSES, CLOSED_PIPELINE_STATES } from "@/lib/crm/journeyState";
 import { prisma } from "@/lib/db";
-import { SENT_EMAIL_STATUSES, WON_PIPELINE_STATE, WON_STATUSES } from "@/modules/analytics/service/analyticsService";
+import { optedOutStatuses } from "@/lib/leadOptOut";
+import { LOST_PIPELINE_STATE, LOST_STATUSES, SENT_EMAIL_STATUSES, WON_PIPELINE_STATE, WON_STATUSES } from "@/modules/analytics/service/analyticsService";
+import { DECISION } from "@/modules/lead-check/leadCheckQuery";
 import { CHANNELS, channelFor, type ChannelKey } from "./channels";
 import { previousPeriod, type Period } from "./period";
 import { RATE_MINIMUM, rate } from "./rate";
@@ -98,6 +101,34 @@ export const metSql = (teamId: string, inTime: InTime) => Prisma.sql`EXISTS (
                    )`;
 
 export const IS_WON = Prisma.sql`(l.status IN (${Prisma.join(WON_STATUSES)}) OR l."pipelineState" = ${WON_PIPELINE_STATE})`;
+
+/** In either spelling, like a win. A lead marked both is won. */
+export const IS_LOST = Prisma.sql`((l.status IN (${Prisma.join(LOST_STATUSES)}) OR l."pipelineState" = ${LOST_PIPELINE_STATE}) AND NOT ${IS_WON})`;
+
+export const IS_OPEN = Prisma.sql`(l.status NOT IN (${Prisma.join([...CLOSED_LEAD_STATUSES])}) AND l."pipelineState" NOT IN (${Prisma.join([...CLOSED_PIPELINE_STATES])}))`;
+
+/** A lead that became Hot, has a meeting or was won. Everyone else is only a lead. */
+export const dealSql = (teamId: string) => Prisma.sql`(l."hotAt" IS NOT NULL OR ${IS_WON} OR ${metSql(teamId, () => Prisma.sql`TRUE`)})`;
+
+/** Any of the signs that this lead (l) must not be contacted: its own state, the team's list, withdrawn consent, or a person's no. */
+export const doNotContactSql = (teamId: string) => Prisma.sql`(
+    lower(l.status) IN (${Prisma.join(optedOutStatuses())})
+    OR l."pipelineState" IN ('UNSUBSCRIBED', 'BOUNCED')
+    -- Two lists read once for the whole query: looking each lead up in the team's list is slow when both are long.
+    OR l.id IN (SELECT s."leadId" FROM "SuppressionEntry" s WHERE s."teamId" = ${teamId} AND s."leadId" IS NOT NULL)
+    OR COALESCE(lower(trim(l.email)) IN (SELECT lower(s.email) FROM "SuppressionEntry" s WHERE s."teamId" = ${teamId}), FALSE)
+    OR EXISTS (SELECT 1 FROM "LeadActivity" a WHERE a."leadId" = l.id AND a.type = 'LINKEDIN_OPT_OUT')
+    -- The newest row for a channel decides. An INBOUND_REPLY row is a reply window, not consent (consentChannels.ts).
+    OR EXISTS (
+        SELECT 1 FROM (
+            SELECT DISTINCT ON (c.channel) c.status FROM "ConsentLedger" c
+            WHERE c."leadId" = l.id AND c.purpose <> 'INBOUND_REPLY' ORDER BY c.channel, c."grantedAt" DESC
+        ) newest WHERE newest.status = 'REVOKED')
+    -- A person said no to this lead for the audience it has now.
+    OR EXISTS (
+        SELECT 1 FROM "LeadCheck" k
+        JOIN "Campaign" c ON c.id = l."campaignId" AND c."teamId" = ${teamId} AND c."icpId" = k."icpId"
+        WHERE k."leadId" = l.id AND k."teamId" = ${teamId} AND ${DECISION} = 'REJECT'))`;
 
 /** For a new lead: only what happened from the moment it was created until the period ended counts. */
 export const sinceCreated = (to: Date): InTime => (column) => Prisma.sql`${column} >= l."createdAt" AND ${column} < ${to}`;

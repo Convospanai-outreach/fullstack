@@ -146,6 +146,8 @@ model Lead {
   value        Float?    @default(0.0) // Potential Deal Value
   wonAt        DateTime? // When it was marked CLOSED_WON
   lostAt       DateTime? // When it was marked CLOSED_LOST
+  lostReason   String? // Why it was lost: a code from LOST_REASONS in packages/db/leadStage.ts. Null means not given
+  lostNote     String? // A few words of the team's own, only with the reason OTHER
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   campaignId   String?

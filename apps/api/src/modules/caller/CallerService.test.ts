@@ -24,6 +24,7 @@ import { prisma } from "@/lib/db";
 import { ConversationService } from "@/modules/conversation/ConversationService";
 import { NotificationDispatcher } from "@/lib/notifications";
 import { CallerService } from "./CallerService";
+import type { LostReason } from "../../../../../packages/db/leadStage";
 
 describe("CallerService", () => {
     beforeEach(() => {
@@ -255,7 +256,8 @@ describe("CallerService", () => {
             (prisma.meetingCoordinationQueue.update as any).mockResolvedValue({});
             return stored as typeof stored & Record<string, unknown>;
         }
-        const complete = (outcome: ConversationState) => CallerService.completeTask("lead-1", "user-1", "team-a", outcome);
+        const complete = (outcome: ConversationState, lostReason?: LostReason) =>
+            CallerService.completeTask("lead-1", "user-1", "team-a", outcome, undefined, lostReason);
 
         it("closes the lead as lost in the caller's team, and logs who reported it", async () => {
             const lead = savedLead({ status: "REPLIED", pipelineState: "COORDINATING" });
@@ -312,6 +314,35 @@ describe("CallerService", () => {
 
             expect(lead).toMatchObject({ status: "LOST", lostAt: expect.any(Date) });
             expect(lead).not.toHaveProperty("leadActivities");
+        });
+
+        it.each([
+            ["an open lead", { status: "REPLIED", pipelineState: "HOT" }, "LOST"],
+            ["an opted-out lead", { status: "DNC", pipelineState: "HOT" }, "DNC"],
+            ["a lead already in Lost", { status: "REPLIED", pipelineState: "CLOSED_LOST" }, "LOST"],
+            ["an opted-out lead already in Lost", { status: "DNC", pipelineState: "CLOSED_LOST" }, "DNC"],
+        ])("saves the reason for %s, and keeps an opt-out", async (_what, saved, status) => {
+            const lead = savedLead(saved);
+            await complete(ConversationState.CLOSED, "NO_BUDGET");
+            expect(lead).toMatchObject({ status, pipelineState: "CLOSED_LOST", lostReason: "NO_BUDGET", lostNote: null });
+        });
+
+        it("keeps the reason a lost lead already has when none is given", async () => {
+            const lead = savedLead({ status: "LOST", pipelineState: "CLOSED_LOST" });
+            Object.assign(lead, { lostReason: "OTHER", lostNote: "Moved abroad" });
+            await complete(ConversationState.CLOSED);
+            expect(lead).toMatchObject({ lostReason: "OTHER", lostNote: "Moved abroad" });
+        });
+
+        it.each([
+            ["a won deal", { status: "WON", pipelineState: "CLOSED_WON" }, ConversationState.CLOSED],
+            ["a won deal whose stage says lost", { status: "WON", pipelineState: "CLOSED_LOST" }, ConversationState.CLOSED],
+            ["a meeting booked", { status: "REPLIED", pipelineState: "HOT" }, ConversationState.MEETING_CONFIRMED],
+            ["a callback", { status: "REPLIED", pipelineState: "HOT" }, ConversationState.COORDINATING],
+        ])("saves no reason for %s", async (_what, saved, outcome) => {
+            const lead = savedLead(saved);
+            await complete(outcome, "PRICE");
+            expect(lead["lostReason"] ?? null).toBeNull();
         });
 
         it("moves the lead to MEETING_CONFIRMED and logs it", async () => {

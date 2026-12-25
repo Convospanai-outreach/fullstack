@@ -67,9 +67,9 @@ The channel report shows the second kind, and the Growth Pulse shows both. A rep
 | Replied | The lead has an inbound message (email, LinkedIn, Instagram, Facebook or WhatsApp), an email with `repliedAt`, or a LinkedIn reply marked by a person. AI agents' internal notes are saved as inbound messages and do not count |
 | Meeting | The lead has a meeting, dated by `Meeting.createdAt`, the day it was booked |
 | Won | Matches `WON_WHERE` (`analyticsService.ts`), dated by `wonAt`, at or after the lead was created. With no `wonAt` it is listed as undated and left out. `updatedAt` is not a win date |
-| Lost | Status or stage says lost, in either spelling, dated by `lostAt`. With no `lostAt` it is undated. Not reported yet |
-| Deal | A lead with `hotAt` set, with a meeting, or marked won. Not reported yet |
-| Win rate | Deals won divided by deals won plus deals lost, closed in the period. Not reported yet |
+| Lost | Status or stage says lost, in either spelling, and nothing says won. Dated by `lostAt`. With no `lostAt` it is undated |
+| Deal | A lead with `hotAt` set, with a meeting, or marked won. A lost lead that was none of these is in no deal number |
+| Win rate | Deals won divided by deals won plus deals lost, closed in the period |
 | Deal value | Sum of `Lead.value` on won leads. People type it in and it has no currency. Never called revenue |
 | Order revenue | Orders with status `CAPTURED`, per currency, dated by `Order.createdAt`, which is when checkout started. Currencies are never added or converted. Refunds are not taken off yet |
 
@@ -191,6 +191,33 @@ calls, unread WhatsApp messages, no meeting goal), and always that ad spend is n
   When all of them are empty, one line says so in place of the table.
 - This week so far is marked and not compared. The seven weeks before it are always whole.
 - A week that ended before the team's first lead is left out, and a line under the table says so. The week the first lead came in is shown.
+
+**Deals** shows closed deals and stalled deals (`growth/deals.ts`). It changes no headline, action or email.
+
+Closed deals:
+
+- They cover the 13 weeks that end with the week shown, or up to now for this week so far, and start no earlier than the India-time
+  day of the team's first lead. The page prints the dates. For weeks from before the first lead it says so instead.
+- Won and lost are counted by the day the deal closed (`wonAt`, `lostAt`). The win rate needs 20 closed deals.
+- Deals marked won or lost with no date are left out, and the page gives their number, of all time, when there are any. Later activity on such a lead does not date it.
+- A lead won or reopened after a loss is no longer lost, so it also leaves the count of a past week.
+- `lostReason` holds one of eight fixed codes (`LOST_REASONS` in `packages/db/leadStage.ts`). It is optional, asked when a person closes
+  a lead as lost or not relevant, and on the caller screen for "Not Interested". "Other" can have a short text (`lostNote`), shown only on
+  the lead. Moving a lead out of lost clears both.
+- Reasons are counts, most first. "Not given" comes last and holds losses with no reason and codes the code does not know. Replies marked
+  not interested, the browser extension and the MCP tool save no reason.
+- Median time to win runs from `Lead.createdAt` to `wonAt` and needs five wins.
+- When nothing was closed, one line says so in place of the numbers.
+
+Stalled now:
+
+- It is about this moment, so only the last full week and this week so far show it. An older week says why it is missing.
+- A deal is stalled when it is neither won, lost nor closed in another way, has been in its stage for 14 days (`pipelineStateChangedAt`, or
+  `createdAt` when the stage never changed), and in those 14 days had no sent message or reply on any channel, no logged call, and no
+  meeting held or booked, and has no meeting ahead.
+- People you must not contact are left out, by the same rule as "leads not contacted".
+- The value is `Lead.value` added up, with the number of deals that have none. It has no currency and is never added to orders.
+- The five longest in their stage are listed, with a link to each.
 
 **A team that never had a lead** sees setup steps and no numbers.
 
