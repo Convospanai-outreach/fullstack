@@ -26,9 +26,19 @@ const STAGE_CONFIG: Record<string, { color: string; dot: string; label: string }
     COMPLETED:        { color: "text-success",     dot: "bg-success",     label: "Completed ✓" },
 };
 
+async function read(path: string): Promise<any> {
+    try {
+        const res = await fetch(getBrowserApiUrl(path));
+        return res.ok ? await res.json() : null;
+    } catch {
+        return null;
+    }
+}
+
 export default function PipelinePage() {
     const [leads, setLeads] = useState<any[]>([]);
     const [totals, setTotals] = useState<Record<string, number | null>>({}); // null: that column could not be loaded
+    const [loadingMore, setLoadingMore] = useState<string | null>(null);
     const [stats, setStats] = useState<any>({ totalValue: 0 });
     const [loading, setLoading] = useState(true);
     const [aiSuggestions, setAiSuggestions] = useState<any[]>([]);
@@ -48,14 +58,6 @@ export default function PipelinePage() {
             .then((res) => (res.ok ? res.json() : { leads: [] }))
             .then(({ leads }) => setQuietDays(Object.fromEntries(leads.map((l: any) => [l.leadId, l.quietDays]))))
             .catch(() => setQuietDays({}));
-        const read = async (path: string): Promise<any> => {
-            try {
-                const res = await fetch(getBrowserApiUrl(path));
-                return res.ok ? await res.json() : null;
-            } catch {
-                return null;
-            }
-        };
         // One call per column: a call returns the 100 leads changed last, so a single one would leave out the deals that wait longest.
         const [statsData, ...columns] = await Promise.all([
             read("/pipeline/stats"),
@@ -67,6 +69,16 @@ export default function PipelinePage() {
         if (statsData) setStats(statsData.data || { totalValue: 0 });
         if (!statsData || columns.includes(null)) toast.error("Failed to load pipeline data");
         setLoading(false);
+    };
+
+    const loadMore = async (stage: string) => {
+        setLoadingMore(stage);
+        const next = await read(`/leads?pipelineState=${stage}&offset=${leads.filter((l) => l.pipelineState === stage).length}`);
+        setLoadingMore(null);
+        if (!next) return void toast.error("Could not load more leads");
+        // A lead that changed since the last call can come back again.
+        setLeads((prev) => [...prev, ...next.leads.filter((l: any) => !prev.some(({ id }) => id === l.id))]);
+        setTotals((prev) => ({ ...prev, [stage]: next.total }));
     };
 
     const analyzeLead = async (leadId: string) => {
@@ -257,9 +269,10 @@ export default function PipelinePage() {
                             })}
                             {totals[stage] === null && <p className="py-2 text-center text-xs text-muted-foreground">Could not load these leads. Reload the page to try again.</p>}
                             {(totals[stage] ?? 0) > stageLeads.length && (
-                                <Link href={`/leads?pipelineState=${stage}`} className="py-2 text-center text-xs text-primary hover:underline">
-                                    Latest {stageLeads.length} of {totals[stage]}. See all
-                                </Link>
+                                <p className="py-2 text-center text-xs text-muted-foreground">
+                                    Latest {stageLeads.length} of {totals[stage]}.{" "}
+                                    <button type="button" disabled={loadingMore !== null} onClick={() => loadMore(stage)} className="text-primary hover:underline disabled:opacity-50">Show more</button>
+                                </p>
                             )}
                             <Link
                                 href={`/leads/new?stage=${stage}`}

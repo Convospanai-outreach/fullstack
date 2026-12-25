@@ -41,7 +41,8 @@ describe("pipeline board", () => {
                 const stage = searchParams.get("pipelineState") ?? "";
                 if (leadsAnswer) return leadsAnswer(stage);
                 const found = saved.filter((l) => !stage || l.pipelineState === stage);
-                return json(200, { leads: found.slice(0, 100), total: found.length });
+                const offset = Number(searchParams.get("offset") ?? 0);
+                return json(200, { leads: found.slice(offset, offset + 100), total: found.length });
             }
             if (url.includes("/pipeline/tasks")) return json(200, { data: [] });
             return json(200, { data: { totalValue: 5 } });
@@ -59,14 +60,29 @@ describe("pipeline board", () => {
 
     const column = (name: string) => [...container.querySelectorAll("h3")].find((h) => h.textContent?.startsWith(name))!.closest<HTMLElement>(".flex-col")!;
 
-    it("shows a stage's leads however many newer leads other stages have, and says when a column is cut short", async () => {
+    it("shows a stage's leads however many newer leads other stages have, and loads the rest of a long column", async () => {
         saved = [...Array.from({ length: 130 }, (_, i) => lead(`cold-${i}`, "COLD")), lead("stalled-deal", "HOT")];
         await render();
         expect(column("Hot").textContent).toContain("stalled-deal");
         expect(column("Hot").textContent).not.toContain("Latest");
         expect(column("Cold").querySelectorAll(".glass")).toHaveLength(100);
         expect(column("Cold").textContent).toContain("Latest 100 of 130");
-        expect(column("Cold").querySelector('a[href="/leads?pipelineState=COLD"]')).not.toBeNull();
+        const more = () => [...column("Cold").querySelectorAll("button")].find((b) => b.textContent === "Show more");
+
+        leadsAnswer = () => json(503, { error: "Lead list is temporarily unavailable." });
+        await act(async () => more()!.click());
+        await settle();
+        expect(toast.error).toHaveBeenCalledWith("Could not load more leads");
+        expect(column("Cold").querySelectorAll(".glass")).toHaveLength(100);
+
+        leadsAnswer = null;
+        await act(async () => more()!.click());
+        await settle();
+        expect(column("Cold").querySelectorAll(".glass")).toHaveLength(130);
+        expect(column("Cold").textContent).toContain("cold-129");
+        expect(column("Cold").textContent).not.toContain("Latest");
+        expect(more()).toBeUndefined();
+        expect(column("Hot").querySelectorAll(".glass")).toHaveLength(1);
     });
 
     it.each([
