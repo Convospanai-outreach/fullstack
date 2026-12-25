@@ -111,6 +111,8 @@ describe.skipIf(!disposable)("ad spend with a real database", () => {
             expect(plans.flatMap(({ lines }) => lines)).toHaveLength(1);
             expect(await stored()).toHaveLength(1);
         }
+        // Whichever save won the last round is still there, and the one for the whole channel stands in the way of these two.
+        await prisma.adSpend.deleteMany({ where: { teamId: teamA } });
         const twice = await Promise.all([save([spend({ campaignName: "Same" })]), save([spend({ campaignName: "SAME" })])]);
         expect(twice.flatMap(({ lines }) => lines.map(({ outcome }) => outcome)).sort()).toEqual(["add", "unchanged"].sort());
     });
