@@ -1,8 +1,14 @@
 // What the Growth Pulse says about a week. Pure: the numbers come in already counted (growthPulse.ts), the same numbers
 // always give the same words, and nothing here is written by AI. Definitions are in docs/product/METRICS.md.
+import { periodText } from "@/lib/growth/pulseCopy";
 import type { MeetingPace } from "@/modules/inbox/meetingGoalService";
+import type { SpendLine } from "./adSpendReport";
 import type { ChannelReport } from "./channelReport";
+import type { ClosedBefore, Deals } from "./deals";
+import type { Period } from "./period";
+import type { ProductSales } from "./productReport";
 import { RATE_MINIMUM, rate } from "./rate";
+import type { ReplyMoodWeek } from "./replyMood";
 
 /** Things that happened in the week, whoever the lead is. */
 export type WeekNumbers = { leads: number; replies: number; meetings: number; won: number };
@@ -10,6 +16,8 @@ export type WeekNumbers = { leads: number; replies: number; meetings: number; wo
 export type Steps = { leads: number; contacted: number; replied: number; meetings: number; won: number };
 
 export type PulseFacts = {
+    /** The week shown. */
+    period: Period;
     numbers: { current: WeekNumbers; previous: WeekNumbers };
     /** `usual` is the four weeks before, added together. */
     steps: { current: Steps; usual: Steps };
@@ -18,20 +26,36 @@ export type PulseFacts = {
     /** Null when an older week is shown. */
     rightNow: { repliesWaiting: number; whatsAppWaiting: number; meetingGoal: { goal: number | null; booked: number; pace: MeetingPace | null } } | null;
     missing: { undatedWins: number; callsLogged: number };
+    /** `hasSpend`: the team has entered spend, for whatever dates. */
+    spend: { hasSpend: boolean; lines: SpendLine[] };
+    /** The four weeks that end with the week shown. */
+    sales: ProductSales;
+    deals: Deals;
+    closedBefore: ClosedBefore | null;
+    /** The week shown, then the weeks before it. */
+    replyMood: ReplyMoodWeek[];
 };
 
 export type PulseAction = {
-    key: "leads_not_contacted" | "replies_waiting" | "biggest_drop_off" | "channel_falling" | "meeting_goal_behind";
+    key:
+        | "leads_not_contacted" | "replies_waiting" | "biggest_drop_off" | "channel_falling" | "meeting_goal_behind"
+        | "cost_rising" | "win_rate_falling" | "stalled_deals" | "one_product_carries_sales" | "reply_mood_dropping";
     what: string;
     why: string;
-    /** Null when there is too little to size it with. Meetings are an estimate and can be a fraction. */
-    worth: { value: number; unit: "meetings" | "replies" | "leads"; how: string } | null;
+    /**
+     * Null when there is too little to size it with. Estimates can be a fraction. `unit` is "meetings", "replies", "leads" or
+     * "deals", else words that sizeText prints after the number, such as a currency code.
+     */
+    worth: { value: number; unit: string; how: string } | null;
     href: string;
 };
 
 const ACTIONS_AT_MOST = 3;
 // By stage, not status: enriching a lead or adding it to a campaign takes it out of status NEW before anyone contacts it.
 const COLD_LEADS = "/leads?pipelineState=COLD";
+/** The report on the dates an action is about. Without them it opens on the last 30 days, with other numbers. */
+const reportOn = (page: "channels" | "products", { from, to }: Period) =>
+    `/analytics/${page}?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() })}`;
 const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 
 const STEPS = [
@@ -129,13 +153,13 @@ const CHANNEL_ACTION: Record<string, { what: string; href: string }> = {
     imported: { what: "Import the next list of leads", href: "/leads/import" },
 };
 
-function channelFalling({ channels }: PulseFacts): PulseAction | null {
+function channelFalling({ channels, period }: PulseFacts): PulseAction | null {
     const fallen = channels
         .map(({ key, label, current, previous }) => ({ key, label, now: current.leads, before: previous.leads }))
         .filter(({ key, now, before }) => !NOT_A_CHANNEL.includes(key) && before >= RATE_MINIMUM && now * 10 <= before * 7)
         .sort((a, b) => b.before - b.now - (a.before - a.now) || a.key.localeCompare(b.key))[0];
     if (!fallen) return null;
-    const { what, href } = CHANNEL_ACTION[fallen.key] ?? { what: `Compare ${fallen.label} with your other channels`, href: "/analytics/channels" };
+    const { what, href } = CHANNEL_ACTION[fallen.key] ?? { what: `Compare ${fallen.label} with your other channels`, href: reportOn("channels", period) };
     return {
         key: "channel_falling",
         what,
@@ -158,16 +182,148 @@ function meetingGoalBehind({ rightNow }: PulseFacts): PulseAction | null {
     };
 }
 
-// The order here is the order of actions that are not sized in meetings.
-const RULES = [repliesWaiting, channelFalling, leadsNotContacted, biggestDropOff, meetingGoalBehind];
+// A page older than this API words only meetings, replies and leads in the singular. For any other unit it prints "undefined"
+// after a size that rounds to 1 or less, so none is sent.
+const FEWEST = 1.5;
+const inDeals = (value: number, how: string) => ({ value, unit: value < FEWEST ? "leads" : "deals", how }); // a deal is a lead
+/** `amount` is in the currency's smallest unit, and is shown as the Channels and Products pages show it. */
+const inMoney = (amount: number, currency: string, how: string) => (amount / 100 < FEWEST ? null : { value: amount / 100, unit: currency, how });
+const money = (amount: number, currency: string) => `${(amount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
+const partOf = (part: number, whole: number) => `${part.toLocaleString("en-US")} of ${whole.toLocaleString("en-US")}`;
 
-/** Zero to three actions: sizes in meetings first, largest first, then other sizes, then what cannot be sized. */
+const FALLEN_SHARE = 8; // of 10
+
+/** What is missing to reach the earlier share. Null with too little in either, or when the share is not under 0.8 of the earlier one. */
+function missingShare(now: { part: number; whole: number }, before: { part: number; whole: number }): number | null {
+    if (now.whole < RATE_MINIMUM || before.whole < RATE_MINIMUM) return null;
+    if (now.part * before.whole * 10 >= FALLEN_SHARE * before.part * now.whole) return null;
+    return (before.part * now.whole - now.part * before.whole) / before.whole;
+}
+
+// Rule 6. Both 20% higher, compared without dividing. A day with no spend entered would make the other week look dearer.
+function costRising({ spend, period }: PulseFacts): PulseAction | null {
+    const rises = spend.lines.flatMap(({ channel, label, currency, current, previous }) => {
+        const [now, before] = [current.spend ?? 0, previous.spend ?? 0];
+        if (current.coveredDays < current.days || previous.coveredDays < previous.days) return [];
+        if (before === 0 || current.leads === 0 || previous.leads < RATE_MINIMUM) return [];
+        if (now * 10 < before * 12 || now * previous.leads * 10 < before * current.leads * 12) return [];
+        return [{ channel, label, currency, now, before, current, previous, rise: (now * previous.leads) / (before * current.leads) }];
+    });
+    const most = rises.sort((a, b) => b.rise - a.rise || a.channel.localeCompare(b.channel) || a.currency.localeCompare(b.currency))[0];
+    if (!most) return null;
+    const { label, currency, now, before, current, previous } = most;
+    return {
+        key: "cost_rising",
+        what: `Check your spend on ${label} before you add more`,
+        why: `${label}: a new lead cost ${money(current.costPerLead!, currency)}, up from ${money(previous.costPerLead!, currency)}. `
+            + `Spend was ${money(now, currency)}, up from ${money(before, currency)}.`,
+        worth: inMoney(now - (before * current.leads) / previous.leads, currency, `above the earlier cost per lead, for the week's ${plural(current.leads, "new lead")}`),
+        href: reportOn("channels", period),
+    };
+}
+
+// Rule 7. Fewer wins with fewer leads is another story, so new leads must be steady or up.
+function winRateFalling({ deals: { closed }, closedBefore }: PulseFacts): PulseAction | null {
+    if (!closed || !closedBefore) return null;
+    const { won, lost, leads } = closedBefore;
+    const missing = missingShare({ part: closed.won, whole: closed.won + closed.lost }, { part: won, whole: won + lost });
+    if (missing === null || leads.current * 10 < leads.previous * 9) return null;
+    return {
+        key: "win_rate_falling",
+        what: closed.reasons.some(({ key }) => key === "NOT_GIVEN") ? "Go through the deals you lost and save why" : "Go through the reasons you lost deals",
+        why: `${partOf(closed.won, closed.won + closed.lost)} closed deals were won (${rate(closed.won, closed.won + closed.lost)}%) from ${periodText(closed)}. `
+            + `From ${periodText(closedBefore)} it was ${partOf(won, won + lost)} (${rate(won, won + lost)}%). `
+            + `New leads were ${leads.current.toLocaleString("en-US")}, against ${leads.previous.toLocaleString("en-US")} before.`,
+        worth: inDeals(missing, "fewer deals won than at the earlier win rate"),
+        href: "/leads?pipelineState=CLOSED_LOST",
+    };
+}
+
+// Rule 8. Deal value has no currency, and none of it is won yet.
+function stalledDeals({ deals: { stalled } }: PulseFacts): PulseAction | null {
+    if (!stalled || stalled.count === 0) return null;
+    const { count, value, withoutValue, longest } = stalled;
+    const days = plural(longest[0]!.days, "day");
+    const noValue = withoutValue === 0 ? "" : `; ${withoutValue.toLocaleString("en-US")} of the ${count.toLocaleString("en-US")} ${withoutValue === 1 ? "has" : "have"} no value`;
+    return {
+        key: "stalled_deals",
+        what: count === 1 ? "Follow up on the deal that has stalled" : `Follow up on the ${plural(count, "deal")} that have stalled`,
+        why: `Right now ${plural(count, "open deal has", "open deals have")} been in the same stage for ${count === 1 ? days : "14 days or more"}, `
+            + `with no message, call or meeting in the last 14 days.${count === 1 ? "" : ` The longest has been there for ${days}.`}`,
+        worth: value >= FEWEST
+            ? { value, unit: "in deal value", how: `not won yet${noValue}` }
+            : inDeals(count, `not won yet, with ${value > 0 ? `a deal value of ${value.toLocaleString("en-US")} together` : "no deal value entered"}`),
+        href: "/pipeline",
+    };
+}
+
+// Rule 9. With one product in the shop it would be true every week, and there would be nothing to do about it.
+const SALES_ORDERS = 10;
+const NAME_LENGTH = 60;
+
+/** A name a person typed, on one line and short enough to read in a sentence. */
+function shortName(name: string): string {
+    const letters = [...name.replace(/\s+/g, " ").trim()];
+    return letters.length > NAME_LENGTH ? `${letters.slice(0, NAME_LENGTH - 1).join("")}…` : letters.join("");
+}
+
+function oneProductCarriesSales({ sales }: PulseFacts): PulseAction | null {
+    if (sales.products < 2) return null;
+    // Currencies come with the most paid orders first, and their products with the most revenue first.
+    const [found] = sales.currencies.flatMap(({ currency, revenue: { current: total }, paidOrders: { current: orders }, top: [best] }) =>
+        (best && orders >= SALES_ORDERS && best.revenue.current * 10 > total * 7 ? [{ currency, total, orders, part: best.revenue.current, name: shortName(best.name) }] : []));
+    if (!found) return null;
+    const { currency, total, orders, part, name } = found;
+    const share = rate(part, total);
+    return {
+        key: "one_product_carries_sales",
+        what: `Promote another product next to "${name}"`,
+        why: `From ${periodText(sales.period)}, "${name}" brought in ${money(part, currency)} of the ${money(total, currency)} net revenue`
+            + `${share === null ? "" : ` (${share}%)`}. There were ${orders.toLocaleString("en-US")} paid orders in ${currency}.`,
+        worth: inMoney(part, currency, "net revenue from that product in those four weeks"),
+        href: reportOn("products", sales.period),
+    };
+}
+
+// Rule 10. Whole weeks only: the page does not compare this week so far.
+function replyMoodDropping({ replyMood: [now, before] }: PulseFacts): PulseAction | null {
+    if (!now || !before || now.soFar) return null;
+    const missing = missingShare({ part: now.counts.interested, whole: now.total }, { part: before.counts.interested, whole: before.total });
+    if (missing === null) return null;
+    return {
+        key: "reply_mood_dropping",
+        what: "Read the week's replies before you send more messages",
+        // Where the replies came from, because "Leads who replied" beside it counts leads and has more channels.
+        why: `${partOf(now.counts.interested, now.total)} replies on email, Instagram and Facebook were interested (${rate(now.counts.interested, now.total)}%). `
+            + `The week before it was ${partOf(before.counts.interested, before.total)} (${rate(before.counts.interested, before.total)}%).`,
+        worth: { value: missing, unit: "replies", how: "fewer interested replies than at the earlier share" },
+        href: "/inbox",
+    };
+}
+
+type Rule = (facts: PulseFacts) => PulseAction | null;
+// Inside a group, the order here is the order shown. Only meetings to book are sorted by size first.
+const PEOPLE_WAITING: Rule[] = [repliesWaiting, stalledDeals];
+const MEETINGS_TO_BOOK: Rule[] = [leadsNotContacted, biggestDropOff, meetingGoalBehind];
+const WARNING_SIGNS: Rule[] = [winRateFalling, costRising, replyMoodDropping, channelFalling, oneProductCarriesSales];
+
+/** Sizes in meetings first, largest first and then by key. The others keep their order. */
+function byMeetings(a: PulseAction, b: PulseAction): number {
+    const size = ({ worth }: PulseAction) => (worth?.unit === "meetings" ? worth.value : null);
+    const [sizeA, sizeB] = [size(a), size(b)];
+    if (sizeA === null || sizeB === null) return Number(sizeA === null) - Number(sizeB === null);
+    return sizeB - sizeA || a.key.localeCompare(b.key);
+}
+
+/**
+ * Zero to three actions: the first of each group, then the next of the first group, the second and the third while there is
+ * room. Shown group by group. Money and meetings are never compared.
+ */
 export function actionsFor(facts: PulseFacts): PulseAction[] {
-    const group = ({ worth }: PulseAction) => (worth === null ? 2 : worth.unit === "meetings" ? 0 : 1);
-    return RULES.flatMap((rule) => rule(facts) ?? [])
-        .sort((a, b) => group(a) - group(b)
-            || (group(a) === 0 ? b.worth!.value - a.worth!.value || a.key.localeCompare(b.key) : 0))
-        .slice(0, ACTIONS_AT_MOST);
+    const fired = (rules: Rule[]) => rules.flatMap((rule) => rule(facts) ?? []);
+    const groups = [fired(PEOPLE_WAITING), fired(MEETINGS_TO_BOOK).sort(byMeetings), fired(WARNING_SIGNS)];
+    const chosen = [...groups.flatMap((group) => group.slice(0, 1)), ...groups.flatMap((group) => group.slice(1))].slice(0, ACTIONS_AT_MOST);
+    return groups.flat().filter((action) => chosen.includes(action));
 }
 
 const HEADLINE_NOUNS: Record<keyof WeekNumbers, [string, string]> = {
@@ -217,12 +373,17 @@ export function funnelFor({ current, usual }: PulseFacts["steps"]) {
     });
 }
 
-/** What the pulse could not count, only when it is true for this team. Ad spend is true for everyone for now. */
-export function notSeen({ channels, rightNow, missing }: PulseFacts): string[] {
+/** What the pulse could not count, only when it is true for this team. */
+export function notSeen({ channels, rightNow, missing, spend }: PulseFacts): string[] {
     const channel = (key: string) => channels.find((item) => item.key === key);
     const noSource = channel("not_recorded")?.current.leads ?? 0;
     const linkedIn = channel("linkedin");
     const { undatedWins, callsLogged } = missing;
+    const noSpend = spend.lines.every(({ current }) => current.spend === null);
+    const adsLeads = channel("meta_ads")?.current.leads ?? 0;
+    // With a line for the ads, spend missing from this week is one of the gaps.
+    const noAdsLine = adsLeads > 0 && !spend.lines.some((line) => line.channel === "meta_ads");
+    const spendGaps = spend.lines.filter(({ current, previous }) => current.coveredDays < current.days || previous.coveredDays < previous.days);
     return [
         undatedWins > 0 && `${plural(undatedWins, "deal is", "deals are")} marked won with no win date, so ${undatedWins === 1 ? "it is" : "they are"} in no week.`,
         noSource > 0 && `${noSource.toLocaleString("en-US")} of the week's new leads ${noSource === 1 ? "has" : "have"} no source recorded, so we cannot say which channel brought ${noSource === 1 ? "it" : "them"}.`,
@@ -232,6 +393,11 @@ export function notSeen({ channels, rightNow, missing }: PulseFacts): string[] {
         !!rightNow && rightNow.whatsAppWaiting > 0
             && `Right now ${plural(rightNow.whatsAppWaiting, "WhatsApp message has", "WhatsApp messages have")} been unread for more than a day. ${rightNow.whatsAppWaiting === 1 ? "It is" : "They are"} not in the replies waiting.`,
         !!rightNow && !rightNow.meetingGoal.goal && "No monthly meeting goal is set, so the pulse cannot say whether you are on pace.",
-        "Ad spend is not on this page yet. The Channels page shows cost per lead for spend you enter there.",
+        noSpend && (spend.hasSpend || adsLeads > 0)
+            && "No ad spend is entered for the week shown, so we cannot say what its leads cost. You can add it on the Channels page.",
+        !noSpend && noAdsLine
+            && "No ad spend is entered for Facebook and Instagram ads in the week shown, so we cannot say what its leads cost. You can add it on the Channels page.",
+        !noSpend && spendGaps.length > 0
+            && `Ad spend for ${spendGaps.map(({ label, currency }) => `${label} (${currency})`).join(", ")} is entered for only some days of the two weeks, so its cost per lead is not compared.`,
     ].filter((line): line is string => typeof line === "string");
 }

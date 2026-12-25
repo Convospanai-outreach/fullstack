@@ -7527,6 +7527,10 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   interested, question, not interested, asked to stop and not read by AI, with automatic away messages left out. Definitions are in `docs/product/METRICS.md`. No schema change, no new AI call. Known limits: email, Instagram and
   Facebook messages only (the WhatsApp label is not saved, LinkedIn replies have none); no screen lets a person correct a label yet, though a saved correction is used.
 
+- **OPEN-392 (In review 2026-12-25 - more suggested actions, behind the Growth Pulse switch):** the Growth Pulse page and the Monday email can now also suggest actions from ad spend, win rate, stalled deals, product sales
+  and reply mood. At most three are shown: one each from people waiting, meetings to book and warning signs, then the next in that order. "What we could not see" names ad spend only when it is missing or has gaps for that team. Definitions are in
+  `docs/product/METRICS.md`. No migration. Known limits: until the web app deploys, the older page shows an empty "What we could not see" when nothing is missing; spend must be entered for every day of both weeks before cost is compared;
+  win rate is compared only once the team has about half a year of leads.
 - **OPEN-391 (In review 2026-12-25 - product report and refunds):** Measure has a Products page and `GET /analytics/products?from=&to=` (viewer role): net revenue, paid orders and refunded amount per currency, best and worst
   sellers, repeat buyers and the refund rate, against the period before. The Razorpay webhook now handles `refund.processed` for checkout orders, and Channels and Content ROI take refunds off order revenue. Definitions are in
   `docs/product/METRICS.md`. Migration `20261227000000_order_refunded_amount` (column `Order.refundedAmount`, default 0) must be applied before the API deploys. **Owner:** once this API version is live, and not

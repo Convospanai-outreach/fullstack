@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { queryRaw } = vi.hoisted(() => ({ queryRaw: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: { $queryRaw: queryRaw } }));
 
-import { getProductReport } from "./productReport";
+import { getProductReport, getProductSales } from "./productReport";
 
 const FROM = new Date("2026-12-01T00:00:00.000Z");
 const TO = new Date("2026-12-08T00:00:00.000Z");
@@ -49,6 +49,13 @@ describe("getProductReport", () => {
         expect((await report()).refunds).toEqual({ refundedOrders: 3, ordersPaid: 19, rate: null });
         rows.push(row("c", 100));
         expect((await report()).refunds).toEqual({ refundedOrders: 3, ordersPaid: 20, rate: 15 });
+    });
+
+    it("gives the Growth Pulse the same sales with one question, and how many products there are", async () => {
+        rows = [...["a", "b", "c", "d", "e", "f", "g"].map((id, i) => row(id, 100 * (i + 1))), row("a", 50, { currency: "USD" }), unsold("h")];
+        const sales = await getProductSales("team-1", { from: FROM, to: TO }, TO);
+        expect(queryRaw).toHaveBeenCalledTimes(1);
+        expect(sales).toEqual({ period: { from: FROM, to: TO }, currencies: (await report()).currencies, products: 8 });
     });
 
     it("asks two questions, with the team and the dates as parameters", async () => {

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { localDate } from "@/modules/inbox/localDay";
 import { savedSpend } from "./adSpend";
 import { campaignKey, coveredDays, daysIn, shareOf, type Spend } from "./adSpendRules";
-import { getChannelReport } from "./channelReport";
+import { getChannelReport, type ChannelReport } from "./channelReport";
 import { CHANNELS, type ChannelKey } from "./channels";
 import { previousPeriod, type Period } from "./period";
 
@@ -108,15 +108,15 @@ async function campaignCosts(teamId: string, entries: Spend[], period: Period): 
     };
 }
 
-export async function getSpendReport(teamId: string, period: Period, now: Date): Promise<SpendReport> {
-    const before = previousPeriod(period, now);
-    const empty = { period, previousPeriod: before, lines: [], campaigns: null };
-    if ((await prisma.adSpend.count({ where: { teamId } })) === 0) return { ...empty, hasSpend: false };
-    const entries = await savedSpend(prisma, teamId, dateText(before.from), dateText(period.to));
-    if (entries.length === 0) return { ...empty, hasSpend: true };
+/** The team's entries that touch either period. `hasSpend` as in the report. */
+export async function readSpendEntries(teamId: string, period: Period, before: Period): Promise<{ hasSpend: boolean; entries: Spend[] }> {
+    if ((await prisma.adSpend.count({ where: { teamId } })) === 0) return { hasSpend: false, entries: [] };
+    return { hasSpend: true, entries: await savedSpend(prisma, teamId, dateText(before.from), dateText(period.to)) };
+}
 
-    const [{ channels }, campaigns] = await Promise.all([getChannelReport(teamId, period, now), campaignCosts(teamId, entries, period)]);
-    const lines = channels.flatMap(({ key, label, current, previous }) =>
+/** `channels` is the channel report of the same two periods. */
+export function spendLines(entries: Spend[], channels: ChannelReport["channels"], period: Period, before: Period): SpendLine[] {
+    return channels.flatMap(({ key, label, current, previous }) =>
         groupBy(entries.filter(({ channel }) => channel === key), ({ currency }) => currency)
             .map((group) => ({
                 channel: key, label, currency: group[0]!.currency,
@@ -126,5 +126,12 @@ export async function getSpendReport(teamId: string, period: Period, now: Date):
             // Entries are read by whole days, so one can fall just outside both periods.
             .filter((line) => line.current.spend !== null || line.previous.spend !== null)
             .sort((a, b) => a.currency.localeCompare(b.currency)));
-    return { ...empty, hasSpend: true, lines, campaigns };
+}
+
+export async function getSpendReport(teamId: string, period: Period, now: Date): Promise<SpendReport> {
+    const before = previousPeriod(period, now);
+    const { hasSpend, entries } = await readSpendEntries(teamId, period, before);
+    if (entries.length === 0) return { period, previousPeriod: before, hasSpend, lines: [], campaigns: null };
+    const [{ channels }, campaigns] = await Promise.all([getChannelReport(teamId, period, now), campaignCosts(teamId, entries, period)]);
+    return { period, previousPeriod: before, hasSpend, lines: spendLines(entries, channels, period, before), campaigns };
 }

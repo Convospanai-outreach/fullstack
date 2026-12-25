@@ -31,6 +31,9 @@ export type ProductReport = {
     refunds: { refundedOrders: number; ordersPaid: number; rate: number | null };
 };
 
+/** What the Growth Pulse needs of the report: the same sales, without counting buyers. `products` is every product the team has. */
+export type ProductSales = { period: Period; currencies: ProductReport["currencies"]; products: number };
+
 type ProductRow = {
     id: string;
     name: string;
@@ -115,21 +118,32 @@ function currencyNumbers(currency: string, rows: ProductRow[]): ProductReport["c
     };
 }
 
+/** One entry per currency, most paid orders first. */
+function currenciesFrom(rows: ProductRow[]): ProductReport["currencies"] {
+    const byCurrency = new Map<string, ProductRow[]>();
+    for (const row of rows) if (row.currency !== null) byCurrency.set(row.currency, [...(byCurrency.get(row.currency) ?? []), row]);
+    return [...byCurrency]
+        .map(([currency, ofCurrency]) => currencyNumbers(currency, ofCurrency))
+        .sort((a, b) => b.paidOrders.current - a.paidOrders.current || a.currency.localeCompare(b.currency));
+}
+const countProducts = (rows: ProductRow[]) => new Set(rows.map((row) => row.id)).size;
+
+export async function getProductSales(teamId: string, period: Period, now: Date): Promise<ProductSales> {
+    const rows = await productRows(teamId, period, previousPeriod(period, now));
+    return { period, currencies: currenciesFrom(rows), products: countProducts(rows) };
+}
+
 export async function getProductReport(teamId: string, period: Period, now: Date): Promise<ProductReport> {
     const before = previousPeriod(period, now);
     const [rows, buyers] = await Promise.all([productRows(teamId, period, before), countBuyers(teamId, period)]);
 
-    const byCurrency = new Map<string, ProductRow[]>();
-    for (const row of rows) if (row.currency !== null) byCurrency.set(row.currency, [...(byCurrency.get(row.currency) ?? []), row]);
     const sold = new Set(rows.filter((row) => row.paidOrders > 0).map((row) => row.id));
     const [ordersPaid, refundedOrders] = [sum(rows, "ordersPaid"), sum(rows, "refundedOrders")];
     return {
         period,
         previousPeriod: before,
-        currencies: [...byCurrency]
-            .map(([currency, ofCurrency]) => currencyNumbers(currency, ofCurrency))
-            .sort((a, b) => b.paidOrders.current - a.paidOrders.current || a.currency.localeCompare(b.currency)),
-        productsWithoutSales: new Set(rows.map((row) => row.id)).size - sold.size,
+        currencies: currenciesFrom(rows),
+        productsWithoutSales: countProducts(rows) - sold.size,
         buyers,
         refunds: { refundedOrders, ordersPaid, rate: rate(refundedOrders, ordersPaid) },
     };

@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { money } from "@/components/content/ContentRoi";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { PeriodPicker } from "./PeriodPicker";
-import { changeText, periodQuery, periodText, type PeriodKey } from "./channelReportCopy";
+import { changeText, periodQuery, periodText, type LinkedDates, type PeriodKey } from "./channelReportCopy";
 
 // Checkout products in a period, less refunds, against the period before (GET /analytics/products, docs/product/METRICS.md).
 
@@ -31,8 +31,8 @@ const change = ({ current, previous }: Compared, format?: (value: number) => str
     return text[0]!.toUpperCase() + text.slice(1);
 };
 
-export function ProductReport() {
-    const [period, setPeriod] = useState<PeriodKey>("30_days");
+export function ProductReport({ dates }: { dates: LinkedDates | null }) {
+    const [period, setPeriod] = useState<PeriodKey | LinkedDates>(dates ?? "30_days");
     const [report, setReport] = useState<Report | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);

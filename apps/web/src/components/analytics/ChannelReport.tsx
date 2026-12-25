@@ -11,7 +11,7 @@ import { money } from "@/components/content/ContentRoi";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { AdSpend } from "./AdSpend";
 import { PeriodPicker } from "./PeriodPicker";
-import { changeText, periodQuery, periodText, type PeriodKey } from "./channelReportCopy";
+import { changeText, periodQuery, periodText, type LinkedDates, type PeriodKey } from "./channelReportCopy";
 
 // New leads by channel, against the period before (GET /analytics/channels, docs/product/METRICS.md).
 
@@ -40,8 +40,8 @@ const CHANNEL_COLUMN = "min-w-[130px] pr-4 max-md:sticky max-md:left-0 max-md:bg
 
 const hasAnything = ({ leads, orderRevenue }: Numbers) => leads > 0 || orderRevenue.length > 0;
 
-export function ChannelReport() {
-    const [period, setPeriod] = useState<PeriodKey>("30_days");
+export function ChannelReport({ dates }: { dates: LinkedDates | null }) {
+    const [period, setPeriod] = useState<PeriodKey | LinkedDates>(dates ?? "30_days");
     const [report, setReport] = useState<Report | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
