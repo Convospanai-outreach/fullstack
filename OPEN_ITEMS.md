@@ -7527,6 +7527,9 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   interested, question, not interested, asked to stop and not read by AI, with automatic away messages left out. Definitions are in `docs/product/METRICS.md`. No schema change, no new AI call. Known limits: email, Instagram and
   Facebook messages only (the WhatsApp label is not saved, LinkedIn replies have none); no screen lets a person correct a label yet, though a saved correction is used.
 
+- **OPEN-390 (In review 2026-12-25 - loss reasons and deals, behind the Growth Pulse switch):** closing a lead as lost can save a reason (optional, on the lead page and the caller screen), and the Growth Pulse page
+  shows win rate, loss reasons, median time to win and stalled deals. Definitions are in `docs/product/METRICS.md`. Migration `20261226000000_lost_reason` (two nullable columns on `Lead`) must be applied before the API
+  and the web app deploy. The reason fields are not behind the switch. Known limits: replies marked not interested, the browser extension and the MCP tool save no reason; earlier losses have none.
 - **OPEN-389 (In review 2026-12-25 - Growth Pulse by email on Monday):** active members get last week's Growth Pulse by email, one per team, on Monday between 9:00 and 12:59 India time, only while the
   `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
   (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
