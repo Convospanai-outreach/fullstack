@@ -284,6 +284,16 @@ describe("checkoutHooks", () => {
             expect(nurture.enrollInNurture).not.toHaveBeenCalled();
         });
 
+        it("doesn't chase a lead who paid and was refunded: a refund must not start an email", async () => {
+            mockDb.order.findMany.mockResolvedValue([cart()]);
+            mockDb.order.findFirst.mockImplementation(async ({ where }) => {
+                const wanted = typeof where.status === "string" ? [where.status] : where.status.in;
+                return wanted.includes("REFUNDED") ? { id: "order-refunded" } : null;
+            });
+            await expect(processAbandonedCarts(NOW)).resolves.toEqual({ enrolled: 0 });
+            expect(nurture.enrollInNurture).not.toHaveBeenCalled();
+        });
+
         it("only looks at recent unpaid carts on switched-on products with a lead", async () => {
             mockDb.order.findMany.mockResolvedValue([]);
             await processAbandonedCarts(NOW);

@@ -265,7 +265,8 @@ export async function processAbandonedCarts(now = new Date()) {
             if (!(await flagOn(order.teamId))) continue;
             const leadId = order.leadId!;
             const paid = await prisma.order.findFirst({
-                where: { teamId: order.teamId, productId: order.productId, leadId, status: "CAPTURED" },
+                // Someone who paid and was refunded isn't chased either.
+                where: { teamId: order.teamId, productId: order.productId, leadId, status: { in: ["CAPTURED", "REFUNDED"] } },
                 select: { id: true },
             });
             if (paid) continue;
