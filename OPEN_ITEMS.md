@@ -7548,3 +7548,4 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   in each api process, so a second process doubled every budget. A store in `apps/api/src/lib/rateLimitBackstop.ts` now counts with `checkRateLimit`, the Redis script and in-memory fallback the per-route tiers use:
   one count per key across processes while Redis is up, and each process on its own, as before, while Redis is unset, not connected, switched off (OPEN-320) or erroring. No request fails or skips the limit
   because of Redis. Each route with its own limit keeps its own counters. No schema change. Known limits: one more Redis call per request while Redis is up; `continueExceeding` and `exponentialBackoff` are not supported.
+  The shared Redis client now fails a command after 500 ms (`commandTimeout`), so a connection that stops answering without closing sends callers to their fallback instead of holding requests.
