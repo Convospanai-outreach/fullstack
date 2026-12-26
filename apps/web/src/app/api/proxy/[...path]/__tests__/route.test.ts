@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isApiOnlyCampaignPath, isWebOwnedPath, POST } from "../route";
+import { isApiOnlyCampaignPath, isWebOwnedPath, MAX_PROXY_BODY_BYTES, POST } from "../route";
 
 vi.mock("next-auth/jwt", () => ({ getToken: vi.fn().mockResolvedValue(null) }));
 
@@ -245,5 +245,56 @@ describe("forwardRequest internal-only routes", () => {
 
         expect(res.status).toBe(200);
         expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("request body cap", () => {
+    const originalFetch = global.fetch;
+    afterEach(() => { global.fetch = originalFetch; });
+
+    function post(body: BodyInit, headers: Record<string, string> = {}) {
+        const url = "http://localhost:3000/api/proxy/workflows/wf-1";
+        const req = Object.assign(new Request(url, { method: "POST", body, headers, duplex: "half" } as RequestInit), { nextUrl: new URL(url) }) as any;
+        return POST(req, { params: Promise.resolve({ path: ["workflows", "wf-1"] }) });
+    }
+
+    function stream(chunks: number, chunkBytes: number) {
+        let sent = 0;
+        return new ReadableStream<Uint8Array>({
+            pull(controller) {
+                // Each chunk has its own byte value, so a changed or reordered byte shows.
+                if (sent < chunks) controller.enqueue(new Uint8Array(chunkBytes).fill(++sent));
+                else controller.close();
+            },
+        });
+    }
+
+    it("refuses a body over the cap without forwarding it, whatever Content-Length says", async () => {
+        global.fetch = vi.fn() as any;
+        const res = await post(stream(21, 1024 * 1024));
+
+        expect(res.status).toBe(413);
+        expect((await res.json()).code).toBe("PROXY_BODY_TOO_LARGE");
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("refuses a declared oversized body before reading it", async () => {
+        global.fetch = vi.fn() as any;
+        const res = await post("{}", { "content-length": String(MAX_PROXY_BODY_BYTES + 1) });
+
+        expect(res.status).toBe(413);
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("forwards a body at the cap byte for byte", async () => {
+        global.fetch = vi.fn().mockResolvedValue(new Response("{}", { status: 200 })) as any;
+        const res = await post(stream(20, 1024 * 1024));
+
+        expect(res.status).toBe(200);
+        const sent = (global.fetch as any).mock.calls[0][1].body as Uint8Array;
+        expect(sent.byteLength).toBe(MAX_PROXY_BODY_BYTES);
+        const expected = new Uint8Array(MAX_PROXY_BODY_BYTES);
+        for (let i = 0; i < 20; i++) expected.fill(i + 1, i * 1024 * 1024, (i + 1) * 1024 * 1024);
+        expect(Buffer.from(sent).equals(Buffer.from(expected))).toBe(true);
     });
 });

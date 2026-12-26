@@ -28,6 +28,37 @@ const SLOW_PROXY_PATHS = new Set(["setup/scan", "drip-playbooks/draft", "netjana
 const timeoutFor = (pathParts: string[] | undefined) =>
     SLOW_PROXY_PATHS.has(pathParts?.join("/") ?? "") ? SLOW_PROXY_TIMEOUT_MS : PROXY_TIMEOUT_MS;
 
+// The proxy buffers each request body before forwarding it, so without a cap one request could make
+// this process hold any amount of memory. 20 MiB is the largest body a proxied route takes: the JSON
+// form of upload/csv (MAX_JSON_UPLOAD_BYTES in app/api/upload/csv/route.ts).
+export const MAX_PROXY_BODY_BYTES = 20 * 1024 * 1024;
+
+// Null when the body is over the cap, counted as it arrives: Content-Length can be missing or wrong.
+async function readCappedBody(req: NextRequest): Promise<Uint8Array<ArrayBuffer> | null> {
+    if (Number(req.headers.get("content-length")) > MAX_PROXY_BODY_BYTES) return null;
+    if (!req.body) return new Uint8Array(0);
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_PROXY_BODY_BYTES) {
+            await reader.cancel();
+            return null;
+        }
+        chunks.push(value);
+    }
+    const body = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+        body.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return body;
+}
+
 const STRIPPED_UPSTREAM_RESPONSE_HEADERS = new Set([
     "connection",
     "keep-alive",
@@ -289,10 +320,11 @@ async function forwardRequest(req: NextRequest, pathParts: string[] | undefined)
         }
 
         const method = req.method.toUpperCase();
-        const body =
-            method === "GET" || method === "HEAD"
-                ? null
-                : await req.arrayBuffer();
+        const hasBody = method !== "GET" && method !== "HEAD";
+        const body = hasBody ? await readCappedBody(req) : null;
+        if (hasBody && body === null) {
+            return NextResponse.json({ error: "Request body is too large.", code: "PROXY_BODY_TOO_LARGE" }, { status: 413 });
+        }
 
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), timeoutFor(pathParts));
