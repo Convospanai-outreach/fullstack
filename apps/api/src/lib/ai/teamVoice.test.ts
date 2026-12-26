@@ -111,7 +111,10 @@ describe("bannedPhrases", () => {
     it("reads a list that mixes plain and quoted items", () => {
         expect(bannedPhrases('synergy, "low cost"').sort()).toEqual(["low cost", "synergy"]);
         expect(bannedPhrases('"cheap, fast", guaranteed, and "low cost"').sort()).toEqual(["cheap, fast", "guaranteed", "low cost"]);
+        expect(bannedPhrases('synergy, "low cost" and guaranteed').sort()).toEqual(["guaranteed", "low cost", "synergy"]);
+        expect(bannedPhrases('synergy or "low cost"').sort()).toEqual(["low cost", "synergy"]);
         expect(bannedPhrases('Say "workspace", please')).toEqual([]);
+        expect(bannedPhrases('Use workspace or "hub"')).toEqual([]);
     });
 
     it("skips a blank pair of quotes, which would match ordinary punctuation", () => {

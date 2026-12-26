@@ -1,12 +1,29 @@
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { enforceAIPromptPolicy } from "@/lib/aiInputGuardrails";
 import { aiService } from "@/lib/aiService";
 import { toVectorLiteral } from "@/lib/ai/vectorLiteral";
 
 const MEMORY_RELEVANCE_LIMIT = 8;
-// Set by hand on the AI agent settings page. They always apply, so they are never left out by relevance
+// Set by hand on the AI agent settings page. The voice block (lib/ai/teamVoice.ts) carries the tone and the banned
+// words, so they are left out here. The value propositions always apply, so they are never left out by relevance
 // (the page saves them without an embedding, which would hide them from the ranked lookup).
-const SETTING_KEYS = ["tone_preference", "value_propositions", "forbidden_words"];
+const VOICE_KEYS = ["tone_preference", "forbidden_words"];
+const OFFER_KEY = "value_propositions";
+const OFFER_CHARS = 600;
+
+/** The memories as prompt lines. A setting that breaks the prompt rules is dropped: it would fail every draft. */
+function promptLines(teamId: string, memories: { key: string; value: string }[]): string[] {
+    return memories.filter((m) => !VOICE_KEYS.includes(m.key)).flatMap((m) => {
+        if (m.key !== OFFER_KEY) return [`${m.key}: ${m.value}`];
+        try {
+            return [`${m.key}: ${enforceAIPromptPolicy(m.value.slice(0, OFFER_CHARS), { maxChars: OFFER_CHARS, label: "Value propositions" })}`];
+        } catch (error) {
+            logger.warn("[LearningService] The value propositions break the prompt rules, so they are left out", { teamId, error: (error as Error).message });
+            return [];
+        }
+    });
+}
 
 export class LearningService {
     // Was self-fetching POST /learning/memories, which self-referentially calls this exact
@@ -42,10 +59,10 @@ export class LearningService {
                 );
                 if (results.length > 0) {
                     const settings = await prisma.agentMemory.findMany({
-                        where: { teamId, key: { in: SETTING_KEYS } },
+                        where: { teamId, key: OFFER_KEY },
                         orderBy: { createdAt: "desc" }
                     });
-                    return [...settings, ...results.filter((m) => !SETTING_KEYS.includes(m.key))].map((m) => `${m.key}: ${m.value}`);
+                    return promptLines(teamId, [...settings, ...results.filter((m) => m.key !== OFFER_KEY)]);
                 }
             } catch (error: any) {
                 logger.warn("[LearningService] Relevance-ranked memory lookup unavailable, falling back to all memories", {
@@ -60,7 +77,7 @@ export class LearningService {
             orderBy: { createdAt: "desc" }
         });
 
-        return memories.map((m) => `${m.key}: ${m.value}`);
+        return promptLines(teamId, memories);
     }
 
     /**

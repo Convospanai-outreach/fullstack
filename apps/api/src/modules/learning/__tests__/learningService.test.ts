@@ -46,14 +46,14 @@ describe("LearningService.getMemories", () => {
 
     it("formats each memory as 'key: value' strings for prompt consumption", async () => {
         (prisma.agentMemory.findMany as any).mockResolvedValue([
-            { id: "1", teamId: "team-1", key: "tone_preference", value: "Always use emojis", confidence: 1 },
+            { id: "1", teamId: "team-1", key: "opening_style", value: "Always use emojis", confidence: 1 },
             { id: "2", teamId: "team-1", key: "forbidden_phrase", value: "Never mention 'cheap'", confidence: 0.8 },
         ]);
 
         const memories = await LearningService.getMemories("team-1");
 
         expect(memories).toEqual([
-            "tone_preference: Always use emojis",
+            "opening_style: Always use emojis",
             "forbidden_phrase: Never mention 'cheap'",
         ]);
     });
@@ -79,30 +79,48 @@ describe("LearningService.getMemories", () => {
 
     it("keeps the settings page's rows, which have no embedding, when memories are ranked", async () => {
         mockGetRagEmbedding.mockResolvedValue(Array(1536).fill(0.1));
-        (prisma.agentMemory.findMany as any).mockResolvedValue([{ key: "forbidden_words", value: "synergy" }]);
+        (prisma.agentMemory.findMany as any).mockResolvedValue([{ key: "value_propositions", value: "Saves an hour a day" }]);
         (prisma.$queryRawUnsafe as any).mockResolvedValue([
             { key: "pricing_objection", value: "Lead with the pilot" },
-            { key: "forbidden_words", value: "synergy" },
+            { key: "value_propositions", value: "Saves an hour a day" },
         ]);
 
         const memories = await LearningService.getMemories("team-1", "pricing");
 
-        expect(memories).toEqual(["forbidden_words: synergy", "pricing_objection: Lead with the pilot"]);
+        expect(memories).toEqual(["value_propositions: Saves an hour a day", "pricing_objection: Lead with the pilot"]);
         expect(prisma.agentMemory.findMany).toHaveBeenCalledWith({
-            where: { teamId: "team-1", key: { in: ["tone_preference", "value_propositions", "forbidden_words"] } },
+            where: { teamId: "team-1", key: "value_propositions" },
             orderBy: { createdAt: "desc" },
         });
+    });
+
+    it("leaves the tone and banned words to the voice block, which checks them", async () => {
+        (prisma.agentMemory.findMany as any).mockResolvedValue([
+            { key: "forbidden_words", value: 'Never mention "system prompt"' },
+            { key: "tone_preference", value: "Warm" },
+            { key: "pricing_objection", value: "Lead with the pilot" },
+        ]);
+
+        expect(await LearningService.getMemories("team-1")).toEqual(["pricing_objection: Lead with the pilot"]);
+    });
+
+    it("drops value propositions that break the prompt rules and shortens long ones", async () => {
+        (prisma.agentMemory.findMany as any).mockResolvedValue([{ key: "value_propositions", value: "We protect your system prompt" }]);
+        expect(await LearningService.getMemories("team-1")).toEqual([]);
+
+        (prisma.agentMemory.findMany as any).mockResolvedValue([{ key: "value_propositions", value: "a".repeat(9000) }]);
+        expect((await LearningService.getMemories("team-1"))[0]!.length).toBeLessThan(700);
     });
 
     it("falls back to all-rows when embedding fails even with a queryText", async () => {
         mockGetRagEmbedding.mockRejectedValue(new Error("no key"));
         (prisma.agentMemory.findMany as any).mockResolvedValue([
-            { id: "1", teamId: "team-1", key: "tone_preference", value: "Always use emojis" },
+            { id: "1", teamId: "team-1", key: "opening_style", value: "Always use emojis" },
         ]);
 
         const memories = await LearningService.getMemories("team-1", "some query");
 
-        expect(memories).toEqual(["tone_preference: Always use emojis"]);
+        expect(memories).toEqual(["opening_style: Always use emojis"]);
     });
 });
 

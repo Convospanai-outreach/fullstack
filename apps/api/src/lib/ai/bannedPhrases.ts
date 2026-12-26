@@ -4,7 +4,10 @@ const QUOTED = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|(?<![\p{L}\p{N}])'([^'
 const MAX_LIST_WORDS = 3;
 // Stands in for a quoted item while a line is split on its commas.
 const QUOTE_MARK = "\uE000";
-const QUOTED_ITEM = /^(?:(?:and|or)\s)?[\s\uE000]+$/i;
+const QUOTED_ITEM = /^[\s\uE000]+$/;
+// Commas, and an "and" or "or" next to a quoted item: elsewhere those can be part of the phrase.
+const ITEM_BREAK = /,|\s+(?:and|or)\s+(?=\uE000)|(?<=\uE000)\s+(?:and|or)\s+/i;
+const PRESCRIBES = /^(?:please\s+)?(?:say|use|write)\s/i;
 
 // Tags that do not break a word: "<b>syn</b>ergy" reads as "synergy". Any other tag separates words.
 const INLINE_TAG = /^<(?:!--|\/?(?:a|abbr|b|big|code|em|font|i|ins|mark|s|small|span|strong|sub|sup|u|wbr)[\s/>])/i;
@@ -25,8 +28,10 @@ export function bannedPhrases(setting: string): string[] {
             if (!RECOMMENDS.test(line)) phrases.push(...quoted);
             continue;
         }
+        // "Use workspace or "hub"" quotes a word the team wants.
+        if (quoted.length && PRESCRIBES.test(line)) continue;
         // A list, unless an item has words around a quote: that is a sentence.
-        const items = line.replace(QUOTED, QUOTE_MARK).split(",").map((item) => item.trim()).filter(Boolean);
+        const items = line.replace(QUOTED, QUOTE_MARK).split(ITEM_BREAK).map((item) => item.trim()).filter(Boolean);
         const plain = items.filter((item) => !item.includes(QUOTE_MARK));
         if (items.every((item) => plain.includes(item) || QUOTED_ITEM.test(item))) {
             phrases.push(...quoted, ...plain.filter((item) => item.split(/\s+/).length <= MAX_LIST_WORDS));
