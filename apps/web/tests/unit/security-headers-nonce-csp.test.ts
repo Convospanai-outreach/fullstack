@@ -48,6 +48,30 @@ describe("3.6 pt2 — nonce CSP for the signed-in app", () => {
         expect(second.headers.get("Content-Security-Policy-Report-Only")).not.toContain(`'nonce-${nonce}'`);
     });
 
+    it("enforces the strict policy instead when STRICT_CSP_ENFORCE=true, nonce forwarded the same way", async () => {
+        vi.stubEnv("STRICT_CSP_ENFORCE", "true");
+        const res = await proxy(request("https://craftmyfunnel.live/inbox"));
+
+        const policy = res.headers.get("Content-Security-Policy") ?? "";
+        const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
+        expect(nonce).toBeTruthy();
+        expect(policy).toContain("'strict-dynamic'");
+        expect(policy).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+        expect(policy).toContain("report-uri https://o42.ingest.sentry.io/api/4507/security/?sentry_key=abc123");
+        expect(res.headers.get("Content-Security-Policy-Report-Only")).toBeNull();
+        expect(res.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
+        expect(res.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+    });
+
+    it("keeps public pages on the existing policy even when STRICT_CSP_ENFORCE=true", async () => {
+        vi.stubEnv("STRICT_CSP_ENFORCE", "true");
+        getToken.mockResolvedValue(null);
+        const res = await proxy(request("https://craftmyfunnel.live/pricing"));
+
+        expect(res.headers.get("Content-Security-Policy")).not.toContain("'strict-dynamic'");
+        expect(res.headers.get("x-middleware-request-x-nonce")).toBeNull();
+    });
+
     it("leaves public pages on the existing policy, with no nonce", async () => {
         getToken.mockResolvedValue(null);
         const res = await proxy(request("https://craftmyfunnel.live/pricing"));

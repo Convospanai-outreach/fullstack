@@ -22,7 +22,7 @@ function safeRedirectPath() {
 }
 
 const inputClass =
-    "w-full rounded-[2px] border border-input bg-card px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
+    "w-full rounded-[2px] border border-input bg-card px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
 
 const AUTH_ERRORS: Record<string, string> = {
     EMAIL_NOT_VERIFIED: "Please verify your email first. Check your inbox for the link.",

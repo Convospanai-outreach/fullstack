@@ -49,6 +49,12 @@ RUN apk upgrade --no-cache
 
 RUN apk add --no-cache wget chromium nss freetype harfbuzz ca-certificates ttf-freefont tini
 
+# Nothing in this image runs npm: the process is `node`, and migrations run from the deploy
+# runner. The base image's bundled npm CLI carried every HIGH/CRITICAL Trivy finding (tar,
+# cross-spawn, brace-expansion...), so it goes. For a manual migration in the container, use
+# /app/node_modules/.bin/prisma.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 COPY --from=builder /repo/node_modules ./node_modules
 COPY --from=builder /repo/apps/api ./apps/api
 COPY --from=builder /repo/packages/db/leadDeletion.ts ./packages/db/leadDeletion.ts

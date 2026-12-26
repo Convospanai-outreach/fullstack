@@ -30,10 +30,10 @@ export default function TemplateList({ templates, onSelect, onDelete, onCreate }
             <div className="grid grid-cols-1 gap-4">
                 {templates.map((template) => (
                     <GlassCard key={template.id} className="p-4 hover:bg-foreground/5 transition-colors cursor-pointer group relative" onClick={() => onSelect(template)}>
-                        <div className="flex justify-between items-start">
-                            <div>
+                        <div className="flex justify-between items-start gap-3">
+                            <div className="min-w-0">
                                 <h3 className="font-medium text-foreground">{template.name}</h3>
-                                <p className="text-sm text-muted-foreground mt-1 truncate w-64">{template.subject}</p>
+                                <p className="text-sm text-muted-foreground mt-1 truncate max-w-64">{template.subject}</p>
                             </div>
                             <button
                                 data-write
@@ -41,7 +41,7 @@ export default function TemplateList({ templates, onSelect, onDelete, onCreate }
                                     e.stopPropagation();
                                     onDelete(template.id);
                                 }}
-                                className="text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                                className="text-muted-foreground hover:text-destructive [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                             >
                                 Delete
                             </button>

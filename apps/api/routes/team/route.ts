@@ -3,6 +3,9 @@ import { getCurrentContext } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { internalErrorMessage } from "@/lib/internalError";
 
+// Only what a member list needs, not the team's settings.
+const TEAM_SELECT = { id: true, name: true, members: true } as const;
+
 export async function GET() {
     try {
         const { userId } = await getCurrentContext();
@@ -16,7 +19,7 @@ export async function GET() {
         // Find existing membership
         let teamMember = await prisma.teamMember.findFirst({
             where: { userId: user.id },
-            include: { team: { include: { members: true } } }
+            include: { team: { select: TEAM_SELECT } }
         });
 
         if (!teamMember) {
@@ -33,7 +36,7 @@ export async function GET() {
                         }
                     }
                 },
-                include: { members: true }
+                select: TEAM_SELECT
             });
             return NextResponse.json(team);
         }
