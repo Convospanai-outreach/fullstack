@@ -45,7 +45,9 @@ export async function POST(req: NextRequest) {
             return value !== undefined && (typeof value !== "string" || value.length > MAX_TEXT_LENGTH);
         });
         if (invalid) {
-            return NextResponse.json({ error: `${invalid} must be text of at most ${MAX_TEXT_LENGTH} characters` }, { status: 400 });
+            // The page shows this message, so "audienceNeeds" becomes "audience needs".
+            const name = invalid.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+            return NextResponse.json({ error: `The ${name} field must be text of at most ${MAX_TEXT_LENGTH} characters` }, { status: 400 });
         }
         const { prisma } = await import("@/lib/db");
 

@@ -121,13 +121,13 @@ describe("POST /api/studio/config - merges into the shared aiConfig blob", () =>
     });
 
     it.each([
-        ["not text", { audience: { nested: true } }],
-        ["too long", { audience: "a".repeat(5001) }],
+        ["not text", { audienceNeeds: { nested: true } }],
+        ["too long", { audienceNeeds: "a".repeat(5001) }],
     ])("refuses a text field that is %s and saves nothing", async (_reason, body) => {
         const response = await POST(postRequest({ market: "Europe", ...body }));
 
         expect(response.status).toBe(400);
-        expect((await response.json()).error).toContain("audience");
+        expect((await response.json()).error).toBe("The audience needs field must be text of at most 5000 characters");
         expect(mockPrisma.team.update).not.toHaveBeenCalled();
     });
 
