@@ -6956,7 +6956,7 @@ verify the `Deploy to Oracle VMs` run succeeds after merge.
   and the superadmin Redis switch (OPEN-320) is on; without both this changes nothing. **Follow-up:**
   the `@fastify/rate-limit` backstop (OPEN-274) is still per-process. Its built-in Redis store either
   fails open or 500s every request when Redis errors, so it needs a store with a local fallback.
-  Done in OPEN-393.
+  Done in OPEN-398.
 - **OPEN-336 (Fixed — Chrome extension captures join the lead pipeline):** 2026-10-04.
   - **Matching:** every `Lead.linkedIn` profile URL is now stored as `https://www.linkedin.com/in/<handle>/`, handle
     lowercased (`lib/crm/linkedin.ts` in apps/api, mirrored in apps/web with a parity test). CSV imports stored
@@ -7510,6 +7510,8 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   Only sent emails are counted (ROI, funnel and campaign stats). Wins with no `wonAt` are no longer dated by `updatedAt` (ROI and dashboard); ROI says how many there are. The briefing
   route no longer assumes 100 sent emails or a fixed 12% improvement. Not changed: `getStats`, `/v1/campaigns` and the campaign funnel in `modules/analytics/analyticsService.ts` still count
   by their own rules; campaign timelines are still dated by when the email row was made.
+  **2026-12-25:** `getStats` and the campaign funnel now count sent emails by the shared statuses, so an answered or bounced email stays in "Sent"; campaign replies are answered emails, not inbound messages. The campaign page works out its completion rate (it always showed 0%) and its made-up "AI Insights" panel is removed. Still not changed: `/v1/campaigns` and timeline dating.
+  **2026-12-25:** sequence campaigns showed 0 completed. The campaign page, its analytics, the campaigns API and the dashboard now count leads that finished the sequence, replied or booked a meeting. The Campaigns screen shows "Processed" from lead statuses and is unchanged.
 - **OPEN-384 (In review 2026-12-23 - save the ad and campaign on Facebook leads):** the lead-ad poll now asks Meta for the ad, ad set and campaign ids and names and keeps those returned in the
   `LEAD_CAPTURED` activity metadata. If Meta refuses them (codes 10, 100, 200-299) the form is fetched again with the earlier fields, so leads still import, with one warning per page per process.
   Earlier leads are not backfilled. Meta's guide asks for `ads_management` to read ad fields; the Lead Ads connect does not request it, so live leads may arrive without them. Not checked against Meta.
@@ -7528,6 +7530,9 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   interested, question, not interested, asked to stop and not read by AI, with automatic away messages left out. Definitions are in `docs/product/METRICS.md`. No schema change, no new AI call. Known limits: email, Instagram and
   Facebook messages only (the WhatsApp label is not saved, LinkedIn replies have none); no screen lets a person correct a label yet, though a saved correction is used.
 
+- **OPEN-393 (In review 2026-12-26 - older leads in the Growth Pulse's advice):** "Leads not contacted" counted only the week's new leads, so a team that imported a list and never started read "Nothing needs to change this week".
+  It now also counts cold leads from before the week, and says to connect a mailbox first when none is connected and nobody was contacted lately. Definitions are in `docs/product/METRICS.md`. No migration.
+  Known limits: the Monday email is still not sent to a team with two empty weeks; the count is slower for a team with tens of thousands of cold leads.
 - **OPEN-392 (In review 2026-12-25 - more suggested actions, behind the Growth Pulse switch):** the Growth Pulse page and the Monday email can now also suggest actions from ad spend, win rate, stalled deals, product sales
   and reply mood. At most three are shown: one each from people waiting, meetings to book and warning signs, then the next in that order. "What we could not see" names ad spend only when it is missing or has gaps for that team. Definitions are in
   `docs/product/METRICS.md`. No migration. Known limits: until the web app deploys, the older page shows an empty "What we could not see" when nothing is missing; spend must be entered for every day of both weeks before cost is compared;
@@ -7544,7 +7549,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
   (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
   that email for the week, as in the daily one; links open the team used last, since no link can choose a team. A live Resend answer for a reused idempotency key was not checked.
-- **OPEN-393 (In review 2026-12-25 - rate-limit backstop shared across api processes, roadmap 3.1 / I-07):** the `@fastify/rate-limit` backstop (OPEN-274) and the MCP routes' own limits counted
+- **OPEN-398 (In review 2026-12-25 - rate-limit backstop shared across api processes, roadmap 3.1 / I-07):** the `@fastify/rate-limit` backstop (OPEN-274) and the MCP routes' own limits counted
   in each api process, so a second process doubled every budget. A store in `apps/api/src/lib/rateLimitBackstop.ts` now counts with `checkRateLimit`, the Redis script and in-memory fallback the per-route tiers use:
   one count per key across processes while Redis is up, and each process on its own, as before, while Redis is unset, not connected, switched off (OPEN-320) or erroring. No request fails or skips the limit
   because of Redis. Each route with its own limit keeps its own counters. No schema change. Known limits: one more Redis call per request while Redis is up; `continueExceeding` and `exponentialBackoff` are not supported.

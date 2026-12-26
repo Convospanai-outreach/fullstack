@@ -95,7 +95,7 @@ export default function InvitesPage() {
     };
 
     return (
-        <div className="min-h-screen bg-foreground p-8 text-foreground">
+        <div className="min-h-screen bg-background p-8 text-foreground">
             <div className="mx-auto max-w-6xl">
                 <div className="mb-8 flex items-center justify-between">
                     <SectionHeader title="Invite Requests" subtitle="Waitlist requests, approvals, and invite links" />

@@ -1,12 +1,8 @@
 # CraftMyFunnel Architecture
 
-> Split branch (`feat/site-app-split`, 2026-11-24): `apps/site` is the independent public marketing and SEO service. `apps/web` retains product UI, customer pages, CMS, and app-owned APIs. The site rewrites public API requests to the app; the app redirects former marketing URLs to the site. The older web ownership and hosting sections below describe current production until rollout.
-
-> 2026-11-04: current hosting is Render web + Oracle API/worker + Supabase, with AWS Mautic and Cloudflare landing delivery. Optional inbound MCP runs at the existing API `/mcp`; it preserves actual route ownership through a signed one-use web relay. See [MCP integration](MCP_INTEGRATION.md), [review](MCP_RUNTIME_REVIEW.md), and the current [runtime topology](../README.md). Readiness figures later in this document are historical snapshots.
-
 ## Executive Summary
 
-CraftMyFunnel is a monorepo with a public web app, a public API, and an optional private edge runtime. The current launch path is **web + API + Postgres**, with Redis recommended and edge optional.
+CraftMyFunnel is a monorepo with a public website, a product web app, a public API with background workers, and an optional private edge runtime. The required path is **site + web + API + Postgres**; Redis and edge are optional. What runs where is shown in the [README topology](../README.md#runtime-topology).
 
 This document is intentionally grounded in the current repo, not in older planned topologies.
 
@@ -14,8 +10,9 @@ This document is intentionally grounded in the current repo, not in older planne
 
 | Service | Path | Purpose | Required for launch |
 | --- | --- | --- | --- |
-| Web | `apps/web` | Marketing, dashboard, setup, public landing pages, some route handlers | Yes |
-| API | `apps/api` | Business APIs, workers, Prisma, webhooks, AI runtime path, readiness checks | Yes |
+| Site | `apps/site` | Public marketing pages, site content, SEO | Yes |
+| Web | `apps/web` | Dashboard, setup, customer landing pages, CMS, some route handlers | Yes |
+| API | `apps/api` | Business APIs, workers, Prisma, webhooks, [MCP endpoint](MCP_INTEGRATION.md), AI runtime path, readiness checks | Yes |
 | Edge | `apps/edge-fastapi` | Private edge execution and hardware-adjacent work | No |
 | Shared package | `packages/toon-core` | Shared AI/context utilities | Indirectly |
 
@@ -23,9 +20,8 @@ This document is intentionally grounded in the current repo, not in older planne
 
 ### 1. Experience layer
 
-Owned by `apps/web`.
+Owned by `apps/web`, except the marketing pages, which are in `apps/site`.
 
-- marketing pages
 - signed-in product UI
 - setup and launch configuration
 - public landing pages
@@ -58,7 +54,8 @@ Key module groups inside `apps/api/src/modules` include:
 ### 4. Persistence and infra layer
 
 - Postgres through Prisma
-- Redis as optional cache/queue support
+- a Postgres table as the job queue
+- Redis as an optional cache and shared rate limiter
 - external providers for LLMs, SMTP, CRM, and billing
 
 ## Current Request Patterns
@@ -69,7 +66,7 @@ Most business operations should cross the service boundary into `apps/api`, even
 
 ### Public landing -> API
 
-Public pages render in `apps/web`, but capture, event tracking, and downstream workflow state belong in `apps/api`.
+Public pages render in `apps/web`, but capture, event tracking, and downstream workflow state belong in `apps/api`. A worker turns each submitted form into a lead.
 
 ### Webhook -> API
 
@@ -107,26 +104,7 @@ Current high-confidence controls:
 - readiness endpoints with runtime checks
 - optional-infra degradation for Redis
 
-Remaining risk areas:
-
-- dependency vulnerability backlog
-- CI confirmation gap after local fixes
-- flaky web coverage lane in the current tree
-
-## Launch Readiness Read
-
-### What is ready
-
-- API readiness audit can pass `100/100`
-- the service split is clear enough for separate deployment and ownership
-- the product has meaningful guardrails around AI and public landing output
-
-### What still needs confidence
-
-- deterministic web unit/coverage execution
-- a fresh green GitHub Actions run
-- final container-build confirmation on the web image path
-- security debt reduction or explicit risk acceptance for remaining high-severity packages
+Open risks are tracked in [OPEN_ITEMS.md](../OPEN_ITEMS.md).
 
 ## Source Of Truth
 

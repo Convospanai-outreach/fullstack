@@ -1,5 +1,7 @@
 # CraftMyFunnel Beta Testing & Architecture Documentation
 
+> **Historical.** This plan and its diagram describe an early design, not the current system. See the [README](../README.md#runtime-topology).
+>
 > **Status**: Draft for Beta Review  
 > **Target Audience**: QA, Engineering, Product  
 > **Version**: 1.0.0
@@ -12,7 +14,7 @@
 
 ```mermaid
 graph TD
-    User[User (Browser)] -->|HTTPS/WSS| FE[Frontend (Next.js 16)]
+    User["User (Browser)"] -->|HTTPS/WSS| FE["Frontend (Next.js 16)"]
     FE -->|Server Actions/API| API[Backend API Layer]
     
     subgraph "Core Cloud Infrastructure"
@@ -25,14 +27,14 @@ graph TD
         API -->|Request| GW[Model Gateway]
         GW -->|Check| Cache[Semantic Cache]
         GW -->|Check| Guard[Token Usage Guard]
-        GW -->|Route| LLM[LLM Router (Gemini/OpenAI/Groq)]
+        GW -->|Route| LLM["LLM Router (Gemini/OpenAI/Groq)"]
     end
     
     subgraph "Edge / Browser Layer"
         Redis -->|Pop Job| Worker[Worker Service]
-        Worker -->|Command| Ext[Client Extension (Local Mode)]
-        Worker -->|Command| PBN[Physical Browser Node (Deep Tech Mode)]
-        worker -->|Command| Pup[Puppeteer (Cloud/Legacy Mode)]
+        Worker -->|Command| Ext["Client Extension (Local Mode)"]
+        Worker -->|Command| PBN["Physical Browser Node (Deep Tech Mode)"]
+        Worker -->|Command| Pup["Puppeteer (Cloud/Legacy Mode)"]
         
         Ext -->|Interact| LI[LinkedIn]
         PBN -->|Interact| LI

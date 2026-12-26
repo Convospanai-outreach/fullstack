@@ -14,7 +14,6 @@ export type PulseEmailData = {
     pulse: Pick<FilledPulse, "period" | "previousPeriod" | "headline" | "numbers" | "funnel" | "actions">;
 };
 
-const ABOUT_NOW = ["replies_waiting", "stalled_deals", "meeting_goal_behind"];
 const RIGHT_NOW = "\"Right now\" is when this email was sent, not the week above.";
 
 function escapeHtml(value: string) {
@@ -41,7 +40,7 @@ export function renderPulseEmail({ recipientName, teamName, pulse }: PulseEmailD
     const lost = mostLost(pulse.funnel);
     const rows = PULSE_NUMBERS.map(({ key, label }) =>
         ({ label, count: numbers.current[key].toLocaleString("en-US"), change: changeText(numbers.current[key], numbers.previous[key]) }));
-    const rightNow = actions.some(({ key }) => ABOUT_NOW.includes(key)) ? RIGHT_NOW : null;
+    const rightNow = actions.some(({ why }) => why.includes("Right now")) ? RIGHT_NOW : null;
     // The app opens the team its own menu has selected. No link can choose one.
     const whichTeam = teamName && `Links open the team you used last. If that is not ${teamName}, switch to it in the workspace menu.`;
     const why = "You get this because the weekly growth summary is on.";

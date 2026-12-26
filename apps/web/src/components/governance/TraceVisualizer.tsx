@@ -31,7 +31,7 @@ export function TraceVisualizer({ traces, model, totalTokens, totalCost }: Trace
     const [expandedStep, setExpandedStep] = useState<number | null>(null);
 
     return (
-        <div className="rounded-xl border border-foreground/10 bg-foreground/40 overflow-hidden font-sans">
+        <div className="rounded-xl border border-foreground/10 bg-card overflow-hidden font-sans">
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 bg-foreground/5 border-b border-foreground/5">
                 <div className="flex items-center gap-2">
@@ -83,7 +83,7 @@ export function TraceVisualizer({ traces, model, totalTokens, totalCost }: Trace
                                     initial={{ height: 0, opacity: 0 }}
                                     animate={{ height: "auto", opacity: 1 }}
                                     exit={{ height: 0, opacity: 0 }}
-                                    className="border-t border-foreground/5 bg-foreground/20"
+                                    className="border-t border-foreground/5 bg-foreground/5"
                                 >
                                     <div className="p-3 space-y-4">
                                         <div className="flex gap-3">
@@ -96,7 +96,7 @@ export function TraceVisualizer({ traces, model, totalTokens, totalCost }: Trace
                                         {step.input && (
                                             <div className="space-y-1">
                                                 <div className="text-[10px] font-bold text-muted-foreground uppercase">Input Context</div>
-                                                <div className="bg-foreground/40 rounded p-2 text-xs font-mono text-muted-foreground overflow-x-auto border border-foreground/5">
+                                                <div className="bg-foreground/5 rounded p-2 text-xs font-mono text-muted-foreground overflow-x-auto border border-foreground/10">
                                                     {step.input}
                                                 </div>
                                             </div>
@@ -105,7 +105,7 @@ export function TraceVisualizer({ traces, model, totalTokens, totalCost }: Trace
                                         {step.output && (
                                             <div className="space-y-1">
                                                 <div className="text-[10px] font-bold text-muted-foreground uppercase">Result</div>
-                                                <div className="bg-foreground/40 rounded p-2 text-xs font-mono text-success/90 overflow-x-auto border border-foreground/5">
+                                                <div className="bg-foreground/5 rounded p-2 text-xs font-mono text-success overflow-x-auto border border-foreground/10">
                                                     {step.output}
                                                 </div>
                                             </div>

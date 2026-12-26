@@ -26,7 +26,7 @@ const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 *
  * Team "deals": people waiting, meetings to book and a warning sign.
  *   Stalled        three open deals, 10,000 + 2,500 + no value = 12,500, one of three without. The oldest is 96 days in its stage.
  *                  A fourth has a meeting tomorrow, so it is not stalled.
- *   Not contacted  5 new leads, 2 got an email: 3 of 5. No leads in the four weeks before, so there is no usual rate to size it.
+ *   Not contacted  5 new leads, 2 got an email: 3 of 5. The 10 cold leads of July and 4 of October have no contact either. No leads in the four weeks before, so there is no usual rate to size it.
  *   Win rate       21 Sep to 20 Dec: 6 won (the first on Mon 21 Sep 00:00) and 24 lost, 6 of 30 = 20%.
  *                  22 Jun to 20 Sep: 20 won (the last on Sun 20 Sep 23:59:59.999) and 20 lost, 20 of 40 = 50%.
  *                  Half of 30 is 15, so 9 fewer. A cold lead who said no, and a loss with no date, are in neither.
@@ -45,7 +45,7 @@ const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 *
  *                  7,600 of 9,500 = 80%, 12 paid orders. Not in it: a course order of 5,000 refunded in full, one a second before
  *                  23 Nov, and two guide orders in USD.
  *
- * Team "other" has large numbers of its own in every table, and nothing to do.
+ * Team "other" has large numbers of its own in every table, and only its own 60 cold leads to contact (30 of July, 30 of October).
  */
 describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database to the page and the email", () => {
     let prisma: typeof import("@/lib/db")["prisma"];
@@ -208,7 +208,7 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
             {
                 key: "leads_not_contacted",
                 what: "Contact the 3 new leads nobody has reached yet",
-                why: "3 of the week's 5 new leads still have no contact recorded.",
+                why: "3 of the week's 5 new leads still have no contact recorded. Right now 14 older cold leads have none either.",
                 worth: null,
                 href: "/leads?pipelineState=COLD",
             },
@@ -231,7 +231,7 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
             "  https://app.example.test/pipeline",
             "",
             "- Contact the 3 new leads nobody has reached yet",
-            "  3 of the week's 5 new leads still have no contact recorded.",
+            "  3 of the week's 5 new leads still have no contact recorded. Right now 14 older cold leads have none either.",
             "  Too early to size",
             "  https://app.example.test/leads?pipelineState=COLD",
             "",
@@ -332,14 +332,40 @@ describe.skipIf(!disposable)("the actions of the Growth Pulse, from the database
         const soFar = await pulseOf(ids.sales, thisWeekSoFar(NOW));
         expect(soFar.actions.map(({ key }) => key)).toEqual(["channel_falling", "one_product_carries_sales"]);
         expect(soFar.actions[1]!.why).toBe("From 30 Nov to 24 Dec, 2:15 pm, \"Ana & Tom's course\" brought in 6,600 INR of the 8,500 INR net revenue (77.6%). There were 11 paid orders in INR.");
-        expect((await pulseOf(ids.deals, thisWeekSoFar(NOW))).actions.map(({ key }) => key)).toEqual(["stalled_deals", "win_rate_falling"]);
+        expect((await pulseOf(ids.deals, thisWeekSoFar(NOW))).actions.map(({ key }) => key)).toEqual(["stalled_deals", "leads_not_contacted", "win_rate_falling"]);
     });
 
-    it("shows the other team nothing of these two, and nothing to do", async () => {
+    it("shows the other team nothing of these two, only its own older leads", async () => {
         const pulse = await pulseOf(ids.other);
         expect(pulse.numbers.current).toEqual({ leads: 1, replies: 1, meetings: 0, won: 0 });
-        expect(pulse.actions).toEqual([]);
+        expect(pulse.actions).toEqual([{
+            key: "leads_not_contacted",
+            what: "Contact the 60 older leads nobody has reached yet",
+            why: "Right now 60 cold leads from before the week shown have no contact recorded.",
+            worth: { value: 60, unit: "leads", how: "waiting for a first contact" },
+            href: "/leads?pipelineState=COLD",
+        }]);
         expect(pulse.deals).toMatchObject({ closed: { won: 0, lost: 25 }, stalled: { count: 0 } });
-        expect(renderPulseEmail({ recipientName: null, teamName: null, pulse }).text).toContain("Nothing needs to change this week.");
+        expect(renderPulseEmail({ recipientName: null, teamName: null, pulse }).text).not.toContain("Nothing needs to change this week.");
+    });
+
+    it("team that imported a list and never started: connect a mailbox first, then the plain advice once there is one", async () => {
+        const { teamId, lead } = await newTeam("imported");
+        await times(25, () => lead(at("2026-12-09T10:00"), { source: null }));
+        const pulse = await pulseOf(teamId);
+        expect(pulse.headline).toBe("Nothing new was recorded: 0 new leads, down from 25.");
+        expect(actionsIn(pulse).lines).toEqual([
+            "Do this next",
+            "",
+            "- Connect a mailbox, then contact the 25 older leads nobody has reached yet",
+            "  Right now 25 cold leads from before the week shown have no contact recorded. No mailbox is connected, so campaign emails cannot go out.",
+            "  Size: 25 leads (waiting for a first contact)",
+            "  https://app.example.test/settings/mailboxes",
+            "",
+            "\"Right now\" is when this email was sent, not the week above.",
+        ]);
+        const { id } = await prisma.connectedMailbox.create({ data: { teamId, email: `${randomUUID()}@example.com` } });
+        expect((await pulseOf(teamId)).actions).toMatchObject([{ what: "Contact the 25 older leads nobody has reached yet", href: "/leads?pipelineState=COLD" }]);
+        await prisma.connectedMailbox.delete({ where: { id } });
     });
 });
