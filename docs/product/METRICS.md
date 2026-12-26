@@ -256,10 +256,10 @@ Closed deals:
 - Deals marked won or lost with no date are left out, and the page gives their number, of all time, when there are any. Later activity on such a lead does not date it.
 - A lead won or reopened after a loss is no longer lost, so it also leaves the count of a past week.
 - `lostReason` holds one of eight fixed codes (`LOST_REASONS` in `packages/db/leadStage.ts`). It is optional, asked when a person closes
-  a lead as lost or not relevant, and on the caller screen for "Not Interested". "Other" can have a short text (`lostNote`), shown only on
+  a lead as lost or not relevant, on the caller screen for "Not Interested", and in the Inbox after a reply is marked not interested. "Other" can have a short text (`lostNote`), shown only on
   the lead. Moving a lead out of lost clears both.
-- Reasons are counts, most first. "Not given" comes last and holds losses with no reason and codes the code does not know. Replies marked
-  not interested, the browser extension and the MCP tool save no reason.
+- Reasons are counts, most first. "Not given" comes last and holds losses with no reason and codes the code does not know. The
+  browser extension and the MCP tool save no reason.
 - Median time to win runs from `Lead.createdAt` to `wonAt` and needs five wins.
 - When nothing was closed, one line says so in place of the numbers.
 

@@ -5,7 +5,7 @@ const mockDb: any = vi.hoisted(() => ({
     message: { upsert: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), updateMany: vi.fn(), update: vi.fn(), create: vi.fn() },
     overseerNudge: { findMany: vi.fn(), count: vi.fn() },
     meeting: { findMany: vi.fn(), count: vi.fn() },
-    lead: { findFirst: vi.fn(), update: vi.fn() },
+    lead: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     email: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
     job: { findFirst: vi.fn(), findUnique: vi.fn().mockResolvedValue(null) },
     connectedMailbox: { findFirst: vi.fn() },
@@ -46,6 +46,7 @@ import {
     markReplyDoNotContact,
     markReplyOutcome,
     markReplyRead,
+    saveReplyLostReason,
     sendReply,
     scheduleInboxReply,
     scheduledInboxReplyStatus,
@@ -219,6 +220,16 @@ describe("getThread", () => {
         await expect(getThread("team-a", "lead-from-team-b")).rejects.toMatchObject({ statusCode: 404 });
         expect(mockDb.lead.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "lead-from-team-b", teamId: "team-a" } }));
         expect(mockDb.message.findMany).not.toHaveBeenCalled();
+    });
+
+    it("reads whether the lead is lost and why, so the inbox can ask for the reason", async () => {
+        mockDb.lead.findFirst.mockResolvedValue({ id: "lead-1" });
+        mockDb.message.findMany.mockResolvedValue([]);
+        mockDb.email.findMany.mockResolvedValue([]);
+
+        await getThread("team-a", "lead-1");
+
+        expect(mockDb.lead.findFirst.mock.calls[0][0].select).toMatchObject({ pipelineState: true, lostReason: true, lostNote: true });
     });
 
     it("merges the team's sent campaign emails with reply messages in time order, as plain text", async () => {
@@ -601,6 +612,49 @@ describe("markReplyOutcome", () => {
 
         await markReplyOutcome("team-a", "msg-1", "not_interested");
         expect(advanceLeadToLost).toHaveBeenCalledWith(mockDb, { leadId: "lead-1", teamId: "team-a" });
+    });
+});
+
+describe("saveReplyLostReason", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockDb.message.findFirst.mockResolvedValue(inboundReply());
+        mockDb.lead.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it("404s for a reply outside the caller's team and changes nothing", async () => {
+        mockDb.message.findFirst.mockResolvedValue(null);
+
+        await expect(saveReplyLostReason("team-a", "msg-from-team-b", { reason: "PRICE" })).rejects.toMatchObject({ statusCode: 404 });
+        expect(mockDb.lead.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("writes only the reason, and only on the team's lead while it is lost and not won", async () => {
+        await saveReplyLostReason("team-a", "msg-1", { reason: "PRICE", note: "left in the field" });
+
+        // No status in the data: an opt-out saved after the lead was closed must stay.
+        expect(mockDb.lead.updateMany).toHaveBeenCalledWith({
+            where: { id: "lead-1", teamId: "team-a", pipelineState: "CLOSED_LOST", status: { not: "WON" } },
+            data: { lostReason: "PRICE", lostNote: null },
+        });
+        expect(advanceLeadToLost).not.toHaveBeenCalled();
+        expect(SequenceService.stopEnrollmentsForLead).not.toHaveBeenCalled();
+    });
+
+    it("keeps the team's own words with Other, and an empty note clears them", async () => {
+        await saveReplyLostReason("team-a", "msg-1", { reason: "OTHER", note: "Moved abroad" });
+        await saveReplyLostReason("team-a", "msg-1", { reason: "OTHER", note: "" });
+
+        expect(mockDb.lead.updateMany.mock.calls.map(([args]: any) => args.data)).toEqual([
+            { lostReason: "OTHER", lostNote: "Moved abroad" },
+            { lostReason: "OTHER", lostNote: null },
+        ]);
+    });
+
+    it("says so when the lead was reopened or won meanwhile", async () => {
+        mockDb.lead.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(saveReplyLostReason("team-a", "msg-1", { reason: "PRICE" })).rejects.toMatchObject({ statusCode: 409 });
     });
 });
 
