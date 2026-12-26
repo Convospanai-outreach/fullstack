@@ -7545,3 +7545,6 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
   (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
   that email for the week, as in the daily one; links open the team used last, since no link can choose a team. A live Resend answer for a reused idempotency key was not checked.
+- **OPEN-396 (In review 2026-12-26 - vulnerability scan of the API image):** Trivy scanned only the web image (docker-ghcr.yml, main only); the API image that deploy-oracle.yml ships, with Chromium and
+  the rest of its OS packages, was never scanned. CI's "API Image Boot (/health)" job now scans the image it builds, with the same settings (fixable HIGH and CRITICAL in OS packages and libraries fail the
+  job), so a finding blocks the PR rather than the deploy. No code change. Known limits: a new advisory can turn an unrelated PR red, as the npm audit gate does.
