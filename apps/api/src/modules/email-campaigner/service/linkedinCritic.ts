@@ -85,7 +85,7 @@ export async function reviewLinkedinDraft(
     }
     for (let tries = mustReview ? 2 : 1; tries > 0; tries--) {
         try {
-            const raw = await aiService.askAI(buildLinkedinCritiquePrompt(kind, context, text), teamId, { taskType: "CRITIQUE", surface: "HELPER", expectsJson: true, disableGuardrails: true, ...(name ? { piiNames: [name] } : {}) });
+            const raw = await aiService.askAI(buildLinkedinCritiquePrompt(kind, context, text), teamId, { taskType: "CRITIQUE", surface: "HELPER", expectsJson: true, disableGuardrails: true, teamVoice: "copy", ...(name ? { piiNames: [name] } : {}) });
             const verdict = readVerdict(raw);
             if (verdict?.status === "PASS") return { text, critique: "passed" };
             const rewrite = verdict?.status === "FAIL" ? guardRewrite(verdict.correction, kind, context, text) : null;

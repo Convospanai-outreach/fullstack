@@ -1401,7 +1401,8 @@ function MessageVoice({ formData, setFormData }: any) {
         <Field label="Signoff"><input className={inputClass} value={formData.step5?.signOff || ""} onChange={(e) => setFormData({ ...formData, step5: { ...formData.step5, signOff: e.target.value } })} /></Field>
         <Field label="Structure"><input className={inputClass} value={formData.step5?.formulation || ""} onChange={(e) => setFormData({ ...formData, step5: { ...formData.step5, formulation: e.target.value } })} /></Field>
       </div>
-      <Field label="Review notes"><textarea className={`${inputClass} mt-5 min-h-28`} value={formData.step5?.voice || ""} onChange={(e) => setFormData({ ...formData, step5: { ...formData.step5, voice: e.target.value } })} /></Field>
+      <Field label="How you sound"><textarea className={`${inputClass} mt-5 min-h-28`} value={formData.step5?.voice || ""} onChange={(e) => setFormData({ ...formData, step5: { ...formData.step5, voice: e.target.value } })} /></Field>
+      <Field label="Rules to follow"><textarea className={`${inputClass} mt-5 min-h-20`} value={formData.step5?.constraints || ""} onChange={(e) => setFormData({ ...formData, step5: { ...formData.step5, constraints: e.target.value } })} /></Field>
     </section>
   );
 }

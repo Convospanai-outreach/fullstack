@@ -148,7 +148,7 @@ function buildStyleGuidance(input: {
     ].filter(Boolean);
 
     if (guidance.length === 0) {
-        return "Use the default CraftMyFunnel voice: concise, respectful, and buyer-first.";
+        return "None set for this campaign. Stay concise, respectful and buyer-first.";
     }
 
     return guidance.join("\n");
@@ -395,7 +395,7 @@ function readRubricCritique(raw: string, label: string, rubric: Rubric): Critiqu
 // the standard critique otherwise.
 async function critiqueDraft(input: any, draft: { subject: string; body: string }, teamId: string, label: string, rubric: Rubric | null = loadCriticRubric()): Promise<CritiqueVerdict | null> {
     const prompt = rubric ? buildRubricCritiquePrompt(input, draft, rubric, buildStyleGuidance(input)) : buildCritiquePrompt(input, draft);
-    const raw = await aiService.askAI(prompt, teamId, { taskType: "CRITIQUE", surface: "EMAIL", expectsJson: true, disableGuardrails: true });
+    const raw = await aiService.askAI(prompt, teamId, { taskType: "CRITIQUE", surface: "EMAIL", expectsJson: true, disableGuardrails: true, teamVoice: "email" });
     return rubric ? readRubricCritique(raw, label, rubric) : readCritique(raw, label);
 }
 
@@ -495,7 +495,7 @@ export async function composeNodeA(
     // 2. INITIAL GENERATION
     const context = await loadCopyContext("A", input as unknown as Record<string, unknown>);
     const prompt = buildNodeAPrompt(input, context);
-    const raw = await aiService.askAI(prompt, teamId, { taskType: "EMAIL_DRAFT", surface: "EMAIL", expectsJson: true, disableGuardrails: true, systemPrompt: buildNodeASystemPrompt(input) });
+    const raw = await aiService.askAI(prompt, teamId, { taskType: "EMAIL_DRAFT", surface: "EMAIL", expectsJson: true, disableGuardrails: true, teamVoice: "email", systemPrompt: buildNodeASystemPrompt(input) });
     const draft = parseJsonResponse<NodeAOutput>(raw);
 
     // 3. SELF-CHECKING & SELF-CORRECTING LOOP
@@ -553,7 +553,7 @@ export async function composeNodeB(
 
     // 2. INITIAL GENERATION
     const prompt = buildNodeBPrompt(input, await loadCopyContext("B", input as unknown as Record<string, unknown>));
-    const raw = await aiService.askAI(prompt, teamId, { taskType: "EMAIL_DRAFT", surface: "EMAIL", expectsJson: true, disableGuardrails: true });
+    const raw = await aiService.askAI(prompt, teamId, { taskType: "EMAIL_DRAFT", surface: "EMAIL", expectsJson: true, disableGuardrails: true, teamVoice: "email" });
     const draft = parseJsonResponse<NodeBOutput>(raw);
 
     // 3. SELF-CHECKING & SELF-CORRECTING LOOP
@@ -588,7 +588,7 @@ export async function composeNodeC(
 
     // 2. INITIAL GENERATION
     const prompt = buildNodeCPrompt(input, await loadCopyContext("C", input as unknown as Record<string, unknown>));
-    const raw = await aiService.askAI(prompt, teamId, { taskType: "EMAIL_DRAFT", surface: "EMAIL", expectsJson: true, disableGuardrails: true });
+    const raw = await aiService.askAI(prompt, teamId, { taskType: "EMAIL_DRAFT", surface: "EMAIL", expectsJson: true, disableGuardrails: true, teamVoice: "email" });
     const draft = parseJsonResponse<NodeCOutput>(raw);
 
     // 3. SELF-CHECKING & SELF-CORRECTING LOOP

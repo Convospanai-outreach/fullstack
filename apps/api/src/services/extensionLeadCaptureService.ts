@@ -588,7 +588,7 @@ export async function writeLinkedInStepDraft(params: { teamId: string; userId: s
         : `${kind === "connect" ? "Connect with" : "Follow up with"} lead at ${lead.linkedIn}`;
     let message = kind === "connect"
         ? await aiService.generateConnectionMessage(context, params.teamId)
-        : await aiService.askAI(buildFollowUpPrompt(context, await loadLeadConversation(step.leadId)), params.teamId, { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP" });
+        : await aiService.askAI(buildFollowUpPrompt(context, await loadLeadConversation(step.leadId)), params.teamId, { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP", teamVoice: "copy" });
     // Trimmed before the critic too, so a "passed" review covers the text that is shown.
     message = fitLinkedinText(message || "", kind);
     if (linkedinCriticEnabled()) message = (await reviewLinkedinDraft(kind, context, message, params.teamId)).text;

@@ -21,7 +21,6 @@ export type DripWriter = (prompt: string) => Promise<string>;
 
 type Profile = FitProfile & {
     company_name?: string;
-    tone_of_voice?: string;
     campaign_seed?: { subject_line_variants?: string[] };
     icp_primary?: { buyer_title?: string; industry?: string; company_size?: string; trigger_event?: string; pain_statement?: string };
 };
@@ -63,7 +62,6 @@ function contextLines(profile: Profile | null, icp: TeamIcp): string[] {
         icp?.geographies?.length && `Target markets: ${icp.geographies.map((g) => clip(g, 60)).join(", ")}. Use the spelling and level of formality normal for business email there, and never mention a country, nationality, religion or culture, or stereotype anyone.`,
         p.pain_statement && `Their problem before they buy: ${clip(p.pain_statement, 300)}`,
         p.trigger_event && `What usually makes them look: ${clip(p.trigger_event, 200)}`,
-        profile.tone_of_voice && `Tone: ${clip(profile.tone_of_voice, 60)}`,
         profile.proof_points?.length ? `Proof points you may use, and nothing else: ${profile.proof_points.slice(0, 5).map((x) => clip(x, 200)).join("; ")}` : "No proof points were given, so don't state any results.",
         profile.campaign_seed?.subject_line_variants?.length && `Subject line ideas for tone: ${profile.campaign_seed.subject_line_variants.slice(0, 3).map((x) => clip(x, 100)).join(" | ")}`,
     ];
@@ -115,6 +113,7 @@ async function defaultWriter(teamId: string): Promise<DripWriter> {
             complexity: TaskComplexity.ROUTINE,
             expectsJson: true,
             maxPromptChars: 12_000,
+            teamVoice: "copy",
         });
         return extractJsonBlock(String(raw));
     };

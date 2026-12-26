@@ -4,6 +4,9 @@ import { aiService } from "@/lib/aiService";
 import { toVectorLiteral } from "@/lib/ai/vectorLiteral";
 
 const MEMORY_RELEVANCE_LIMIT = 8;
+// Set by hand on the AI agent settings page. They always apply, so they are never left out by relevance
+// (the page saves them without an embedding, which would hide them from the ranked lookup).
+const SETTING_KEYS = ["tone_preference", "value_propositions", "forbidden_words"];
 
 export class LearningService {
     // Was self-fetching POST /learning/memories, which self-referentially calls this exact
@@ -38,7 +41,11 @@ export class LearningService {
                     MEMORY_RELEVANCE_LIMIT
                 );
                 if (results.length > 0) {
-                    return results.map((m) => `${m.key}: ${m.value}`);
+                    const settings = await prisma.agentMemory.findMany({
+                        where: { teamId, key: { in: SETTING_KEYS } },
+                        orderBy: { createdAt: "desc" }
+                    });
+                    return [...settings, ...results.filter((m) => !SETTING_KEYS.includes(m.key))].map((m) => `${m.key}: ${m.value}`);
                 }
             } catch (error: any) {
                 logger.warn("[LearningService] Relevance-ranked memory lookup unavailable, falling back to all memories", {

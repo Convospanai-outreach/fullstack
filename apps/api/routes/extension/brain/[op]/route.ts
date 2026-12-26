@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { aiService } from "@/lib/aiService";
 import { enforceAIPromptPolicy } from "@/lib/aiInputGuardrails";
+import { bannedPhrasesIn } from "@/lib/ai/bannedPhrases";
+import { loadBannedPhrases } from "@/lib/ai/teamVoice";
 import { TaskComplexity } from "@/ai/types";
 import { validateExtensionAuth } from "../../_lib/auth";
 import { resolveExtensionTeamScope } from "../../_lib/teamScope";
@@ -88,9 +90,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ op:
             groundingContext: user,
             taskType: `EXTENSION_${op.toUpperCase().replace(/\W/g, "_")}`,
             actorId: userId,
-            dataTeamId: teamId
+            dataTeamId: teamId,
+            // Written text only: a screening answer is not copy.
+            ...(charge ? { teamVoice: "copy" as const } : {})
         });
         if (charge) billed = true;
+        // The extension posts this without a review, so text with a phrase the team banned is dropped: the op
+        // treats an empty answer as an unsafe draft.
+        if (charge && bannedPhrasesIn(text, await loadBannedPhrases(teamId)).length) return "";
         return text;
     };
 

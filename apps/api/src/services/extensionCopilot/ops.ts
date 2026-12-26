@@ -20,7 +20,7 @@ const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "obj
 function voice(s: Record<string, any> = {}) {
     return [
         s.persona && `You are writing as: ${clip(s.persona, 300)}.`,
-        `Tone: ${clip(s.tone, 120) || "friendly, concise"}. Language: ${clip(s.language, 40) || "English"}.`,
+        `Tone: ${clip(s.tone, 120) || "the team's, or friendly and concise if none is given"}. Language: ${clip(s.language, 40) || "English"}.`,
         s.allowEmoji ? "One emoji at most." : "No emoji.",
         "No hashtags. Never mention AI. Sound like a real person, not a marketer.",
         s.customInstructions && `Also: ${clip(s.customInstructions, 500)}`

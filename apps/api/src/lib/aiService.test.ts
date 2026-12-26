@@ -4,6 +4,7 @@ const { mockPrisma, mockDeductCredits, mockRefundCredits, mockOpenAICreate, mock
     llmCtorOptions: { openai: undefined as any, anthropic: undefined as any },
     mockPrisma: {
         team: { findUnique: vi.fn() },
+        agentMemory: { findMany: async () => [] },
         organizationPolicy: { findUnique: vi.fn() },
         lLMUsageLog: { create: vi.fn().mockResolvedValue({}) },
     },

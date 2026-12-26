@@ -277,6 +277,7 @@ const AI_OPTIONS = {
     complexity: TaskComplexity.ROUTINE,
     expectsJson: true,
     disableGuardrails: true,
+    teamVoice: "copy",
 } as const;
 
 async function writePost(ai: Writer, ctx: RunContext, index: number, total: number, slot: Slot): Promise<Draft> {

@@ -66,15 +66,32 @@ describe("LearningService.getMemories", () => {
 
     it("with a queryText, returns embedding-ranked memories instead of every row", async () => {
         mockGetRagEmbedding.mockResolvedValue(Array(1536).fill(0.1));
+        (prisma.agentMemory.findMany as any).mockResolvedValue([]);
         (prisma.$queryRawUnsafe as any).mockResolvedValue([
-            { key: "tone_preference", value: "Always use emojis" },
+            { key: "pricing_objection", value: "Lead with the pilot" },
         ]);
 
         const memories = await LearningService.getMemories("team-1", "Acme Corp pricing objection");
 
         expect(mockGetRagEmbedding).toHaveBeenCalledWith("Acme Corp pricing objection", "team-1");
-        expect(prisma.agentMemory.findMany).not.toHaveBeenCalled();
-        expect(memories).toEqual(["tone_preference: Always use emojis"]);
+        expect(memories).toEqual(["pricing_objection: Lead with the pilot"]);
+    });
+
+    it("keeps the settings page's rows, which have no embedding, when memories are ranked", async () => {
+        mockGetRagEmbedding.mockResolvedValue(Array(1536).fill(0.1));
+        (prisma.agentMemory.findMany as any).mockResolvedValue([{ key: "forbidden_words", value: "synergy" }]);
+        (prisma.$queryRawUnsafe as any).mockResolvedValue([
+            { key: "pricing_objection", value: "Lead with the pilot" },
+            { key: "forbidden_words", value: "synergy" },
+        ]);
+
+        const memories = await LearningService.getMemories("team-1", "pricing");
+
+        expect(memories).toEqual(["forbidden_words: synergy", "pricing_objection: Lead with the pilot"]);
+        expect(prisma.agentMemory.findMany).toHaveBeenCalledWith({
+            where: { teamId: "team-1", key: { in: ["tone_preference", "value_propositions", "forbidden_words"] } },
+            orderBy: { createdAt: "desc" },
+        });
     });
 
     it("falls back to all-rows when embedding fails even with a queryText", async () => {

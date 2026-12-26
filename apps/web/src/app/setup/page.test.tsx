@@ -92,3 +92,29 @@ describe("Setup quick start / all steps toggle", () => {
         container.remove();
     });
 });
+
+describe("Message Voice step", () => {
+    afterEach(() => { vi.unstubAllGlobals(); window.history.pushState({}, "", "/"); });
+
+    it("saves the rules the writer must follow", async () => {
+        window.history.pushState({}, "", "/setup?step=5");
+        const saved: any[] = [];
+        vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+            if (url.endsWith("/setup/save")) saved.push(JSON.parse(String(init?.body)));
+            return { ok: true, status: 200, json: async () => (url.endsWith("/setup/status") ? status({ leadCount: 0, campaignCount: 0 }) : { mailboxes: [] }) };
+        }));
+        const container = document.body.appendChild(document.createElement("div"));
+        const root = createRoot(container);
+        await act(async () => root.render(<SetupWizardPage />));
+        const box = [...container.querySelectorAll("label")].find((el) => el.textContent?.startsWith("Rules to follow"))!.querySelector("textarea")!;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "Never promise a delivery date");
+            box.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => { container.querySelector("form")!.requestSubmit(); });
+
+        expect(saved.at(-1)).toMatchObject({ step: 5, data: { constraints: "Never promise a delivery date" } });
+        act(() => root.unmount());
+        container.remove();
+    });
+});

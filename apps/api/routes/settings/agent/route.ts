@@ -13,6 +13,7 @@ export async function GET(_req: NextRequest) {
 
         const memories = await prisma.agentMemory.findMany({
             where: { teamId },
+            orderBy: { createdAt: "asc" },
         });
 
         return NextResponse.json(memories);
@@ -32,13 +33,20 @@ export async function POST(req: NextRequest) {
         const body = await req.json();
         const { key, value } = body;
 
-        if (!key || !value) {
+        if (typeof key !== "string" || !key || typeof value !== "string") {
             return new NextResponse("Key and Value are required", { status: 400 });
+        }
+
+        // An emptied field means the setting no longer applies.
+        if (!value.trim()) {
+            await prisma.agentMemory.deleteMany({ where: { teamId, key } });
+            return NextResponse.json({ key, value: "" });
         }
 
         // Upsert logic for common settings
         const existing = await prisma.agentMemory.findFirst({
-            where: { teamId, key }
+            where: { teamId, key },
+            orderBy: { createdAt: "desc" }
         });
 
         if (existing) {

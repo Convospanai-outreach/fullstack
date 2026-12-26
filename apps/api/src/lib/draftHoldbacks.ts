@@ -1,9 +1,10 @@
+import { bannedPhrasesIn } from "./ai/bannedPhrases";
 import { hostAllowed, linkHostsIn } from "./linkHosts";
 
 // Checks on an AI-written draft that is about to go out without a human reading it. Pure: the
 // caller loads the team's owned hosts and the known contact details, and decides what a hit means.
 
-export type HoldbackCode = "FOREIGN_LINK" | "INSTRUCTION_LEAK" | "FOREIGN_CONTACT";
+export type HoldbackCode = "FOREIGN_LINK" | "INSTRUCTION_LEAK" | "FOREIGN_CONTACT" | "BANNED_PHRASE";
 export type Holdback = { code: HoldbackCode; message: string };
 
 export type HoldbackInput = {
@@ -15,6 +16,8 @@ export type HoldbackInput = {
     protectedTexts: string[];
     /** Contact details the draft may mention: the lead's and the sender's. */
     knownContacts: { emails: string[]; phones: string[] };
+    /** Phrases the team never uses (AI agent settings). */
+    bannedPhrases: string[];
 };
 
 const LEAK_RUN = 12;
@@ -70,6 +73,11 @@ export function findHoldbacks(input: HoldbackInput): Holdback[] {
             code: "FOREIGN_CONTACT",
             message: `Mentions contact details that are not the lead's or the sender's: ${[...badEmails, ...badPhones.map((p) => p.trim())].join(", ")}.`,
         });
+    }
+
+    const banned = bannedPhrasesIn(text, input.bannedPhrases);
+    if (banned.length) {
+        out.push({ code: "BANNED_PHRASE", message: `Uses words this team never uses: ${banned.join(", ")}.` });
     }
     return out;
 }
