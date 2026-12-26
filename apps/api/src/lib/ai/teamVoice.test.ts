@@ -113,6 +113,9 @@ describe("bannedPhrases", () => {
         expect(bannedPhrases("no brainer\nstop wasting time")).toEqual(["no brainer", "stop wasting time"]);
         expect(bannedPhrases('no worries, synergy, "low cost"').sort()).toEqual(["low cost", "no worries", "synergy"]);
         expect(bannedPhrases('No "cheap" in subject lines')).toEqual(["cheap"]);
+        expect(bannedPhrases("No emojis, please.")).toEqual(["No emojis"]);
+        expect(bannedPhrases("No emojis, please, no discounts")).toEqual(["No emojis", "no discounts"]);
+        expect(bannedPhrases("kindly, please")).toEqual(["kindly", "please"]);
     });
 
     it("reads a list that mixes plain and quoted items", () => {

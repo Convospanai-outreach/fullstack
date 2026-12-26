@@ -27,9 +27,10 @@ export function bannedPhrases(setting: string): string[] {
         const line = sentence.trim().replace(/^[-*•]\s*/, "").replace(/[.!?]+$/, "");
         const quoted = [...line.matchAll(QUOTED)].map((m) => m.slice(1).find(Boolean)!.trim());
         const items = line.replace(QUOTED, QUOTE_MARK).split(ITEM_BREAK).map((item) => item.trim()).filter(Boolean);
-        const plain = items.filter((item) => !item.includes(QUOTE_MARK));
+        // In "No emojis, please" the last word is a courtesy, not a banned word.
+        const plain = items.filter((item) => !item.includes(QUOTE_MARK) && !(OPENS_PHRASE.test(line) && /^please$/i.test(item)));
         // An item with words around a quote is a sentence.
-        const isList = items.every((item) => plain.includes(item) || QUOTED_ITEM.test(item));
+        const isList = items.every((item) => !item.includes(QUOTE_MARK) || QUOTED_ITEM.test(item));
         if (FORBIDS.test(line) && !(isList && OPENS_PHRASE.test(line))) {
             if (!RECOMMENDS.test(line)) phrases.push(...quoted);
             continue;
