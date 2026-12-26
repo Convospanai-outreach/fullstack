@@ -10,6 +10,7 @@ const { mockGetCurrentContext, mockAuthorizeRole, mockPrisma, mockCheckCampaignS
     mockPrisma: {
         campaign: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
         aiDraftBatch: { findFirst: vi.fn() },
+        $queryRaw: vi.fn(async () => []),
     },
 }));
 
