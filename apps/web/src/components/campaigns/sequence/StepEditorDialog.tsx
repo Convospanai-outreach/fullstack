@@ -65,7 +65,7 @@ function TagInput({
     return (
         <div className="space-y-1.5">
             <label className="text-sm text-muted-foreground">{label}</label>
-            <div className="flex flex-wrap gap-1.5 rounded-md border border-foreground/10 bg-foreground/40 p-2">
+            <div className="flex flex-wrap gap-1.5 rounded-md border border-foreground/10 bg-foreground/5 p-2">
                 {values.map((v) => (
                     <span
                         key={v}
@@ -395,7 +395,7 @@ export default function StepEditorDialog({
                                             return v === "any" ? rest : { ...rest, hasEmail: v === "yes" };
                                         });
                                     }}
-                                    className="w-full rounded-md border border-foreground/10 bg-foreground/40 px-3 py-2 text-sm text-foreground"
+                                    className="w-full rounded-md border border-foreground/10 bg-foreground/5 px-3 py-2 text-sm text-foreground"
                                 >
                                     <option value="any">Doesn&apos;t matter</option>
                                     <option value="yes">Must have an email</option>

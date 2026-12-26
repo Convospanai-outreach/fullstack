@@ -55,14 +55,14 @@ export class StrictQualityBoundary extends Component<BoundaryProps, BoundaryStat
           initial={{ opacity: 0, filter: "blur(10px)" }}
           animate={{ opacity: 1, filter: "blur(0px)" }}
           transition={{ type: "tween", ease: [0.16, 1, 0.3, 1], duration: 1.2 }}
-          className="relative flex flex-col items-start justify-center w-full min-h-[400px] p-12 bg-foreground border-[0.5px] border-chart-4/20 overflow-hidden"
+          className="relative flex flex-col items-start justify-center w-full min-h-[400px] p-12 bg-card border-[0.5px] border-chart-4/20 overflow-hidden"
         >
           <div className="absolute inset-0 bg-[linear-gradient(45deg,transparent_25%,hsl(var(--destructive)/0.03)_50%,transparent_75%)] bg-[length:4px_4px]" />
           
           <div className="relative z-10 flex flex-col gap-6">
             <div className="inline-flex items-center gap-3 border-[0.5px] border-chart-4/40 bg-chart-4/10 px-3 py-1">
               <span className="animate-pulse w-2 h-2 bg-chart-4" />
-              <span className="font-mono text-[10px] text-chart-4 uppercase tracking-[0.3em]">
+              <span className="font-mono text-[10px] text-foreground uppercase tracking-[0.3em]">
                 System Fragmentation
               </span>
             </div>
