@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isApiOnlyCampaignPath, isWebOwnedPath, MAX_PROXY_BODY_BYTES, POST } from "../route";
 
@@ -16,6 +18,17 @@ describe("isApiOnlyCampaignPath", () => {
         expect(isApiOnlyCampaignPath(["campaigns", "c1", "governance"])).toBe(true);
         expect(isApiOnlyCampaignPath(["campaigns", "c1", "approvals"])).toBe(true);
     });
+});
+
+// A route only apps/api has, left out of the list, is sent to apps/web and answers 404: the step editor's
+// "Draft with AI" and draft score did.
+describe("apps/api campaign routes", () => {
+    const segments = (dir: string) => readdirSync(fileURLToPath(new URL(dir, import.meta.url)));
+    const inWeb = new Set(segments("../../../campaigns/[id]"));
+    it.each(segments("../../../../../../../api/routes/campaigns/[id]").filter((name) => !name.includes(".") && !inWeb.has(name)))(
+        "sends campaigns/[id]/%s upstream",
+        (name) => expect(isApiOnlyCampaignPath(["campaigns", "c1", name])).toBe(true),
+    );
 });
 
 describe("isWebOwnedPath", () => {
