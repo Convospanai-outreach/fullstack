@@ -6,6 +6,7 @@ import { localDayRange } from "./localDay";
 import { REPLY_WINDOW_MS, sendSocialReply } from "@/modules/creator-funnel/socialInbox";
 import { DO_NOT_CONTACT_MESSAGE, isDoNotContactStatus, isOptedOutStatus } from "@/lib/leadOptOut";
 import { getSuggestionsForReplies, type ReplySuggestion } from "./replySuggestions";
+import { lostColumns, type Lost } from "../../../../../packages/db/leadStage";
 
 // Action Inbox: one team-scoped view of inbound replies, open Overseer nudges and
 // upcoming meetings. Message has no teamId of its own, so every Message query here is
@@ -250,7 +251,7 @@ export async function getInbox(teamId: string, options: { page: number; limit: n
 export async function getThread(teamId: string, leadId: string) {
     const lead = await prisma.lead.findFirst({
         where: { id: leadId, teamId },
-        select: { id: true, fullName: true, company: true, email: true, jobTitle: true, status: true, replyOutcome: true },
+        select: { id: true, fullName: true, company: true, email: true, jobTitle: true, status: true, replyOutcome: true, pipelineState: true, lostReason: true, lostNote: true },
     });
     if (!lead) throw new APIError("Lead not found", 404, "LEAD_NOT_FOUND");
 
@@ -696,6 +697,19 @@ export async function markReplyOutcome(teamId: string, messageId: string, outcom
     if (whatsAppId) await prisma.whatsAppMessage.update({ where: { id: reply.id }, data: { isRead: true } });
     else await prisma.message.update({ where: { id: reply.id }, data: { isRead: true } });
     return { leadId, outcome, stoppedEnrollments: stopped };
+}
+
+// Why the lead said no, added after markReplyOutcome closed it. Only the reason is written: closing the lead again would
+// replace an opt-out saved since then.
+export async function saveReplyLostReason(teamId: string, messageId: string, lost: Lost) {
+    const whatsAppId = whatsAppIdOf(messageId);
+    const { leadId } = whatsAppId ? await findTeamWhatsAppReply(teamId, whatsAppId) : await findTeamReply(teamId, messageId);
+    const { count } = await prisma.lead.updateMany({
+        where: { id: leadId, teamId, pipelineState: "CLOSED_LOST", status: { notIn: ["WON", "CLOSED_WON"] } },
+        data: lostColumns(lost),
+    });
+    if (count === 0) throw new APIError("This lead is no longer lost, so the reason was not saved. Reload the page and try again.", 409, "LEAD_CHANGED");
+    return { leadId };
 }
 
 // The rep's one click for "asked not to be contacted": adds the lead's email to the team
