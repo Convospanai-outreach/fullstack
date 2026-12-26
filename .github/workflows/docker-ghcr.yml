@@ -106,6 +106,12 @@ jobs:
             type=raw,value=latest
             type=sha,format=short
 
+      - name: Name the week, so the API image gets fresh OS packages at least that often
+        if: github.event_name != 'pull_request'
+        run: echo "OS_PACKAGES_WEEK=$(date -u +%G-W%V)" >> "$GITHUB_ENV"
+
+      # The API image keeps its cache in the registry. In the shared GitHub cache the web build
+      # overwrote it, so every release rebuilt every layer and the VMs unpacked ~700 MB again.
       - name: Build and push API image
         if: github.event_name != 'pull_request'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -115,8 +121,10 @@ jobs:
           push: true
           tags: ${{ steps.meta-api.outputs.tags }}
           labels: ${{ steps.meta-api.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          build-args: |
+            OS_PACKAGES_WEEK=${{ env.OS_PACKAGES_WEEK }}
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME_LOWER }}/api:buildcache
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME_LOWER }}/api:buildcache,mode=max
 
       - name: PR web Docker verification summary
         if: github.event_name == 'pull_request'
