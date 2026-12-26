@@ -3,13 +3,13 @@ import { REGIONS } from "@/lib/marketing/regions";
 
 export const metadata = {
     title: "About CraftMyFunnel | Governed B2B Outreach",
-    description: "Learn how CraftMyFunnel helps B2B service companies turn buyer signals into qualified meetings with managed workflows and human approval.",
+    description: "Learn how CraftMyFunnel helps B2B service companies turn buyer signals into real conversations, with AI drafts that a person approves by default.",
     alternates: {
         canonical: "/about",
     },
     openGraph: {
         title: "About CraftMyFunnel | Governed B2B Outreach",
-        description: "Learn how CraftMyFunnel helps B2B service companies turn buyer signals into qualified meetings with managed workflows and human approval.",
+        description: "Learn how CraftMyFunnel helps B2B service companies turn buyer signals into real conversations, with AI drafts that a person approves by default.",
         type: "website",
         url: "https://craftmyfunnel.live/about",
         images: [
@@ -34,7 +34,7 @@ export default function AboutPage() {
                 "@id": `${siteUrl}/about#webpage`,
                 "url": `${siteUrl}/about`,
                 "name": "About CraftMyFunnel AI",
-                "description": "CraftMyFunnel helps B2B service companies turn buyer signals into qualified meetings with governed AI workflows and human approval.",
+                "description": "CraftMyFunnel helps B2B service companies turn buyer signals into real conversations, with AI drafts that a person approves by default.",
                 "isPartOf": {
                     "@type": "WebSite",
                     "@id": `${siteUrl}/#website`
@@ -52,11 +52,7 @@ export default function AboutPage() {
                 "name": "CraftMyFunnel",
                 "url": siteUrl,
                 "logo": `${siteUrl}/images/brand/logo-512.png`,
-                "founder": {
-                    "@type": "Person",
-                    "name": "CraftMyFunnel Engineering & Outreach Architecture Group",
-                    "jobTitle": "Founding Systems Architects"
-                },
+                "legalName": "Sudhisha Digital Private Limited",
                 "knowsAbout": [
                     "B2B Outbound Automation",
                     "RFC 5322 Deliverability Compliance",

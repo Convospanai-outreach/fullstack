@@ -37,7 +37,7 @@
 
 Most outreach tools help you send more. CraftMyFunnel AI is built around a harder question: **should this message go at all?**
 
-It brings leads, buyer signals, replies, landing pages and AI-assisted drafts into one workspace, with approval for AI-written messages (on by default), opt-out checks, audit trails and spending limits. Messages you write yourself are sent without a per-message approval. It is for small teams who want help with outreach without handing their reputation to a bot.
+It brings leads, buyer signals, replies, landing pages and AI-assisted drafts into one workspace, with approval for AI-written messages (on by default), opt-out checks, audit trails and spending limits. Messages you write yourself are sent without a per-message approval, unless your team turns that on for WhatsApp. It is for small teams who want help with outreach without handing their reputation to a bot.
 
 It is a real product, running in the open, and still being sharpened. If that sounds like your kind of problem, [come and help](#contributing).
 
@@ -53,16 +53,20 @@ It is a real product, running in the open, and still being sharpened. If that so
 
 | Area | What you get | Status |
 | --- | --- | --- |
-| Leads and pipeline | Import, stages, scoring, activity history | ✅ |
-| Buyer signals | Intent signals turned into follow-up context you can review | ✅ |
-| Inbox and approvals | Replies in one place, drafts held for a person when your settings ask for it | ✅ |
-| Landing pages | Pages with lead capture and event tracking | ✅ |
+| Leads and pipeline | Import, stages, scoring, activity history, open tasks | ✅ |
+| Buyer signals | Intent signals turned into follow-up context you can review, or into a new lead | ✅ |
+| Inbox and approvals | Replies in one place; AI-written messages wait for a person unless your team turns that off | ✅ |
+| Landing pages | Templates, lead capture, event tracking. A submitted form becomes a lead | ✅ |
+| Reports | New leads, wins and revenue by channel, ad spend and cost per lead, product sales and refunds | ✅ |
+| Team | Email invitations, roles and view-only members | ✅ |
+| Stricter checks | Hold leads that do not match your audience, and AI messages that fail a second check | 🚧 |
+| Growth Pulse | One page and a Monday email: what changed this week and what to do next | 🚧 |
 | Email outreach | Gmail, SMTP or Resend sending, with unsubscribe and suppression handling | 🔑 |
-| WhatsApp and Instagram | Webhooks, messaging and reply flows | 🔑 |
+| WhatsApp and Instagram | Webhooks, reply flows, delivery and read status. Outbound WhatsApp is off by default | 🔑 |
 | Enrichment | Find and fill in contact details | 🔑 |
-| LinkedIn | A Chrome extension that saves what you select. It does not send outreach on its own | ✋ |
+| LinkedIn | A Chrome extension that saves what you select, and a queue of suggested messages. You send each one yourself | ✋ |
 | Calling | A call queue with outcomes your callers record | ✋ |
-| Remote MCP access | Let an MCP client work with your workspace ([setup](docs/MCP_INTEGRATION.md)) | 🚧 |
+| Remote MCP access | Let an AI assistant work with your workspace over MCP ([setup](docs/MCP_INTEGRATION.md)). On in the hosted product, off by default when you run it yourself | ✅ |
 | Edge runtime | Private execution service for edge or hardware-backed tasks | 🚧 |
 
 What we do **not** claim: guaranteed meetings, fully autonomous outreach, or automated LinkedIn sending from our servers.
@@ -93,10 +97,11 @@ npm run test:e2e --workspace apps/web -- e2e/auth.spec.ts e2e/dashboard.spec.ts
 
 ```mermaid
 flowchart TB
-    subgraph People
+    subgraph People[People and their tools]
         User[Signed-in users]
         Visitor[Website and landing page visitors]
         Ext[Chrome extension on LinkedIn]
+        Agent[AI assistants that speak MCP]
     end
 
     CF[Cloudflare: DNS, CDN, bot protection]
@@ -106,26 +111,30 @@ flowchart TB
         Web[apps/web: Next.js product app]
     end
 
+    subgraph Inbound[Webhooks in]
+        Signals[Buyer signal sources]
+        Meta[WhatsApp, Instagram and Facebook lead ads]
+    end
+
     subgraph Oracle[Oracle Cloud: two VMs running Docker images from GHCR]
-        API[api-main: apps/api Fastify]
+        API["api-main: apps/api Fastify and /mcp"]
         Worker[api-worker: background workers and Chromium]
     end
 
-    DB[(Supabase Postgres)]
-    Redis[(Redis, optional)]
-    Edge[apps/edge-fastapi, optional and private]
+    DB[(Supabase Postgres: data and job queue)]
 
-    subgraph AWS[AWS]
-        Mautic[Mautic marketing automation]
+    subgraph Optional[Optional, off unless configured]
+        Redis[(Redis cache)]
+        Edge[apps/edge-fastapi, private]
+        Mautic[Your own Mautic server]
     end
 
     subgraph External[External services]
         AI[AI providers and Jev]
-        Mail[Resend and SMTP]
+        Mail[Gmail, SMTP and Resend]
         Pay[Razorpay, plus Dodo Payments behind a flag]
-        Meta[WhatsApp and Instagram webhooks]
-        Obs[Sentry and PostHog]
         GH[GitHub: CMS content pull requests]
+        Obs[Sentry and PostHog]
     end
 
     User --> CF
@@ -136,33 +145,35 @@ flowchart TB
     Site -->|public APIs| Web
     Web -->|"/api/proxy"| API
     Web --> DB
-    API --> DB
-    Worker --> DB
-    API -.-> Redis
-    Worker -.-> Redis
-    API --> Worker
-    API --> AI
+    Web --> GH
+    Web --> Obs
+    Agent -->|"OAuth, /mcp"| API
+    API -->|signed MCP relay| Web
+    Signals --> API
+    Meta <--> API
+    API -->|data, queued jobs| DB
+    Worker -->|claims jobs| DB
     Worker --> AI
+    Worker --> Mail
+    API --> AI
     API --> Mail
     API --> Pay
-    Meta --> API
-    API --> Mautic
-    API -.-> Edge
-    Web --> Obs
     API --> Obs
-    Web --> GH
+    API -.-> Redis
+    API -.-> Edge
+    Worker -.-> Mautic
 ```
 
 How a change reaches production:
 
 | Service | Built by | Deployed by |
 | --- | --- | --- |
-| `apps/site` | `Site Build` in CI | Manual deploy in Render |
+| `apps/site` | `Site Build` in CI | `deploy-site.yml`, started by hand. It deploys, waits for the new build, then clears Cloudflare's cached pages |
 | `apps/web` | `Web Build` in CI | `deploy-render.yml` (manual or six-hourly; Render auto-deploy is off) |
-| `apps/api` | `docker-ghcr.yml` pushes an image to GHCR | `deploy-oracle.yml` on merge to `main` |
-| Database schema | not built | `web-prisma-migrate.yml`, behind the `production-migrate` approval gate. Run it before a web deploy that needs a new migration. |
+| `apps/api` | `docker-ghcr.yml` pushes an image to GHCR | `deploy-oracle.yml` on merge to `main`, once CI has passed for that commit |
+| Database schema | not built | `deploy-oracle.yml` applies pending migrations before it updates the API. To apply one earlier, for example before a web deploy that needs it, run `web-prisma-migrate.yml`; it waits for a reviewer's approval |
 
-The full procedure is in [docs/DEPLOYMENT_RUNBOOK.md](docs/DEPLOYMENT_RUNBOOK.md).
+These files are in [`.github/workflows`](.github/workflows), and each one explains itself at the top. [docs/DEPLOYMENT_RUNBOOK.md](docs/DEPLOYMENT_RUNBOOK.md) is older and partly historical.
 
 ## Repository layout
 
@@ -175,7 +186,9 @@ The full procedure is in [docs/DEPLOYMENT_RUNBOOK.md](docs/DEPLOYMENT_RUNBOOK.md
 | `apps/edge-fastapi` | Optional private edge runtime |
 | `packages/db` | Shared database schema and client |
 | `packages/toon-core` | Shared serialization helpers for AI context |
-| `deploy/oracle`, `deploy/aws/mautic` | Infrastructure for the API VMs and Mautic |
+| `workers` | Small Cloudflare Workers: landing pages on connected domains, `robots.txt`, a keep-awake ping |
+| `deploy/oracle` | Infrastructure for the API VMs |
+| `deploy/aws/mautic` | Optional template for running your own Mautic server. The hosted product does not use it |
 
 ## Documentation
 
@@ -186,7 +199,7 @@ The full procedure is in [docs/DEPLOYMENT_RUNBOOK.md](docs/DEPLOYMENT_RUNBOOK.md
 | [MASTER_SYSTEM_ARCHITECTURE.md](MASTER_SYSTEM_ARCHITECTURE.md) | The long version |
 | [OPEN_ITEMS.md](OPEN_ITEMS.md) | Open work and known risks |
 
-Some documents are historical. The code, the CI results on `main` and each service's `/health` endpoint are the source of truth.
+Some documents are historical. The code, the CI results on `main` and the health endpoints (`/health` on the API, `/api/health` on the web app) are the source of truth.
 
 ## Contributing
 
