@@ -7,7 +7,7 @@ const QUOTE_MARK = "\uE000";
 const QUOTED_ITEM = /^(?:(?:and|or)\s)?[\s\uE000]+$/i;
 
 // Tags that do not break a word: "<b>syn</b>ergy" reads as "synergy". Any other tag separates words.
-const INLINE_TAG = /<!--[\s\S]*?-->|<\/?(?:a|abbr|b|big|code|em|font|i|ins|mark|s|small|span|strong|sub|sup|u|wbr)(?:\s[^>]*)?\/?>/gi;
+const INLINE_TAG = /^<(?:!--|\/?(?:a|abbr|b|big|code|em|font|i|ins|mark|s|small|span|strong|sub|sup|u|wbr)[\s/>])/i;
 const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", shy: "", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", ndash: "–", mdash: "—" };
 const INVISIBLE = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g;
 
@@ -42,11 +42,10 @@ function decodeEntity(entity: string, name: string): string {
     return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
 }
 
-/** A text or HTML body as its reader sees it, on one line. */
+/** A text or HTML body as its reader sees it, on one line. Only for searching: it is not safe to render. */
 function visibleText(copy: string): string {
     return copy
-        .replace(INLINE_TAG, "")
-        .replace(/<[^>]*>/g, " ")
+        .replace(/<[^>]*>/g, (tag) => (INLINE_TAG.test(tag) ? "" : " "))
         .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, decodeEntity)
         .replace(INVISIBLE, "")
         .replace(/\s+/g, " ");

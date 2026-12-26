@@ -134,6 +134,7 @@ describe("bannedPhrasesIn", () => {
         expect(bannedPhrasesIn("A low&nbsp;cost plan", ["low cost"])).toEqual(["low cost"]);
         expect(bannedPhrasesIn("A low&#160;cost, low&#xA0;risk plan", ["low cost", "low risk"])).toEqual(["low cost", "low risk"]);
         expect(bannedPhrasesIn('Real <b>syn</b>ergy, <span style="color:red">che</span>ap', ["synergy", "cheap"])).toEqual(["synergy", "cheap"]);
+        expect(bannedPhrasesIn("syn<!-- x -->ergy<br/>che<wbr/>ap", ["synergy", "cheap"])).toEqual(["synergy", "cheap"]);
         expect(bannedPhrasesIn("syn&shy;ergy and R&amp;D", ["synergy", "R&D"])).toEqual(["synergy", "R&D"]);
     });
 
