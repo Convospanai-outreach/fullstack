@@ -107,6 +107,11 @@ describe("bannedPhrases", () => {
         expect(bannedPhrases("No emojis, no discounts")).toEqual([]);
         expect(bannedPhrases("")).toEqual([]);
     });
+
+    it("skips a blank pair of quotes, which would match ordinary punctuation", () => {
+        expect(bannedPhrases("Avoid ' '")).toEqual([]);
+        expect(bannedPhrases('" ", "cheap"')).toEqual(["cheap"]);
+    });
 });
 
 describe("bannedPhrasesIn", () => {

@@ -21,7 +21,8 @@ export function bannedPhrases(setting: string): string[] {
             phrases.push(...quoted);
         }
     }
-    return [...new Set(phrases)];
+    // A blank phrase would match ordinary punctuation.
+    return [...new Set(phrases)].filter(Boolean);
 }
 
 /** The banned phrases a text uses: whole words, any case. */
