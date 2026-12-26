@@ -6,7 +6,7 @@ vi.mock("ioredis", () => ({
     Redis: class {
         status = "wait";
         connectResult: { resolve: () => void; reject: (e: Error) => void } | null = null;
-        constructor(public url: string) {
+        constructor(public url: string, public options: any) {
             instances.push(this);
         }
         on() {
@@ -71,6 +71,12 @@ describe("redis client", () => {
         await flush();
         expect(await getRedisClient()).toBe(instances[0]);
         expect(getRedisStatus().state).toBe("connected");
+    });
+
+    it("fails a command that gets no answer, so callers fall back instead of holding the request", async () => {
+        await getRedisClient();
+        expect(instances[0].options.commandTimeout).toBeGreaterThan(0);
+        expect(instances[0].options.commandTimeout).toBeLessThanOrEqual(1000);
     });
 
     it("the superadmin switch turns it off and back on", async () => {
