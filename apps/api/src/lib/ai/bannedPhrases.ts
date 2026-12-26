@@ -1,4 +1,6 @@
 const FORBIDS = /^(?:please\s+)?(?:never|avoid|no|not|do\s+not|don['’]?t|stop|ban(?:ned)?)\s/i;
+// These also open a phrase ("no worries"), so a list of them is searched for word by word.
+const OPENS_PHRASE = /^(?:no|not|stop)\s/i;
 const RECOMMENDS = /\binstead\b|\brather\b|,\s*(?:say|use|write)\b/i;
 const QUOTED = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|(?<![\p{L}\p{N}])'([^']+)'(?![\p{L}\p{N}])/gu;
 const MAX_LIST_WORDS = 3;
@@ -24,16 +26,17 @@ export function bannedPhrases(setting: string): string[] {
     for (const sentence of setting.replace(INVISIBLE, "").split(/[\n;]|(?<=[.!?])\s+/)) {
         const line = sentence.trim().replace(/^[-*•]\s*/, "").replace(/[.!?]+$/, "");
         const quoted = [...line.matchAll(QUOTED)].map((m) => m.slice(1).find(Boolean)!.trim());
-        if (FORBIDS.test(line)) {
+        const items = line.replace(QUOTED, QUOTE_MARK).split(ITEM_BREAK).map((item) => item.trim()).filter(Boolean);
+        const plain = items.filter((item) => !item.includes(QUOTE_MARK));
+        // An item with words around a quote is a sentence.
+        const isList = items.every((item) => plain.includes(item) || QUOTED_ITEM.test(item));
+        if (FORBIDS.test(line) && !(isList && OPENS_PHRASE.test(line))) {
             if (!RECOMMENDS.test(line)) phrases.push(...quoted);
             continue;
         }
         // "Use workspace or "hub"" quotes a word the team wants.
         if (quoted.length && PRESCRIBES.test(line)) continue;
-        // A list, unless an item has words around a quote: that is a sentence.
-        const items = line.replace(QUOTED, QUOTE_MARK).split(ITEM_BREAK).map((item) => item.trim()).filter(Boolean);
-        const plain = items.filter((item) => !item.includes(QUOTE_MARK));
-        if (items.every((item) => plain.includes(item) || QUOTED_ITEM.test(item))) {
+        if (isList) {
             phrases.push(...quoted, ...plain.filter((item) => item.split(/\s+/).length <= MAX_LIST_WORDS));
         }
     }

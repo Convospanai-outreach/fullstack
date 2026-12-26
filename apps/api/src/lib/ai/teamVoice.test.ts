@@ -104,8 +104,15 @@ describe("bannedPhrases", () => {
 
     it("leaves an instruction to the writer: it is not a phrase to search for", () => {
         expect(bannedPhrases("Never mention pricing")).toEqual([]);
-        expect(bannedPhrases("No emojis, no discounts")).toEqual([]);
+        expect(bannedPhrases("Avoid jargon, don't be pushy")).toEqual([]);
         expect(bannedPhrases("")).toEqual([]);
+    });
+
+    it("reads a list whose items start with a word like no", () => {
+        expect(bannedPhrases("no worries, synergy")).toEqual(["no worries", "synergy"]);
+        expect(bannedPhrases("no brainer\nstop wasting time")).toEqual(["no brainer", "stop wasting time"]);
+        expect(bannedPhrases('no worries, synergy, "low cost"').sort()).toEqual(["low cost", "no worries", "synergy"]);
+        expect(bannedPhrases('No "cheap" in subject lines')).toEqual(["cheap"]);
     });
 
     it("reads a list that mixes plain and quoted items", () => {
