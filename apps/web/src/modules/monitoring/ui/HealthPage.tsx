@@ -40,7 +40,7 @@ export default function HealthPage() {
     );
 
     return (
-        <div className="p-8 min-h-screen bg-foreground relative overflow-hidden">
+        <div className="p-8 min-h-screen bg-background relative overflow-hidden">
             {/* Background Gradients */}
             <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
                 <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-primary/20 rounded-full blur-[120px]" />

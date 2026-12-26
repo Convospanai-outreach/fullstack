@@ -55,7 +55,7 @@ export default function CSVPage() {
     };
 
     return (
-        <div className="p-8 min-h-screen bg-foreground relative overflow-hidden">
+        <div className="p-8 min-h-screen bg-background relative overflow-hidden">
             {/* Background Gradients */}
             <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
                 <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-primary/20 rounded-full blur-[120px]" />
@@ -114,15 +114,15 @@ export default function CSVPage() {
 
                             {result.success && (
                                 <div className="grid grid-cols-3 gap-4 mt-4">
-                                    <div className="bg-foreground/20 p-3 rounded-lg">
+                                    <div className="bg-foreground/5 p-3 rounded-lg">
                                         <div className="text-sm text-muted-foreground">Total Rows</div>
                                         <div className="text-xl font-bold text-foreground">{result.totalParsed}</div>
                                     </div>
-                                    <div className="bg-foreground/20 p-3 rounded-lg">
+                                    <div className="bg-foreground/5 p-3 rounded-lg">
                                         <div className="text-sm text-muted-foreground">Inserted</div>
                                         <div className="text-xl font-bold text-success">{result.inserted}</div>
                                     </div>
-                                    <div className="bg-foreground/20 p-3 rounded-lg">
+                                    <div className="bg-foreground/5 p-3 rounded-lg">
                                         <div className="text-sm text-muted-foreground">Skipped (Dupes)</div>
                                         <div className="text-xl font-bold text-warning">{result.skipped}</div>
                                     </div>

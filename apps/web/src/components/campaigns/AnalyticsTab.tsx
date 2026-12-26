@@ -2,7 +2,7 @@
 
 import FunnelChart from "@/components/analytics/FunnelChart"
 import MetricCard from "@/components/analytics/MetricCard"
-import { Send, MailOpen, MousePointerClick, MessageCircle, TrendingUp } from "lucide-react"
+import { Send, MailOpen, MousePointerClick, MessageCircle } from "lucide-react"
 
 interface AnalyticsTabProps {
     data: any
@@ -46,25 +46,7 @@ export default function AnalyticsTab({ data }: AnalyticsTabProps) {
                 />
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2">
-                    <FunnelChart data={funnel} />
-                </div>
-
-                <div className="space-y-4">
-                    <div className="glass backdrop-blur-xl p-5 h-full">
-                        <h3 className="text-lg font-semibold mb-4 text-foreground flex items-center gap-2">
-                            <TrendingUp className="w-4 h-4 text-success" />
-                            AI Insights
-                        </h3>
-                        <div className="space-y-4 text-sm text-muted-foreground">
-                            <p>- Open rate is above your baseline.</p>
-                            <p>- Most replies cluster on weekdays.</p>
-                            <p>- Recommendation: Increase personalization in the subject line.</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <FunnelChart data={funnel} />
         </div>
     )
 }

@@ -1,10 +1,10 @@
 # CraftMyFunnel remote MCP — phase 1
 
-The existing Fastify API can expose **31 curated customer tools** over stateless Streamable HTTP at `/mcp`. The feature is disabled by default. It is an inbound interface for customer agents; existing outbound MCP clients remain separate.
+The existing Fastify API can expose **31 curated customer tools** over stateless Streamable HTTP at `/mcp`. The feature is on in the hosted product and disabled by default in the code (`MCP_ENABLED`). It is an inbound interface for customer agents; existing outbound MCP clients remain separate.
 
 ## Where it runs
 
-The current runtime remains Cloudflare → Render web, with Fastify API and background workers on separate Oracle VMs, shared Supabase Postgres, optional Redis/private edge, separate AWS Mautic, and the Cloudflare landing-page worker for connected domains. MCP runs in `api-main`, not in the worker, edge, or a new deployable service.
+The current runtime remains Cloudflare → Render web, with Fastify API and background workers on separate Oracle VMs, shared Supabase Postgres, optional Redis/private edge, and the Cloudflare landing-page worker for connected domains. MCP runs in `api-main`, not in the worker, edge, or a new deployable service.
 
 API-owned tools call existing handlers through Fastify's request adapter. Web-owned campaign and lead tools call `/api/mcp/execute` in the existing web service with a signed capability. The web relay pins the grant/workspace, verifies current account/membership/scopes, rejects replay through a unique Postgres nonce, and invokes an explicit allowlist of current web handlers under a request-local identity. It never creates an agent browser session or forwards the OAuth credential to the web service.
 
