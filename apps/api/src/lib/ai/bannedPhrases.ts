@@ -45,7 +45,8 @@ function decodeEntity(entity: string, name: string): string {
 /** A text or HTML body as its reader sees it, on one line. Only for searching: it is not safe to render. */
 function visibleText(copy: string): string {
     return copy
-        .replace(/<[^>]*>/g, (tag) => (INLINE_TAG.test(tag) ? "" : " "))
+        // An inline tag becomes a zero-width space, which INVISIBLE then drops.
+        .replace(/<[^>]*>/g, (tag) => (INLINE_TAG.test(tag) ? "\u200B" : " "))
         .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, decodeEntity)
         .replace(INVISIBLE, "")
         .replace(/\s+/g, " ");
