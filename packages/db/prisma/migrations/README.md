@@ -15,8 +15,8 @@ Current status:
 - No app generates its Prisma Client from this package directly yet; each app
   still runs its own `prisma generate` from its own (now-synced) local schema.
 - Production migrations are still applied per-app (apps/web via the
-  `Web Prisma Migrate` workflow, apps/api via `docker compose run --rm api
-  npx prisma migrate deploy` on the Oracle VMs, per
+  `Web Prisma Migrate` workflow, apps/api from the deploy runner in
+  `deploy-oracle.yml`, or by hand on the Oracle VMs, per
   `docs/deployment/oracle-vm-deployment.md`) — this package is the source you
   edit, not a new deploy target.
 

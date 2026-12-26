@@ -447,7 +447,7 @@ jobs:
         # tables. Production migrates from the deploy runner, not from this image, so
         # this setup runs as root rather than making it part of what the job tests.
         docker run --rm --network host --env-file boot.env --user root craftmyfunnel-api-boot \
-          npx prisma migrate deploy --config prisma/prisma.config.ts --schema prisma/schema.prisma
+          /app/node_modules/.bin/prisma migrate deploy --config prisma/prisma.config.ts --schema prisma/schema.prisma
 
         # --memory mirrors the Oracle VMs' container limit (mem_limit: 640m), so an
         # out-of-memory kill fails this job instead of a production host.
@@ -601,6 +601,18 @@ jobs:
           docker logs "$container" 2>&1 | tail -n 200 || true
           echo "::endgroup::"
         done
+
+    # The image deploy-oracle.yml ships: OS packages (Chromium included) as well as node_modules.
+    # Same scanner and settings as the web image in docker-ghcr.yml, which never scanned this one.
+    - name: Scan the API image for fixable HIGH and CRITICAL vulnerabilities
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        image-ref: 'craftmyfunnel-api-boot'
+        format: 'table'
+        exit-code: '1'
+        ignore-unfixed: true
+        vuln-type: 'os,library'
+        severity: 'CRITICAL,HIGH'
 
     - name: Remove containers
       if: always()

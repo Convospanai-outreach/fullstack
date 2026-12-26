@@ -115,6 +115,7 @@ export default function GuardrailsPage() {
                                 <input
                                     type="checkbox"
                                     className="sr-only peer"
+                                    aria-label="PII Detection"
                                     checked={config.detectPII}
                                     onChange={(e) => setConfig({ ...config, detectPII: e.target.checked })}
                                 />
