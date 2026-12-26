@@ -7530,6 +7530,9 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   interested, question, not interested, asked to stop and not read by AI, with automatic away messages left out. Definitions are in `docs/product/METRICS.md`. No schema change, no new AI call. Known limits: email, Instagram and
   Facebook messages only (the WhatsApp label is not saved, LinkedIn replies have none); no screen lets a person correct a label yet, though a saved correction is used.
 
+- **OPEN-394 (In review 2026-12-26 - why a reply said no):** after a reply is marked not interested (or do not contact), the Inbox asks for one of the eight loss reasons. It is optional and works for email, social and WhatsApp
+  replies. `POST /inbox/replies/:id/lost-reason` writes only the reason, so an opt-out saved since then stays. No migration. Known limits: the Growth Pulse counts reasons only for deals, so a cold lead's reason is saved but not
+  in a report yet; the browser extension and the MCP tool still save no reason.
 - **OPEN-393 (In review 2026-12-26 - older leads in the Growth Pulse's advice):** "Leads not contacted" counted only the week's new leads, so a team that imported a list and never started read "Nothing needs to change this week".
   It now also counts cold leads from before the week, and says to connect a mailbox first when none is connected and nobody was contacted lately. Definitions are in `docs/product/METRICS.md`. No migration.
   Known limits: the Monday email is still not sent to a team with two empty weeks; the count is slower for a team with tens of thousands of cold leads.
@@ -7544,7 +7547,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   before its payment is only written to the audit log (`WEBHOOK_REFUND_NOT_APPLIED`), and the order then counts in full.
 - **OPEN-390 (In review 2026-12-25 - loss reasons and deals, behind the Growth Pulse switch):** closing a lead as lost can save a reason (optional, on the lead page and the caller screen), and the Growth Pulse page
   shows win rate, loss reasons, median time to win and stalled deals. Definitions are in `docs/product/METRICS.md`. Migration `20261226000000_lost_reason` (two nullable columns on `Lead`) must be applied before the API
-  and the web app deploy. The reason fields are not behind the switch. Known limits: replies marked not interested, the browser extension and the MCP tool save no reason; earlier losses have none.
+  and the web app deploy. The reason fields are not behind the switch. Known limits: the browser extension and the MCP tool save no reason (the Inbox does since OPEN-394); earlier losses have none.
 - **OPEN-389 (In review 2026-12-25 - Growth Pulse by email on Monday):** active members get last week's Growth Pulse by email, one per team, on Monday between 9:00 and 12:59 India time, only while the
   `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
   (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
