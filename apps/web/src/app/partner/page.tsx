@@ -4,9 +4,13 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 type PartnerLinkRow = { code: string; label: string | null; status: string; createdAt: string; clicks: number; signups: number };
-type Dashboard = { partner: { name: string }; links: PartnerLinkRow[] };
+type Earnings = { currency: string; onHold: number; payable: number; paid: number };
+type Dashboard = { partner: { name: string }; links: PartnerLinkRow[]; earnings: Earnings[] };
 
-// A partner's own page: their referral links with clicks and new workspaces. Counts only.
+// Amounts are in the currency's smallest unit (cents, paise).
+const money = (amount: number, currency: string) => new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amount / 100);
+
+// A partner's own page: their commission, and their referral links with clicks and new workspaces.
 export default function PartnerDashboardPage() {
     const [data, setData] = useState<Dashboard | null>(null);
     const [failed, setFailed] = useState(false);
@@ -68,6 +72,25 @@ export default function PartnerDashboardPage() {
                         <p className="text-2xl font-semibold">{totals.signups}</p>
                     </div>
                 </div>
+
+                <h2 className="mt-8 text-sm font-semibold">Your earnings</h2>
+                {data.earnings.length === 0 ? (
+                    <p className="mt-2 text-sm text-muted-foreground">No earnings yet.</p>
+                ) : (
+                    data.earnings.map((row) => (
+                        <dl key={row.currency} className="mt-2 grid grid-cols-3 gap-3">
+                            {([["On hold", row.onHold], ["To be paid", row.payable], ["Paid", row.paid]] as const).map(([label, amount]) => (
+                                <div key={label} className="border border-border bg-card p-4">
+                                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                                    <dd className="text-lg font-semibold">{money(amount, row.currency)}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    ))
+                )}
+                <p className="mt-2 text-xs text-muted-foreground">
+                    You earn 32% of a referred workspace&apos;s subscription payments, before tax, for 12 months from its first payment. Each amount is on hold for 30 days. Refunds and disputes reduce it.
+                </p>
 
                 <h2 className="mt-8 text-sm font-semibold">Your links</h2>
                 {data.links.length === 0 ? (
