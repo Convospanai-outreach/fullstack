@@ -7547,4 +7547,6 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   that email for the week, as in the daily one; links open the team used last, since no link can choose a team. A live Resend answer for a reused idempotency key was not checked.
 - **OPEN-396 (In review 2026-12-26 - vulnerability scan of the API image):** Trivy scanned only the web image (docker-ghcr.yml, main only); the API image that deploy-oracle.yml ships, with Chromium and
   the rest of its OS packages, was never scanned. CI's "API Image Boot (/health)" job now scans the image it builds, with the same settings (fixable HIGH and CRITICAL in OS packages and libraries fail the
-  job), so a finding blocks the PR rather than the deploy. No code change. Known limits: a new advisory can turn an unrelated PR red, as the npm audit gate does.
+  job), so a finding blocks the PR rather than the deploy. Known limits: a new advisory can turn an unrelated PR red, as the npm audit gate does.
+  The first scan found 36 (1 CRITICAL, 35 HIGH), all in the base image's bundled npm CLI (`/usr/local/lib/node_modules/npm`: tar, cross-spawn, brace-expansion...); the app's packages and Alpine were
+  clean. Nothing in the image runs npm, so the runtime stage now deletes npm and npx. A migration run inside the container uses `/app/node_modules/.bin/prisma` (CI's boot job and the Oracle VM doc updated).
