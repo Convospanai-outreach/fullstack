@@ -62,7 +62,7 @@ export class StrictQualityBoundary extends Component<BoundaryProps, BoundaryStat
           <div className="relative z-10 flex flex-col gap-6">
             <div className="inline-flex items-center gap-3 border-[0.5px] border-chart-4/40 bg-chart-4/10 px-3 py-1">
               <span className="animate-pulse w-2 h-2 bg-chart-4" />
-              <span className="font-mono text-[10px] text-chart-4 uppercase tracking-[0.3em]">
+              <span className="font-mono text-[10px] text-foreground uppercase tracking-[0.3em]">
                 System Fragmentation
               </span>
             </div>

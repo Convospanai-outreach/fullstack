@@ -96,7 +96,7 @@ export function TraceVisualizer({ traces, model, totalTokens, totalCost }: Trace
                                         {step.input && (
                                             <div className="space-y-1">
                                                 <div className="text-[10px] font-bold text-muted-foreground uppercase">Input Context</div>
-                                                <div className="bg-foreground/5 rounded p-2 text-xs font-mono text-muted-foreground overflow-x-auto border border-foreground/5">
+                                                <div className="bg-foreground/5 rounded p-2 text-xs font-mono text-muted-foreground overflow-x-auto border border-foreground/10">
                                                     {step.input}
                                                 </div>
                                             </div>
@@ -105,7 +105,7 @@ export function TraceVisualizer({ traces, model, totalTokens, totalCost }: Trace
                                         {step.output && (
                                             <div className="space-y-1">
                                                 <div className="text-[10px] font-bold text-muted-foreground uppercase">Result</div>
-                                                <div className="bg-foreground/5 rounded p-2 text-xs font-mono text-success overflow-x-auto border border-foreground/5">
+                                                <div className="bg-foreground/5 rounded p-2 text-xs font-mono text-success overflow-x-auto border border-foreground/10">
                                                     {step.output}
                                                 </div>
                                             </div>
