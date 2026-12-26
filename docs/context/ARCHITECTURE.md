@@ -1,37 +1,41 @@
 # CraftMyFunnel Architecture Wiki
 
-> Split branch (`feat/site-app-split`, 2026-11-24): `apps/site` owns public marketing and SEO. `apps/web` retains product UI, `/p/[slug]`, CMS, and app-owned APIs. The site rewrites public API requests to the app; the app redirects old marketing URLs to the site. The three-app topology below describes current production until rollout.
-
-> 2026-11-04: use the current [README topology](../../README.md) for hosting (Render web, Oracle API/worker, Supabase, AWS Mautic, Cloudflare landing delivery). Optional inbound MCP is hosted by the API; web-owned handlers remain in the web app and are called through a signed one-use relay. See [MCP_INTEGRATION.md](../MCP_INTEGRATION.md). Outbound MCP clients and the private edge runtime remain separate.
-
 ## Short Version
 
-CraftMyFunnel currently runs as a three-app monorepo:
+CraftMyFunnel runs as a four-app monorepo. Hosting is shown in the [README topology](../../README.md#runtime-topology).
 
-- `apps/web` - public Next.js UI
+- `apps/site` - public marketing website
+- `apps/web` - signed-in Next.js product app and customer landing pages
 - `apps/api` - public Fastify API and worker runtime
 - `apps/edge-fastapi` - optional private FastAPI edge runtime
 
-The required launch path is **web + API + Postgres**. Redis is recommended but optional. Edge is optional and should stay private unless there is a deliberate reason to expose it.
+The required path is **site + web + API + Postgres**. Redis is optional: without it, caching and rate limits are per process. Edge is optional and should stay private unless there is a deliberate reason to expose it.
 
 ## Current Flow
 
 ```mermaid
 flowchart LR
-  Browser --> Web[apps/web]
-  Visitor --> Web
+  Visitor --> Site[apps/site]
+  Visitor -->|landing pages| Web[apps/web]
+  User[Signed-in user] --> Web
+  Site -->|public APIs| Web
   Web --> API[apps/api]
   Signals --> API
-  API --> Postgres
+  Agents[AI assistants] -->|MCP| API
+  API --> Postgres[(Postgres)]
+  Postgres -->|job queue| Worker[API worker]
   API -. optional .-> Redis
   API -. optional private .-> Edge
 ```
 
 ## Ownership Rules
 
+### Site owns
+
+- marketing pages, site content and SEO
+
 ### Web owns
 
-- marketing
 - dashboard
 - setup flows
 - public landing rendering
@@ -45,6 +49,7 @@ flowchart LR
 - webhooks
 - governance and audit
 - AI runtime enforcement
+- the MCP endpoint ([MCP_INTEGRATION.md](../MCP_INTEGRATION.md))
 - readiness, health, and metrics
 
 ### Edge owns
@@ -60,17 +65,7 @@ Do not describe the current system as guaranteeing meetings, fully autonomously 
 
 ## Current Readiness Read
 
-### Strong
-
-- API readiness audit can pass at `100/100`
-- core service boundaries are clear
-- AI generation has centralized guardrails and billing hooks
-
-### Weak
-
-- web coverage is currently flaky in this working tree
-- fresh GitHub green runs still need confirmation
-- dependency security debt remains
+Use [OPEN_ITEMS.md](../../OPEN_ITEMS.md) and the CI results on `main`.
 
 ## Source Of Truth
 
