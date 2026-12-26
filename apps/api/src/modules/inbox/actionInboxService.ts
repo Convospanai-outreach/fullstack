@@ -705,7 +705,7 @@ export async function saveReplyLostReason(teamId: string, messageId: string, los
     const whatsAppId = whatsAppIdOf(messageId);
     const { leadId } = whatsAppId ? await findTeamWhatsAppReply(teamId, whatsAppId) : await findTeamReply(teamId, messageId);
     const { count } = await prisma.lead.updateMany({
-        where: { id: leadId, teamId, pipelineState: "CLOSED_LOST", status: { not: "WON" } },
+        where: { id: leadId, teamId, pipelineState: "CLOSED_LOST", status: { notIn: ["WON", "CLOSED_WON"] } },
         data: lostColumns(lost),
     });
     if (count === 0) throw new APIError("This lead is no longer lost, so the reason was not saved. Reload the page and try again.", 409, "LEAD_CHANGED");

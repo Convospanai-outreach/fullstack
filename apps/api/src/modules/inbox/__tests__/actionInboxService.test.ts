@@ -634,7 +634,7 @@ describe("saveReplyLostReason", () => {
 
         // No status in the data: an opt-out saved after the lead was closed must stay.
         expect(mockDb.lead.updateMany).toHaveBeenCalledWith({
-            where: { id: "lead-1", teamId: "team-a", pipelineState: "CLOSED_LOST", status: { not: "WON" } },
+            where: { id: "lead-1", teamId: "team-a", pipelineState: "CLOSED_LOST", status: { notIn: ["WON", "CLOSED_WON"] } },
             data: { lostReason: "PRICE", lostNote: null },
         });
         expect(advanceLeadToLost).not.toHaveBeenCalled();

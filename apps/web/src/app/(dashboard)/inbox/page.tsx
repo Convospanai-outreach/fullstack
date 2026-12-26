@@ -227,9 +227,11 @@ function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; on
         try {
             await postJson(`/inbox/replies/${reply.id}/lost-reason`, lost);
             toast.success("Reason saved.");
-            void mutate();
+            await mutate();
+            return true;
         } catch (err) {
             toast.error(err instanceof Error ? err.message : "Failed to save the reason");
+            return false;
         }
     };
 

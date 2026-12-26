@@ -52,9 +52,15 @@ describe("inbox: why a lead said no", () => {
             if (url.startsWith("/api/proxy/inbox/thread/")) return json(200, { lead: { id: "lead-1", fullName: "Ravi Kumar", company: "Acme", email: null, ...lead }, messages: [] });
             return json(404, { error: "not mocked" });
         });
-        await act(async () => root.render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}><InboxPage /></SWRConfig>));
+        await act(async () => root.render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, focusThrottleInterval: 0 }}><InboxPage /></SWRConfig>));
         await settle();
         expect(container.querySelector("h3")?.textContent).toBe("Ravi Kumar");
+    };
+
+    const refreshWith = async (saved: Record<string, unknown>) => {
+        lead = { ...lead, ...saved };
+        await act(async () => { window.dispatchEvent(new Event("focus")); });
+        await settle();
     };
 
     beforeEach(() => {
@@ -104,6 +110,39 @@ describe("inbox: why a lead said no", () => {
         await render({ ...LOST, lostReason: "OTHER", lostNote: "Moved abroad" });
         expect(select()!.value).toBe("OTHER");
         expect(note()!.value).toBe("Moved abroad");
+    });
+
+    it("labels the note and says how long it can be", async () => {
+        await render({ ...LOST, lostReason: "OTHER" });
+        expect(container.querySelector('label[for="inbox-lost-note"]')?.textContent).toBe("The reason, in a few words");
+        expect(document.getElementById(note()!.getAttribute("aria-describedby")!)?.textContent).toBe("Optional. Up to 200 characters.");
+    });
+
+    it("follows a reason a teammate saves while the form is untouched", async () => {
+        await render(LOST);
+        await refreshWith({ lostReason: "PRICE" });
+        expect(select()!.value).toBe("PRICE");
+        expect(container.textContent).not.toContain("Someone else saved");
+    });
+
+    it("keeps your choice and says so when a teammate saved another reason meanwhile", async () => {
+        await render(LOST);
+        await type(select()!, "BAD_TIMING");
+        await refreshWith({ lostReason: "PRICE" });
+        expect(select()!.value).toBe("BAD_TIMING");
+        expect(container.textContent).toContain("Someone else saved “Price” meanwhile. Saving replaces it.");
+    });
+
+    it("shows the saved reason, with no warning, after your own save", async () => {
+        answer = () => { lead = { ...lead, lostReason: "PRICE" }; return json(200, { leadId: "lead-1" }); };
+        await render(LOST);
+        await type(select()!, "PRICE");
+        await act(async () => button("Save reason").click());
+        await settle();
+        expect(select()!.value).toBe("PRICE");
+        expect(container.textContent).not.toContain("Someone else saved");
+        await refreshWith({ lostReason: "NO_BUDGET" });
+        expect(select()!.value).toBe("NO_BUDGET");
     });
 
     it("says why it was not saved and keeps the choice", async () => {
