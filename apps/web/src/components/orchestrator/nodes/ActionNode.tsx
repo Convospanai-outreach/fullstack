@@ -8,7 +8,7 @@ export function ActionNode({ data }: { data: any }) {
     const Icon = icons[data.type] || Webhook;
 
     return (
-        <div className="bg-foreground/80 backdrop-blur-xl border border-primary/50 rounded-2xl p-3 w-48 shadow-2xl shadow-primary/20">
+        <div className="bg-card/80 backdrop-blur-xl border border-primary/50 rounded-2xl p-3 w-48 shadow-2xl shadow-primary/20">
             <Handle type="target" position={Position.Top} className="!bg-primary !w-3 !h-3 !-top-1.5" />
 
             <div className="flex items-center gap-3">

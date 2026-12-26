@@ -7,7 +7,7 @@ export function TriggerNode({ data }: { data: any }) {
     const Icon = data.icon || Zap;
 
     return (
-        <div className="bg-foreground/80 backdrop-blur-xl border border-success/50 rounded-full px-6 py-3 min-w-[200px] shadow-2xl shadow-success/20 flex items-center gap-3">
+        <div className="bg-card/80 backdrop-blur-xl border border-success/50 rounded-full px-6 py-3 min-w-[200px] shadow-2xl shadow-success/20 flex items-center gap-3">
             <div className="w-8 h-8 rounded-full bg-success/20 flex items-center justify-center text-success border border-success/20">
                 <Icon className="w-4 h-4" />
             </div>

@@ -26,9 +26,9 @@ export default function CriteriaBuilder({ criteria, onChange }: Props) {
     return (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <div>
-                <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>
+                <span style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>
                     Industries
-                </label>
+                </span>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
                     {industries.map((ind, i) => (
                         <span key={i} style={{ padding: "4px 8px", background: "#e0f2fe", borderRadius: 4, fontSize: 12 }}>
@@ -50,9 +50,9 @@ export default function CriteriaBuilder({ criteria, onChange }: Props) {
             </div>
 
             <div>
-                <label style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>
+                <span style={{ display: "block", marginBottom: 8, fontWeight: 600 }}>
                     Job Titles
-                </label>
+                </span>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
                     {jobTitles.map((title, i) => (
                         <span key={i} style={{ padding: "4px 8px", background: "#e0f2fe", borderRadius: 4, fontSize: 12 }}>

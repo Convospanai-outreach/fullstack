@@ -157,8 +157,8 @@ export default function UserManagementPage() {
                             <h3 id="invite-user-title" className="text-xl font-bold text-foreground mb-6">Invite User</h3>
                             <form onSubmit={handleCreate} className="space-y-4">
                                 <div>
-                                    <label className="block text-sm text-muted-foreground mb-1">Email</label>
-                                    <input aria-label="Email"
+                                    <label htmlFor="ui-usermanagementpage-email" className="block text-sm text-muted-foreground mb-1">Email</label>
+                                    <input id="ui-usermanagementpage-email" aria-label="Email"
                                         type="email"
                                         value={newUser.email}
                                         onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
@@ -167,8 +167,8 @@ export default function UserManagementPage() {
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-sm text-muted-foreground mb-1">Enterprise Role</label>
-                                    <select aria-label="Enterprise Role"
+                                    <label htmlFor="ui-usermanagementpage-enterprise-role" className="block text-sm text-muted-foreground mb-1">Enterprise Role</label>
+                                    <select id="ui-usermanagementpage-enterprise-role" aria-label="Enterprise Role"
                                         value={newUser.enterpriseRole}
                                         onChange={(e) => setNewUser({ ...newUser, enterpriseRole: e.target.value })}
                                         className="w-full bg-foreground/5 border border-foreground/10 rounded-lg px-4 py-2 text-foreground"

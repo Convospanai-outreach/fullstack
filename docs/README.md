@@ -1,17 +1,15 @@
 # CraftMyFunnel Documentation
 
-> The `feat/site-app-split` branch adds `apps/site` for public marketing, content, and SEO while `apps/web` retains product UI, CMS, and app-owned APIs. The split is local and awaits CI and deployment verification; older topology sections describe current production.
-
 This folder holds the current architecture, readiness, deployment, QA, and implementation docs for the CraftMyFunnel monorepo.
 
 ## Start Here
 
-For the optional customer-agent integration, start with [MCP integration and tool coverage](MCP_INTEGRATION.md), [the local/GitHub runtime review](MCP_RUNTIME_REVIEW.md), and [the phased plan](MCP_IMPLEMENTATION_PLAN.md). MCP is disabled by default pending migration, deployment review and client verification.
+For the optional customer-agent integration, start with [MCP integration and tool coverage](MCP_INTEGRATION.md), [the local/GitHub runtime review](MCP_RUNTIME_REVIEW.md), and [the phased plan](MCP_IMPLEMENTATION_PLAN.md). MCP is on in the hosted product and off by default (`MCP_ENABLED`) when you run it yourself.
 
 | Document | Why it matters |
 | --- | --- |
-| [../README.md](../README.md) | Repo overview, current status, local commands, deployment model |
-| [../MASTER_SYSTEM_ARCHITECTURE.md](../MASTER_SYSTEM_ARCHITECTURE.md) | Current service boundaries and runtime topology |
+| [../README.md](../README.md) | Repo overview, current status, local commands, runtime topology, how changes are deployed |
+| [../MASTER_SYSTEM_ARCHITECTURE.md](../MASTER_SYSTEM_ARCHITECTURE.md) | Current service boundaries and request flows |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Practical architecture summary for the current repo |
 | [PRODUCTION_READINESS_ASSESSMENT_2026-06-02.md](./PRODUCTION_READINESS_ASSESSMENT_2026-06-02.md) | Most recent evidence-based readiness assessment |
 | [context/ARCHITECTURE.md](./context/ARCHITECTURE.md) | Short internal wiki version of the architecture |
@@ -30,7 +28,7 @@ For the optional customer-agent integration, start with [MCP integration and too
 
 | Document | Focus |
 | --- | --- |
-| [DEPLOYMENT_RUNBOOK.md](./DEPLOYMENT_RUNBOOK.md) | Deployment runbook |
+| [DEPLOYMENT_RUNBOOK.md](./DEPLOYMENT_RUNBOOK.md) | Older runbook, partly historical. Current steps are in the [README](../README.md#runtime-topology) |
 | [CI_VERIFICATION.md](./CI_VERIFICATION.md) | CI verification notes |
 | [MONITORING.md](./MONITORING.md) | Monitoring guidance |
 | [SCALE_READINESS.md](./SCALE_READINESS.md) | Scale readiness and gaps |

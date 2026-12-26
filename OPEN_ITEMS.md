@@ -7509,6 +7509,8 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   Only sent emails are counted (ROI, funnel and campaign stats). Wins with no `wonAt` are no longer dated by `updatedAt` (ROI and dashboard); ROI says how many there are. The briefing
   route no longer assumes 100 sent emails or a fixed 12% improvement. Not changed: `getStats`, `/v1/campaigns` and the campaign funnel in `modules/analytics/analyticsService.ts` still count
   by their own rules; campaign timelines are still dated by when the email row was made.
+  **2026-12-25:** `getStats` and the campaign funnel now count sent emails by the shared statuses, so an answered or bounced email stays in "Sent"; campaign replies are answered emails, not inbound messages. The campaign page works out its completion rate (it always showed 0%) and its made-up "AI Insights" panel is removed. Still not changed: `/v1/campaigns` and timeline dating.
+  **2026-12-25:** sequence campaigns showed 0 completed. The campaign page, its analytics, the campaigns API and the dashboard now count leads that finished the sequence, replied or booked a meeting. The Campaigns screen shows "Processed" from lead statuses and is unchanged.
 - **OPEN-384 (In review 2026-12-23 - save the ad and campaign on Facebook leads):** the lead-ad poll now asks Meta for the ad, ad set and campaign ids and names and keeps those returned in the
   `LEAD_CAPTURED` activity metadata. If Meta refuses them (codes 10, 100, 200-299) the form is fetched again with the earlier fields, so leads still import, with one warning per page per process.
   Earlier leads are not backfilled. Meta's guide asks for `ads_management` to read ad fields; the Lead Ads connect does not request it, so live leads may arrive without them. Not checked against Meta.
@@ -7527,6 +7529,9 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   interested, question, not interested, asked to stop and not read by AI, with automatic away messages left out. Definitions are in `docs/product/METRICS.md`. No schema change, no new AI call. Known limits: email, Instagram and
   Facebook messages only (the WhatsApp label is not saved, LinkedIn replies have none); no screen lets a person correct a label yet, though a saved correction is used.
 
+- **OPEN-393 (In review 2026-12-26 - older leads in the Growth Pulse's advice):** "Leads not contacted" counted only the week's new leads, so a team that imported a list and never started read "Nothing needs to change this week".
+  It now also counts cold leads from before the week, and says to connect a mailbox first when none is connected and nobody was contacted lately. Definitions are in `docs/product/METRICS.md`. No migration.
+  Known limits: the Monday email is still not sent to a team with two empty weeks; the count is slower for a team with tens of thousands of cold leads.
 - **OPEN-392 (In review 2026-12-25 - more suggested actions, behind the Growth Pulse switch):** the Growth Pulse page and the Monday email can now also suggest actions from ad spend, win rate, stalled deals, product sales
   and reply mood. At most three are shown: one each from people waiting, meetings to book and warning signs, then the next in that order. "What we could not see" names ad spend only when it is missing or has gaps for that team. Definitions are in
   `docs/product/METRICS.md`. No migration. Known limits: until the web app deploys, the older page shows an empty "What we could not see" when nothing is missing; spend must be entered for every day of both weeks before cost is compared;

@@ -114,8 +114,8 @@ export default function GovernancePage() {
 
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-sm text-muted-foreground">Max Daily Actions (Agents + Campaigns)</label>
-                            <input aria-label="Max Daily Actions (Agents + Campaigns)"
+                            <label htmlFor="governance-page-max-daily-actions-agents" className="text-sm text-muted-foreground">Max Daily Actions (Agents + Campaigns)</label>
+                            <input id="governance-page-max-daily-actions-agents" aria-label="Max Daily Actions (Agents + Campaigns)"
                                 type="number"
                                 value={policy.maxDailyActions}
                                 onChange={(e) => handleUpdate("maxDailyActions", parseInt(e.target.value))}
