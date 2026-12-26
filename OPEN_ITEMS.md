@@ -7566,7 +7566,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   one count per key across processes while Redis is up, and each process on its own, as before, while Redis is unset, not connected, switched off (OPEN-320) or erroring. No request fails or skips the limit
   because of Redis. Each route with its own limit keeps its own counters. No schema change. Known limits: one more Redis call per request while Redis is up; `continueExceeding` and `exponentialBackoff` are not supported.
   The shared Redis client now fails a command after 500 ms (`commandTimeout`), so a connection that stops answering without closing sends callers to their fallback instead of holding requests.
-- **OPEN-394 (In review 2026-12-25 - /api/proxy request body cap):** apps/web's `/api/proxy` read every request body whole (`req.arrayBuffer()`) before forwarding it, with no size limit, so one
+- **OPEN-399 (In review 2026-12-25 - /api/proxy request body cap; first filed as OPEN-394, which #1333 also took):** apps/web's `/api/proxy` read every request body whole (`req.arrayBuffer()`) before forwarding it, with no size limit, so one
   request could make the web process hold any amount of memory. It now counts the body as it arrives and answers 413 (`PROXY_BODY_TOO_LARGE`) without forwarding once it passes 20 MiB, or at once when
   Content-Length says it will. 20 MiB is the largest body a proxied route takes (upload/csv's JSON form). No schema change. Known limits: apps/api still refuses bodies over 1 MiB on most routes (Fastify's default), unchanged.
 - **OPEN-395 (In review 2026-12-26 - worker boot-memory budget in CI):** "API Image Boot (/health)" enforced a memory budget only for api-boot (OPEN-277), so a new boot-time dependency in the worker
