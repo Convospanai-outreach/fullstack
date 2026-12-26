@@ -45,6 +45,7 @@ export default function PartnerLoginPage() {
                             autoComplete="email"
                             placeholder="you@agency.com"
                             aria-label="Email"
+                            className="text-base"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                         />
