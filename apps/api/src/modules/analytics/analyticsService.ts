@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { SENT_EMAIL_STATUSES, SENT_EMAIL_WHERE } from "@/modules/analytics/sentEmail";
 
 export const analyticsService = {
     /**
@@ -14,26 +15,21 @@ export const analyticsService = {
             _count: { id: true },
         });
 
-        const sentCount = await prisma.email.count({
-            where: { campaignId, status: { in: ['sent', 'delivered'] } }
-        });
+        const sent = { campaignId, ...SENT_EMAIL_WHERE };
+
+        const sentCount = await prisma.email.count({ where: sent });
 
         const openedCount = await prisma.email.count({
-            where: { campaignId, openedAt: { not: null } }
+            where: { ...sent, openedAt: { not: null } }
         });
 
-        // Check if we track replies in Email model (clickedAt is present, replies might be via Message model)
-        // For now, let's use clicked as a proxy for engagement deeper than open if replies aren't directly on Email
         const clickedCount = await prisma.email.count({
-            where: { campaignId, clickedAt: { not: null } }
+            where: { ...sent, clickedAt: { not: null } }
         });
 
-        // Also get replies from Message table if linked
-        const replyCount = await prisma.message.count({
-            where: {
-                lead: { campaignId },
-                direction: 'INBOUND'
-            }
+        // Emails that were answered, not inbound messages: one person can write many times.
+        const replyCount = await prisma.email.count({
+            where: { ...sent, repliedAt: { not: null } }
         });
 
         return {
@@ -79,7 +75,7 @@ export const analyticsService = {
         dailyStats.forEach(email => {
             const dateKey = email.createdAt.toISOString().split('T')[0] || "";
             if (dateKey && timeline[dateKey]) {
-                if (['sent', 'delivered'].includes(email.status)) timeline[dateKey].sent++;
+                if (SENT_EMAIL_STATUSES.includes(email.status)) timeline[dateKey].sent++;
                 if (email.openedAt) timeline[dateKey].opened++;
             }
         });

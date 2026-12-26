@@ -156,8 +156,8 @@ export default function WebhooksPage() {
                         <GlassCard className="p-6 border-primary/20 bg-primary/5 animate-in fade-in slide-in-from-top-4 duration-300">
                             <div className="space-y-4">
                                 <div>
-                                    <label className="text-[10px] text-muted-foreground uppercase font-bold mb-1 block">Endpoint URL</label>
-                                    <input
+                                    <label htmlFor="webhooks-page-endpoint-url" className="text-[10px] text-muted-foreground uppercase font-bold mb-1 block">Endpoint URL</label>
+                                    <input id="webhooks-page-endpoint-url"
                                         type="url"
                                         placeholder="https://api.yourdomain.com/webhooks"
                                         className="w-full bg-card border border-input rounded-lg px-4 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
@@ -166,7 +166,7 @@ export default function WebhooksPage() {
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] text-muted-foreground uppercase font-bold mb-2 block">Events to subscribe</label>
+                                    <span className="text-[10px] text-muted-foreground uppercase font-bold mb-2 block">Events to subscribe</span>
                                     <div className="grid grid-cols-2 gap-2">
                                         {AVAILABLE_EVENTS.map(ev => (
                                             <button

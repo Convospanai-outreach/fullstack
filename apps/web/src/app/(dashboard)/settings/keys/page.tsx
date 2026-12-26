@@ -120,8 +120,8 @@ export default function ApiKeysPage() {
                 {showCreate && (
                     <div className="mb-6 p-4 bg-muted rounded-lg flex items-end gap-3 animated fadeIn">
                         <div className="flex-1 space-y-2">
-                            <label className="text-xs text-muted-foreground uppercase">Key Name</label>
-                            <input
+                            <label htmlFor="keys-page-key-name" className="text-xs text-muted-foreground uppercase">Key Name</label>
+                            <input id="keys-page-key-name"
                                 autoFocus
                                 type="text"
                                 className="w-full bg-card border border-input rounded px-3 py-2 text-foreground"

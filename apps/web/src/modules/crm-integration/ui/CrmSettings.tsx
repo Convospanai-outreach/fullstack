@@ -92,8 +92,8 @@ export default function CrmSettings() {
             {error && <div style={{ color: "#dc2626", marginBottom: 12 }}>{error}</div>}
 
             <div style={{ marginBottom: 16 }}>
-                <label style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Provider</label>
-                <select aria-label="Provider"
+                <label htmlFor="ui-crmsettings-provider" style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Provider</label>
+                <select id="ui-crmsettings-provider" aria-label="Provider"
                     value={provider}
                     onChange={(e) => setProvider(e.target.value)}
                     style={{ width: "100%", padding: 8, border: '1px solid hsl(var(--border))', borderRadius: 6 }}
@@ -103,8 +103,8 @@ export default function CrmSettings() {
             </div>
 
             <div style={{ marginBottom: 16 }}>
-                <label style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Access Token</label>
-                <input aria-label="Access Token"
+                <label htmlFor="ui-crmsettings-access-token" style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Access Token</label>
+                <input id="ui-crmsettings-access-token" aria-label="Access Token"
                     type="password"
                     value={accessToken}
                     onChange={(e) => setAccessToken(e.target.value)}
@@ -114,8 +114,8 @@ export default function CrmSettings() {
             </div>
 
             <div style={{ marginBottom: 16 }}>
-                <label style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Refresh Token (optional)</label>
-                <input aria-label="Refresh Token (optional)"
+                <label htmlFor="ui-crmsettings-refresh-token-optional" style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Refresh Token (optional)</label>
+                <input id="ui-crmsettings-refresh-token-optional" aria-label="Refresh Token (optional)"
                     type="password"
                     value={refreshToken}
                     onChange={(e) => setRefreshToken(e.target.value)}
@@ -125,8 +125,8 @@ export default function CrmSettings() {
             </div>
 
             <div style={{ marginBottom: 16 }}>
-                <label style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Token Expiry (optional)</label>
-                <input aria-label="Token Expiry (optional)"
+                <label htmlFor="ui-crmsettings-token-expiry-optional" style={{ display: "block", marginBottom: 8, fontSize: 14, fontWeight: 500 }}>Token Expiry (optional)</label>
+                <input id="ui-crmsettings-token-expiry-optional" aria-label="Token Expiry (optional)"
                     type="datetime-local"
                     value={expiresAt}
                     onChange={(e) => setExpiresAt(e.target.value)}

@@ -16,11 +16,11 @@ export default function ProfilePage() {
             <GlassCard title="User Settings">
                 <div className="space-y-4">
                     <div>
-                        <label className="block text-sm text-muted-foreground">Name</label>
+                        <span className="block text-sm text-muted-foreground">Name</span>
                         <div className="text-foreground">{isLoaded ? name : "Loading..."}</div>
                     </div>
                     <div>
-                        <label className="block text-sm text-muted-foreground">Email</label>
+                        <span className="block text-sm text-muted-foreground">Email</span>
                         <div className="text-foreground">{isLoaded ? email : "Loading..."}</div>
                     </div>
                 </div>

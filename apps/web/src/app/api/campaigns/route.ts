@@ -3,6 +3,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { createCampaignSchema } from "@/lib/validation/schemas";
 import { mailboxSendingHold } from "@/lib/email/mailboxReputationHold";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
+import { withCompletedLeads } from "@/lib/campaigns/completedLeads";
 import { refitTurnedDown, saveIcpFit } from "@/lib/icpScoring";
 import { internalErrorMessage } from "@/lib/internalError";
 import { applyStrategyInput, parseStrategyInput } from "@/lib/campaigns/strategies";
@@ -42,7 +43,7 @@ export async function GET(req: Request) {
             },
         });
 
-        return NextResponse.json(campaigns);
+        return NextResponse.json(await withCompletedLeads(teamId, campaigns));
     } catch (error: any) {
         console.error("GET /api/campaigns error:", error);
         return NextResponse.json({ error: internalErrorMessage(error, "Internal Server Error") }, { status: 500 });

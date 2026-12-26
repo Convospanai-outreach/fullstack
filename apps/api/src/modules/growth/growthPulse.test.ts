@@ -4,6 +4,7 @@ const { findFirst, queryRaw, count, spendCount, spendEntries } = vi.hoisted(() =
 vi.mock("@/lib/db", () => ({
     prisma: {
         $queryRaw: queryRaw, lead: { findFirst }, meeting: { count }, message: { count }, whatsAppMessage: { count }, leadActivity: { count },
+        connectedMailbox: { count },
         adSpend: { count: spendCount, findMany: spendEntries },
         team: { findUnique: async () => ({ monthlyMeetingGoal: null }) },
     },
@@ -28,6 +29,7 @@ describe("getGrowthPulse", () => {
             if (sql.includes('AS "withoutValue"')) return [];
             if (sql.includes('AS "leadsBefore"')) return [{ won: 0, lost: 0, leads: 0, leadsBefore: 0 }];
             if (sql.includes("UNION ALL") || sql.includes(") new_leads")) return [{ leads: 0, contacted: 0, replied: 0, meetings: 0, won: 0 }];
+            if (sql.includes("AS reached")) return [{ reached: false }];
             return sql.includes("AS count") ? [{ count: 0 }] : [];
         });
     });
