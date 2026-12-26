@@ -108,9 +108,16 @@ describe("bannedPhrases", () => {
         expect(bannedPhrases("")).toEqual([]);
     });
 
+    it("reads a list that mixes plain and quoted items", () => {
+        expect(bannedPhrases('synergy, "low cost"').sort()).toEqual(["low cost", "synergy"]);
+        expect(bannedPhrases('"cheap, fast", guaranteed, and "low cost"').sort()).toEqual(["cheap, fast", "guaranteed", "low cost"]);
+        expect(bannedPhrases('Say "workspace", please')).toEqual([]);
+    });
+
     it("skips a blank pair of quotes, which would match ordinary punctuation", () => {
         expect(bannedPhrases("Avoid ' '")).toEqual([]);
         expect(bannedPhrases('" ", "cheap"')).toEqual(["cheap"]);
+        expect(bannedPhrases('Avoid "\u200B"')).toEqual([]);
     });
 });
 
@@ -121,6 +128,18 @@ describe("bannedPhrasesIn", () => {
 
     it("does not match inside a longer word, also for accented letters", () => {
         expect(bannedPhrasesIn("The cheapest café", ["cheap", "caf"])).toEqual([]);
+    });
+
+    it("reads HTML as the reader sees it", () => {
+        expect(bannedPhrasesIn("A low&nbsp;cost plan", ["low cost"])).toEqual(["low cost"]);
+        expect(bannedPhrasesIn("A low&#160;cost, low&#xA0;risk plan", ["low cost", "low risk"])).toEqual(["low cost", "low risk"]);
+        expect(bannedPhrasesIn('Real <b>syn</b>ergy, <span style="color:red">che</span>ap', ["synergy", "cheap"])).toEqual(["synergy", "cheap"]);
+        expect(bannedPhrasesIn("syn&shy;ergy and R&amp;D", ["synergy", "R&D"])).toEqual(["synergy", "R&D"]);
+    });
+
+    it("keeps words apart where the HTML starts a new line", () => {
+        expect(bannedPhrasesIn("<p>low</p><p>cost</p>", ["lowcost"])).toEqual([]);
+        expect(bannedPhrasesIn("low<br>cost", ["low cost"])).toEqual(["low cost"]);
     });
 
     it("ignores HTML tags and treats special characters as text", () => {

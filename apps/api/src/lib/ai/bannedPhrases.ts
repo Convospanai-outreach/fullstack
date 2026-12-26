@@ -2,6 +2,14 @@ const FORBIDS = /^(?:please\s+)?(?:never|avoid|no|not|do\s+not|don['’]?t|stop|
 const RECOMMENDS = /\binstead\b|\brather\b|,\s*(?:say|use|write)\b/i;
 const QUOTED = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|(?<![\p{L}\p{N}])'([^']+)'(?![\p{L}\p{N}])/gu;
 const MAX_LIST_WORDS = 3;
+// Stands in for a quoted item while a line is split on its commas.
+const QUOTE_MARK = "\uE000";
+const QUOTED_ITEM = /^(?:(?:and|or)\s)?[\s\uE000]+$/i;
+
+// Tags that do not break a word: "<b>syn</b>ergy" reads as "synergy". Any other tag separates words.
+const INLINE_TAG = /<!--[\s\S]*?-->|<\/?(?:a|abbr|b|big|code|em|font|i|ins|mark|s|small|span|strong|sub|sup|u|wbr)(?:\s[^>]*)?\/?>/gi;
+const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", shy: "", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", ndash: "–", mdash: "—" };
+const INVISIBLE = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g;
 
 /**
  * The phrases in the "never mention" setting that can be searched for: short list items, and words quoted in a sentence
@@ -10,24 +18,43 @@ const MAX_LIST_WORDS = 3;
  */
 export function bannedPhrases(setting: string): string[] {
     const phrases: string[] = [];
-    for (const sentence of setting.split(/[\n;]|(?<=[.!?])\s+/)) {
+    for (const sentence of setting.replace(INVISIBLE, "").split(/[\n;]|(?<=[.!?])\s+/)) {
         const line = sentence.trim().replace(/^[-*•]\s*/, "").replace(/[.!?]+$/, "");
         const quoted = [...line.matchAll(QUOTED)].map((m) => m.slice(1).find(Boolean)!.trim());
         if (FORBIDS.test(line)) {
             if (!RECOMMENDS.test(line)) phrases.push(...quoted);
-        } else if (!quoted.length) {
-            phrases.push(...line.split(",").map((item) => item.trim()).filter((item) => item && item.split(/\s+/).length <= MAX_LIST_WORDS));
-        } else if (line.replace(QUOTED, "").replace(/[\s,]/g, "") === "") {
-            phrases.push(...quoted);
+            continue;
+        }
+        // A list, unless an item has words around a quote: that is a sentence.
+        const items = line.replace(QUOTED, QUOTE_MARK).split(",").map((item) => item.trim()).filter(Boolean);
+        const plain = items.filter((item) => !item.includes(QUOTE_MARK));
+        if (items.every((item) => plain.includes(item) || QUOTED_ITEM.test(item))) {
+            phrases.push(...quoted, ...plain.filter((item) => item.split(/\s+/).length <= MAX_LIST_WORDS));
         }
     }
     // A blank phrase would match ordinary punctuation.
     return [...new Set(phrases)].filter(Boolean);
 }
 
+function decodeEntity(entity: string, name: string): string {
+    if (!name.startsWith("#")) return ENTITIES[name.toLowerCase()] ?? entity;
+    const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+    return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+}
+
+/** A text or HTML body as its reader sees it, on one line. */
+function visibleText(copy: string): string {
+    return copy
+        .replace(INLINE_TAG, "")
+        .replace(/<[^>]*>/g, " ")
+        .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, decodeEntity)
+        .replace(INVISIBLE, "")
+        .replace(/\s+/g, " ");
+}
+
 /** The banned phrases a text uses: whole words, any case. */
 export function bannedPhrasesIn(copy: string, phrases: string[]): string[] {
-    const plain = copy.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    const plain = visibleText(copy);
     return phrases.filter((phrase) => {
         const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, " ");
         return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu").test(plain);
