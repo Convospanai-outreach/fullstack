@@ -143,7 +143,7 @@ export default function CreditsPage() {
                                     onClick={() => openTopUpModal(bundle)}
                                     className={`w-full py-2 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-all ${bundle.popular
                                         ? 'bg-primary hover:bg-primary text-primary-foreground shadow-lg shadow-primary/20'
-                                        : 'bg-foreground/10 hover:bg-foreground/20 text-primary-foreground'
+                                        : 'bg-foreground/10 hover:bg-foreground/20 text-foreground'
                                         }`}
                                 >
                                     {purchasing === bundle.id ? "Processing..." : `Buy for ₹${bundle.price}`}
