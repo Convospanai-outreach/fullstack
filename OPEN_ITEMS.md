@@ -7568,3 +7568,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   job), so a finding blocks the PR rather than the deploy. Known limits: a new advisory can turn an unrelated PR red, as the npm audit gate does.
   The first scan found 36 (1 CRITICAL, 35 HIGH), all in the base image's bundled npm CLI (`/usr/local/lib/node_modules/npm`: tar, cross-spawn, brace-expansion...); the app's packages and Alpine were
   clean. Nothing in the image runs npm, so the runtime stage now deletes npm and npx. A migration run inside the container uses `/app/node_modules/.bin/prisma` (CI's boot job and the Oracle VM doc updated).
+- **OPEN-397 (In review 2026-12-26 - switch to enforce the strict CSP, roadmap 3.6 next step of OPEN-288):** signed-in pages sent the nonce `'strict-dynamic'` script policy only as
+  `Content-Security-Policy-Report-Only`. With `STRICT_CSP_ENFORCE=true` on the web service, `proxy.ts` now sends it as the enforced `Content-Security-Policy` on those pages, in place of the loose one,
+  and forwards it to Next under the request header Next reads first, so the nonce still reaches Next's scripts. Violations still report to Sentry. Unset, nothing changes. Public pages are not affected.
+  **Owner-owed:** check Sentry's CSP reports from signed-in pages before setting it on Render; unset it to roll back (no deploy of code needed).

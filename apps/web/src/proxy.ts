@@ -567,10 +567,12 @@ async function appProxy(req: NextRequest) {
     // part 2). Next reads the nonce from this request's CSP header and attaches it to its
     // own scripts, which only works on dynamically rendered pages: the signed-in route
     // layouts call connection() for that. Public/marketing pages stay statically
-    // prerendered and keep the policy above. Report-only for now; enforce once the Sentry
-    // reports are clean. Built before NextResponse.next(), which copies the request
-    // headers at call time.
+    // prerendered and keep the policy above. Report-only unless STRICT_CSP_ENFORCE=true,
+    // which sends it as the enforced policy instead (set it once the Sentry reports from
+    // signed-in pages are clean; unset it to go back). Built before NextResponse.next(),
+    // which copies the request headers at call time.
     const strictCsp = !isPublic && !path.startsWith("/api");
+    const enforceStrictCsp = process.env['STRICT_CSP_ENFORCE'] === 'true';
     let strictPolicy = '';
     const requestHeaders = new Headers(req.headers);
     if (strictCsp) {
@@ -584,7 +586,7 @@ async function appProxy(req: NextRequest) {
         if (reportUri) strictValues.push(`report-uri ${reportUri}`);
         strictPolicy = strictValues.join('; ');
         requestHeaders.set('x-nonce', nonce);
-        requestHeaders.set('content-security-policy-report-only', strictPolicy);
+        requestHeaders.set(enforceStrictCsp ? 'content-security-policy' : 'content-security-policy-report-only', strictPolicy);
     }
 
     // Apply Correlation ID and Security headers
@@ -606,8 +608,12 @@ async function appProxy(req: NextRequest) {
         response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
     }
 
-    response.headers.set('Content-Security-Policy', cspValues.join('; '));
-    if (strictPolicy) response.headers.set('Content-Security-Policy-Report-Only', strictPolicy);
+    if (strictPolicy && enforceStrictCsp) {
+        response.headers.set('Content-Security-Policy', strictPolicy);
+    } else {
+        response.headers.set('Content-Security-Policy', cspValues.join('; '));
+        if (strictPolicy) response.headers.set('Content-Security-Policy-Report-Only', strictPolicy);
+    }
 
     if (path.startsWith("/api")) {
         const origin = req.headers.get("origin");
