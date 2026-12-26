@@ -82,13 +82,13 @@ describe("renderPulseEmail", () => {
     });
 
     it("says what right now means, only when an action is about right now", () => {
-        const waiting = render({ pulse: pulse({ rightNow: { repliesWaiting: 4, whatsAppWaiting: 0, meetingGoal: { goal: null, booked: 0, pace: null } } }) });
+        const waiting = render({ pulse: pulse({ rightNow: { repliesWaiting: 4, whatsAppWaiting: 0, olderNotContacted: 0, hasMailbox: true, meetingGoal: { goal: null, booked: 0, pace: null } } }) });
         for (const body of [seen(waiting.html), flat(waiting.text)]) {
             expect(body).toContain("Right now 4 replies are unread");
             expect(body).toContain("\"Right now\" is when this email was sent, not the week above.");
         }
         expect(render().text).not.toContain("ight now");
-        const behind = pulse({ rightNow: { repliesWaiting: 0, whatsAppWaiting: 0, meetingGoal: { goal: 20, booked: 2, pace: { expected: 9, onPace: false, behindBy: 7 } } } });
+        const behind = pulse({ rightNow: { repliesWaiting: 0, whatsAppWaiting: 0, olderNotContacted: 0, hasMailbox: true, meetingGoal: { goal: 20, booked: 2, pace: { expected: 9, onPace: false, behindBy: 7 } } } });
         expect(render({ pulse: behind }).text).toContain("\"Right now\" is when");
     });
 

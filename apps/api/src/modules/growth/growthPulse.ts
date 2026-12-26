@@ -1,6 +1,7 @@
 // The numbers behind the Growth Pulse, one team and one week at a time. Definitions are in docs/product/METRICS.md.
 // Everything is counted in Postgres. What the numbers mean is decided in pulseRules.ts, which has no database access.
 import { Prisma } from "@prisma/client";
+import { hasSendingChannel } from "@/lib/campaigns/sendingChannel";
 import { prisma } from "@/lib/db";
 import { localDate } from "@/modules/inbox/localDay";
 import { getMeetingGoal } from "@/modules/inbox/meetingGoalService";
@@ -66,7 +67,7 @@ async function countSteps(teamId: string, periods: Period[]): Promise<Steps> {
 }
 
 /** The period's new leads that nobody has contacted up to now, and who can still be contacted. */
-async function countNotContacted(teamId: string, { from, to }: Period, now: Date): Promise<number> {
+async function countNotContacted(teamId: string, { from, to }: Period, now: Date, only = Prisma.empty): Promise<number> {
     const byNow = (column: Prisma.Sql) => Prisma.sql`${column} <= ${now}`;
     const [row] = await prisma.$queryRaw<{ count: number }[]>(Prisma.sql`
         SELECT COUNT(*)::int AS count
@@ -75,21 +76,24 @@ async function countNotContacted(teamId: string, { from, to }: Period, now: Date
           AND NOT ${contactedSql(teamId, byNow)} AND NOT ${repliedSql(byNow)} AND NOT ${metSql(teamId, byNow)}
           -- Phone calls, and other contact a person marked by hand, are not in the Contacted number. Those leads were still reached.
           AND NOT EXISTS (SELECT 1 FROM "LeadActivity" a WHERE a."leadId" = l.id AND a.type ~ '_(CONTACTED|REPLIED)$')
-          AND ${IS_OPEN}
+          AND ${IS_OPEN} ${only}
           AND NOT ${doNotContactSql(teamId)}`);
     return row!.count;
 }
 
 /** What is waiting at this moment, not in the week shown. */
-async function readRightNow(teamId: string, now: Date) {
+async function readRightNow(teamId: string, period: Period, now: Date) {
     const overADay = { createdAt: { lt: new Date(now.getTime() - DAY_MS) } };
-    const [repliesWaiting, whatsAppWaiting, meetingGoal] = await Promise.all([
+    const [repliesWaiting, whatsAppWaiting, olderNotContacted, hasMailbox, meetingGoal] = await Promise.all([
         // AI agents save their notes as unread inbound messages; nobody is waiting for an answer to those.
         prisma.message.count({ where: { ...unreadRepliesWhere([teamId]), ...overADay, platform: { not: "INTERNAL_NOTE" } } }),
         prisma.whatsAppMessage.count({ where: { teamId, direction: "INBOUND", isRead: false, ...overADay } }),
+        // Cold ones only: that is the list the action opens, and the others can be stalled deals already.
+        countNotContacted(teamId, { from: new Date(0), to: period.from }, now, Prisma.sql`AND l."pipelineState" = 'COLD'`),
+        hasSendingChannel(teamId),
         getMeetingGoal(teamId, now),
     ]);
-    return { repliesWaiting, whatsAppWaiting, meetingGoal };
+    return { repliesWaiting, whatsAppWaiting, olderNotContacted, hasMailbox, meetingGoal };
 }
 
 /** Null for a team that never had a lead: there is nothing to count yet. */
@@ -108,7 +112,7 @@ export async function getPulseFacts(teamId: string, period: Period, now: Date): 
             where: { lead: { teamId }, type: { in: ["CALL_CONTACTED", "CALL_REPLIED"] }, createdAt: { gte: period.from, lt: period.to } },
         }),
         // An older week is history: what is waiting now says nothing about it.
-        period.from >= lastWeek(now).from ? readRightNow(teamId, now) : null,
+        period.from >= lastWeek(now).from ? readRightNow(teamId, period, now) : null,
         getReplyMood(teamId, period, firstLead.createdAt),
         getDeals(teamId, period, firstLead.createdAt, now),
         getClosedBefore(teamId, period, firstLead.createdAt, now),

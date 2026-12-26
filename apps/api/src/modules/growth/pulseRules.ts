@@ -24,7 +24,7 @@ export type PulseFacts = {
     channels: ChannelReport["channels"];
     notContacted: number;
     /** Null when an older week is shown. */
-    rightNow: { repliesWaiting: number; whatsAppWaiting: number; meetingGoal: { goal: number | null; booked: number; pace: MeetingPace | null } } | null;
+    rightNow: { repliesWaiting: number; whatsAppWaiting: number; olderNotContacted: number; hasMailbox: boolean; meetingGoal: { goal: number | null; booked: number; pace: MeetingPace | null } } | null;
     missing: { undatedWins: number; callsLogged: number };
     /** `hasSpend`: the team has entered spend, for whatever dates. */
     spend: { hasSpend: boolean; lines: SpendLine[] };
@@ -66,14 +66,32 @@ const STEPS = [
     { key: "won", label: "Won" },
 ] as const satisfies ReadonlyArray<{ key: keyof Steps; label: string }>;
 
-// Rule 1. Sized with the four weeks before: of the leads contacted then, how many booked a meeting.
-function leadsNotContacted({ notContacted, steps: { current, usual } }: PulseFacts): PulseAction | null {
-    if (notContacted === 0) return null;
+// Rule 1. The week's new leads, sized with the four weeks before: of the leads contacted then, how many booked a meeting.
+// When none of those wait, the older ones, such as an imported list nobody started on.
+function leadsNotContacted({ notContacted, rightNow, steps: { current, usual } }: PulseFacts): PulseAction | null {
+    const older = rightNow?.olderNotContacted ?? 0;
+    if (notContacted === 0 && older === 0) return null;
+    // A team that reached someone in these weeks has a way to, with or without a mailbox.
+    const needsMailbox = rightNow?.hasMailbox === false && current.contacted + usual.contacted === 0;
+    const noMailbox = needsMailbox ? " No mailbox is connected, so campaign emails cannot go out." : "";
+    const contact = (count: number, one: string) =>
+        `${needsMailbox ? "Connect a mailbox, then contact" : "Contact"} the ${count === 1 ? one : plural(count, one)} nobody has reached yet`;
+    const href = needsMailbox ? "/settings/mailboxes" : COLD_LEADS;
+    if (notContacted === 0) {
+        return {
+            key: "leads_not_contacted",
+            what: contact(older, "older lead"),
+            why: `Right now ${plural(older, "cold lead")} from before the week shown ${older === 1 ? "has" : "have"} no contact recorded.${noMailbox}`,
+            worth: { value: older, unit: "leads", how: "waiting for a first contact" },
+            href,
+        };
+    }
     const canSize = usual.contacted >= RATE_MINIMUM && usual.meetings > 0;
+    const olderToo = older === 0 ? "" : ` Right now ${plural(older, "older cold lead")} ${older === 1 ? "has" : "have"} none either.`;
     return {
         key: "leads_not_contacted",
-        what: notContacted === 1 ? "Contact the new lead nobody has reached yet" : `Contact the ${plural(notContacted, "new lead")} nobody has reached yet`,
-        why: `${notContacted.toLocaleString("en-US")} of the week's ${plural(current.leads, "new lead")} still ${notContacted === 1 ? "has" : "have"} no contact recorded.`,
+        what: contact(notContacted, "new lead"),
+        why: `${notContacted.toLocaleString("en-US")} of the week's ${plural(current.leads, "new lead")} still ${notContacted === 1 ? "has" : "have"} no contact recorded.${olderToo}${noMailbox}`,
         worth: canSize
             ? {
                 value: (notContacted * usual.meetings) / usual.contacted,
@@ -81,7 +99,7 @@ function leadsNotContacted({ notContacted, steps: { current, usual } }: PulseFac
                 how: `${plural(notContacted, "lead")}, at the rate of the four weeks before: ${plural(usual.meetings, "meeting")} from ${usual.contacted.toLocaleString("en-US")} contacted leads`,
             }
             : null,
-        href: COLD_LEADS,
+        href,
     };
 }
 

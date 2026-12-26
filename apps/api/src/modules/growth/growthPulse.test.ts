@@ -4,6 +4,7 @@ const { findFirst, queryRaw, count, spendCount, spendEntries } = vi.hoisted(() =
 vi.mock("@/lib/db", () => ({
     prisma: {
         $queryRaw: queryRaw, lead: { findFirst }, meeting: { count }, message: { count }, whatsAppMessage: { count }, leadActivity: { count },
+        connectedMailbox: { count },
         adSpend: { count: spendCount, findMany: spendEntries },
         team: { findUnique: async () => ({ monthlyMeetingGoal: null }) },
     },
