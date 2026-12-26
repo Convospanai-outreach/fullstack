@@ -6,6 +6,9 @@ import { Redis } from "ioredis";
 export const REDIS_SWITCH_KEY = "system_redis";
 const SWITCH_TTL_MS = 30_000;
 const CONNECT_TIMEOUT_MS = 2_000;
+// Every caller is on a request path and has a non-Redis fallback for a failed command, so a
+// connection that stops answering without closing must fail commands rather than hold requests.
+const COMMAND_TIMEOUT_MS = 500;
 const RETRY_AFTER_FAILURE_MS = 60_000;
 
 let redisClient: Redis | null = null;
@@ -73,6 +76,7 @@ function startConnect(url: string) {
         lazyConnect: true,
         maxRetriesPerRequest: 1,
         connectTimeout: CONNECT_TIMEOUT_MS,
+        commandTimeout: COMMAND_TIMEOUT_MS,
         retryStrategy: (retries: number) => {
             if (retries > 10) {
                 console.error("Redis: Max reconnection attempts reached");
