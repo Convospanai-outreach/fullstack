@@ -456,7 +456,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button
                         variant={lead.consentObtained ? "outline" : "destructive"}
                         className={`gap-1.5 font-bold ${lead.consentObtained ? 'bg-success/10 hover:bg-success/20 text-success border border-success/20' : 'bg-chart-4/10 hover:bg-chart-4/20 text-chart-4 border border-chart-4/20'}`}
-                        onClick={handleToggleConsent}
+                        data-write onClick={handleToggleConsent}
                         disabled={loading}
                     >
                         {lead.consentObtained ? <ShieldCheck className="w-4 h-4" /> : <ShieldAlert className="w-4 h-4" />}
@@ -475,7 +475,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button
                         variant="outline"
                         className="gap-1.5 hover:bg-foreground/5"
-                        onClick={handleReScore}
+                        data-write onClick={handleReScore}
                         disabled={loading || isOffline}
                     >
                         <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -493,7 +493,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                     <Button
                         variant="outline"
                         className="gap-1.5 hover:bg-foreground/5"
-                        onClick={loadWorkflows}
+                        data-write onClick={loadWorkflows}
                         disabled={workflowsLoading || loading || isOffline}
                     >
                         <Activity className={`w-4 h-4 ${workflowsLoading ? "animate-pulse" : ""}`} />
@@ -520,13 +520,13 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             View LinkedIn
                         </Button>
                     )}
-                    <Button variant="outline" onClick={handleEnrich} disabled={loading || lead.isEnriched || isOffline}>
+                    <Button data-write variant="outline" onClick={handleEnrich} disabled={loading || lead.isEnriched || isOffline}>
                         {lead.isEnriched ? "Enriched" : "Enrich Data"}
                     </Button>
-                    <Button variant="default" onClick={() => handleAction("CONNECT")} disabled={loading || isOffline || !lead.linkedIn}>
+                    <Button data-write variant="default" onClick={() => handleAction("CONNECT")} disabled={loading || isOffline || !lead.linkedIn}>
                         Add LinkedIn connect task
                     </Button>
-                    <Button variant="outline" onClick={() => handleAction("MESSAGE")} disabled={loading || isOffline || !lead.linkedIn}>
+                    <Button data-write variant="outline" onClick={() => handleAction("MESSAGE")} disabled={loading || isOffline || !lead.linkedIn}>
                         Add LinkedIn message task
                     </Button>
                 </div>
@@ -617,7 +617,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
                         <div className="grid gap-3 md:grid-cols-2">
                             <div>
-                                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Channel</label>
+                                <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Channel</span>
                                 <div className="grid grid-cols-2 gap-2">
                                     {CHANNEL_OPTIONS.map((option) => {
                                         const Icon = option.icon;
@@ -642,8 +642,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             </div>
 
                             <div>
-                                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Progress</label>
-                                <select aria-label="Progress"
+                                <label htmlFor="crm-leaddetail-progress" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Progress</label>
+                                <select id="crm-leaddetail-progress" aria-label="Progress"
                                     value={journeyUpdate.status}
                                     onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, status: event.target.value }))}
                                     className="h-10 w-full rounded-lg border border-foreground/10 bg-background px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
@@ -657,8 +657,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
                         {journeyUpdate.status === "CLOSED" && (
                             <div>
-                                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Outcome</label>
-                                <select aria-label="Outcome"
+                                <label htmlFor="crm-leaddetail-outcome" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Outcome</label>
+                                <select id="crm-leaddetail-outcome" aria-label="Outcome"
                                     value={journeyUpdate.outcome}
                                     onChange={(event) => {
                                         setDealValueInvalid(false);
@@ -739,8 +739,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                         )}
 
                         <div>
-                            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Notes</label>
-                            <textarea aria-label="Notes"
+                            <label htmlFor="crm-leaddetail-notes" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Notes</label>
+                            <textarea id="crm-leaddetail-notes" aria-label="Notes"
                                 value={journeyUpdate.notes}
                                 onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, notes: event.target.value }))}
                                 rows={3}
@@ -755,7 +755,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             </p>
                             <Button
                                 variant="default"
-                                onClick={handleJourneyUpdate}
+                                data-write onClick={handleJourneyUpdate}
                                 disabled={journeySaving || loading || isOffline}
                                 className="gap-2"
                             >

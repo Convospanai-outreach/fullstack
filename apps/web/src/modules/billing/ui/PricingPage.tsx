@@ -83,7 +83,7 @@ export default function PricingPage() {
                         <li style={{ display: "flex", alignItems: "center", gap: 8 }}>✅ Email Support</li>
                     </ul>
                     <button
-                        onClick={() => handleSubscribe("starter")}
+                        data-write onClick={() => handleSubscribe("starter")}
                         disabled={loading}
                         style={{ width: "100%", padding: "12px", background: "#f3f4f6", color: "#111827", border: "none", borderRadius: 8, fontWeight: 600, cursor: "pointer" }}
                     >
@@ -103,7 +103,7 @@ export default function PricingPage() {
                         <li style={{ display: "flex", alignItems: "center", gap: 8 }}>✅ CRM Integrations</li>
                     </ul>
                     <button
-                        onClick={() => handleSubscribe("pro")}
+                        data-write onClick={() => handleSubscribe("pro")}
                         disabled={loading}
                         style={{ width: "100%", padding: "12px", background: "#3b82f6", color: "#fff", border: "none", borderRadius: 8, fontWeight: 600, cursor: "pointer" }}
                     >

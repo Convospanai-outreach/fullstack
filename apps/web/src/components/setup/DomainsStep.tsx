@@ -103,7 +103,7 @@ export default function DomainsStep() {
         ))}
         <div className="mt-3 flex gap-2">
           <input className={input} placeholder="go.yourdomain.com" value={newDomain} onChange={(e) => setNewDomain(e.target.value)} />
-          <button type="button" onClick={addLanding} disabled={!newDomain.trim()} className="rounded-lg border border-foreground/10 px-4 text-sm font-semibold text-foreground disabled:opacity-50">Add</button>
+          <button type="button" data-write onClick={addLanding} disabled={!newDomain.trim()} className="rounded-lg border border-foreground/10 px-4 text-sm font-semibold text-foreground disabled:opacity-50">Add</button>
         </div>
       </section>
 

@@ -1,6 +1,6 @@
 # CraftMyFunnel Architecture Diagram
 
-This file is GitHub-renderable Mermaid. Copy any fenced `mermaid` block into the Mermaid Live Editor if you need an exported SVG or PNG. It shows the current runtime architecture, including Landing Agent, Netjana buyer-intent ingest, signal-aware email drafting, LinkedIn sequence actions, human approval controls, and public landing-page lead/event tracking.
+These diagrams show how the code is layered and how leads, signals and messages move through it. For what runs where, see [Runtime Topology](../README.md#runtime-topology) in the README. To export an image, paste a `mermaid` block into the Mermaid Live Editor.
 
 ## Layered System Design
 
@@ -25,7 +25,7 @@ flowchart TB
     end
 
     subgraph L2["Layer 2 - Web Experience"]
-        marketing[Marketing Pages]
+        marketing["Public Website, apps/site"]
         authPages[Auth and Account Pages]
         dashboard[Dashboard Shell]
         setupWizard[Setup Wizard]
@@ -76,8 +76,8 @@ flowchart TB
         workers[Workers and Schedulers]
         netjanaPipeline[Netjana Normalize, Score, Match]
         emailComposer[Signal-Aware Email Composer]
-        channelWorkers[Review-First Email and LinkedIn Workers]
-        adapters[Buyer Intel, Enrichment, Outreach Adapters]
+        channelWorkers[Approval-First Email and LinkedIn Task Workers]
+        adapters[Enrichment and CRM Adapters]
     end
 
     subgraph L7["Layer 7 - Data Access and Persistence"]
@@ -92,11 +92,10 @@ flowchart TB
     subgraph L8["Layer 8 - External Integrations"]
         llm[LLM Providers]
         netjanaProvider[Netjana / CraftMyFunnel Intel]
-        smtp[SMTP and Email Providers]
-        linkedin[LinkedIn and Browser Actions]
-        payments[Razorpay]
+        smtp[Gmail, SMTP and Resend]
+        linkedin["LinkedIn, sent by a person"]
+        payments[Razorpay and Dodo Payments]
         crm[CRM and Enrichment Providers]
-        browserNode[Browser Automation Node]
     end
 
     subgraph L9["Layer 9 - Optional Private Edge"]
@@ -106,6 +105,7 @@ flowchart TB
 
     browser --> webIngress
     visitor --> webIngress
+    visitor --> marketing
     smtp --> prospect
     linkedin --> prospect
     operator --> webIngress
@@ -117,7 +117,6 @@ flowchart TB
     apiIngress --> fastify
     nextMiddleware --> publicRoutes
     nextMiddleware --> corsRateLimit
-    corsRateLimit --> marketing
     corsRateLimit --> authPages
     corsRateLimit --> dashboard
     corsRateLimit --> setupWizard
@@ -169,7 +168,7 @@ flowchart TB
     workflows --> workers
     inbox --> eventStore
     governance --> guardrails
-    landingAgent --> adapters
+    leads --> adapters
 
     promptBuilders --> modelGateway
     netjanaPipeline --> eventStore
@@ -194,7 +193,7 @@ flowchart TB
     netjanaPipeline --> signalStore
     workers --> signalStore
     signalStore --> postgres
-    workers -. cache and queues .-> redis
+    fastify -. cache and rate limits .-> redis
     modelGateway --> llm
     channelWorkers --> smtp
     channelWorkers --> linkedin
@@ -204,9 +203,8 @@ flowchart TB
     intel --> knowledge
     governance --> audit
 
-    extensionApis -. optional private execution .-> edgeApi
+    modelGateway -. optional private execution .-> edgeApi
     edgeApi --> hardware
-    edgeApi --> browserNode
 ```
 
 ## Layer Responsibilities
@@ -215,14 +213,14 @@ flowchart TB
 | --- | --- | --- |
 | 0 | Actors and Channels | Browser users, anonymous visitors, email/LinkedIn prospects, operators, extension users, webhook senders |
 | 1 | Delivery and Routing | Public path allowlist, API proxying, direct API ingress, middleware, CORS, rate limits, route protection |
-| 2 | Web Experience | Next.js pages, dashboard shells, setup wizard, Intel dashboard, landing-agent UI, public landing rendering |
+| 2 | Web Experience | The public website (`apps/site`), and in `apps/web` the Next.js pages, dashboard shells, setup wizard, Intel dashboard, landing-agent UI, public landing rendering |
 | 3 | API Runtime Boundary | Fastify server, route loading, dynamic route params, response header/cookie bridge |
 | 4 | Application Services | Route handlers for campaigns, landing-agent, intel/webhooks, setup, billing, analytics, extension, admin |
 | 5 | Domain Modules | Campaigns, leads, landing-agent, intel/signals, knowledge, workflows, inbox, governance, settings |
-| 6 | AI and Assisted Workflows | Prompt construction, Netjana normalization/scoring/matching, model gateway, signal-aware email composer, guardrails, review-first workers, event store |
+| 6 | AI and Assisted Workflows | Prompt construction, Netjana normalization/scoring/matching, model gateway, signal-aware email composer, guardrails, approval-first workers, event store |
 | 7 | Data Access and Persistence | Prisma, Postgres, ShadowSignal/ScrapingJob/Job rows, optional Redis, knowledge assets, audit/system events |
-| 8 | External Integrations | Netjana/CraftMyFunnel Intel, LLMs, email, LinkedIn/browser actions, payments, CRM/enrichment |
-| 9 | Optional Private Edge | Edge FastAPI, private execution context, browser or hardware-backed tasks |
+| 8 | External Integrations | Netjana/CraftMyFunnel Intel, LLMs, email, LinkedIn (a person sends), payments, CRM/enrichment |
+| 9 | Optional Private Edge | Edge FastAPI, private execution context, hardware-backed tasks |
 
 ## Request Lifecycle
 
@@ -286,7 +284,7 @@ flowchart LR
         workers[Workers]
         aiCalls[AI Draft and Review Support]
         emailSends[Approved Email Sends]
-        linkedinActions[Review-First LinkedIn Actions]
+        linkedinActions[LinkedIn Tasks for a Person]
         edgeTasks[Optional Edge Tasks]
     end
 
@@ -322,9 +320,12 @@ flowchart TB
     publicVisitor[Anonymous Landing Page Visitor]
     admin[Operator or Admin]
 
+    %% Public website
+    site["apps/site - Public Website"]
+
     %% Web app
     subgraph web["apps/web - Next.js"]
-        marketing[Marketing and Auth Pages]
+        authPages[Sign-in and Account Pages]
         dashboard[Authenticated Dashboard]
         setup[Setup Wizard]
         intelPage["/intel Netjana Dashboard"]
@@ -343,13 +344,13 @@ flowchart TB
         intelApi[Netjana Webhook and Intel APIs]
         sequenceApi[Sequence and Review-First Channel APIs]
         governance[Governance, Approval, Audit]
-        workers[Workers and Review Queues]
+        workers[Workers, fed by a Postgres job queue]
     end
 
     %% Optional edge
     subgraph edge["apps/edge-fastapi - Optional Private Edge Runtime"]
         edgeApi[Edge Execution APIs]
-        browserNode[Browser or Hardware-backed Actions]
+        hardware[Hardware or Private Execution Context]
     end
 
     %% Shared code
@@ -362,7 +363,7 @@ flowchart TB
     %% Persistence and infrastructure
     subgraph infra["Infrastructure"]
         postgres[(Postgres)]
-        redis[(Redis - optional cache and queues)]
+        redis[(Redis - optional cache and rate limits)]
         signalRows[(ShadowSignal, ScrapingJob, Job rows)]
         objectStore[(Uploaded Assets and Knowledge Items)]
     end
@@ -371,16 +372,18 @@ flowchart TB
     subgraph external["External Providers"]
         llm[LLM Providers]
         netjana[Netjana / CraftMyFunnel Intel]
-        email[SMTP and Email Providers]
-        linkedIn[LinkedIn and Browser-backed Review Actions]
-        payments[Razorpay]
+        email[Gmail, SMTP and Resend]
+        linkedIn["LinkedIn, sent by a person"]
+        payments[Razorpay and Dodo Payments]
         crm[CRM and Enrichment Providers]
     end
 
     browser --> middleware
+    publicVisitor --> site
+    site -->|public APIs| middleware
     publicVisitor --> middleware
     admin --> middleware
-    middleware --> marketing
+    middleware --> authPages
     middleware --> dashboard
     middleware --> setup
     middleware --> intelPage
@@ -411,7 +414,6 @@ flowchart TB
     workers --> postgres
     signalRows --> postgres
     coreApi -. graceful degradation .-> redis
-    workers -. optional queue/cache .-> redis
     landingApi --> objectStore
     intelApi --> objectStore
 
@@ -420,33 +422,20 @@ flowchart TB
     intelApi --> llm
     coreApi --> email
     workers --> email
-    workers --> linkedIn
+    workers -->|creates a task| linkedIn
     coreApi --> payments
     coreApi --> crm
 
     coreApi -. private optional .-> edgeApi
-    edgeApi --> browserNode
+    edgeApi --> hardware
 
     web -. imports .-> shared
     api -. imports .-> shared
 ```
 
-## Netjana Buyer Signal To Outreach Flow
+## Buyer Signal To Outreach Flow
 
-This is the current buyer-signal path. Netjana is connected through the Intel webhook/service layer, then the signal fans out to dashboarding, lead/campaign enrichment, knowledge/RAG, and channel execution. Direct Landing Agent buyer-intel injection is represented separately as an adapter and is not configured by default.
-
-**Known gaps as of 2026-08-24 (see `LEAD_GEN_SCORING_TRACE.md` for full citations, OPEN-69..OPEN-73):**
-- `normalizer --> leadContext` only fires when the signal matches an **existing** Lead
-  (`netjanaIntelService.ts:702`, `if (lead)` gate). An unmatched signal is dropped — it can never
-  create a new Lead. Shown dashed below.
-- `leadContext`'s `intentScore` write is monotonic-max, but `LeadScoringService.scoreAndPersist`
-  (triggered by ordinary campaign-enrollment/re-enrich actions, not shown in this diagram — see the
-  engagement-scoring gap below) writes `intentScore` **flat**, with no floor. A Netjana-qualified HOT
-  lead can be silently downgraded by a later, unrelated enrichment run.
-- `LeadScoringService`'s engagement inputs (`dwellTime`/`emailClicks`/`socialMentions`, which feed
-  the score `normalizer` never touches) are read from the `Lead` record, but the real, working email
-  open/click tracking pixel writes to the separate `Email.openedAt`/`clickedAt` fields instead — the
-  two systems never connect, so engagement-based scoring runs on empty inputs for nearly every lead.
+Signals arrive through the Intel webhook and are matched to a lead. A matched signal raises that lead's score and context. An unmatched one waits on `/intel`, where a person can turn it into a lead. Only signals that are safe for automation and hot (or at least 75% strong) queue a follow-up draft, and that draft waits for approval.
 
 ```mermaid
 flowchart TB
@@ -456,89 +445,63 @@ flowchart TB
 
     subgraph ingest["API Ingest And Trust Boundary"]
         webhookRoute["POST /webhooks/netjana-intel"]
-        authHeaders["x-api-key, x-source, optional x-netjana-signature"]
-        validator["validateNetjanaPayload"]
+        checks["Check key, source and payload,<br/>and the signature when configured"]
         normalizer["netjanaIntelService<br/>normalize, score, match, trust"]
     end
 
-    subgraph persisted["Persisted Intelligence"]
-        scrapingJob[(ScrapingJob audit/replay row)]
-        shadowSignal[(ShadowSignal buyer graph row)]
-        leadContext[(Lead intentScore, marketContext, enrichedData.netjana)]
-        intelKb[(Knowledge Base: Netjana Intelligence)]
+    subgraph persisted["Stored Intelligence"]
+        shadowSignal[(ShadowSignal<br/>matched or unmatched)]
+        intelKb[(Knowledge Base: trusted signals)]
         jobQueue[(Job: INTEL_FOLLOWUP_REFRESH)]
     end
 
-    subgraph engagement["Engagement Scoring — Disconnected From Real Tracking"]
-        emailFields[(Email.openedAt, Email.clickedAt<br/>written by real tracking pixel/redirect)]
-        leadEngagementFields[(Lead.dwellTimeMinutes, emailClicks, socialMentions<br/>read by LeadScoringService)]
-        scoringService["LeadScoringService.scoreAndPersist<br/>flat overwrite, no floor"]
+    subgraph review["Reviewed By A Person"]
+        intelDashboard["/intel dashboard"]
+        createLead["Create Lead"]
+        approvals[Approvals]
+        linkedinTask[LinkedIn task with suggested text]
     end
 
-    subgraph surfaces["User-Facing Surfaces"]
-        intelApi["GET /intel/summary"]
-        intelDashboard["apps/web /intel dashboard"]
-        campaignPages[Campaign and Lead views]
-        approvals[Approval queue]
-    end
+    lead[(Lead: score, market context)]
+    emailEvents[(Email.openedAt, Email.clickedAt)]
+    scoring["LeadScoringService<br/>keeps the higher score"]
+    followupWorker[intel-followup-worker]
+    composer[Email composer]
+    sequenceWorker[SEQUENCE_ACTION worker]
+    emailService[EmailService]
+    linkedin[LinkedIn]
 
-    subgraph channels["Channel Execution"]
-        followupWorker[intel-followup-worker]
-        composer[composeNodeA email composer]
-        sequenceWorker[SEQUENCE_ACTION worker]
-        linkedinRunner[LinkedIn runner]
-        emailService[EmailService]
-        smtp[SMTP provider]
-        linkedin[LinkedIn actions]
-    end
-
-    netjana --> webhookRoute
-    webhookRoute --> authHeaders
-    authHeaders --> validator
-    validator --> normalizer
-
-    normalizer --> scrapingJob
+    netjana --> webhookRoute --> checks --> normalizer
     normalizer --> shadowSignal
-    normalizer -. "only if lead already exists<br/>(GAP: no new-lead creation)" .-> leadContext
-    normalizer --> intelKb
-    normalizer --> jobQueue
+    normalizer -->|matched| lead
+    normalizer -->|trusted| intelKb
+    normalizer -->|"safe, and hot or at least 75% strong"| jobQueue
 
-    shadowSignal --> intelApi
-    intelApi --> intelDashboard
-    leadContext --> campaignPages
+    shadowSignal --> intelDashboard
+    intelDashboard -->|unmatched| createLead --> lead
+
+    jobQueue --> followupWorker --> composer
     intelKb --> composer
-    jobQueue --> followupWorker
-    followupWorker --> composer
-    followupWorker --> approvals
-    followupWorker --> campaignPages
+    lead --> composer
+    lead --> sequenceWorker --> composer
+    composer --> approvals
+    approvals -->|email approved| emailService
+    sequenceWorker -->|LinkedIn text| approvals
+    approvals -->|LinkedIn text approved| linkedinTask
+    linkedinTask -->|sent by hand| linkedin
 
-    campaignPages --> sequenceWorker
-    sequenceWorker --> linkedinRunner
-    sequenceWorker --> composer
-    composer --> emailService
-    emailService --> smtp
-    linkedinRunner --> linkedin
-
-    emailService -. "real pixel/click-redirect fires" .-> emailFields
-    emailFields -. "GAP: never read by scorer" .-x leadEngagementFields
-    leadEngagementFields --> scoringService
-    scoringService -. "GAP: flat overwrite, can downgrade<br/>a Netjana-qualified score" .-> leadContext
+    emailService --> emailEvents --> scoring --> lead
 ```
 
-## Landing, Email, And LinkedIn Lead/Event Loop
+Two switches change this picture. With the stage rules on, a lead's score is its own points, which fade over time, instead of "keep the higher score". With per-message approval turned off for a team, AI-written email goes out, and LinkedIn text becomes a task, without waiting, unless a check holds it.
 
-**Known gap as of 2026-08-24 (OPEN-70):** `landingLead --> campaignRecord` does not exist in code.
-`LandingLead` rows are written on publish-page submission (`landing-agent/service.ts:579`) but never
-read anywhere in `apps/api` or `apps/web/src` — confirmed by repo-wide grep. Public funnel-page
-captures are currently a dead end with no path into the Lead/Campaign system. Shown dashed below.
+## Landing, Email, And LinkedIn Lead/Event Loop
 
 ```mermaid
 flowchart LR
     subgraph landing["Landing Agent Funnel"]
         user[Authenticated User]
-        intake["/landing-agent/new"]
-        brief[Generate brief]
-        wireframes[Generate/select wireframe]
+        start["AI brief and wireframe, or a template"]
         editor[Constrained editor]
         publish[Publish]
         publicPage["/p/:slug"]
@@ -546,43 +509,36 @@ flowchart LR
         landingEvent[(LandingEvent)]
     end
 
-    subgraph campaign["Campaign And Lead System"]
-        campaignRecord[(Campaign / LandingCampaign)]
+    subgraph intake["Lead Intake"]
+        intakeJob[landing_lead_intake worker]
         lead[(Lead)]
-        context["Knowledge + market context"]
-        activity[(Activity and EventStore)]
+        activity[(Activity and events)]
     end
 
     subgraph intel["Buyer Signals"]
-        netjanaSignals[(Netjana ShadowSignal)]
-        netjanaKnowledge[(Netjana Intelligence KB)]
-        buyerAdapter["Landing BuyerIntelAdapter<br/>currently stub unless configured"]
+        signals[(ShadowSignal)]
+        signalKb[(Trusted signal knowledge)]
     end
 
-    subgraph outreach["Outbound Channels"]
-        linkedinVisit[LinkedIn visit/connect/message]
-        emailDraft[Signal-aware review-ready draft]
+    subgraph outreach["Outreach"]
+        draft[AI draft]
         approval[Human approval]
-        emailSend[SMTP send]
+        emailSend[Email send]
+        linkedinTask[LinkedIn task for a person]
     end
 
-    user --> intake --> brief --> wireframes --> editor --> publish --> publicPage
+    user --> start --> editor --> publish --> publicPage
     publicPage --> landingLead
     publicPage --> landingEvent
-    landingLead -. "GAP: never read — dead end" .-x campaignRecord
+    landingLead -->|queued job| intakeJob
+    intakeJob -->|create or merge| lead
     landingEvent --> activity
 
-    netjanaSignals -. "only if lead already exists" .-> lead
-    netjanaSignals --> context
-    netjanaKnowledge --> context
-    buyerAdapter -. optional direct landing context .-> brief
-    context --> emailDraft
-    lead --> emailDraft
-    campaignRecord --> emailDraft
-    campaignRecord --> linkedinVisit
-    linkedinVisit --> emailDraft
-    emailDraft --> approval --> emailSend
-    emailSend --> activity
+    signals --> lead
+    signalKb --> draft
+    lead --> draft
+    draft --> approval --> emailSend --> activity
+    approval --> linkedinTask --> activity
 ```
 
 ## Landing Agent Funnel
@@ -634,7 +590,8 @@ sequenceDiagram
 
     Visitor->>Web: Submit lead form or page event
     Web->>Proxy: POST /landing-agent/public/:slug/lead or event
-    API->>DB: Store LandingLead and LandingEvent
+    API->>DB: Store LandingLead and LandingEvent, queue landing_lead_intake
+    Note over API,DB: A worker creates the Lead or merges it into an existing one
 ```
 
 ## AI Guardrails, Token, And Credit Enforcement

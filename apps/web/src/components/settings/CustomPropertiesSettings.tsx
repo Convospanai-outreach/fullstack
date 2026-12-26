@@ -114,10 +114,10 @@ export default function CustomPropertiesSettings() {
                             </div>
                         </div>
                         <div className="flex gap-2">
-                            <button type="button" className="rounded border px-2 py-1 text-xs" onClick={() => rename(property)}>
+                            <button type="button" className="rounded border px-2 py-1 text-xs" data-write onClick={() => rename(property)}>
                                 Rename
                             </button>
-                            <button type="button" className="rounded border px-2 py-1 text-xs" onClick={() => hide(property)}>
+                            <button type="button" className="rounded border px-2 py-1 text-xs" data-write onClick={() => hide(property)}>
                                 Hide
                             </button>
                         </div>
@@ -125,7 +125,7 @@ export default function CustomPropertiesSettings() {
                 ))}
             </ul>
 
-            <form id="custom-property-form" onSubmit={create} className="space-y-3 rounded-md border p-4">
+            <form id="custom-property-form" data-write onSubmit={create} className="space-y-3 rounded-md border p-4">
                 <h2 className="text-sm font-semibold">Add a property</h2>
                 <label className="block text-xs">
                     Label

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { authorizeRole, TeamRole } from "@/lib/permissions";
+import { withCompletedLeads } from "@/lib/campaigns/completedLeads";
 import { hasSendingChannel, NO_SENDING_CHANNEL_BODY } from "@/lib/campaigns/sendingChannel";
 import { checkCampaignStartApproval } from "@/lib/governance/campaignStartApproval";
 import { applyStrategyInput, parseStrategyInput } from "@/lib/campaigns/strategies";
@@ -58,8 +59,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
             stats = { totalLeads: campaign.leadList.length, completedCount: campaign.completedCount };
         }
 
+        const [counted] = await withCompletedLeads(teamId, [campaign]);
+
         return NextResponse.json({
-            ...campaign,
+            ...counted,
             leads: campaign.leadList,
             stats,
             draftBatch,

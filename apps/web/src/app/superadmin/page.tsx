@@ -66,8 +66,8 @@ export default function SuperAdminPage() {
 
                 <form onSubmit={handleLogin} className="space-y-4">
                     <div>
-                        <label className="mb-1 block text-xs font-medium text-muted-foreground">Email</label>
-                        <input aria-label="Email"
+                        <label htmlFor="superadmin-page-email" className="mb-1 block text-xs font-medium text-muted-foreground">Email</label>
+                        <input id="superadmin-page-email" aria-label="Email"
                             type="email"
                             required
                             autoFocus
@@ -77,8 +77,8 @@ export default function SuperAdminPage() {
                         />
                     </div>
                     <div>
-                        <label className="mb-1 block text-xs font-medium text-muted-foreground">Password</label>
-                        <input aria-label="Password"
+                        <label htmlFor="superadmin-page-password" className="mb-1 block text-xs font-medium text-muted-foreground">Password</label>
+                        <input id="superadmin-page-password" aria-label="Password"
                             type="password"
                             required
                             value={password}

@@ -402,7 +402,7 @@ export default function BillingPage() {
                 footer={
                     <>
                         <Button variant="outline" onClick={() => setBillingModalOpen(false)}>Cancel</Button>
-                        <Button
+                        <Button data-write
                             disabled={topUpLoading || (billingCountry === "OTHER" && !billingCustomCountry.trim())}
                             onClick={() => {
                                 setBillingModalOpen(false);
@@ -420,8 +420,8 @@ export default function BillingPage() {
                 <div className="space-y-4">
                     <p className="text-xs text-muted-foreground">Used to determine GST treatment on your invoice.</p>
                     <div>
-                        <label className="text-xs font-semibold text-foreground block mb-1">Country</label>
-                        <select aria-label="Country"
+                        <label htmlFor="billing-page-country" className="text-xs font-semibold text-foreground block mb-1">Country</label>
+                        <select id="billing-page-country" aria-label="Country"
                             className="w-full bg-muted border border-border rounded-lg p-2 text-sm text-foreground"
                             value={billingCountry}
                             onChange={(e) => setBillingCountry(e.target.value)}
@@ -433,8 +433,8 @@ export default function BillingPage() {
                     </div>
                     {billingCountry === "IN" && (
                         <div>
-                            <label className="text-xs font-semibold text-foreground block mb-1">State</label>
-                            <select aria-label="State"
+                            <label htmlFor="billing-page-state" className="text-xs font-semibold text-foreground block mb-1">State</label>
+                            <select id="billing-page-state" aria-label="State"
                                 className="w-full bg-muted border border-border rounded-lg p-2 text-sm text-foreground"
                                 value={billingState}
                                 onChange={(e) => setBillingState(e.target.value)}
@@ -447,8 +447,8 @@ export default function BillingPage() {
                     )}
                     {billingCountry === "OTHER" && (
                         <div>
-                            <label className="text-xs font-semibold text-foreground block mb-1">Country name</label>
-                            <input aria-label="Country name"
+                            <label htmlFor="billing-page-country-name" className="text-xs font-semibold text-foreground block mb-1">Country name</label>
+                            <input id="billing-page-country-name" aria-label="Country name"
                                 className="w-full bg-muted border border-border rounded-lg p-2 text-sm text-foreground"
                                 value={billingCustomCountry}
                                 onChange={(e) => setBillingCustomCountry(e.target.value)}

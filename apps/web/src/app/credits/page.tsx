@@ -235,8 +235,8 @@ export default function CreditsPage() {
                 <div className="space-y-4">
                     <p className="text-xs text-muted-foreground">Used to determine GST treatment on your invoice.</p>
                     <div>
-                        <label className="text-xs font-semibold text-foreground block mb-1">Country</label>
-                        <select aria-label="Country"
+                        <label htmlFor="credits-page-country" className="text-xs font-semibold text-foreground block mb-1">Country</label>
+                        <select id="credits-page-country" aria-label="Country"
                             className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                             value={billingCountry}
                             onChange={(e) => setBillingCountry(e.target.value)}
@@ -248,8 +248,8 @@ export default function CreditsPage() {
                     </div>
                     {billingCountry === "IN" && (
                         <div>
-                            <label className="text-xs font-semibold text-foreground block mb-1">State</label>
-                            <select aria-label="State"
+                            <label htmlFor="credits-page-state" className="text-xs font-semibold text-foreground block mb-1">State</label>
+                            <select id="credits-page-state" aria-label="State"
                                 className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                                 value={billingState}
                                 onChange={(e) => setBillingState(e.target.value)}
@@ -262,8 +262,8 @@ export default function CreditsPage() {
                     )}
                     {billingCountry === "OTHER" && (
                         <div>
-                            <label className="text-xs font-semibold text-foreground block mb-1">Country name</label>
-                            <input aria-label="Country name"
+                            <label htmlFor="credits-page-country-name" className="text-xs font-semibold text-foreground block mb-1">Country name</label>
+                            <input id="credits-page-country-name" aria-label="Country name"
                                 className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                                 value={billingCustomCountry}
                                 onChange={(e) => setBillingCustomCountry(e.target.value)}

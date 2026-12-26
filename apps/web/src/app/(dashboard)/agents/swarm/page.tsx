@@ -288,7 +288,7 @@ export default function AgentSwarmPage() {
                         </Button>
                         <Button
                             type="button"
-                            onClick={launchSwarm}
+                            data-write onClick={launchSwarm}
                             className="gap-2"
                             disabled={isLaunching}
                         >

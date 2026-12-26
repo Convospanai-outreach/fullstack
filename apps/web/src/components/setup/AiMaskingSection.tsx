@@ -41,7 +41,7 @@ export default function AiMaskingSection({ apiBase, purchased, initiallyOn, ends
           {error && <p className="text-xs text-chart-4" role="alert">{error}</p>}
           <button
             type="button"
-            onClick={() => save(!on)}
+            data-write onClick={() => save(!on)}
             disabled={saving}
             className="rounded-lg bg-primary/90 px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-primary/80 disabled:opacity-60"
           >

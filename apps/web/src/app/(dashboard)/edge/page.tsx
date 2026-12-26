@@ -198,7 +198,7 @@ export default function EdgeRuntimePage() {
                     Test intent scoring
                 </h3>
                 <p className="text-xs text-muted-foreground">Sends one fixed sample sentence to the node. No lead data is sent.</p>
-                <Button variant="outline" size="sm" onClick={runScoreTest} disabled={testing} className="bg-muted border-border text-foreground text-xs">
+                <Button variant="outline" size="sm" data-write onClick={runScoreTest} disabled={testing} className="bg-muted border-border text-foreground text-xs">
                     {testing ? "Testing..." : "Run test"}
                 </Button>
                 {testResult && <p className="text-xs text-primary font-mono">{testResult}</p>}

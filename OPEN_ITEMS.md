@@ -7509,6 +7509,8 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   Only sent emails are counted (ROI, funnel and campaign stats). Wins with no `wonAt` are no longer dated by `updatedAt` (ROI and dashboard); ROI says how many there are. The briefing
   route no longer assumes 100 sent emails or a fixed 12% improvement. Not changed: `getStats`, `/v1/campaigns` and the campaign funnel in `modules/analytics/analyticsService.ts` still count
   by their own rules; campaign timelines are still dated by when the email row was made.
+  **2026-12-25:** `getStats` and the campaign funnel now count sent emails by the shared statuses, so an answered or bounced email stays in "Sent"; campaign replies are answered emails, not inbound messages. The campaign page works out its completion rate (it always showed 0%) and its made-up "AI Insights" panel is removed. Still not changed: `/v1/campaigns` and timeline dating.
+  **2026-12-25:** sequence campaigns showed 0 completed. The campaign page, its analytics, the campaigns API and the dashboard now count leads that finished the sequence, replied or booked a meeting. The Campaigns screen shows "Processed" from lead statuses and is unchanged.
 - **OPEN-384 (In review 2026-12-23 - save the ad and campaign on Facebook leads):** the lead-ad poll now asks Meta for the ad, ad set and campaign ids and names and keeps those returned in the
   `LEAD_CAPTURED` activity metadata. If Meta refuses them (codes 10, 100, 200-299) the form is fetched again with the earlier fields, so leads still import, with one warning per page per process.
   Earlier leads are not backfilled. Meta's guide asks for `ads_management` to read ad fields; the Lead Ads connect does not request it, so live leads may arrive without them. Not checked against Meta.
@@ -7519,7 +7521,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-385 (In review 2026-12-24 - new leads by channel):** Measure has a Channels page and `GET /analytics/channels?from=&to=` (viewer role, 90 days at most): new leads, contacted, replied, meetings, won, deal value and
   order revenue per currency for each channel, against the period before. Definitions and limits are in `docs/product/METRICS.md`. No schema change. Known limits: LinkedIn outreach and
   replies count only when a person marks them (extension or lead page); phone calls are not counted; two older LinkedIn capture routes (`/extension/leads`, scraper bridge) save no `Lead.source`, so their leads show as Not recorded; refunds are taken off since OPEN-391.
-  Not changed: the landing page funnel still dates first contact by `Email.createdAt` and counts unsent drafts.
+  The landing page funnel counted unsent drafts as first contact and dated it by `Email.createdAt`: fixed 2026-12-25 (sent emails only, dated as above).
 - **OPEN-386 (In review 2026-12-24 - Growth Pulse, switched off):** Measure has a Growth Pulse page and `GET /analytics/pulse?week=` (viewer role) for one India-time week: what changed, where new leads are lost, and up to
   three next actions from fixed rules. Platform switch `growth_pulse`, default off: no tab, page and API answer not found. Definitions are in `docs/product/METRICS.md`. No schema change. Known limits: ad spend is not connected;
   "leads not contacted" opens every lead in the Cold stage, not only the week's uncontacted ones; Home's unread count includes AI agents' internal notes and the pulse leaves them out (Home not changed).

@@ -299,7 +299,7 @@ export default function BillingPage() {
                         ].map(pack => (
                             <button
                                 key={pack.credits}
-                                onClick={() => handleTopUp(pack.tierId)}
+                                data-write onClick={() => handleTopUp(pack.tierId)}
                                 disabled={!!loading}
                                 className="relative group p-4 rounded-xl border border-foreground/10 bg-foreground/5 hover:bg-foreground/10 hover:border-success/50 transition-all text-left"
                             >
@@ -336,7 +336,7 @@ export default function BillingPage() {
                                     onChange={(e) => setSeatTotal(Math.max(seatInfo.paidSeats + 1, Math.min(1000, Number(e.target.value) || 0)))}
                                     className="w-20 bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                                 />
-                                <Button onClick={handleAddSeats} disabled={!!loading}>
+                                <Button data-write onClick={handleAddSeats} disabled={!!loading}>
                                     {loading === "seats" ? "Processing..." : "Add seats"}
                                 </Button>
                             </div>
@@ -428,7 +428,7 @@ export default function BillingPage() {
                         <Button variant="outline" onClick={() => setAddressModalOpen(false)}>Cancel</Button>
                         <Button
                             disabled={billingCountry === "OTHER" && !billingCustomCountry.trim()}
-                            onClick={confirmUpgrade}
+                            data-write onClick={confirmUpgrade}
                         >
                             Confirm & Pay
                         </Button>
@@ -438,8 +438,8 @@ export default function BillingPage() {
                 <div className="space-y-4">
                     <p className="text-xs text-muted-foreground">Used to determine tax treatment and currency on your invoice.</p>
                     <div>
-                        <label className="text-xs font-semibold text-foreground block mb-1">Country</label>
-                        <select aria-label="Country"
+                        <label htmlFor="ui-billingpage-country" className="text-xs font-semibold text-foreground block mb-1">Country</label>
+                        <select id="ui-billingpage-country" aria-label="Country"
                             className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                             value={billingCountry}
                             onChange={(e) => setBillingCountry(e.target.value)}
@@ -451,8 +451,8 @@ export default function BillingPage() {
                     </div>
                     {billingCountry === "IN" && (
                         <div>
-                            <label className="text-xs font-semibold text-foreground block mb-1">State</label>
-                            <select aria-label="State"
+                            <label htmlFor="ui-billingpage-state" className="text-xs font-semibold text-foreground block mb-1">State</label>
+                            <select id="ui-billingpage-state" aria-label="State"
                                 className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                                 value={billingState}
                                 onChange={(e) => setBillingState(e.target.value)}
@@ -478,8 +478,8 @@ export default function BillingPage() {
                     </div>
                     {billingCountry === "OTHER" && (
                         <div>
-                            <label className="text-xs font-semibold text-foreground block mb-1">Country name</label>
-                            <input aria-label="Country name"
+                            <label htmlFor="ui-billingpage-country-name" className="text-xs font-semibold text-foreground block mb-1">Country name</label>
+                            <input id="ui-billingpage-country-name" aria-label="Country name"
                                 className="w-full bg-foreground/5 border border-foreground/10 rounded-lg p-2 text-sm text-foreground"
                                 value={billingCustomCountry}
                                 onChange={(e) => setBillingCustomCountry(e.target.value)}

@@ -81,7 +81,7 @@ export default function AutomationsPage() {
                     <Link href="/inbox?tab=approvals" className="px-4 py-2 bg-warning/10 text-warning border border-warning/20 rounded-lg hover:bg-warning/20 transition-colors">
                         Approvals Queue
                     </Link>
-                    <Link href="/workflows" className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                    <Link data-write href="/workflows" className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
                         New Automation
                     </Link>
                 </div>
@@ -141,7 +141,7 @@ export default function AutomationsPage() {
                                 </div>
                                 <div className="flex gap-2">
                                     <button
-                                        onClick={() => toggleAutomation(automation.id, automation.isActive)}
+                                        data-write onClick={() => toggleAutomation(automation.id, automation.isActive)}
                                         className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${automation.isActive
                                                 ? "bg-warning/10 text-warning border border-warning/20 hover:bg-warning/20"
                                                 : "bg-success/10 text-success border border-success/20 hover:bg-success/20"

@@ -300,6 +300,9 @@ export default function CampaignDetailPage({
         );
     }
 
+    const totalLeads = Object.values<number>(analytics?.leadsByStatus ?? {}).reduce((a, b) => a + b, 0);
+    const leadCount = totalLeads || campaign.targetCount;
+
     return (
         <div className="min-h-screen text-foreground">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -362,7 +365,7 @@ export default function CampaignDetailPage({
                                     </select>
                                     <div className="space-x-2">
                                         <button
-                                            onClick={handleSaveEdit}
+                                            data-write onClick={handleSaveEdit}
                                             className="bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition"
                                         >
                                             Save
@@ -441,7 +444,7 @@ export default function CampaignDetailPage({
                                         {campaign.icpId ? <CheckWebsitesButton campaignId={campaignId} onDone={loadCampaign} /> : null}
                                         {!isEditing && (
                                             <button
-                                                onClick={() => setIsEditing(true)}
+                                                data-write onClick={() => setIsEditing(true)}
                                                 className="bg-muted text-foreground px-4 py-2 rounded-lg hover:bg-accent transition"
                                             >
                                                 Edit Campaign
@@ -454,7 +457,7 @@ export default function CampaignDetailPage({
                                                 enabled={true}
                                             >
                                                 <button
-                                                    onClick={handleStart}
+                                                    data-write onClick={handleStart}
                                                     disabled={starting || !!checkCampaignPolicy(campaign)}
                                                     className={`px-4 py-2 rounded-lg text-primary-foreground transition ${checkCampaignPolicy(campaign) || starting
                                                         ? "bg-secondary cursor-not-allowed opacity-50"
@@ -467,7 +470,7 @@ export default function CampaignDetailPage({
                                         )}
                                         {campaign.status === "active" && (
                                             <button
-                                                onClick={() => handleStatusChange("paused")}
+                                                data-write onClick={() => handleStatusChange("paused")}
                                                 className="bg-warning text-primary-foreground px-4 py-2 rounded-lg hover:bg-warning/90 transition"
                                             >
                                                 Pause
@@ -476,7 +479,7 @@ export default function CampaignDetailPage({
                                         {campaign.status === "paused" && (
                                             <PolicyGuard restriction="none">
                                                 <button
-                                                    onClick={() => handleStatusChange("active")}
+                                                    data-write onClick={() => handleStatusChange("active")}
                                                     className="bg-success text-primary-foreground px-4 py-2 rounded-lg hover:bg-success/90 transition"
                                                 >
                                                     Resume
@@ -485,14 +488,14 @@ export default function CampaignDetailPage({
                                         )}
                                         {campaign.status !== "completed" && (
                                             <button
-                                                onClick={() => handleStatusChange("completed")}
+                                                data-write onClick={() => handleStatusChange("completed")}
                                                 className="bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition"
                                             >
                                                 Mark Complete
                                             </button>
                                         )}
                                         <button
-                                            onClick={handleDelete}
+                                            data-write onClick={handleDelete}
                                             className="bg-chart-4 text-primary-foreground px-4 py-2 rounded-lg hover:bg-chart-4/90 transition"
                                         >
                                             Delete Campaign
@@ -527,7 +530,7 @@ export default function CampaignDetailPage({
                                                         </p>
                                                     </div>
                                                     <button
-                                                        onClick={() => handleAttachmentDelete(a.id)}
+                                                        data-write onClick={() => handleAttachmentDelete(a.id)}
                                                         className="text-chart-4 hover:text-chart-4 text-sm font-medium ml-3 shrink-0"
                                                     >
                                                         Remove
@@ -560,7 +563,7 @@ export default function CampaignDetailPage({
                                         <div>
                                             <p className="text-sm text-muted-foreground">Total Leads</p>
                                             <p className="text-2xl font-bold text-foreground">
-                                                {Object.values<number>(analytics?.leadsByStatus ?? {}).reduce((a, b) => a + b, 0)}
+                                                {totalLeads}
                                             </p>
                                         </div>
                                         <div>
@@ -570,13 +573,13 @@ export default function CampaignDetailPage({
                                         <div>
                                             <p className="text-sm text-muted-foreground">Completed</p>
                                             <p className="text-2xl font-bold text-foreground">
-                                                {Math.min(campaign.completedCount, analytics?.totalLeads || campaign.targetCount || campaign.completedCount)}
+                                                {Math.min(campaign.completedCount, leadCount || campaign.completedCount)}
                                             </p>
                                         </div>
                                         <div>
                                             <p className="text-sm text-muted-foreground">Completion Rate</p>
                                             <p className="text-2xl font-bold text-foreground">
-                                                {analytics?.completionRate || 0}%
+                                                {leadCount > 0 ? Math.min(100, Math.round((campaign.completedCount / leadCount) * 100)) : 0}%
                                             </p>
                                         </div>
                                     </div>

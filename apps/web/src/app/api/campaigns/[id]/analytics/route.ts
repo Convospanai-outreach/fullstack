@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
+import { withCompletedLeads } from "@/lib/campaigns/completedLeads";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,8 @@ export async function GET(
         }, {});
 
         const denominator = campaign.targetCount > 0 ? campaign.targetCount : (totalLeads > 0 ? totalLeads : 1);
-        const actualCompleted = Math.min(campaign.completedCount, denominator);
+        const completedCount = (await withCompletedLeads(teamId, [campaign]))[0]!.completedCount;
+        const actualCompleted = Math.min(completedCount, denominator);
         const completionRate = Math.min(100, Math.round((actualCompleted / denominator) * 100));
 
         const thirtyDaysAgo = new Date();
@@ -64,7 +66,7 @@ export async function GET(
             status: campaign.status,
             totalLeads,
             targetCount: campaign.targetCount,
-            completedCount: campaign.completedCount,
+            completedCount,
             completionRate: Math.round(completionRate * 100) / 100,
             leadsByStatus,
             timelineData,

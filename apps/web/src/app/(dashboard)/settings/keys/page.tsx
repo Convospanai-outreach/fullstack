@@ -109,7 +109,7 @@ export default function ApiKeysPage() {
             <GlassCard className="p-6">
                 <div className="flex justify-between items-center mb-6">
                     <h3 className="text-lg font-bold text-foreground">Active Keys</h3>
-                    <button
+                    <button data-write
                         onClick={() => setShowCreate(!showCreate)}
                         className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary rounded-lg text-primary-foreground font-medium"
                     >
@@ -120,8 +120,8 @@ export default function ApiKeysPage() {
                 {showCreate && (
                     <div className="mb-6 p-4 bg-muted rounded-lg flex items-end gap-3 animated fadeIn">
                         <div className="flex-1 space-y-2">
-                            <label className="text-xs text-muted-foreground uppercase">Key Name</label>
-                            <input
+                            <label htmlFor="keys-page-key-name" className="text-xs text-muted-foreground uppercase">Key Name</label>
+                            <input id="keys-page-key-name"
                                 autoFocus
                                 type="text"
                                 className="w-full bg-card border border-input rounded px-3 py-2 text-foreground"
@@ -130,7 +130,7 @@ export default function ApiKeysPage() {
                                 onChange={e => setCreateName(e.target.value)}
                             />
                         </div>
-                        <button onClick={handleCreate} className="px-4 py-2 bg-success text-background rounded font-medium">
+                        <button data-write onClick={handleCreate} className="px-4 py-2 bg-success text-background rounded font-medium">
                             Generate
                         </button>
                     </div>
@@ -162,7 +162,7 @@ export default function ApiKeysPage() {
                                 </div>
                             </div>
                             <button
-                                onClick={() => handleDelete(key.id)}
+                                data-write onClick={() => handleDelete(key.id)}
                                 className="text-destructive hover:text-destructive hover:bg-destructive/10 p-2 rounded"
                             >
                                 <Trash2 className="w-5 h-5" />

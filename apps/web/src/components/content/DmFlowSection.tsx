@@ -171,7 +171,7 @@ export function DmFlowSection({
                     <span className="text-muted-foreground">
                         {attached.name} · {attached.steps.length} steps
                     </span>
-                    <button
+                    <button data-write
                         type="button"
                         onClick={() => setEditing({ id: attached.id, name: attached.name, steps: toDraft(attached.steps) })}
                         className="text-xs font-medium text-primary hover:underline"
@@ -182,7 +182,7 @@ export function DmFlowSection({
             )}
 
             {editing && (
-                <div className="space-y-4">
+                <div data-write className="space-y-4">
                     <label className="block space-y-1 text-sm">
                         <span className="font-medium text-foreground">Flow name</span>
                         <input

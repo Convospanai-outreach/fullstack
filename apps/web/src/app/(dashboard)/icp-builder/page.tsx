@@ -118,8 +118,8 @@ export default function ICPBuilderPage() {
 
                         <div className="space-y-4">
                             <div>
-                                <label className="block text-sm font-medium text-foreground mb-1">Target Industry</label>
-                                <input
+                                <label htmlFor="icp-builder-page-target-industry" className="block text-sm font-medium text-foreground mb-1">Target Industry</label>
+                                <input id="icp-builder-page-target-industry"
                                     type="text"
                                     placeholder="e.g. B2B SaaS, FinTech, Healthcare"
                                     className="w-full bg-muted border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary/50 transition-colors"
@@ -130,8 +130,8 @@ export default function ICPBuilderPage() {
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-medium text-foreground mb-1">Decision Maker Role</label>
-                                    <input
+                                    <label htmlFor="icp-builder-page-decision-maker-role" className="block text-sm font-medium text-foreground mb-1">Decision Maker Role</label>
+                                    <input id="icp-builder-page-decision-maker-role"
                                         type="text"
                                         placeholder="e.g. CTO, VP of Sales"
                                         className="w-full bg-muted border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary/50 transition-colors"
@@ -140,8 +140,8 @@ export default function ICPBuilderPage() {
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium text-foreground mb-1">Company Size</label>
-                                    <select aria-label="Company Size"
+                                    <label htmlFor="icp-builder-page-company-size" className="block text-sm font-medium text-foreground mb-1">Company Size</label>
+                                    <select id="icp-builder-page-company-size" aria-label="Company Size"
                                         className="w-full bg-muted border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary/50 transition-colors appearance-none"
                                         value={formData.size}
                                         onChange={(e) => setFormData({ ...formData, size: e.target.value })}
@@ -157,8 +157,8 @@ export default function ICPBuilderPage() {
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium text-foreground mb-1">Target Markets (optional)</label>
-                                <input
+                                <label htmlFor="icp-builder-page-target-markets-optional" className="block text-sm font-medium text-foreground mb-1">Target Markets (optional)</label>
+                                <input id="icp-builder-page-target-markets-optional"
                                     type="text"
                                     placeholder="e.g. India, UAE, United Kingdom"
                                     className="w-full bg-muted border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary/50 transition-colors"
@@ -174,8 +174,8 @@ export default function ICPBuilderPage() {
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium text-foreground mb-1">What problem do you solve for them?</label>
-                                <textarea
+                                <label htmlFor="icp-builder-page-what-problem-do-you" className="block text-sm font-medium text-foreground mb-1">What problem do you solve for them?</label>
+                                <textarea id="icp-builder-page-what-problem-do-you"
                                     placeholder="e.g. They spend too much time manually updating spreadsheets..."
                                     className="w-full bg-muted border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary/50 transition-colors h-24 resize-none"
                                     value={formData.painPoints}
@@ -195,7 +195,7 @@ export default function ICPBuilderPage() {
                         <Button
                             variant="default"
                             className="w-full py-4 text-lg font-medium bg-gradient-to-r from-primary to-primary/60 hover:from-primary hover:to-primary/60 transition-all shadow-lg shadow-primary/25"
-                            onClick={handleGenerate}
+                            data-write onClick={handleGenerate}
                             disabled={loading}
                         >
                             {loading ? (
@@ -243,7 +243,7 @@ export default function ICPBuilderPage() {
                                     </p>
                                 </GlassCard>
 
-                                <Button className="w-full mt-4" variant="outline" onClick={handleSaveProfile} disabled={saving || saved}>
+                                <Button data-write className="w-full mt-4" variant="outline" onClick={handleSaveProfile} disabled={saving || saved}>
                                     <Save className="w-4 h-4 mr-2" />
                                     {saving ? "Saving..." : saved ? "Saved" : "Save Profile"}
                                 </Button>

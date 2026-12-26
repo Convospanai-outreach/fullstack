@@ -158,6 +158,7 @@ export default async function LeadsPage({
                     <Link
                         href="/leads/import"
                         id="import-csv-btn"
+                        data-write
                         className="h-9 border border-input rounded-md px-4 text-xs font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors flex items-center gap-2"
                     >
                         Import CSV
@@ -177,7 +178,7 @@ export default async function LeadsPage({
 
                     <FindEmailsButton />
 
-                    <Link href="/leads/new" id="add-lead-btn">
+                    <Link href="/leads/new" id="add-lead-btn" data-write>
                         <button className="h-9 bg-primary text-primary-foreground hover:bg-primary/90 px-4 text-xs font-medium rounded-md shadow-sm transition-all flex items-center gap-2">
                             <UserPlus className="w-4 h-4" />
                             Add Lead
@@ -363,8 +364,8 @@ export default async function LeadsPage({
                     </p>
                     {!filtered && (
                         <div className="flex gap-3">
-                            <Link href="/leads/import" className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">Import CSV</Link>
-                            <Link href="/leads/new" className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">Add a lead</Link>
+                            <Link href="/leads/import" data-write className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">Import CSV</Link>
+                            <Link href="/leads/new" data-write className="mt-6 inline-flex h-8 items-center border border-border px-4 text-[11px] font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">Add a lead</Link>
                         </div>
                     )}
                 </div>

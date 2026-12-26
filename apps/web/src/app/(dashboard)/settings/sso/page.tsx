@@ -143,8 +143,8 @@ export default function SsoSettingsPage() {
                                     <Input label="Issuer / Entity ID" value={config.issuer} onChange={(v: string) => handleUpdate("issuer", v)} placeholder="urn:enterprise:sso" />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-sm text-muted-foreground">Public Certificate (X.509)</label>
-                                    <textarea aria-label="Public Certificate (X.509)"
+                                    <label htmlFor="sso-page-public-certificate-x-509" className="text-sm text-muted-foreground">Public Certificate (X.509)</label>
+                                    <textarea id="sso-page-public-certificate-x-509" aria-label="Public Certificate (X.509)"
                                         value={config.certificate}
                                         onChange={(e) => handleUpdate("certificate", e.target.value)}
                                         placeholder="-----BEGIN CERTIFICATE----- ... ----END CERTIFICATE-----"
@@ -224,7 +224,7 @@ export default function SsoSettingsPage() {
                     </GlassCard>
 
                     <button
-                        onClick={handleSave}
+                        data-write onClick={handleSave}
                         disabled={saving}
                         className="w-full py-3 bg-primary hover:bg-primary disabled:bg-primary/30 text-primary-foreground font-bold rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2"
                     >

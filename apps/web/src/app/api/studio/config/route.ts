@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
+import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 
 // Client-editable studio preferences only - aiConfig is a shared JSON blob
 // that also stores smtpConfig and AI provider credentials, so the request
@@ -16,8 +17,11 @@ function pickPatchableFields(body: Record<string, unknown>) {
 
 export async function POST(req: NextRequest) {
     const ctx = await getCurrentContext();
-    if (!ctx.teamId) {
+    if (!ctx.userId || !ctx.teamId) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!(await checkTeamPermission(ctx.userId, ctx.teamId, TeamRole.MEMBER))) {
+        return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
     }
 
     try {

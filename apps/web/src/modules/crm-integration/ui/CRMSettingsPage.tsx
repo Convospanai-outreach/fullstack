@@ -156,8 +156,8 @@ export default function CRMSettingsPage() {
                                 <LinkIcon className="w-4 h-4" /> Authentication
                             </div>
                             <div className="space-y-2">
-                                <label className="text-xs text-muted-foreground font-medium">Private App Access Token</label>
-                                <input aria-label="Private App Access Token"
+                                <label htmlFor="ui-crmsettingspage-private-app-access-token" className="text-xs text-muted-foreground font-medium">Private App Access Token</label>
+                                <input id="ui-crmsettingspage-private-app-access-token" aria-label="Private App Access Token"
                                     type="password"
                                     value={apiKey}
                                     onChange={(e) => setApiKey(e.target.value)}
@@ -231,7 +231,7 @@ export default function CRMSettingsPage() {
 
                     <div className="flex justify-end pt-4">
                         <button
-                            onClick={handleSave}
+                            data-write onClick={handleSave}
                             disabled={saving}
                             className="bg-primary hover:bg-primary disabled:bg-primary/30 text-primary-foreground font-bold py-3 px-8 rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center gap-2"
                         >

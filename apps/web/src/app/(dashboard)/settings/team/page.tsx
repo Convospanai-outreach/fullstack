@@ -148,7 +148,7 @@ export default function TeamSettingsPage() {
             <div className="flex justify-between items-end">
                 <SectionHeader title="Team Members" subtitle="Manage workspace access and granular permissions." />
                 {canManage && (
-                    <button
+                    <button data-write
                         onClick={() => setIsInviteModalOpen(true)}
                         className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-semibold hover:bg-primary shadow-lg shadow-primary/40 transition-all active:scale-95"
                     >
@@ -189,7 +189,7 @@ export default function TeamSettingsPage() {
                                                 Add collaborators to manage campaigns, approval queues, and domain settings together.
                                             </p>
                                             {canManage && (
-                                                <button
+                                                <button data-write
                                                     onClick={() => setIsInviteModalOpen(true)}
                                                     className="mt-2 text-xs font-semibold text-primary hover:text-primary transition-colors"
                                                 >
@@ -259,7 +259,7 @@ export default function TeamSettingsPage() {
                                     <td className="px-6 py-5 text-right">
                                         {canManage && member.role !== TeamRole.OWNER && (
                                             <button
-                                                onClick={() => handleRemove(member.id)}
+                                                data-write onClick={() => handleRemove(member.id)}
                                                 aria-label={`Remove ${member.email || "member"}`}
                                                 className="p-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-all"
                                             >
@@ -284,10 +284,10 @@ export default function TeamSettingsPage() {
                         <h2 id="invite-collaborator-title" className="text-2xl font-bold text-foreground mb-2">Invite Collaborator</h2>
                         <p className="text-sm text-muted-foreground mb-8">We&apos;ll email them a link to join your team workspace.</p>
 
-                        <form onSubmit={handleInvite} className="space-y-6">
+                        <form data-write onSubmit={handleInvite} className="space-y-6">
                             <div>
-                                <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Email Address</label>
-                                <input aria-label="Email Address"
+                                <label htmlFor="team-page-email-address" className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Email Address</label>
+                                <input id="team-page-email-address" aria-label="Email Address"
                                     type="email"
                                     required
                                     value={inviteEmail}
@@ -297,7 +297,7 @@ export default function TeamSettingsPage() {
                                 />
                             </div>
                             <div>
-                                <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Permissions Role</label>
+                                <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Permissions Role</span>
                                 <div className="grid grid-cols-2 gap-3">
                                     {["member", ...(isOwner ? ["admin"] : []), "viewer", "caller"].map((r) => (
                                         <button

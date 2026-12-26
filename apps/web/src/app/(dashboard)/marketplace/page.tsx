@@ -130,7 +130,7 @@ export default function MarketplacePage() {
                                 by {tpl.author || "CraftMyFunnel"}
                             </div>
                             <button
-                                onClick={() => handleInstall(tpl.id, tpl.type)}
+                                data-write onClick={() => handleInstall(tpl.id, tpl.type)}
                                 className="flex items-center gap-2 px-4 py-2 bg-muted hover:bg-accent text-foreground text-sm font-medium rounded-lg transition-colors"
                             >
                                 <Download className="w-4 h-4" />

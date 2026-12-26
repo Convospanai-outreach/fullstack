@@ -269,7 +269,7 @@ export default function AgentBuilderPage() {
                         <Button
                             variant="outline"
                             size="sm"
-                            onClick={handleSave}
+                            data-write onClick={handleSave}
                             disabled={isSaving}
                             className="bg-muted hover:bg-accent border-border text-foreground text-xs h-9"
                         >
@@ -279,7 +279,7 @@ export default function AgentBuilderPage() {
 
                         <Button
                             size="sm"
-                            onClick={handleRunSimulation}
+                            data-write onClick={handleRunSimulation}
                             disabled={isRunning}
                             className="bg-primary hover:bg-primary text-primary-foreground text-xs h-9 shadow-lg shadow-primary/20"
                         >
@@ -293,7 +293,7 @@ export default function AgentBuilderPage() {
                     {/* Floating Add Node Palette */}
                     <div className="absolute top-4 left-4 z-10">
                         <div className="relative">
-                            <Button
+                            <Button data-write
                                 size="sm"
                                 onClick={() => setShowAddMenu(!showAddMenu)}
                                 className="bg-muted hover:bg-accent text-foreground border border-border text-xs shadow-xl backdrop-blur-md gap-1.5"

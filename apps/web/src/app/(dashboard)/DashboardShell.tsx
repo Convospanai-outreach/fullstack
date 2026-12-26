@@ -30,11 +30,14 @@ import { SiteBanner } from "@/components/dashboard/SiteBanner";
 import { browserStorage, readSidebarCollapsed, sidebarWidthVar, writeSidebarCollapsed } from "@/components/dashboard/sidebarCollapse";
 import WelcomeTour from "@/components/onboarding/WelcomeTour";
 import { ConfirmHost } from "@/components/ui/confirmAction";
+import { ViewOnlyBanner } from "@/components/dashboard/ViewOnlyMode";
 
 export default function DashboardShell({
     children,
+    viewOnly = false,
 }: {
     children: React.ReactNode;
+    viewOnly?: boolean;
 }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     // Desktop only. Read after mount so the server and first client render agree.
@@ -76,6 +79,7 @@ export default function DashboardShell({
                     <SectionTabs />
                     {/* The page keeps its readable width while the sidebar is open and takes the full width when it is collapsed. */}
                     <div className={`relative z-10 ${collapsed ? "" : wide ? "lg:max-w-[1064px]" : "lg:max-w-[1024px]"}`}>
+                        {viewOnly && <ViewOnlyBanner />}
                         <SiteBanner />
                         {children}
                     </div>

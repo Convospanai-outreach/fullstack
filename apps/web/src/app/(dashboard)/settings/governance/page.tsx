@@ -114,8 +114,8 @@ export default function GovernancePage() {
 
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-sm text-muted-foreground">Max Daily Actions (Agents + Campaigns)</label>
-                            <input aria-label="Max Daily Actions (Agents + Campaigns)"
+                            <label htmlFor="governance-page-max-daily-actions-agents" className="text-sm text-muted-foreground">Max Daily Actions (Agents + Campaigns)</label>
+                            <input id="governance-page-max-daily-actions-agents" aria-label="Max Daily Actions (Agents + Campaigns)"
                                 type="number"
                                 value={policy.maxDailyActions}
                                 onChange={(e) => handleUpdate("maxDailyActions", parseInt(e.target.value))}
@@ -427,7 +427,7 @@ export default function GovernancePage() {
                     Discard
                 </button>
                 <button
-                    onClick={handleSave}
+                    data-write onClick={handleSave}
                     disabled={saving}
                     className="px-8 py-2 bg-primary hover:bg-primary disabled:bg-primary/30 text-primary-foreground font-bold rounded-xl transition-all shadow-lg shadow-primary/20"
                 >

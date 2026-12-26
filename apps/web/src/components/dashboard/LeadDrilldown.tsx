@@ -76,7 +76,7 @@ export function LeadDrilldown({ lead, onClose }: LeadDrilldownProps) {
             </div>
           ) : (
             <button
-              onClick={handleSendFollowUp}
+              data-write onClick={handleSendFollowUp}
               disabled={sending}
               className="w-full bg-primary text-primary-foreground text-[13px] font-medium rounded-md py-2 disabled:opacity-50 transition-opacity"
             >

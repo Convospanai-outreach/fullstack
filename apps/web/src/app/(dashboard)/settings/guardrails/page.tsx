@@ -232,7 +232,7 @@ export default function GuardrailsPage() {
 
             <div className="flex justify-end pt-4">
                 <button
-                    onClick={handleSave}
+                    data-write onClick={handleSave}
                     disabled={saving}
                     className="bg-success hover:bg-success disabled:bg-success/30 text-primary-foreground font-bold py-3 px-8 rounded-xl transition-all shadow-lg shadow-success/20 flex items-center gap-2"
                 >

@@ -6,6 +6,7 @@ const { mockGetCurrentContext, mockResendSend } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
+vi.mock("@/lib/permissions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/permissions")>()), checkTeamPermission: vi.fn().mockResolvedValue(true) }));
 vi.mock("resend", () => ({
     Resend: function Resend() {
         return { emails: { send: mockResendSend } };
