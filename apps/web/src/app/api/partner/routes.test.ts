@@ -10,7 +10,7 @@ const { mocks, mockPrisma } = vi.hoisted(() => ({
         consumePartnerLoginToken: vi.fn(),
         currentPartner: vi.fn(),
     },
-    mockPrisma: { partner: { findUnique: vi.fn() }, partnerLink: { findMany: vi.fn() } },
+    mockPrisma: { partner: { findUnique: vi.fn() }, partnerLink: { findMany: vi.fn() }, partnerCommission: { findMany: vi.fn(async () => []) }, teamReferral: { findMany: vi.fn(async () => []) } },
 }));
 vi.mock("@/lib/rateLimit", () => ({ applyRateLimit: mocks.applyRateLimit, RATE_LIMITS: { AUTH: {} } }));
 vi.mock("@/lib/referrals", () => ({ referralsEnabled: mocks.referralsEnabled }));
@@ -121,6 +121,7 @@ describe("GET /api/partner/dashboard", () => {
         expect(mocks.currentPartner).toHaveBeenCalledWith("cookie");
         expect(mockPrisma.partnerLink.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { partnerId: "p1" } }));
         expect(await res.json()).toEqual({
+            earnings: [],
             partner: { name: "Agency" },
             links: [{ code: "abc123def456", label: "Newsletter", status: "active", createdAt: "2026-11-30", clicks: 4, signups: 1 }],
         });

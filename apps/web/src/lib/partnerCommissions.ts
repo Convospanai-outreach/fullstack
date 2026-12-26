@@ -157,8 +157,9 @@ const INVOICE_SELECT = {
 // Brings the ledger up to date with every referred workspace's invoices. Safe to run any number of
 // times, including twice at once: each row has a unique sourceKey, and changes only touch rows that
 // haven't been paid out.
-export async function syncPartnerCommissions(prisma: Db, now = new Date()): Promise<void> {
+export async function syncPartnerCommissions(prisma: Db, now = new Date(), partnerId?: string): Promise<void> {
     const referrals = await prisma.teamReferral.findMany({
+        ...(partnerId ? { where: { link: { partnerId } } } : {}),
         select: { id: true, teamId: true, link: { select: { partnerId: true, partner: { select: { status: true } } } } },
     });
     if (referrals.length === 0) return;

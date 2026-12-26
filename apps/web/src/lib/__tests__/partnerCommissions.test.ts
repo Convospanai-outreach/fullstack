@@ -172,6 +172,14 @@ describe("syncPartnerCommissions", () => {
         expect(db.partnerCommission.create.mock.calls.map(([arg]) => arg.data.sourceKey)).toEqual(["inv:a", "inv:b"]);
         expect(db.partnerCommission.create.mock.calls[0][0].data).toMatchObject({ partnerId: "p1", teamReferralId: "ref1", invoiceId: "a", currency: "USD" });
     });
+    it.each([
+        ["one partner's referrals for their own page", "p1", { link: { partnerId: "p1" } }],
+        ["every referral for the admin page", undefined, undefined],
+    ])("reads %s", async (_name, partnerId, where) => {
+        const db = syncDb([]);
+        await syncPartnerCommissions(db as never, NOW, partnerId);
+        expect(db.teamReferral.findMany.mock.calls[0][0].where).toEqual(where);
+    });
     it("treats a row another run already created as done", async () => {
         const db = syncDb([{ ...invoice(), teamId: "t1", partnerCommissions: [] }]);
         db.partnerCommission.create.mockRejectedValueOnce(Object.assign(new Error("dup"), { code: "P2002" }));
