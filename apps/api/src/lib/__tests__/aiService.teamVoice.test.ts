@@ -130,6 +130,7 @@ const NOT_COPY: Record<string, string> = {
     "src/lib/ai/flows/calendar_nurture_flow.ts": "picks a next action",
     "src/lib/ai/groundingEvaluator.ts": "scores an answer",
     "src/lib/governance/complianceEvaluator.ts": "scores a text",
+    "src/modules/inbox/replyNote.ts": "an internal note for the team",
     "src/modules/onboarding/service/websiteScan.ts": "reads the team's website",
     "src/modules/optimization/ContextBundler.ts": "summarises context for another prompt",
     "src/modules/rag/service/BullsEyeRAG.ts": "retrieval",

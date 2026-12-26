@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { SovereignFirewall } from "@/lib/ai/SovereignFirewall";
 import { classifyReply, type ModelReplyClassification as ReplyClassification } from "@/lib/ai/jev";
+import { writeReplyNote } from "@/modules/inbox/replyNote";
 import type { DripPlaybook } from "@/modules/playbooks/dripPlaybooks";
 
 // SOP: the action each classification calls for. A rep still makes every change.
@@ -16,6 +17,9 @@ const SUGGESTED_ACTIONS = {
 
 // Only these get a drafted response; the rest need no reply from us.
 const DRAFTED_CLASSIFICATIONS = new Set<ReplyClassification>(["INTERESTED", "QUESTION"]);
+
+// Replies that say something worth keeping on the lead. A stop request or an away message does not.
+const NOTED_CLASSIFICATIONS = new Set<ReplyClassification>(["INTERESTED", "QUESTION", "NOT_INTERESTED"]);
 
 export interface ReplyAnalysisResult {
     classification: ReplyClassification;
@@ -144,6 +148,11 @@ ${personalityGuidance ? `
             }
         });
         logger.info(`[ReplyAnalyzer] Tracked reply as ${analysis.classification}`);
+
+        // 5. A short note on the lead's timeline, for replies that say something.
+        if (NOTED_CLASSIFICATIONS.has(analysis.classification)) {
+            await writeReplyNote({ teamId, leadId, messageId, subject: safeSubject, body: safeBody, tokenMap: combinedTokenMap });
+        }
 
         return analysis;
     }
