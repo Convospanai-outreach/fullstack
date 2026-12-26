@@ -12,9 +12,10 @@ const VOICE_KEYS = ["tone_preference", "forbidden_words"];
 const OFFER_KEY = "value_propositions";
 const OFFER_CHARS = 600;
 
-/** The memories as prompt lines. A setting that breaks the prompt rules is dropped: it would fail every draft. */
+/** The memories, newest first, as prompt lines. Only the newest value propositions count. A setting that breaks the prompt rules is dropped: it would fail every draft. */
 function promptLines(teamId: string, memories: { key: string; value: string }[]): string[] {
-    return memories.filter((m) => !VOICE_KEYS.includes(m.key)).flatMap((m) => {
+    const offer = memories.find((m) => m.key === OFFER_KEY);
+    return memories.filter((m) => !VOICE_KEYS.includes(m.key) && (m.key !== OFFER_KEY || m === offer)).flatMap((m) => {
         if (m.key !== OFFER_KEY) return [`${m.key}: ${m.value}`];
         try {
             return [`${m.key}: ${enforceAIPromptPolicy(m.value.slice(0, OFFER_CHARS), { maxChars: OFFER_CHARS, label: "Value propositions" })}`];

@@ -112,6 +112,16 @@ describe("LearningService.getMemories", () => {
         expect((await LearningService.getMemories("team-1"))[0]!.length).toBeLessThan(700);
     });
 
+    it("sends only the newest value propositions", async () => {
+        (prisma.agentMemory.findMany as any).mockResolvedValue([
+            { key: "value_propositions", value: "New offer" },
+            { key: "pricing_objection", value: "Lead with the pilot" },
+            { key: "value_propositions", value: "Old offer" },
+        ]);
+
+        expect(await LearningService.getMemories("team-1")).toEqual(["value_propositions: New offer", "pricing_objection: Lead with the pilot"]);
+    });
+
     it("falls back to all-rows when embedding fails even with a queryText", async () => {
         mockGetRagEmbedding.mockRejectedValue(new Error("no key"));
         (prisma.agentMemory.findMany as any).mockResolvedValue([

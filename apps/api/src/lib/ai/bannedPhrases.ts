@@ -2,7 +2,8 @@ const FORBIDS = /^(?:please\s+)?(?:never|avoid|no|not|do\s+not|don['’]?t|stop|
 // These also open a phrase ("no worries"), so a list of them is searched for word by word.
 const OPENS_PHRASE = /^(?:no|not|stop)\s/i;
 const RECOMMENDS = /\binstead\b|\brather\b|,\s*(?:say|use|write)\b/i;
-const QUOTED = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|(?<![\p{L}\p{N}])'([^']+)'(?![\p{L}\p{N}])/gu;
+// A quote right after a letter or digit is an apostrophe or an inch mark (5"), not the start of a quote.
+const QUOTED = /(?<![\p{L}\p{N}])"([^"]+)"|“([^”]+)”|‘([^’]+)’|(?<![\p{L}\p{N}])'([^']+)'(?![\p{L}\p{N}])/gu;
 const MAX_LIST_WORDS = 3;
 // Stands in for a quoted item while the setting is split into sentences and items.
 const QUOTE_MARK = "\uE000";

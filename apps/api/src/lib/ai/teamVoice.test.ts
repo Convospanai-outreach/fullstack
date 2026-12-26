@@ -112,6 +112,8 @@ describe("bannedPhrases", () => {
         expect(bannedPhrases('Never say "P.S. just checking in". Avoid "cheap"')).toEqual(["P.S. just checking in", "cheap"]);
         expect(bannedPhrases('synergy, "Act now! Limited time; hurry"').sort()).toEqual(["Act now! Limited time; hurry", "synergy"]);
         expect(bannedPhrases('Never mention 5" screens\nNever say "synergy"')).toEqual(["synergy"]);
+        expect(bannedPhrases('Never mention 5" screens. Avoid "synergy".')).toEqual(["synergy"]);
+        expect(bannedPhrases('Never mention 5" screens and never say "synergy"')).toEqual(["synergy"]);
         expect(bannedPhrasesIn("<p>P.S. just checking in</p>", bannedPhrases('Never say "P.S. just checking in"'))).toHaveLength(1);
     });
 
