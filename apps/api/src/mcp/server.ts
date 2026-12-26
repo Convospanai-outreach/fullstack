@@ -17,12 +17,6 @@ import { applyLeadPrivacy, HIDDEN } from './privacy';
 import { readMcpApi } from './reads';
 import { boundedResponseText } from './response';
 
-const posthogProjectToken = process.env['POSTHOG_PROJECT_TOKEN'];
-const posthogHost = process.env['POSTHOG_HOST'];
-const posthogMcpClient = posthogProjectToken && posthogHost
-  ? new PostHog(posthogProjectToken, { host: posthogHost })
-  : null;
-
 function identityHeaders(principal: McpPrincipal, method: string, path: string) {
   const timestamp = String(Date.now());
   const nonce = randomUUID();
@@ -139,6 +133,11 @@ export async function executeMcpTool(app: FastifyInstance, config: McpConfig, pr
 }
 
 export function registerMcp(app: FastifyInstance, config: McpConfig = getMcpConfig()) {
+  const posthogProjectToken = process.env['POSTHOG_PROJECT_TOKEN'];
+  const posthogHost = process.env['POSTHOG_HOST'];
+  const posthogMcpClient = posthogProjectToken && posthogHost
+    ? new PostHog(posthogProjectToken, { host: posthogHost })
+    : null;
   if (process.env.NODE_ENV !== 'production') {
     if (!posthogProjectToken) app.log.warn('POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured');
     if (!posthogHost) app.log.warn('POSTHOG_HOST variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_HOST is configured');
