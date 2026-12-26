@@ -249,7 +249,7 @@ Caddy handles certificate issuance and renewal automatically. No domain yet? Ski
 Run the Prisma migration once, from `api-main` only, before first boot (the worker connects to the same DB and needs the schema already migrated):
 
 ```bash
-docker compose run --rm api /app/node_modules/.bin/prisma migrate deploy --schema apps/api/prisma/schema.prisma
+docker compose run --rm api /app/node_modules/.bin/prisma migrate deploy --config prisma/prisma.config.ts --schema prisma/schema.prisma
 ```
 
 ---
