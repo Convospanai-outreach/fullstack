@@ -7544,3 +7544,6 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
   (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
   that email for the week, as in the daily one; links open the team used last, since no link can choose a team. A live Resend answer for a reused idempotency key was not checked.
+- **OPEN-395 (In review 2026-12-26 - worker boot-memory budget in CI):** "API Image Boot (/health)" enforced a memory budget only for api-boot (OPEN-277), so a new boot-time dependency in the worker
+  would only show up on the 1 GB api-worker host. The same step now also fails when worker-boot uses more than `WORKER_BOOT_MEM_BUDGET_MIB` (250 MiB) after its first pass; its baseline in this job is
+  ~206 MiB (three main runs, Dec 2026). No code change. Known limits: one sample after a 10 s settle, as for the api; raise the budget only with a matching host-capacity check.
