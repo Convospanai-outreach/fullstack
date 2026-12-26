@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { instrument, PostHog } from '@posthog/mcp';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { getRoleRank } from '@/lib/permissions';
@@ -15,6 +16,12 @@ import { cleanupMcpRecords } from './maintenance';
 import { applyLeadPrivacy, HIDDEN } from './privacy';
 import { readMcpApi } from './reads';
 import { boundedResponseText } from './response';
+
+const posthogProjectToken = process.env['POSTHOG_PROJECT_TOKEN'];
+const posthogHost = process.env['POSTHOG_HOST'];
+const posthogMcpClient = posthogProjectToken && posthogHost
+  ? new PostHog(posthogProjectToken, { host: posthogHost })
+  : null;
 
 function identityHeaders(principal: McpPrincipal, method: string, path: string) {
   const timestamp = String(Date.now());
@@ -132,13 +139,23 @@ export async function executeMcpTool(app: FastifyInstance, config: McpConfig, pr
 }
 
 export function registerMcp(app: FastifyInstance, config: McpConfig = getMcpConfig()) {
+  if (process.env.NODE_ENV !== 'production') {
+    if (!posthogProjectToken) app.log.warn('POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured');
+    if (!posthogHost) app.log.warn('POSTHOG_HOST variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_HOST is configured');
+  }
   registerMcpOAuth(app, config);
   let maintenance: ReturnType<typeof setInterval> | undefined;
   app.addHook('onReady', async () => {
     maintenance = setInterval(() => { void cleanupMcpRecords().catch(() => app.log.warn('MCP cleanup failed; credentials and arguments omitted')); }, 30 * 60_000);
     maintenance.unref();
   });
-  app.addHook('onClose', async () => { if (maintenance) clearInterval(maintenance); });
+  app.addHook('onClose', async () => {
+    if (maintenance) clearInterval(maintenance);
+    if (posthogMcpClient) {
+      try { await posthogMcpClient.shutdown(3000); }
+      catch { app.log.warn('PostHog MCP analytics shutdown failed'); }
+    }
+  });
   const challenge = `Bearer resource_metadata="${config.issuer}/.well-known/oauth-protected-resource/mcp", scope="${MCP_SCOPES.join(' ')}"`;
   const authenticated = new WeakMap<FastifyRequest, { principal: McpPrincipal | null; unavailable: boolean }>();
   app.route({ method: ['GET', 'POST', 'DELETE'], url: '/mcp', bodyLimit: 65_536,
@@ -183,6 +200,13 @@ export function registerMcp(app: FastifyInstance, config: McpConfig = getMcpConf
       }
       // A fresh transport/server per request avoids shared user/session state.
       const server = new Server({ name: 'craftmyfunnel', version: '1.0.0' }, { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS });
+      if (posthogMcpClient) instrument(server, posthogMcpClient, {
+        context: false,
+        captureParameters: false,
+        captureResponses: false,
+        captureErrorMessages: false,
+        enableExceptionAutocapture: false,
+      });
       server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: describeTools() }));
       server.setRequestHandler(CallToolRequestSchema, async request => {
         if (!principal) throw new McpError(ErrorCode.InvalidRequest, 'OAuth authorization required');

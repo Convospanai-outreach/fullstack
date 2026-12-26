@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { PRICING_TIERS, buildPricingSchema } from "@/lib/pricing";
 
 export const metadata: Metadata = {
-    title: "Pricing & Plans | CraftMyFunnel",
-    description: "Transparent pricing for managed growth execution, campaign operations, and pipeline tracking across Pilot, Growth Autopilot, and Enterprise / Partner tiers.",
+    title: "B2B Outreach Pricing & Plans | CraftMyFunnel",
+    description: "Compare per-seat pricing for CraftMyFunnel's B2B outreach and lead follow-up plans. Review the 30-day pilot, managed campaigns, team options, and paid add-ons.",
     alternates: {
         canonical: "/pricing",
     },
     openGraph: {
-        title: "CraftMyFunnel Pricing & Plans",
-        description: "Transparent pricing for governed B2B outreach across Pilot, Growth Autopilot, and Enterprise / Partner tiers.",
+        title: "B2B Outreach Pricing & Plans | CraftMyFunnel",
+        description: "Compare per-seat pricing for CraftMyFunnel's B2B outreach and lead follow-up plans. Review the 30-day pilot, managed campaigns, team options, and paid add-ons.",
         url: "https://craftmyfunnel.live/pricing",
         images: [
             {
