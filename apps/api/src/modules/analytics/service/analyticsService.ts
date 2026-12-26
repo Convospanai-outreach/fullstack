@@ -1,5 +1,6 @@
 
 import { prisma } from "@/lib/db";
+import { withCompletedLeads } from "@/lib/campaigns/completedLeads";
 import { SENT_EMAIL_STATUSES, SENT_EMAIL_WHERE } from "@/modules/analytics/sentEmail";
 
 // Moving a lead to won or lost writes status WON/LOST and pipelineState CLOSED_WON/CLOSED_LOST (see
@@ -48,7 +49,7 @@ class AnalyticsService {
                     clickRate: sent > 0 ? (clicked / sent) * 100 : 0
                 }
             },
-            campaignPerformance
+            campaignPerformance: await withCompletedLeads(teamId, campaignPerformance)
         };
     }
 
