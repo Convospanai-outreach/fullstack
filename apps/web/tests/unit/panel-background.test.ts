@@ -5,12 +5,6 @@ import { describe, expect, it } from "vitest";
 const SRC = path.resolve(__dirname, "../../src");
 
 const SKIPPED = new Set([
-    // Pages in use that still paint their root this way; take each one off this list when it is fixed.
-    "modules/admin/ui/InvitesPage.tsx",
-    "modules/admin/ui/RateLimitPage.tsx",
-    "modules/admin/ui/UserManagementPage.tsx",
-    "modules/csv-ingestion/ui/CSVPage.tsx",
-    "modules/monitoring/ui/HealthPage.tsx",
     // Nothing imports these, so they are never shown.
     "modules/admin/ui/AuditPage.tsx",
     "modules/analytics/components/OrgGraph.tsx",
@@ -48,6 +42,14 @@ describe("panel backgrounds", () => {
                     .split("\n")
                     .flatMap((line, i) => (unreadable(line) ? [`${file}:${i + 1}`] : [])),
             );
+        expect(found).toEqual([]);
+    });
+
+    // `primary-foreground` is made for the solid primary colour; on a light tint it nearly matches the page.
+    it("do not put primary-foreground text on a tint", () => {
+        const found = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+            .filter((file) => file.endsWith(".tsx"))
+            .filter((file) => /(?<![\w:-])bg-foreground\/[^"'`]*(?<![\w:-])text-primary-foreground/.test(readFileSync(path.join(SRC, file), "utf8")));
         expect(found).toEqual([]);
     });
 });
