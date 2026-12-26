@@ -59,6 +59,7 @@
     "modules/ai/aiStatsService.ts",
     "modules/analytics/analyticsService.ts",
     "modules/analytics/sentEmail.ts",
+    "lib/campaigns/completedLeads.ts",
     "modules/audit/ServiceWatcher.ts",
     "modules/billing/index.ts",
     "modules/compliance/ResidencyLockService.ts",

@@ -195,7 +195,7 @@ together. For this week so far, each earlier week is cut at the same point. Unde
 |---|---|---|---|
 | 1. People waiting on you | Replies waiting | Home's unread replies, over 24 hours old, without AI agents' notes | The number of unread messages |
 | 1 | Stalled deals | Any deal is stalled now, as in Deals below | Their total deal value, not won yet, and how many have none. With no value on any, the number of deals |
-| 2. Meetings you could still book | Leads not contacted | A new lead of the week still has no contact now | Those leads times usual meetings per contacted lead |
+| 2. Meetings you could still book | Leads not contacted | A new lead of the week, or a cold lead from before it, still has no contact now | The week's leads times usual meetings per contacted lead. With only older ones, how many there are |
 | 2 | Biggest drop-off | Both bottoms are 20 or more, the step's rate is under 0.8 of usual, and 5 or more leads are missing | Missing leads times usual meetings per lead at that step. For the Won step, the missing leads |
 | 2 | Behind on meeting goal | Home's monthly goal is behind pace | The meetings behind |
 | 3. Warning signs | Win rate falling | 20 or more closed deals in the 13 weeks of Deals below and in the equal length of time before them, a win rate under 0.8 of the earlier one, and new leads at least 90% of the earlier ones | Deals fewer than at the earlier rate |
@@ -206,7 +206,11 @@ together. For this week so far, each earlier week is cut at the same point. Unde
 
 - Not contacted leaves out leads that wrote first, booked, were called or were marked as contacted by hand, are won or lost, or
   must not be contacted: opted out or bounced, on the suppression list, consent withdrawn, or rejected in the lead check.
-- Replies waiting, stalled deals and the meeting goal are about now. They are left out when the week shown is older than the last full week.
+- **Older leads not contacted** follow the same rule, for every lead in the Cold stage from before the week shown. The week's own leads
+  come first: with both, the older ones are only a sentence in the reason.
+- **No mailbox.** The same action says to connect one first, and opens Mailboxes, when none is connected and no lead of any age
+  was contacted since four weeks before the week shown. A team that reaches people on LinkedIn, WhatsApp or the phone is not asked for one.
+- Replies waiting, older leads not contacted, the missing mailbox, stalled deals and the meeting goal are about now. They are left out when the week shown is older than the last full week.
 - The drop-off at Contacted is left out when leads are still not contacted, because those are the same leads.
 - **Which three.** The first action of each group. A place that a group does not fill goes to the next action of group 1, then of
   group 2, then of group 3. The three are shown in group order, and inside a group in its own order.
@@ -256,10 +260,10 @@ Closed deals:
 - Deals marked won or lost with no date are left out, and the page gives their number, of all time, when there are any. Later activity on such a lead does not date it.
 - A lead won or reopened after a loss is no longer lost, so it also leaves the count of a past week.
 - `lostReason` holds one of eight fixed codes (`LOST_REASONS` in `packages/db/leadStage.ts`). It is optional, asked when a person closes
-  a lead as lost or not relevant, and on the caller screen for "Not Interested". "Other" can have a short text (`lostNote`), shown only on
+  a lead as lost or not relevant, on the caller screen for "Not Interested", and in the Inbox after a reply is marked not interested. "Other" can have a short text (`lostNote`), shown only on
   the lead. Moving a lead out of lost clears both.
-- Reasons are counts, most first. "Not given" comes last and holds losses with no reason and codes the code does not know. Replies marked
-  not interested, the browser extension and the MCP tool save no reason.
+- Reasons are counts, most first. "Not given" comes last and holds losses with no reason and codes the code does not know. The
+  browser extension and the MCP tool save no reason.
 - Median time to win runs from `Lead.createdAt` to `wonAt` and needs five wins.
 - When nothing was closed, one line says so in place of the numbers.
 

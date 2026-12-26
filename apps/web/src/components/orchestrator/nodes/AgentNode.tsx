@@ -5,7 +5,7 @@ import { Bot, Cpu } from "lucide-react";
 
 export function AgentNode({ data }: { data: any }) {
     return (
-        <div className="bg-foreground/80 backdrop-blur-xl border border-primary/50 rounded-2xl p-4 w-64 shadow-2xl shadow-primary/20 group hover:border-primary transition-all">
+        <div className="bg-card/80 backdrop-blur-xl border border-primary/50 rounded-2xl p-4 w-64 shadow-2xl shadow-primary/20 group hover:border-primary transition-all">
             <Handle type="target" position={Position.Top} className="!bg-primary !w-3 !h-3 !-top-1.5" />
 
             <div className="flex items-start gap-4 mb-3">

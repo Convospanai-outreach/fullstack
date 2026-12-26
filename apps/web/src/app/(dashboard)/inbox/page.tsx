@@ -17,6 +17,7 @@ import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import ApprovalsPage from "../approvals/page";
 import { HeldEmails, type HeldEmail } from "@/components/inbox/HeldEmails";
 import { FollowUpPlan, ReplyOutbox } from "@/components/inbox/FollowUpPlan";
+import { LostReason } from "@/components/inbox/LostReason";
 
 interface InboxReply {
     id: string;
@@ -66,7 +67,7 @@ interface InboxResponse {
 }
 
 interface ThreadResponse {
-    lead: { id: string; fullName: string | null; company: string | null; email: string | null; replyOutcome: string | null };
+    lead: { id: string; fullName: string | null; company: string | null; email: string | null; replyOutcome: string | null; pipelineState: string; lostReason: string | null; lostNote: string | null };
     messages: { id: string; direction: string; platform?: string; sender: string | null; text: string; createdAt: string; deliveryStatus?: string }[];
 }
 
@@ -222,6 +223,18 @@ function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; on
         }
     };
 
+    const saveLostReason = async (lost: { reason: string; note?: string }) => {
+        try {
+            await postJson(`/inbox/replies/${reply.id}/lost-reason`, lost);
+            toast.success("Reason saved.");
+            await mutate();
+            return true;
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Failed to save the reason");
+            return false;
+        }
+    };
+
     const markDoNotContact = async () => {
         setMarking("do_not_contact");
         try {
@@ -344,6 +357,9 @@ function ThreadPane({ reply, onChanged, replySettings }: { reply: InboxReply; on
                         </Button>
                     ))}
                 </div>
+                {lead?.replyOutcome === "not_interested" && lead.pipelineState === "CLOSED_LOST" && !canReopen && (
+                    <LostReason saved={{ reason: lead.lostReason, note: lead.lostNote }} onSave={saveLostReason} />
+                )}
                 {reply.platform === "EMAIL" ? (
                     <>
                         <Textarea

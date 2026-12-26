@@ -5,7 +5,7 @@ const db: any = vi.hoisted(() => ({
     whatsAppMessage: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
     overseerNudge: { findMany: vi.fn(), count: vi.fn() },
     meeting: { findMany: vi.fn(), count: vi.fn() },
-    lead: { update: vi.fn() },
+    lead: { update: vi.fn(), updateMany: vi.fn() },
     replyTracker: { findMany: vi.fn() },
 }));
 const m = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ vi.mock("@/modules/email-campaigner/service/sequenceService", () => ({ SequenceS
 vi.mock("@/modules/governance/service/guardrailService", () => ({ guardrailService: { evaluate: m.guardrails } }));
 vi.mock("@/lib/crm/leadStageTransitions", () => ({ advanceLeadAfterMeetingScheduled: vi.fn(), advanceLeadToLost: vi.fn() }));
 
-import { getInbox, getInboxCounts, markReplyDoNotContact, markReplyOutcome, markReplyRead, sendReply } from "../actionInboxService";
+import { getInbox, getInboxCounts, markReplyDoNotContact, markReplyOutcome, markReplyRead, saveReplyLostReason, sendReply } from "../actionInboxService";
 
 const at = (iso: string) => new Date(iso);
 const emailReply = (id: string, createdAt: string) => ({
@@ -124,6 +124,17 @@ describe("WhatsApp reply actions", () => {
         expect(db.lead.update).toHaveBeenCalledWith({ where: { id: "lead-1" }, data: { replyOutcome: "interested" } });
         expect(db.whatsAppMessage.update).toHaveBeenCalledWith({ where: { id: "wm-1" }, data: { isRead: true } });
         expect(db.message.update).not.toHaveBeenCalled();
+    });
+
+    it("saves why the lead said no on WhatsApp", async () => {
+        db.lead.updateMany.mockResolvedValue({ count: 1 });
+
+        await saveReplyLostReason("team-a", "wa_wm-1", { reason: "BAD_TIMING" });
+
+        expect(db.lead.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+            where: expect.objectContaining({ id: "lead-1", teamId: "team-a" }), data: { lostReason: "BAD_TIMING", lostNote: null },
+        }));
+        expect(db.message.findFirst).not.toHaveBeenCalled();
     });
 
     it("do-not-contact revokes WhatsApp consent even when the lead has no email", async () => {
