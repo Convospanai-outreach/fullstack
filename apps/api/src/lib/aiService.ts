@@ -653,7 +653,7 @@ async function callLLM(
     const primary = chain[0];
     const start = Date.now();
     const billedTeamId = options.chargeCredits !== false && isChargeableTeamId(options.teamId) ? options.teamId : undefined;
-    const estimatedCredits = estimateCreditsForPrompt(prompt, options.complexity);
+    const estimatedCredits = estimateCreditsForPrompt(prompt + voice, options.complexity);
     const billingDescription = options.creditDescription || "AI generation usage";
     const reservedCredits = await reserveCreditsForGeneration(billedTeamId, estimatedCredits, billingDescription, {
         provider: primary.provider,
@@ -888,7 +888,7 @@ export class AIService {
         const voice = options.teamVoice ? await teamVoiceBlock(teamId, options.teamVoice) : "";
 
         const billedTeamId = isChargeableTeamId(teamId) ? teamId : undefined;
-        const estimatedCredits = prompts.reduce((sum, request) => sum + estimateCreditsForPrompt(request.prompt), 0);
+        const estimatedCredits = prompts.reduce((sum, request) => sum + estimateCreditsForPrompt(request.prompt + voice), 0);
         const description = `AI batch ${options.taskType}`;
         const reservedCredits = await reserveCreditsForGeneration(billedTeamId, estimatedCredits, description, {
             provider: LLMProvider.ANTHROPIC,

@@ -4,7 +4,7 @@ const OPENS_PHRASE = /^(?:no|not|stop)\s/i;
 const RECOMMENDS = /\binstead\b|\brather\b|,\s*(?:say|use|write)\b/i;
 const QUOTED = /"([^"]+)"|“([^”]+)”|‘([^’]+)’|(?<![\p{L}\p{N}])'([^']+)'(?![\p{L}\p{N}])/gu;
 const MAX_LIST_WORDS = 3;
-// Stands in for a quoted item while a line is split on its commas.
+// Stands in for a quoted item while the setting is split into sentences and items.
 const QUOTE_MARK = "\uE000";
 const QUOTED_ITEM = /^[\s\uE000]+$/;
 // Commas, and an "and" or "or" next to a quoted item: elsewhere those can be part of the phrase.
@@ -23,10 +23,14 @@ const INVISIBLE = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g;
  */
 export function bannedPhrases(setting: string): string[] {
     const phrases: string[] = [];
-    for (const sentence of setting.replace(INVISIBLE, "").split(/[\n;]|(?<=[.!?])\s+/)) {
+    const sentences = setting.replace(INVISIBLE, "").split("\n").flatMap((row) => {
+        const quotes = [...row.matchAll(QUOTED)].map((m) => m.slice(1).find(Boolean)!.trim());
+        return row.replace(QUOTED, QUOTE_MARK).split(/;|(?<=[.!?])\s+/)
+            .map((sentence) => ({ sentence, quoted: quotes.splice(0, sentence.split(QUOTE_MARK).length - 1) }));
+    });
+    for (const { sentence, quoted } of sentences) {
         const line = sentence.trim().replace(/^[-*•]\s*/, "").replace(/[.!?]+$/, "");
-        const quoted = [...line.matchAll(QUOTED)].map((m) => m.slice(1).find(Boolean)!.trim());
-        const items = line.replace(QUOTED, QUOTE_MARK).split(ITEM_BREAK).map((item) => item.trim()).filter(Boolean);
+        const items = line.split(ITEM_BREAK).map((item) => item.trim()).filter(Boolean);
         // In "No emojis, please" the last word is a courtesy, not a banned word.
         const plain = items.filter((item) => !item.includes(QUOTE_MARK) && !(OPENS_PHRASE.test(line) && /^please$/i.test(item)));
         // An item with words around a quote is a sentence.

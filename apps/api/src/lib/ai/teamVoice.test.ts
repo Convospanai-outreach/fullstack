@@ -108,6 +108,13 @@ describe("bannedPhrases", () => {
         expect(bannedPhrases("")).toEqual([]);
     });
 
+    it("keeps a quoted phrase whole when it has punctuation inside", () => {
+        expect(bannedPhrases('Never say "P.S. just checking in". Avoid "cheap"')).toEqual(["P.S. just checking in", "cheap"]);
+        expect(bannedPhrases('synergy, "Act now! Limited time; hurry"').sort()).toEqual(["Act now! Limited time; hurry", "synergy"]);
+        expect(bannedPhrases('Never mention 5" screens\nNever say "synergy"')).toEqual(["synergy"]);
+        expect(bannedPhrasesIn("<p>P.S. just checking in</p>", bannedPhrases('Never say "P.S. just checking in"'))).toHaveLength(1);
+    });
+
     it("reads a list whose items start with a word like no", () => {
         expect(bannedPhrases("no worries, synergy")).toEqual(["no worries", "synergy"]);
         expect(bannedPhrases("no brainer\nstop wasting time")).toEqual(["no brainer", "stop wasting time"]);

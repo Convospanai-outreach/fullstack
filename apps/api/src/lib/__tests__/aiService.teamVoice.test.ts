@@ -32,6 +32,7 @@ vi.mock("@anthropic-ai/sdk", () => ({
 import { CampaignAgent } from "../ai/agents/CampaignAgent";
 import { InboxAgent } from "../ai/agents/InboxAgent";
 import { aiService } from "../aiService";
+import { deductCredits } from "../credits";
 
 const TEAM = "3f1c2a4e-8b7d-4c1a-9e2f-1a2b3c4d5e6f";
 const reply = (content: string) => mockOpenAICreate.mockResolvedValue({ choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
@@ -96,6 +97,27 @@ describe("team voice in AI calls", () => {
         mockBatchCreate.mockResolvedValue({ id: "batch-1" });
         await aiService.submitMessageBatch([{ customId: "c1", prompt: "Draft it" }], TEAM, { taskType: "EMAIL_DRAFT_BATCH", teamVoice: "email" });
         expect(mockBatchCreate.mock.calls[0]![0].requests[0].params.system).toContain("Dry and exact");
+    });
+
+    it("counts towards the credits reserved for a call and for each batch request", async () => {
+        const long = "Plain words. ".repeat(46);
+        mockPrisma.team.findUnique.mockResolvedValue({
+            aiConfig: { tone: long, audience: long, structure: long, ctaStyle: long, greeting: long, signOff: long, providers: { openai: { apiKey: "team-openai" }, anthropic: { apiKey: "team-anthropic" } } },
+        });
+        const reserved = () => vi.mocked(deductCredits).mock.calls[0]![1];
+
+        reply("A note.");
+        await aiService.askAI("Write a note", TEAM, { disableGuardrails: true });
+        const without = reserved();
+        vi.mocked(deductCredits).mockClear();
+        await aiService.askAI("Write a note", TEAM, { disableGuardrails: true, teamVoice: "email" });
+        expect(reserved()).toBeGreaterThan(without);
+
+        vi.mocked(deductCredits).mockClear();
+        mockBatchCreate.mockResolvedValue({ id: "batch-1" });
+        const requests = [{ customId: "c1", prompt: "Draft it" }, { customId: "c2", prompt: "Draft it" }];
+        await aiService.submitMessageBatch(requests, TEAM, { taskType: "EMAIL_DRAFT_BATCH", teamVoice: "email" });
+        expect(reserved()).toBe(4);
     });
 });
 
