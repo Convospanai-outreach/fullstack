@@ -24,7 +24,7 @@ export type PulseFacts = {
     channels: ChannelReport["channels"];
     notContacted: number;
     /** Null when an older week is shown. */
-    rightNow: { repliesWaiting: number; whatsAppWaiting: number; olderNotContacted: number; hasMailbox: boolean; meetingGoal: { goal: number | null; booked: number; pace: MeetingPace | null } } | null;
+    rightNow: { repliesWaiting: number; whatsAppWaiting: number; olderNotContacted: number; needsMailbox: boolean; meetingGoal: { goal: number | null; booked: number; pace: MeetingPace | null } } | null;
     missing: { undatedWins: number; callsLogged: number };
     /** `hasSpend`: the team has entered spend, for whatever dates. */
     spend: { hasSpend: boolean; lines: SpendLine[] };
@@ -71,8 +71,7 @@ const STEPS = [
 function leadsNotContacted({ notContacted, rightNow, steps: { current, usual } }: PulseFacts): PulseAction | null {
     const older = rightNow?.olderNotContacted ?? 0;
     if (notContacted === 0 && older === 0) return null;
-    // A team that reached someone in these weeks has a way to, with or without a mailbox.
-    const needsMailbox = rightNow?.hasMailbox === false && current.contacted + usual.contacted === 0;
+    const needsMailbox = rightNow?.needsMailbox ?? false;
     const noMailbox = needsMailbox ? " No mailbox is connected, so campaign emails cannot go out." : "";
     const contact = (count: number, one: string) =>
         `${needsMailbox ? "Connect a mailbox, then contact" : "Contact"} the ${count === 1 ? one : plural(count, one)} nobody has reached yet`;

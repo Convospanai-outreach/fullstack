@@ -19,7 +19,7 @@ const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
     steps: { current: steps(), usual: steps() },
     channels: [],
     notContacted: 0,
-    rightNow: { repliesWaiting: 0, whatsAppWaiting: 0, olderNotContacted: 0, hasMailbox: true, meetingGoal: { goal: null, booked: 0, pace: null } },
+    rightNow: { repliesWaiting: 0, whatsAppWaiting: 0, olderNotContacted: 0, needsMailbox: false, meetingGoal: { goal: null, booked: 0, pace: null } },
     missing: { undatedWins: 0, callsLogged: 0 },
     spend: { hasSpend: false, lines: [] },
     sales: { period: { from: at("2026-11-23"), to: at("2026-12-21") }, currencies: [], products: 0 },
@@ -76,8 +76,8 @@ describe("leads not contacted", () => {
         expect(action.worth).toMatchObject({ value: 3, unit: "meetings" });
     });
 
-    it("says to connect a mailbox first when there is none and nobody was contacted in these weeks", () => {
-        const { rightNow } = now({ olderNotContacted: 1550, hasMailbox: false });
+    it("says to connect a mailbox first when the team needs one", () => {
+        const { rightNow } = now({ olderNotContacted: 1550, needsMailbox: true });
         expect(find("leads_not_contacted", facts({ rightNow }))).toMatchObject({
             what: "Connect a mailbox, then contact the 1,550 older leads nobody has reached yet",
             why: "Right now 1,550 cold leads from before the week shown have no contact recorded. No mailbox is connected, so campaign emails cannot go out.",
@@ -85,11 +85,8 @@ describe("leads not contacted", () => {
         });
         expect(find("leads_not_contacted", facts({ rightNow, notContacted: 1, steps: { current: steps(1), usual: steps() } }))!.what)
             .toBe("Connect a mailbox, then contact the new lead nobody has reached yet");
-        // A team that reaches people another way, such as LinkedIn or WhatsApp, does not need one.
-        for (const over of [{ current: steps(30, 1), usual: steps() }, { current: steps(), usual: steps(30, 1) }])
-            expect(find("leads_not_contacted", facts({ rightNow, steps: over }))!.href).toBe("/leads?pipelineState=COLD");
         // With nobody to contact, a missing mailbox is no action.
-        expect(actionsFor(now({ hasMailbox: false }))).toEqual([]);
+        expect(actionsFor(now({ needsMailbox: true }))).toEqual([]);
     });
 });
 
@@ -507,7 +504,7 @@ describe("actionsFor", () => {
         notContacted: 12,
         steps: { current: steps(80, 60, 10, 5, 2), usual: USUAL },
         channels: [channel("imported", "Imported", 0, 30)],
-        rightNow: { repliesWaiting: 5, whatsAppWaiting: 0, olderNotContacted: 0, hasMailbox: true, meetingGoal: goal(20, 4, 3) },
+        rightNow: { repliesWaiting: 5, whatsAppWaiting: 0, olderNotContacted: 0, needsMailbox: false, meetingGoal: goal(20, 4, 3) },
         spend: { hasSpend: true, lines: [{ channel: "meta_ads", label: "Ads", currency: "INR", current: spent(300_000), previous: spent(200_000) }] },
         sales: { ...facts().sales, products: 2, currencies: [{ currency: "INR", revenue: { current: 100_000, previous: 0 }, paidOrders: { current: 10, previous: 0 }, refunded: { current: 0, previous: 0 }, top: [{ id: "a", name: "a", revenue: { current: 90_000, previous: 0 }, paidOrders: 10 }], bottom: [] }] },
         deals: { closed, stalled },

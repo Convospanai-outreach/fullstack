@@ -81,19 +81,36 @@ async function countNotContacted(teamId: string, { from, to }: Period, now: Date
     return row!.count;
 }
 
+/**
+ * No mailbox, and no lead of any age contacted since four weeks before the period. A team that reaches people another way, such
+ * as LinkedIn, WhatsApp or the phone, can go on without one.
+ */
+async function needsMailboxNow(teamId: string, { from }: Period, now: Date): Promise<boolean> {
+    if (await hasSendingChannel(teamId)) return false;
+    const recent = (column: Prisma.Sql) => Prisma.sql`${column} >= ${new Date(from.getTime() - 4 * WEEK_MS)} AND ${column} <= ${now}`;
+    const [row] = await prisma.$queryRaw<{ reached: boolean }[]>(Prisma.sql`
+        SELECT EXISTS (
+            SELECT 1 FROM "Lead" l
+            WHERE l."teamId" = ${teamId} AND (${contactedSql(teamId, recent)} OR EXISTS (
+                SELECT 1 FROM "LeadActivity" a
+                WHERE a."leadId" = l.id AND a.type ~ '_(CONTACTED|REPLIED)$' AND ${recent(Prisma.sql`a."createdAt"`)}))
+        ) AS reached`);
+    return !row!.reached;
+}
+
 /** What is waiting at this moment, not in the week shown. */
 async function readRightNow(teamId: string, period: Period, now: Date) {
     const overADay = { createdAt: { lt: new Date(now.getTime() - DAY_MS) } };
-    const [repliesWaiting, whatsAppWaiting, olderNotContacted, hasMailbox, meetingGoal] = await Promise.all([
+    const [repliesWaiting, whatsAppWaiting, olderNotContacted, needsMailbox, meetingGoal] = await Promise.all([
         // AI agents save their notes as unread inbound messages; nobody is waiting for an answer to those.
         prisma.message.count({ where: { ...unreadRepliesWhere([teamId]), ...overADay, platform: { not: "INTERNAL_NOTE" } } }),
         prisma.whatsAppMessage.count({ where: { teamId, direction: "INBOUND", isRead: false, ...overADay } }),
         // Cold ones only: that is the list the action opens, and the others can be stalled deals already.
         countNotContacted(teamId, { from: new Date(0), to: period.from }, now, Prisma.sql`AND l."pipelineState" = 'COLD'`),
-        hasSendingChannel(teamId),
+        needsMailboxNow(teamId, period, now),
         getMeetingGoal(teamId, now),
     ]);
-    return { repliesWaiting, whatsAppWaiting, olderNotContacted, hasMailbox, meetingGoal };
+    return { repliesWaiting, whatsAppWaiting, olderNotContacted, needsMailbox, meetingGoal };
 }
 
 /** Null for a team that never had a lead: there is nothing to count yet. */

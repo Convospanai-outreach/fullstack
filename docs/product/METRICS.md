@@ -208,8 +208,8 @@ together. For this week so far, each earlier week is cut at the same point. Unde
   must not be contacted: opted out or bounced, on the suppression list, consent withdrawn, or rejected in the lead check.
 - **Older leads not contacted** follow the same rule, for every lead in the Cold stage from before the week shown. The week's own leads
   come first: with both, the older ones are only a sentence in the reason.
-- **No mailbox.** The same action says to connect one first, and opens Mailboxes, when none is connected and none of the new leads of
-  the week shown or the four weeks before it was contacted. A team that reaches people on LinkedIn or WhatsApp is not asked for one.
+- **No mailbox.** The same action says to connect one first, and opens Mailboxes, when none is connected and no lead of any age
+  was contacted since four weeks before the week shown. A team that reaches people on LinkedIn, WhatsApp or the phone is not asked for one.
 - Replies waiting, older leads not contacted, the missing mailbox, stalled deals and the meeting goal are about now. They are left out when the week shown is older than the last full week.
 - The drop-off at Contacted is left out when leads are still not contacted, because those are the same leads.
 - **Which three.** The first action of each group. A place that a group does not fill goes to the next action of group 1, then of

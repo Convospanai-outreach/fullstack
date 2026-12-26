@@ -191,21 +191,39 @@ describe.skipIf(!disposable)("the Growth Pulse counts with a real database", () 
         expect(facts.notContacted).toBe(4); // first, last, and the two that only look blocked
     });
 
-    it("counts the cold leads from before the week that nobody has contacted, and sees whether a mailbox is connected", async () => {
-        expect(facts.rightNow).toMatchObject({ olderNotContacted: 1, hasMailbox: false }); // the one of 15 Nov
+    it("counts the cold leads from before the week that nobody has contacted, of this team only", async () => {
+        expect(facts.rightNow).toMatchObject({ olderNotContacted: 1, needsMailbox: false }); // the one of 15 Nov
         // Seen from this week so far, last week's four are older too.
         expect((await getPulseFacts(teamA.id, thisWeekSoFar(NOW), NOW))!.rightNow!.olderNotContacted).toBe(5);
 
         const past = at("2026-10-01T10:00");
         const added = [await teamA.lead(past, { pipelineState: "HOT" }), await teamA.lead(past, { status: "DNC" }), await teamA.lead(past)];
-        const mailbox = (teamId: string, status: string) => prisma.connectedMailbox.create({ data: { teamId, status, email: `${randomUUID()}@example.com` } });
-        const boxes = [await mailbox(teamA.id, "DISCONNECTED"), await mailbox(teamB.id, "CONNECTED")];
-        // Only the cold one that may be contacted. Another team's mailbox and a disconnected one do not count.
-        expect((await getPulseFacts(teamA.id, lastWeek(NOW), NOW))!.rightNow).toMatchObject({ olderNotContacted: 2, hasMailbox: false });
-        boxes.push(await mailbox(teamA.id, "CONNECTED"));
-        expect((await getPulseFacts(teamA.id, lastWeek(NOW), NOW))!.rightNow!.hasMailbox).toBe(true);
-        await prisma.connectedMailbox.deleteMany({ where: { id: { in: boxes.map(({ id }) => id) } } });
+        expect((await getPulseFacts(teamA.id, lastWeek(NOW), NOW))!.rightNow!.olderNotContacted).toBe(2); // only the cold one that may be contacted
         await prisma.lead.deleteMany({ where: { id: { in: added } } });
+    });
+
+    it("needs a mailbox only while none is connected and no lead of any age was contacted lately", async () => {
+        const c = await newTeam();
+        const old = await c.lead(at("2026-06-01T10:00"));
+        const needs = async () => (await getPulseFacts(c.id, lastWeek(NOW), NOW))!.rightNow!.needsMailbox;
+        const mailbox = (teamId: string, status: string) => prisma.connectedMailbox.create({ data: { teamId, status, email: `${randomUUID()}@example.com` } });
+        await c.email(old, at("2026-11-15T23:59:59")); // a second too early
+        // Another team's mailbox and a disconnected one do not count.
+        const boxes = [await mailbox(c.id, "DISCONNECTED"), await mailbox(teamB.id, "CONNECTED")];
+        expect(await needs()).toBe(true);
+        // A lead of months ago, reached by LinkedIn, WhatsApp or phone.
+        for (const type of ["LINKEDIN_OUTREACH_DONE", "CALL_CONTACTED"]) {
+            const { id } = await c.activity(old, type, at("2026-12-23T10:00"));
+            expect(await needs(), type).toBe(false);
+            await prisma.leadActivity.delete({ where: { id } });
+        }
+        const { id } = await c.whatsApp(old, at("2026-11-16T00:00"), { direction: "OUTBOUND", status: "sent" });
+        expect(await needs()).toBe(false);
+        await prisma.whatsAppMessage.delete({ where: { id } });
+        expect(await needs()).toBe(true);
+        boxes.push(await mailbox(c.id, "CONNECTED"));
+        expect(await needs()).toBe(false);
+        await prisma.connectedMailbox.deleteMany({ where: { id: { in: boxes.map((box) => box.id) } } });
     });
 
     it("reads what is waiting right now: unread for over a day, without internal notes", () => {
