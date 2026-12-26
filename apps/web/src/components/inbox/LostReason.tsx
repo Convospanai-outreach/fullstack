@@ -31,14 +31,14 @@ export function LostReason({ saved, onSave }: {
     return (
         <form data-write onSubmit={save} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 p-3">
             <label htmlFor="inbox-lost-reason" className="text-sm text-foreground">Why did they say no? (optional)</label>
-            <select id="inbox-lost-reason" value={reason} onChange={(event) => change({ reason: event.target.value })} className={fieldClass}>
+            <select id="inbox-lost-reason" disabled={saving} value={reason} onChange={(event) => change({ reason: event.target.value })} className={fieldClass}>
                 <option value="">Not given</option>
                 {LOST_REASONS.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
             </select>
             {reason === "OTHER" && (
                 <div className="w-full">
                     <label htmlFor="inbox-lost-note" className="mb-1.5 block text-xs font-medium text-muted-foreground">The reason, in a few words</label>
-                    <input id="inbox-lost-note" aria-describedby="inbox-lost-note-hint" type="text" maxLength={LOST_NOTE_MAX}
+                    <input id="inbox-lost-note" disabled={saving} aria-describedby="inbox-lost-note-hint" type="text" maxLength={LOST_NOTE_MAX}
                         value={note} onChange={(event) => change({ note: event.target.value })} className={`${fieldClass} w-full`} />
                     <p id="inbox-lost-note-hint" className="mt-1.5 text-xs text-muted-foreground">Optional. Up to {LOST_NOTE_MAX} characters.</p>
                 </div>

@@ -23,7 +23,7 @@ describe("inbox: why a lead said no", () => {
     let container: HTMLDivElement;
     let root: Root;
     let lead: Record<string, unknown>;
-    let answer: () => Response;
+    let answer: () => Response | Promise<Response>;
     const fetchMock = vi.fn();
     const settle = async () => { for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0))); };
     const button = (label: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === label)!;
@@ -143,6 +143,18 @@ describe("inbox: why a lead said no", () => {
         expect(container.textContent).not.toContain("Someone else saved");
         await refreshWith({ lostReason: "NO_BUDGET" });
         expect(select()!.value).toBe("NO_BUDGET");
+    });
+
+    it("locks the fields while saving, so a newer edit is not lost", async () => {
+        let finish = (_: Response) => {};
+        answer = () => new Promise((resolve) => { finish = resolve; });
+        await render({ ...LOST, lostReason: "OTHER" });
+        await type(note()!, "Moved abroad");
+        await act(async () => button("Save reason").click());
+        expect([select()!.disabled, note()!.disabled]).toEqual([true, true]);
+        await act(async () => finish(json(200, { leadId: "lead-1" })));
+        await settle();
+        expect([select()!.disabled, note()!.disabled]).toEqual([false, false]);
     });
 
     it("says why it was not saved and keeps the choice", async () => {
