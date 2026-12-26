@@ -6956,6 +6956,7 @@ verify the `Deploy to Oracle VMs` run succeeds after merge.
   and the superadmin Redis switch (OPEN-320) is on; without both this changes nothing. **Follow-up:**
   the `@fastify/rate-limit` backstop (OPEN-274) is still per-process. Its built-in Redis store either
   fails open or 500s every request when Redis errors, so it needs a store with a local fallback.
+  Done in OPEN-398.
 - **OPEN-336 (Fixed — Chrome extension captures join the lead pipeline):** 2026-10-04.
   - **Matching:** every `Lead.linkedIn` profile URL is now stored as `https://www.linkedin.com/in/<handle>/`, handle
     lowercased (`lib/crm/linkedin.ts` in apps/api, mirrored in apps/web with a parity test). CSV imports stored
@@ -7548,7 +7549,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
   (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
   that email for the week, as in the daily one; links open the team used last, since no link can choose a team. A live Resend answer for a reused idempotency key was not checked.
-- **OPEN-398 (In review 2026-12-26 - the team's voice reaches every AI writer):** the voice set in setup, on the AI agent page and in Studio's avoid words reached only sequence emails. `apps/api/src/lib/ai/teamVoice.ts` now joins
+- **OPEN-399 (In review 2026-12-26 - the team's voice reaches every AI writer):** the voice set in setup, on the AI agent page and in Studio's avoid words reached only sequence emails. `apps/api/src/lib/ai/teamVoice.ts` now joins
   them, and `aiService` sends them with every call marked `teamVoice`: campaign and batch emails, LinkedIn notes and follow-ups, extension comments and messages, reply drafts, drips, creator posts and emails, landing pages, the campaign and inbox agents and the MCP
   preview. A test fails when a new file calls `askAI` without it. AI messages sent without a review are held when they use a word from "Guardrails" on the AI agent page (short list items and quoted words; whole sentences only guide the writer).
   Also fixed: AI agent settings were dropped once a team had learned memories, a saved setting could not be cleared, and the Message Voice step could never be completed. No migration.
@@ -7556,3 +7557,8 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   `branding.tone` and `branding.forbiddenPhrases`, which nothing saves; (4) value propositions reach only sequence emails and one inbox route; (5) sequence emails tell the writer the sender is `contact.us@craftmyfunnel.live`;
   (6) a tone or voice set on one campaign reaches only sequence emails, other drafts use the team's; (7) the web app's own `AgentExecutor` copy writes through `/ai/execute` without the voice; (8) Studio's preview repeats the brief back
   and never applies its own sliders or avoid words.
+- **OPEN-398 (In review 2026-12-25 - rate-limit backstop shared across api processes, roadmap 3.1 / I-07):** the `@fastify/rate-limit` backstop (OPEN-274) and the MCP routes' own limits counted
+  in each api process, so a second process doubled every budget. A store in `apps/api/src/lib/rateLimitBackstop.ts` now counts with `checkRateLimit`, the Redis script and in-memory fallback the per-route tiers use:
+  one count per key across processes while Redis is up, and each process on its own, as before, while Redis is unset, not connected, switched off (OPEN-320) or erroring. No request fails or skips the limit
+  because of Redis. Each route with its own limit keeps its own counters. No schema change. Known limits: one more Redis call per request while Redis is up; `continueExceeding` and `exponentialBackoff` are not supported.
+  The shared Redis client now fails a command after 500 ms (`commandTimeout`), so a connection that stops answering without closing sends callers to their fallback instead of holding requests.
