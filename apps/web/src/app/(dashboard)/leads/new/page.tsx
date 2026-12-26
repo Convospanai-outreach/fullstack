@@ -68,10 +68,10 @@ export default function NewLeadPage() {
 
             <form data-write onSubmit={handleSubmit} className="rounded-lg border bg-card text-card-foreground shadow-sm p-6 space-y-4">
                 <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">
+                    <label htmlFor="new-page-full-name" className="block text-xs font-medium text-muted-foreground mb-1">
                         Full Name
                     </label>
-                    <input aria-label="Full Name"
+                    <input id="new-page-full-name" aria-label="Full Name"
                         type="text"
                         value={formData.fullName}
                         onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
@@ -81,10 +81,10 @@ export default function NewLeadPage() {
                 </div>
 
                 <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">
+                    <label htmlFor="new-page-email-address" className="block text-xs font-medium text-muted-foreground mb-1">
                         Email Address <span className="text-primary">*</span>
                     </label>
-                    <input aria-label="Email Address"
+                    <input id="new-page-email-address" aria-label="Email Address"
                         type="email"
                         required
                         value={formData.email}
@@ -96,10 +96,10 @@ export default function NewLeadPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label className="block text-xs font-medium text-muted-foreground mb-1">
+                        <label htmlFor="new-page-company" className="block text-xs font-medium text-muted-foreground mb-1">
                             Company
                         </label>
-                        <input aria-label="Company"
+                        <input id="new-page-company" aria-label="Company"
                             type="text"
                             value={formData.company}
                             onChange={(e) => setFormData({ ...formData, company: e.target.value })}
@@ -109,10 +109,10 @@ export default function NewLeadPage() {
                     </div>
 
                     <div>
-                        <label className="block text-xs font-medium text-muted-foreground mb-1">
+                        <label htmlFor="new-page-job-title" className="block text-xs font-medium text-muted-foreground mb-1">
                             Job Title
                         </label>
-                        <input aria-label="Job Title"
+                        <input id="new-page-job-title" aria-label="Job Title"
                             type="text"
                             value={formData.jobTitle}
                             onChange={(e) => setFormData({ ...formData, jobTitle: e.target.value })}
@@ -123,10 +123,10 @@ export default function NewLeadPage() {
                 </div>
 
                 <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">
+                    <label htmlFor="new-page-linkedin-profile-url" className="block text-xs font-medium text-muted-foreground mb-1">
                         LinkedIn Profile URL
                     </label>
-                    <input aria-label="LinkedIn Profile URL"
+                    <input id="new-page-linkedin-profile-url" aria-label="LinkedIn Profile URL"
                         type="url"
                         value={formData.linkedIn}
                         onChange={(e) => setFormData({ ...formData, linkedIn: e.target.value })}

@@ -43,8 +43,8 @@ export default function TemplateEditor({ template, onSave, onCancel }: TemplateE
     return (
         <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-                <label className="block text-sm font-medium text-foreground/80 mb-1">Template Name</label>
-                <input aria-label="Template Name"
+                <label htmlFor="templates-templateeditor-template-name" className="block text-sm font-medium text-foreground/80 mb-1">Template Name</label>
+                <input id="templates-templateeditor-template-name" aria-label="Template Name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -55,8 +55,8 @@ export default function TemplateEditor({ template, onSave, onCancel }: TemplateE
             </div>
 
             <div>
-                <label className="block text-sm font-medium text-foreground/80 mb-1">Subject Line</label>
-                <input aria-label="Subject Line"
+                <label htmlFor="templates-templateeditor-subject-line" className="block text-sm font-medium text-foreground/80 mb-1">Subject Line</label>
+                <input id="templates-templateeditor-subject-line" aria-label="Subject Line"
                     type="text"
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
@@ -67,8 +67,8 @@ export default function TemplateEditor({ template, onSave, onCancel }: TemplateE
             </div>
 
             <div>
-                <label className="block text-sm font-medium text-foreground/80 mb-1">Email Body</label>
-                <textarea aria-label="Email Body"
+                <label htmlFor="templates-templateeditor-email-body" className="block text-sm font-medium text-foreground/80 mb-1">Email Body</label>
+                <textarea id="templates-templateeditor-email-body" aria-label="Email Body"
                     value={body}
                     onChange={(e) => setBody(e.target.value)}
                     className="w-full bg-foreground/5 border border-foreground/10 rounded px-3 py-2 text-foreground focus:outline-none focus:border-primary/30 h-64"

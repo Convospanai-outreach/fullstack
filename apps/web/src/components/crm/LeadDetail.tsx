@@ -617,7 +617,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
                         <div className="grid gap-3 md:grid-cols-2">
                             <div>
-                                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Channel</label>
+                                <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Channel</span>
                                 <div className="grid grid-cols-2 gap-2">
                                     {CHANNEL_OPTIONS.map((option) => {
                                         const Icon = option.icon;
@@ -642,8 +642,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             </div>
 
                             <div>
-                                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Progress</label>
-                                <select aria-label="Progress"
+                                <label htmlFor="crm-leaddetail-progress" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Progress</label>
+                                <select id="crm-leaddetail-progress" aria-label="Progress"
                                     value={journeyUpdate.status}
                                     onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, status: event.target.value }))}
                                     className="h-10 w-full rounded-lg border border-foreground/10 bg-background px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
@@ -657,8 +657,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
                         {journeyUpdate.status === "CLOSED" && (
                             <div>
-                                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Outcome</label>
-                                <select aria-label="Outcome"
+                                <label htmlFor="crm-leaddetail-outcome" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Outcome</label>
+                                <select id="crm-leaddetail-outcome" aria-label="Outcome"
                                     value={journeyUpdate.outcome}
                                     onChange={(event) => {
                                         setDealValueInvalid(false);
@@ -739,8 +739,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                         )}
 
                         <div>
-                            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Notes</label>
-                            <textarea aria-label="Notes"
+                            <label htmlFor="crm-leaddetail-notes" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Notes</label>
+                            <textarea id="crm-leaddetail-notes" aria-label="Notes"
                                 value={journeyUpdate.notes}
                                 onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, notes: event.target.value }))}
                                 rows={3}

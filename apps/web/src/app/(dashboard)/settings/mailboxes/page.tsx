@@ -877,8 +877,8 @@ export default function MailboxesSettingsPage() {
                         </div>
                         <form data-write onSubmit={handleSaveControls} className="space-y-4 text-sm">
                             <div>
-                                <label className="block text-muted-foreground text-xs mb-1">From Display Name</label>
-                                <input aria-label="From Display Name"
+                                <label htmlFor="mailboxes-page-from-display-name" className="block text-muted-foreground text-xs mb-1">From Display Name</label>
+                                <input id="mailboxes-page-from-display-name" aria-label="From Display Name"
                                     type="text"
                                     value={editDisplayName}
                                     onChange={(e) => setEditDisplayName(e.target.value)}
@@ -889,8 +889,8 @@ export default function MailboxesSettingsPage() {
 
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-muted-foreground text-xs mb-1">Daily Limit (1 - 2000)</label>
-                                    <input aria-label="Daily Limit (1 - 2000)"
+                                    <label htmlFor="mailboxes-page-daily-limit-1-2000" className="block text-muted-foreground text-xs mb-1">Daily Limit (1 - 2000)</label>
+                                    <input id="mailboxes-page-daily-limit-1-2000" aria-label="Daily Limit (1 - 2000)"
                                         type="number"
                                         min={1}
                                         max={2000}
@@ -901,8 +901,8 @@ export default function MailboxesSettingsPage() {
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-muted-foreground text-xs mb-1">Min Send Delay (Sec)</label>
-                                    <input aria-label="Min Send Delay (Sec)"
+                                    <label htmlFor="mailboxes-page-min-send-delay-sec" className="block text-muted-foreground text-xs mb-1">Min Send Delay (Sec)</label>
+                                    <input id="mailboxes-page-min-send-delay-sec" aria-label="Min Send Delay (Sec)"
                                         type="number"
                                         min={30}
                                         max={86400}
@@ -915,8 +915,8 @@ export default function MailboxesSettingsPage() {
                             </div>
 
                             <div className="space-y-2 pt-2 border-t border-border">
-                                <label className="block text-muted-foreground text-xs">Mailbox Status</label>
-                                <select aria-label="Mailbox Status"
+                                <label htmlFor="mailboxes-page-mailbox-status" className="block text-muted-foreground text-xs">Mailbox Status</label>
+                                <select id="mailboxes-page-mailbox-status" aria-label="Mailbox Status"
                                     value={editStatus}
                                     onChange={(e) => setEditStatus(e.target.value)}
                                     className="w-full bg-muted border border-border rounded-lg p-2.5 text-foreground"
@@ -927,8 +927,8 @@ export default function MailboxesSettingsPage() {
                             </div>
 
                             <div className="space-y-2 pt-2 border-t border-border">
-                                <label className="block text-muted-foreground text-xs">Assigned Rep</label>
-                                <select aria-label="Assigned Rep"
+                                <label htmlFor="mailboxes-page-assigned-rep" className="block text-muted-foreground text-xs">Assigned Rep</label>
+                                <select id="mailboxes-page-assigned-rep" aria-label="Assigned Rep"
                                     value={editAssignedUserId}
                                     onChange={(e) => setEditAssignedUserId(e.target.value)}
                                     className="w-full bg-muted border border-border rounded-lg p-2.5 text-foreground"
@@ -987,12 +987,12 @@ export default function MailboxesSettingsPage() {
                         <form data-write onSubmit={handleSaveSmtp} className="space-y-3 text-sm">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-muted-foreground text-xs mb-1">SMTP Host</label>
-                                    <input type="text" placeholder="smtp.domain.com" value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
+                                    <label htmlFor="mailboxes-page-smtp-host" className="block text-muted-foreground text-xs mb-1">SMTP Host</label>
+                                    <input id="mailboxes-page-smtp-host" type="text" placeholder="smtp.domain.com" value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
                                 </div>
                                 <div>
-                                    <label className="block text-muted-foreground text-xs mb-1">Port</label>
-                                    <input type="number" placeholder="587" value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
+                                    <label htmlFor="mailboxes-page-port" className="block text-muted-foreground text-xs mb-1">Port</label>
+                                    <input id="mailboxes-page-port" type="number" placeholder="587" value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
                                 </div>
                             </div>
                             <div className="flex items-center gap-2">
@@ -1001,35 +1001,35 @@ export default function MailboxesSettingsPage() {
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-muted-foreground text-xs mb-1">Username / Auth Email</label>
-                                    <input type="text" placeholder="user@domain.com" value={smtpUser} onChange={(e) => setSmtpUser(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
+                                    <label htmlFor="mailboxes-page-username-auth-email" className="block text-muted-foreground text-xs mb-1">Username / Auth Email</label>
+                                    <input id="mailboxes-page-username-auth-email" type="text" placeholder="user@domain.com" value={smtpUser} onChange={(e) => setSmtpUser(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
                                 </div>
                                 <div>
-                                    <label className="block text-muted-foreground text-xs mb-1">Password</label>
-                                    <input type="password" placeholder="••••••••" value={smtpPassword} onChange={(e) => setSmtpPassword(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
+                                    <label htmlFor="mailboxes-page-password" className="block text-muted-foreground text-xs mb-1">Password</label>
+                                    <input id="mailboxes-page-password" type="password" placeholder="••••••••" value={smtpPassword} onChange={(e) => setSmtpPassword(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
                                 </div>
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-muted-foreground text-xs mb-1">From Display Name</label>
-                                    <input type="text" placeholder="John Doe" value={smtpFromName} onChange={(e) => setSmtpFromName(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
+                                    <label htmlFor="mailboxes-page-from-display-name-2" className="block text-muted-foreground text-xs mb-1">From Display Name</label>
+                                    <input id="mailboxes-page-from-display-name-2" type="text" placeholder="John Doe" value={smtpFromName} onChange={(e) => setSmtpFromName(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
                                 </div>
                                 <div>
-                                    <label className="block text-muted-foreground text-xs mb-1">From Sender Email</label>
-                                    <input type="email" placeholder="john@domain.com" value={smtpEmail} onChange={(e) => setSmtpEmail(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
+                                    <label htmlFor="mailboxes-page-from-sender-email" className="block text-muted-foreground text-xs mb-1">From Sender Email</label>
+                                    <input id="mailboxes-page-from-sender-email" type="email" placeholder="john@domain.com" value={smtpEmail} onChange={(e) => setSmtpEmail(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
                                 </div>
                             </div>
 
                             <div>
-                                <label className="block text-muted-foreground text-xs mb-1">DKIM selector (optional)</label>
-                                <input type="text" placeholder="e.g. s1 or mail" value={smtpDkimSelector} onChange={(e) => setSmtpDkimSelector(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
+                                <label htmlFor="mailboxes-page-dkim-selector-optional" className="block text-muted-foreground text-xs mb-1">DKIM selector (optional)</label>
+                                <input id="mailboxes-page-dkim-selector-optional" type="text" placeholder="e.g. s1 or mail" value={smtpDkimSelector} onChange={(e) => setSmtpDkimSelector(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
                                 <p className="mt-1 text-xs text-muted-foreground">Your mail provider shows this where it gives you the DKIM record. Leave it empty and we will try common ones.</p>
                             </div>
 
                             <div className="pt-2 border-t border-border">
-                                <label className="block text-muted-foreground text-xs mb-1">Send Verification Test Email To:</label>
+                                <label htmlFor="mailboxes-page-send-verification-test-email" className="block text-muted-foreground text-xs mb-1">Send Verification Test Email To:</label>
                                 <div className="flex gap-2">
-                                    <input type="email" placeholder="mytest@domain.com" value={smtpTestRecipient} onChange={(e) => setSmtpTestRecipient(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground text-xs" />
+                                    <input id="mailboxes-page-send-verification-test-email" type="email" placeholder="mytest@domain.com" value={smtpTestRecipient} onChange={(e) => setSmtpTestRecipient(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground text-xs" />
                                     <button type="button" data-write onClick={handleTestSmtp} disabled={smtpTesting} className="bg-primary hover:bg-primary/90 px-3 py-1.5 rounded-lg text-primary-foreground font-semibold text-xs shrink-0">
                                         {smtpTesting ? "Testing…" : "Send Test"}
                                     </button>
@@ -1060,17 +1060,17 @@ export default function MailboxesSettingsPage() {
                         </div>
                         <form data-write onSubmit={handleSaveResend} className="space-y-3 text-sm">
                             <div>
-                                <label className="block text-muted-foreground text-xs mb-1">Resend API Key</label>
-                                <input type="password" placeholder="re_xxxxxxxxxxxx" value={resendApiKey} onChange={(e) => setResendApiKey(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
+                                <label htmlFor="mailboxes-page-resend-api-key" className="block text-muted-foreground text-xs mb-1">Resend API Key</label>
+                                <input id="mailboxes-page-resend-api-key" type="password" placeholder="re_xxxxxxxxxxxx" value={resendApiKey} onChange={(e) => setResendApiKey(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-muted-foreground text-xs mb-1">From Display Name</label>
-                                    <input type="text" placeholder="John Doe" value={resendFromName} onChange={(e) => setResendFromName(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
+                                    <label htmlFor="mailboxes-page-from-display-name-3" className="block text-muted-foreground text-xs mb-1">From Display Name</label>
+                                    <input id="mailboxes-page-from-display-name-3" type="text" placeholder="John Doe" value={resendFromName} onChange={(e) => setResendFromName(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
                                 </div>
                                 <div>
-                                    <label className="block text-muted-foreground text-xs mb-1">From Sender Email (verified domain)</label>
-                                    <input type="email" placeholder="john@domain.com" value={resendEmail} onChange={(e) => setResendEmail(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
+                                    <label htmlFor="mailboxes-page-from-sender-email-verified" className="block text-muted-foreground text-xs mb-1">From Sender Email (verified domain)</label>
+                                    <input id="mailboxes-page-from-sender-email-verified" type="email" placeholder="john@domain.com" value={resendEmail} onChange={(e) => setResendEmail(e.target.value)} required className="w-full bg-muted border border-border rounded-lg p-2 text-foreground" />
                                 </div>
                             </div>
 
@@ -1103,21 +1103,21 @@ export default function MailboxesSettingsPage() {
                                             For Domain Health reporting, also subscribe this webhook to <code>email.delivered</code>, <code>email.delivery_delayed</code>, <code>email.failed</code>, <code>email.bounced</code> and <code>email.complained</code>.
                                         </p>
                                         <div>
-                                            <label className="block text-muted-foreground text-xs mb-1">Your Verified Inbound Domain</label>
-                                            <input type="text" placeholder="reply.yourdomain.com" value={resendInboundDomain} onChange={(e) => setResendInboundDomain(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground text-xs" />
+                                            <label htmlFor="mailboxes-page-your-verified-inbound-domain" className="block text-muted-foreground text-xs mb-1">Your Verified Inbound Domain</label>
+                                            <input id="mailboxes-page-your-verified-inbound-domain" type="text" placeholder="reply.yourdomain.com" value={resendInboundDomain} onChange={(e) => setResendInboundDomain(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground text-xs" />
                                         </div>
                                         <div>
-                                            <label className="block text-muted-foreground text-xs mb-1">Your Webhook Signing Secret</label>
-                                            <input type="password" placeholder="whsec_xxxxxxxxxxxx" value={resendWebhookSecret} onChange={(e) => setResendWebhookSecret(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground text-xs" />
+                                            <label htmlFor="mailboxes-page-your-webhook-signing-secret" className="block text-muted-foreground text-xs mb-1">Your Webhook Signing Secret</label>
+                                            <input id="mailboxes-page-your-webhook-signing-secret" type="password" placeholder="whsec_xxxxxxxxxxxx" value={resendWebhookSecret} onChange={(e) => setResendWebhookSecret(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground text-xs" />
                                         </div>
                                     </div>
                                 )}
                             </div>
 
                             <div className="pt-2 border-t border-border">
-                                <label className="block text-muted-foreground text-xs mb-1">Send Verification Test Email To:</label>
+                                <label htmlFor="mailboxes-page-send-verification-test-email-2" className="block text-muted-foreground text-xs mb-1">Send Verification Test Email To:</label>
                                 <div className="flex gap-2">
-                                    <input type="email" placeholder="mytest@domain.com" value={resendTestRecipient} onChange={(e) => setResendTestRecipient(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground text-xs" />
+                                    <input id="mailboxes-page-send-verification-test-email-2" type="email" placeholder="mytest@domain.com" value={resendTestRecipient} onChange={(e) => setResendTestRecipient(e.target.value)} className="w-full bg-muted border border-border rounded-lg p-2 text-foreground text-xs" />
                                     <button type="button" data-write onClick={handleTestResend} disabled={resendTesting} className="bg-primary hover:bg-primary/90 px-3 py-1.5 rounded-lg text-primary-foreground font-semibold text-xs shrink-0">
                                         {resendTesting ? "Testing…" : "Send Test"}
                                     </button>

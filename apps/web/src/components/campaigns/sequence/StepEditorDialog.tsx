@@ -213,8 +213,8 @@ export default function StepEditorDialog({
                     {!def.isCondition && (
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-1.5">
-                                <label className="text-sm text-muted-foreground">Wait (days)</label>
-                                <Input
+                                <label htmlFor="sequence-stepeditordialog-wait-days" className="text-sm text-muted-foreground">Wait (days)</label>
+                                <Input id="sequence-stepeditordialog-wait-days"
                                     type="number"
                                     min={0}
                                     value={delayDays}
@@ -222,8 +222,8 @@ export default function StepEditorDialog({
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-sm text-muted-foreground">Wait (hours)</label>
-                                <Input
+                                <label htmlFor="sequence-stepeditordialog-wait-hours" className="text-sm text-muted-foreground">Wait (hours)</label>
+                                <Input id="sequence-stepeditordialog-wait-hours"
                                     type="number"
                                     min={0}
                                     max={23}
@@ -236,8 +236,8 @@ export default function StepEditorDialog({
 
                     {def.hasSubject && (
                         <div className="space-y-1.5">
-                            <label className="text-sm text-muted-foreground">Subject</label>
-                            <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Email subject" />
+                            <label htmlFor="sequence-stepeditordialog-subject" className="text-sm text-muted-foreground">Subject</label>
+                            <Input id="sequence-stepeditordialog-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Email subject" />
                         </div>
                     )}
 
@@ -320,7 +320,7 @@ export default function StepEditorDialog({
                                 onChange={(v) => setCondition((c) => ({ ...c, pipelineStateNotIn: v }))}
                             />
                             <div className="space-y-1.5">
-                                <label className="text-sm text-muted-foreground">Cohort is one of</label>
+                                <span className="text-sm text-muted-foreground">Cohort is one of</span>
                                 <div className="flex flex-wrap gap-1.5">
                                     {CLUSTER_LABELS.map((cluster) => {
                                         const selected = condition.clusterLabelIn || [];
@@ -350,8 +350,8 @@ export default function StepEditorDialog({
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1.5">
-                                    <label className="text-sm text-muted-foreground">Min. intent score (%)</label>
-                                    <Input
+                                    <label htmlFor="sequence-stepeditordialog-min-intent-score" className="text-sm text-muted-foreground">Min. intent score (%)</label>
+                                    <Input id="sequence-stepeditordialog-min-intent-score"
                                         type="number"
                                         min={0}
                                         max={100}
@@ -367,8 +367,8 @@ export default function StepEditorDialog({
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <label className="text-sm text-muted-foreground">Min. churn risk (%)</label>
-                                    <Input
+                                    <label htmlFor="sequence-stepeditordialog-min-churn-risk" className="text-sm text-muted-foreground">Min. churn risk (%)</label>
+                                    <Input id="sequence-stepeditordialog-min-churn-risk"
                                         type="number"
                                         min={0}
                                         max={100}
@@ -385,8 +385,8 @@ export default function StepEditorDialog({
                                 </div>
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-sm text-muted-foreground">Requires an email address</label>
-                                <select aria-label="Requires an email address"
+                                <label htmlFor="sequence-stepeditordialog-requires-an-email-address" className="text-sm text-muted-foreground">Requires an email address</label>
+                                <select id="sequence-stepeditordialog-requires-an-email-address" aria-label="Requires an email address"
                                     value={condition.hasEmail === undefined ? "any" : condition.hasEmail ? "yes" : "no"}
                                     onChange={(e) => {
                                         const v = e.target.value;

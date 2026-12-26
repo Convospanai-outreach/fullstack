@@ -157,8 +157,8 @@ export default function AuditLogPage() {
             <Card className="p-4 mb-6">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     <div>
-                        <label className="text-sm font-medium mb-2 block">Action</label>
-                        <select
+                        <label htmlFor="audit-page-action" className="text-sm font-medium mb-2 block">Action</label>
+                        <select id="audit-page-action"
                             className="w-full p-2 border rounded"
                             title="Filter by action"
                             value={filters.action}
@@ -173,8 +173,8 @@ export default function AuditLogPage() {
                         </select>
                     </div>
                     <div>
-                        <label className="text-sm font-medium mb-2 block">Entity Type</label>
-                        <select
+                        <label htmlFor="audit-page-entity-type" className="text-sm font-medium mb-2 block">Entity Type</label>
+                        <select id="audit-page-entity-type"
                             className="w-full p-2 border rounded"
                             title="Filter by entity type"
                             value={filters.entityType}
@@ -188,8 +188,8 @@ export default function AuditLogPage() {
                         </select>
                     </div>
                     <div>
-                        <label className="text-sm font-medium mb-2 block">Start Date</label>
-                        <input
+                        <label htmlFor="audit-page-start-date" className="text-sm font-medium mb-2 block">Start Date</label>
+                        <input id="audit-page-start-date"
                             type="date"
                             title="Start date"
                             className="w-full p-2 border rounded"
@@ -198,8 +198,8 @@ export default function AuditLogPage() {
                         />
                     </div>
                     <div>
-                        <label className="text-sm font-medium mb-2 block">End Date</label>
-                        <input
+                        <label htmlFor="audit-page-end-date" className="text-sm font-medium mb-2 block">End Date</label>
+                        <input id="audit-page-end-date"
                             type="date"
                             title="End date"
                             className="w-full p-2 border rounded"
