@@ -281,7 +281,7 @@ function SyncToggle({ label, description, checked, onChange, disabled }: any) {
                 {/* Disabled while a save is in flight - editing a toggle mid-save would get
                     silently reverted when the post-save refetch applies the stale snapshot
                     the in-flight request was actually sent with. */}
-                <input type="checkbox" className="sr-only peer" checked={Boolean(checked)} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+                <input type="checkbox" className="sr-only peer" aria-label={label} checked={Boolean(checked)} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
                 <div className="w-8 h-4 bg-secondary peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-border after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-card after:border-border after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-primary"></div>
             </label>
         </div>
