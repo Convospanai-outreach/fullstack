@@ -7557,3 +7557,6 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-394 (In review 2026-12-25 - /api/proxy request body cap):** apps/web's `/api/proxy` read every request body whole (`req.arrayBuffer()`) before forwarding it, with no size limit, so one
   request could make the web process hold any amount of memory. It now counts the body as it arrives and answers 413 (`PROXY_BODY_TOO_LARGE`) without forwarding once it passes 20 MiB, or at once when
   Content-Length says it will. 20 MiB is the largest body a proxied route takes (upload/csv's JSON form). No schema change. Known limits: apps/api still refuses bodies over 1 MiB on most routes (Fastify's default), unchanged.
+- **OPEN-395 (In review 2026-12-26 - worker boot-memory budget in CI):** "API Image Boot (/health)" enforced a memory budget only for api-boot (OPEN-277), so a new boot-time dependency in the worker
+  would only show up on the 1 GB api-worker host. The same step now also fails when worker-boot uses more than `WORKER_BOOT_MEM_BUDGET_MIB` (250 MiB) after its first pass; its baseline in this job is
+  ~206 MiB (three main runs, Dec 2026). No code change. Known limits: one sample after a 10 s settle, as for the api; raise the budget only with a matching host-capacity check.
