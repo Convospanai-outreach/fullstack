@@ -288,6 +288,29 @@ describe("LeadScoringService", () => {
             expect(data.intentScore).toBeGreaterThan(0);
         });
 
+        it("counts an open as a quarter of a click, and only once when the email was also clicked (OPEN-68)", async () => {
+            const lead = {
+                id: "lead-1", teamId: "team-1", consentObtained: true, dwellTimeMinutes: 0, emailClicks: 0, socialMentions: 0,
+                intentScore: 0, pipelineState: "COLD", hotAt: null, pipelineStateChangedAt: null, fullName: "A", email: "a@x.com",
+                company: "A", jobTitle: "A", isEnriched: true, value: 0,
+            };
+            const at = new Date(2026, 0, 1, 9, 0, 0);
+            const scoreOf = async (emails: unknown[]) => {
+                (prisma.lead.findUnique as any).mockResolvedValue(lead);
+                (prisma.email.findMany as any).mockResolvedValue(emails);
+                (prisma.lead.update as any).mockClear().mockResolvedValue({});
+                await service.scoreAndPersist("lead-1");
+                return (prisma.lead.update as any).mock.calls[0][0].data.intentScore as number;
+            };
+            const none = await scoreOf([{ openedAt: null, clickedAt: null, createdAt: at }]);
+            const opened = await scoreOf([{ openedAt: at, clickedAt: null, createdAt: at }]);
+            const clicked = await scoreOf([{ openedAt: at, clickedAt: at, createdAt: at }]);
+            const unopenedClick = await scoreOf([{ openedAt: null, clickedAt: at, createdAt: at }]);
+            expect(none).toBeGreaterThan(0); // the profile-fit starting score stays when all we have is an open
+            expect(opened - none).toBeCloseTo(0.25 * 0.35 / 20, 6);
+            expect(clicked).toBe(unopenedClick);
+        });
+
         it("never lowers intentScore below a prior externally-set value (OPEN-69)", async () => {
             (prisma.lead.findUnique as any).mockResolvedValue({
                 id: "lead-1",
