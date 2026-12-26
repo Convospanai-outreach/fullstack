@@ -194,7 +194,7 @@ export default function NewCampaignPage() {
                             </select>
                         </label>}
                         <div>
-                            <label htmlFor="campaign-icp" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+                            <label htmlFor={!loadingIcps && icps.length === 0 ? undefined : "campaign-icp"} className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                                 Target ICP <span className="text-destructive">*</span>
                             </label>
                             {!loadingIcps && icps.length === 0 ? (

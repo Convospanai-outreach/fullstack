@@ -186,7 +186,7 @@ export default function SsoSettingsPage() {
                                     <div className="text-[10px] text-muted-foreground">{domainTrustEnabled() ? "Disable password login." : "Not applied while single sign-on is off."}</div>
                                 </div>
                             </div>
-                            <Toggle checked={config.enforced} onChange={(v: boolean) => handleUpdate("enforced", v)} />
+                            <Toggle label="Enforce SSO" checked={config.enforced} onChange={(v: boolean) => handleUpdate("enforced", v)} />
                         </div>
                     </GlassCard>
 
@@ -252,10 +252,10 @@ function Input({ label, value, onChange, placeholder, type = "text" }: any) {
     );
 }
 
-function Toggle({ checked, onChange }: { checked: boolean, onChange: (val: boolean) => void }) {
+function Toggle({ checked, onChange, label }: { checked: boolean, onChange: (val: boolean) => void, label: string }) {
     return (
         <label className="relative inline-flex items-center cursor-pointer">
-            <input type="checkbox" className="sr-only peer" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+            <input type="checkbox" className="sr-only peer" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
             <div className="w-9 h-5 bg-secondary peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-border after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-card after:border-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
         </label>
     );

@@ -34,7 +34,7 @@ export async function GET() {
             omit: { password: true },
             include: {
                 memberships: {
-                    include: { team: true }
+                    include: { team: { select: { id: true, name: true } } }
                 }
             }
         });

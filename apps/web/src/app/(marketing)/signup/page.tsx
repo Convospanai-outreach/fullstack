@@ -24,7 +24,7 @@ function handleOAuthSignup(provider: "google" | "linkedin", inviteToken: string 
 }
 
 const inputClass =
-    "w-full rounded-[2px] border border-input bg-card px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
+    "w-full rounded-[2px] border border-input bg-card px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
 
 type Form = { firstName: string; lastName: string; company: string; phone: string; email: string; password: string; consent: boolean };
 

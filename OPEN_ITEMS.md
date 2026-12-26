@@ -7560,3 +7560,15 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-394 (In review 2026-12-25 - /api/proxy request body cap):** apps/web's `/api/proxy` read every request body whole (`req.arrayBuffer()`) before forwarding it, with no size limit, so one
   request could make the web process hold any amount of memory. It now counts the body as it arrives and answers 413 (`PROXY_BODY_TOO_LARGE`) without forwarding once it passes 20 MiB, or at once when
   Content-Length says it will. 20 MiB is the largest body a proxied route takes (upload/csv's JSON form). No schema change. Known limits: apps/api still refuses bodies over 1 MiB on most routes (Fastify's default), unchanged.
+- **OPEN-395 (In review 2026-12-26 - worker boot-memory budget in CI):** "API Image Boot (/health)" enforced a memory budget only for api-boot (OPEN-277), so a new boot-time dependency in the worker
+  would only show up on the 1 GB api-worker host. The same step now also fails when worker-boot uses more than `WORKER_BOOT_MEM_BUDGET_MIB` (250 MiB) after its first pass; its baseline in this job is
+  ~206 MiB (three main runs, Dec 2026). No code change. Known limits: one sample after a 10 s settle, as for the api; raise the budget only with a matching host-capacity check.
+- **OPEN-396 (In review 2026-12-26 - vulnerability scan of the API image):** Trivy scanned only the web image (docker-ghcr.yml, main only); the API image that deploy-oracle.yml ships, with Chromium and
+  the rest of its OS packages, was never scanned. CI's "API Image Boot (/health)" job now scans the image it builds, with the same settings (fixable HIGH and CRITICAL in OS packages and libraries fail the
+  job), so a finding blocks the PR rather than the deploy. Known limits: a new advisory can turn an unrelated PR red, as the npm audit gate does.
+  The first scan found 36 (1 CRITICAL, 35 HIGH), all in the base image's bundled npm CLI (`/usr/local/lib/node_modules/npm`: tar, cross-spawn, brace-expansion...); the app's packages and Alpine were
+  clean. Nothing in the image runs npm, so the runtime stage now deletes npm and npx. A migration run inside the container uses `/app/node_modules/.bin/prisma` (CI's boot job and the Oracle VM doc updated).
+- **OPEN-397 (In review 2026-12-26 - switch to enforce the strict CSP, roadmap 3.6 next step of OPEN-288):** signed-in pages sent the nonce `'strict-dynamic'` script policy only as
+  `Content-Security-Policy-Report-Only`. With `STRICT_CSP_ENFORCE=true` on the web service, `proxy.ts` now sends it as the enforced `Content-Security-Policy` on those pages, in place of the loose one,
+  and forwards it to Next under the request header Next reads first, so the nonce still reaches Next's scripts. Violations still report to Sentry. Unset, nothing changes. Public pages are not affected.
+  **Owner-owed:** check Sentry's CSP reports from signed-in pages before setting it on Render; unset it to roll back (no deploy of code needed).

@@ -118,12 +118,13 @@ export default function StudioClient() {
             });
 
             if (!res.ok) {
-                throw new Error("Failed to save");
+                const data = await res.json().catch(() => null);
+                throw new Error(data?.error || "Failed to save configuration");
             }
 
             toast.success("International campaign studio saved");
-        } catch (_error) {
-            toast.error("Failed to save configuration");
+        } catch (error: unknown) {
+            toast.error(error instanceof Error ? error.message : "Failed to save configuration");
         } finally {
             setSaving(false);
         }

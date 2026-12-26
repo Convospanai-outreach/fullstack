@@ -73,7 +73,7 @@ export default function SuperAdminPage() {
                             autoFocus
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary/30 focus:outline-none"
+                            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus:border-primary/30 focus:outline-none"
                         />
                     </div>
                     <div>
@@ -83,7 +83,7 @@ export default function SuperAdminPage() {
                             required
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary/30 focus:outline-none"
+                            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus:border-primary/30 focus:outline-none"
                         />
                     </div>
 
