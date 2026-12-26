@@ -7532,6 +7532,9 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
 - **OPEN-394 (In review 2026-12-26 - why a reply said no):** after a reply is marked not interested (or do not contact), the Inbox asks for one of the eight loss reasons. It is optional and works for email, social and WhatsApp
   replies. `POST /inbox/replies/:id/lost-reason` writes only the reason, so an opt-out saved since then stays. No migration. Known limits: the Growth Pulse counts reasons only for deals, so a cold lead's reason is saved but not
   in a report yet; the browser extension and the MCP tool still save no reason.
+- **OPEN-393 (In review 2026-12-26 - older leads in the Growth Pulse's advice):** "Leads not contacted" counted only the week's new leads, so a team that imported a list and never started read "Nothing needs to change this week".
+  It now also counts cold leads from before the week, and says to connect a mailbox first when none is connected and nobody was contacted lately. Definitions are in `docs/product/METRICS.md`. No migration.
+  Known limits: the Monday email is still not sent to a team with two empty weeks; the count is slower for a team with tens of thousands of cold leads.
 - **OPEN-392 (In review 2026-12-25 - more suggested actions, behind the Growth Pulse switch):** the Growth Pulse page and the Monday email can now also suggest actions from ad spend, win rate, stalled deals, product sales
   and reply mood. At most three are shown: one each from people waiting, meetings to book and warning signs, then the next in that order. "What we could not see" names ad spend only when it is missing or has gaps for that team. Definitions are in
   `docs/product/METRICS.md`. No migration. Known limits: until the web app deploys, the older page shows an empty "What we could not see" when nothing is missing; spend must be entered for every day of both weeks before cost is compared;
