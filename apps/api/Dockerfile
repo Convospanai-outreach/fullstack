@@ -10,7 +10,9 @@ ENV PUPPETEER_SKIP_DOWNLOAD=true
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/package.json
 COPY apps/web/package.json ./apps/web/package.json
-COPY packages ./packages
+# Only the package.json files: a change to the shared code must not reinstall everything.
+COPY packages/db/package.json ./packages/db/package.json
+COPY packages/ui/package.json ./packages/ui/package.json
 
 # Production dependencies only. devDependencies (vitest, coverage, @types/*,
 # pino-pretty) are never loaded under NODE_ENV=production.
@@ -29,11 +31,15 @@ COPY --from=deps /repo/node_modules ./node_modules
 COPY --from=deps /repo/package.json ./package.json
 COPY --from=deps /repo/package-lock.json ./package-lock.json
 COPY --from=deps /repo/apps ./apps
-COPY --from=deps /repo/packages ./packages
 
-COPY apps/api ./apps/api
-
+# Generate the Prisma client before the code is copied in. It is written into node_modules, so
+# after the code every release would ship all of node_modules again (~330 MB), and the 1 GB VMs
+# answer slowly for minutes while they unpack it.
+COPY apps/api/prisma/schema.prisma ./apps/api/prisma/schema.prisma
 RUN DATABASE_URL="postgresql://postgres:postgres@localhost:5432/dummy" npx prisma generate --schema apps/api/prisma/schema.prisma
+
+COPY packages ./packages
+COPY apps/api ./apps/api
 
 # Final runtime image
 FROM node:22-alpine
@@ -44,8 +50,11 @@ ENV PORT=3001
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
-# Pull latest patched OS packages (openssl CVEs etc.) before installing anything else
-RUN apk upgrade --no-cache
+# Pull latest patched OS packages (openssl CVEs etc.) before installing anything else.
+# docker-ghcr.yml passes the current week, so the build cache never keeps these two steps
+# (and Chromium) for longer than that.
+ARG OS_PACKAGES_WEEK=none
+RUN echo "OS packages: $OS_PACKAGES_WEEK" && apk upgrade --no-cache
 
 RUN apk add --no-cache wget chromium nss freetype harfbuzz ca-certificates ttf-freefont tini
 
