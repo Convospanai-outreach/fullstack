@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockAuth, mockCheckSubscription, mockAskAI, calls } = vi.hoisted(() => ({
+const { mockAuth, mockCheckSubscription, mockAskAI, mockSettings, calls } = vi.hoisted(() => ({
+    mockSettings: vi.fn(),
     mockAuth: vi.fn(),
     mockCheckSubscription: vi.fn(),
     mockAskAI: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock("../../_lib/auth", () => ({ validateExtensionAuth: mockAuth }));
 vi.mock("@/lib/subscription", () => ({ checkSubscription: mockCheckSubscription }));
 vi.mock("@/lib/aiService", () => ({ aiService: { askAI: mockAskAI } }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock("@/lib/db", () => ({ prisma: { extensionBrainCall: calls } }));
+vi.mock("@/lib/db", () => ({ prisma: { extensionBrainCall: calls, agentMemory: { findMany: mockSettings } } }));
 
 import { POST } from "./route";
 
@@ -38,6 +39,7 @@ describe("POST /extension/brain/:op", () => {
         vi.clearAllMocks();
         mockAuth.mockResolvedValue({ ok: true, user: { id: "u1", email: "u@x.com", name: "U", memberships: [] }, teamIds: ["team-1"] });
         mockCheckSubscription.mockResolvedValue(true);
+        mockSettings.mockResolvedValue([]);
         calls.count.mockResolvedValue(0);
         calls.findUnique.mockResolvedValue(null);
         calls.create.mockResolvedValue({ id: "c1" });
@@ -75,7 +77,17 @@ describe("POST /extension/brain/:op", () => {
         expect(screen[2]).toMatchObject({ preferOpenModel: true, expectsJson: true });
         expect(writeCall[1]).toBe("team-1");          // the comment: billed to the team
         expect(writeCall[2].groundingContext).toContain("I need a developer");
+        expect(screen[2].teamVoice).toBeUndefined();
+        expect(writeCall[2].teamVoice).toBe("copy");
         expect(calls.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "done", billed: true }) }));
+    });
+
+    it("does not hand back a comment that uses a phrase the team banned", async () => {
+        mockSettings.mockResolvedValue([{ key: "forbidden_words", value: "synergy, scoped" }]);
+        const res = await POST(...req("commentor.lead", leadPost));
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ isLead: true, comment: "" });
+        expect(mockSettings.mock.calls[0]![0].where.teamId).toBe("team-1");
     });
 
     it("keeps screening free even when a malformed answer falls back to the large model", async () => {

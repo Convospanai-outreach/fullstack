@@ -45,6 +45,6 @@ export class CampaignAgent extends BaseAgent {
         ]
         `;
 
-        return this.generateJSON<EmailStep[]>(prompt, schema);
+        return this.generateJSON<EmailStep[]>(prompt, schema, undefined, "email");
     }
 }

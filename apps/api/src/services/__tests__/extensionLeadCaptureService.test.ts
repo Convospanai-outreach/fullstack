@@ -349,7 +349,7 @@ describe("writing a fresh draft for one LinkedIn sequence step", () => {
         expect(db.lead.findFirst).toHaveBeenCalledWith(expect.objectContaining({
             where: { id: "lead-1", OR: [{ teamId: "team-a" }, { campaign: { teamId: "team-a" } }] },
         }));
-        expect(ai.askAI).toHaveBeenCalledWith('FOLLOW-UP PROMPT: {"headline":"VP Sales at Acme"} | history of lead-1', "team-a", { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP" });
+        expect(ai.askAI).toHaveBeenCalledWith('FOLLOW-UP PROMPT: {"headline":"VP Sales at Acme"} | history of lead-1', "team-a", { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP", teamVoice: "copy" });
         expect(result).toEqual({ success: true, action: "Send chat message", message: "Hi Jane, following up on Acme's sales hiring." });
         expect(db.lead.update).not.toHaveBeenCalled();
         expect(completeManualRun).not.toHaveBeenCalled();

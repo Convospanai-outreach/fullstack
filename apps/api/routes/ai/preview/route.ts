@@ -11,7 +11,7 @@ export async function POST(req: Request) {
 
         const body = await req.json();
         const { tone, goal, context, prompt } = body;
-        const normalizedTone = typeof tone === "string" ? tone.trim().slice(0, 60) : "professional";
+        const normalizedTone = typeof tone === "string" ? tone.trim().slice(0, 60) : "";
         const normalizedGoal = typeof goal === "string" ? goal.trim() : "";
         const normalizedContext = typeof context === "string" ? context.trim() : "";
         const normalizedPrompt = typeof prompt === "string" ? prompt.trim() : "";
@@ -24,15 +24,16 @@ export async function POST(req: Request) {
         }
 
         // Construct a prompt for the AI
-        const fullPrompt = `generate a ${normalizedTone} campaign message for the goal: ${normalizedGoal}.
+        const fullPrompt = `generate a ${normalizedTone ? `${normalizedTone} ` : ""}campaign message for the goal: ${normalizedGoal}.
         Context: ${normalizedContext}
         Additional Instructions: ${normalizedPrompt || "None"}
         
-        Keep it concise and professional.`;
+        Keep it concise${normalizedTone ? "" : ", in the team's tone (professional if none is given)"}.`;
 
         const result = await aiService.askAI(fullPrompt, teamId, {
             taskType: "HELPER_PREVIEW",
-            surface: "HELPER"
+            surface: "HELPER",
+            teamVoice: "copy"
         });
         return NextResponse.json({ result });
     } catch (error: any) {

@@ -31,6 +31,7 @@ import { buildLegacyDraftPrompt } from "@/lib/ai/legacyDraftPrompt";
 import { maskForLLM, PiiMaskingError } from "@/lib/ai/piiMask";
 import { aiMaskingOn } from "@/lib/ai/maskingPolicy";
 import { buildConnectionPrompt } from "@/lib/ai/linkedinDraftPrompt";
+import { teamVoiceBlock, type VoiceKind } from "@/lib/ai/teamVoice";
 import { fitLinkedinText } from "@/lib/ai/linkedinLength";
 
 export type ProviderKeySet = {
@@ -632,12 +633,18 @@ async function callLLM(
         piiNames?: string[];
         /** Whose data this is, for masking, on a call that is not billed to a team. */
         dataTeamId?: string;
+        /** Set when the call writes or reviews copy for a reader: the team's voice settings go with it (teamVoice.ts). */
+        teamVoice?: VoiceKind;
     }
 ) {
+    const voiceTeamId = options.teamId || options.dataTeamId;
+    // In the system prompt, not the prompt: the prompts are near their size limits, and a number in a style setting is not a fact.
+    const voice = options.teamVoice && voiceTeamId ? await teamVoiceBlock(voiceTeamId, options.teamVoice) : "";
+    const systemPrompt = [options.systemPrompt, voice].filter(Boolean).join("\n\n") || undefined;
     const addendum = promptAddendumStore.getStore();
     if (addendum && options.taskTypeLabel === "EMAIL_DRAFT") prompt = `${prompt}\n\n## ADDITIONAL STYLE RULES\n${addendum}`;
     // DPDP: mask before anything is reserved or sent. Throws (fail closed) if masking cannot be done.
-    const masked = maskForLLM({ prompt, systemPrompt: options.systemPrompt }, options.piiNames, await aiMaskingOn(options.teamId || options.dataTeamId));
+    const masked = maskForLLM({ prompt, systemPrompt }, options.piiNames, await aiMaskingOn(options.teamId || options.dataTeamId));
     const actorId = options.actorId || RequestContext.get()?.userId;
     const observability = createAIObservabilityContext(actorId);
     const providers = await loadTeamProviders(options.teamId);
@@ -646,7 +653,7 @@ async function callLLM(
     const primary = chain[0];
     const start = Date.now();
     const billedTeamId = options.chargeCredits !== false && isChargeableTeamId(options.teamId) ? options.teamId : undefined;
-    const estimatedCredits = estimateCreditsForPrompt(prompt, options.complexity);
+    const estimatedCredits = estimateCreditsForPrompt(prompt + voice, options.complexity);
     const billingDescription = options.creditDescription || "AI generation usage";
     const reservedCredits = await reserveCreditsForGeneration(billedTeamId, estimatedCredits, billingDescription, {
         provider: primary.provider,
@@ -800,6 +807,8 @@ export class AIService {
             chargeCredits?: boolean;
             /** Set only for prompts the server builds itself around fetched page text: the user-typing content rules are skipped and this size cap applies. */
             maxPromptChars?: number;
+            /** Set when the call writes or reviews copy for a reader: the team's voice settings go with it (teamVoice.ts). */
+            teamVoice?: VoiceKind;
         }
     ) {
         const surface = taskContext?.surface || resolveSurfaceFromTaskType(taskContext?.taskType);
@@ -821,7 +830,8 @@ export class AIService {
             preferOpenModel: taskContext?.preferOpenModel,
             chargeCredits: taskContext?.chargeCredits,
             ...(taskContext?.piiNames ? { piiNames: taskContext.piiNames } : {}),
-            ...(taskContext?.dataTeamId ? { dataTeamId: taskContext.dataTeamId } : {})
+            ...(taskContext?.dataTeamId ? { dataTeamId: taskContext.dataTeamId } : {}),
+            ...(taskContext?.teamVoice ? { teamVoice: taskContext.teamVoice } : {})
         });
 
         const expectsJson = !!taskContext?.expectsJson;
@@ -857,7 +867,7 @@ export class AIService {
     public async submitMessageBatch(
         requests: { customId: string; prompt: string }[],
         teamId: string,
-        options: { taskType: string; surface?: AISurface; maxTokens?: number }
+        options: { taskType: string; surface?: AISurface; maxTokens?: number; teamVoice?: VoiceKind }
     ): Promise<{ providerBatchId: string; model: string }> {
         const providers = await loadTeamProviders(teamId);
         if (!providers.anthropic?.apiKey) {
@@ -875,8 +885,10 @@ export class AIService {
             prompt: enforceAIPromptPolicy(request.prompt, { surface, label: "AI batch prompt" }),
         }));
 
+        const voice = options.teamVoice ? await teamVoiceBlock(teamId, options.teamVoice) : "";
+
         const billedTeamId = isChargeableTeamId(teamId) ? teamId : undefined;
-        const estimatedCredits = prompts.reduce((sum, request) => sum + estimateCreditsForPrompt(request.prompt), 0);
+        const estimatedCredits = prompts.reduce((sum, request) => sum + estimateCreditsForPrompt(request.prompt + voice), 0);
         const description = `AI batch ${options.taskType}`;
         const reservedCredits = await reserveCreditsForGeneration(billedTeamId, estimatedCredits, description, {
             provider: LLMProvider.ANTHROPIC,
@@ -894,6 +906,7 @@ export class AIService {
                     params: {
                         model,
                         max_tokens: options.maxTokens ?? ANTHROPIC_MAX_TOKENS,
+                        ...(voice ? { system: voice } : {}),
                         messages: [{ role: "user" as const, content: request.prompt }],
                     },
                 })),
@@ -1292,6 +1305,7 @@ export class AIService {
             complexity: TaskComplexity.STRATEGIC,
             taskTypeLabel: "EMAIL_DRAFT",
             creditDescription: "AI email draft generation",
+            teamVoice: "email",
             ...(lead?.fullName ? { piiNames: [String(lead.fullName)] } : {})
         });
         const json = JSON.parse(extractJsonBlock(result.text));
@@ -1320,7 +1334,8 @@ export class AIService {
             teamId,
             complexity: TaskComplexity.ROUTINE,
             taskTypeLabel: "COMMENT_GENERATION",
-            creditDescription: "AI comment generation"
+            creditDescription: "AI comment generation",
+            teamVoice: "copy"
         });
         return clampGeneratedText(result.text, 500);
     }
@@ -1332,7 +1347,8 @@ export class AIService {
             teamId,
             complexity: TaskComplexity.ROUTINE,
             taskTypeLabel: "CONNECTION_MESSAGE",
-            creditDescription: "AI connection message generation"
+            creditDescription: "AI connection message generation",
+            teamVoice: "copy"
         });
         return fitLinkedinText(result.text, "connect");
     }
@@ -1344,14 +1360,15 @@ export class AIService {
             teamId,
             complexity: TaskComplexity.ROUTINE,
             taskTypeLabel: "EMAIL_IMPROVEMENT",
-            creditDescription: "AI email improvement"
+            creditDescription: "AI email improvement",
+            teamVoice: "email"
         });
         return clampGeneratedText(result.text, 2800);
     }
 
-    async generateSmartReply(context: string, tone: string = "professional", memories: string[] = [], teamId?: string): Promise<string[]> {
+    async generateSmartReply(context: string, tone: string = "", memories: string[] = [], teamId?: string): Promise<string[]> {
         const prompt = `
-Generate 3 short reply suggestions in ${tone} tone.
+Generate 3 short reply suggestions in ${tone ? `${tone} tone` : "the team's tone (professional if none is given)"}.
         Context: ${context}
 Memories: ${memories.join("\n")}
 Return JSON array of strings.
@@ -1361,7 +1378,8 @@ Return JSON array of strings.
             teamId,
             complexity: TaskComplexity.ROUTINE,
             taskTypeLabel: "SMART_REPLY",
-            creditDescription: "AI smart reply generation"
+            creditDescription: "AI smart reply generation",
+            teamVoice: "copy"
         });
         const json = JSON.parse(extractJsonBlock(result.text));
         if (!Array.isArray(json)) throw new Error("AI response was not a JSON array");

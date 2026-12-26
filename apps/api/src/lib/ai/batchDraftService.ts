@@ -62,7 +62,7 @@ export async function submitBatch(campaignId: string, teamId: string): Promise<{
     const messageBatch = await aiService.submitMessageBatch(
         leads.map((lead, i) => ({ customId: customIds[i], prompt: buildDraftPrompt(lead, icp, goal, guidance[i]) })),
         teamId,
-        { taskType: BATCH_TASK_TYPE, surface: "EMAIL" }
+        { taskType: BATCH_TASK_TYPE, surface: "EMAIL", teamVoice: "email" }
     );
 
     const batch = await prisma.aiDraftBatch.create({

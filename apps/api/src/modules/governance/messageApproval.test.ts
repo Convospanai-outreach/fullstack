@@ -49,7 +49,7 @@ beforeEach(() => {
     prismaMock.approvalRequest.findMany.mockResolvedValue([]);
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    loadHoldbackContext.mockResolvedValue({ ownedHosts: ["acme.com"], knownContacts: { emails: ["ann@example.com"], phones: [] } });
+    loadHoldbackContext.mockResolvedValue({ bannedPhrases: ["synergy"], ownedHosts: ["acme.com"], knownContacts: { emails: ["ann@example.com"], phones: [] } });
 });
 
 describe("messageApprovalRequired", () => {

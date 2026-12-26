@@ -197,7 +197,7 @@ export async function handleSequenceAction(jobPayload: JobPayload, claim?: JobCl
                 followUpMessage = await generateWithRetry(() => aiService.askAI(
                     buildFollowUpPrompt(followUpContext, followUpHistory),
                     followUpTeamId,
-                    { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP" }
+                    { surface: "HELPER", taskType: "LINKEDIN_FOLLOW_UP", teamVoice: "copy" }
                 ));
                 if (!followUpMessage) {
                     await flagNeedsAttention({ teamId: followUpTeamId, leadId, channel: "MESSAGE", reason: "The follow-up message could not be written after 3 attempts.", requesterHint: followUpLead?.campaign?.ownerId, job: { jobType: "SEQUENCE_ACTION", jobPayload: payload } });

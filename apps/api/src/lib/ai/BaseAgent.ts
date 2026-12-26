@@ -1,4 +1,5 @@
 import { aiService } from "@/lib/aiService";
+import type { VoiceKind } from "@/lib/ai/teamVoice";
 
 function extractJsonBlock(text: string): string {
     const trimmed = text.trim();
@@ -24,7 +25,7 @@ export abstract class BaseAgent {
         this.teamId = teamId;
     }
 
-    protected async generateJSON<T>(prompt: string, schemaDescription: string, retries = 2): Promise<T> {
+    protected async generateJSON<T>(prompt: string, schemaDescription: string, retries = 2, teamVoice?: VoiceKind): Promise<T> {
         const fullPrompt = `
 You must respond with VALID JSON only.
 Schema:
@@ -37,7 +38,7 @@ ${prompt}
         let lastError: Error | null = null;
         for (let attempt = 0; attempt <= retries; attempt += 1) {
             try {
-                const text = await aiService.askAI(fullPrompt, this.teamId, { expectsJson: true });
+                const text = await aiService.askAI(fullPrompt, this.teamId, { expectsJson: true, ...(teamVoice ? { teamVoice } : {}) });
                 const json = JSON.parse(extractJsonBlock(text));
                 return json as T;
             } catch (err) {

@@ -47,8 +47,8 @@ export async function POST(req: NextRequest) {
         const memories: string[] = await LearningService.getMemories(lead.teamId, context);
 
         // 4. Generate Suggestions
-        const normalizedTone = typeof tone === "string" ? tone.slice(0, 40) : "professional";
-        const suggestions = await aiService.generateSmartReply(context, normalizedTone || "professional", memories, teamId);
+        const normalizedTone = typeof tone === "string" ? tone.slice(0, 40) : "";
+        const suggestions = await aiService.generateSmartReply(context, normalizedTone, memories, teamId);
 
         return NextResponse.json({ suggestions });
 

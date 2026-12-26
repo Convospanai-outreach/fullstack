@@ -117,7 +117,8 @@ export async function GET(req: Request) {
         const hasVoiceDescription = !!rawAiConfig.voice;
         const hasEmailSignature = !!rawAiConfig.emailSignature;
         const hasGreetingStyle = !!rawAiConfig.greetingStyle;
-        const emailVoiceComplete = hasToneSet && hasEmailSignature;
+        // Only what the step asks for: it has no signature field.
+        const emailVoiceComplete = hasToneSet && hasGreetingStyle;
 
         // Step 6: AI
         const hasGeminiKey = !!process.env['GEMINI_API_KEY'] || !!rawAiConfig.apiKey || !!rawAiConfig.providers?.gemini?.apiKey;

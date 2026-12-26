@@ -43,6 +43,6 @@ export class InboxAgent extends BaseAgent {
         }
         `;
 
-        return this.generateJSON<InboxAnalysis>(prompt, schema);
+        return this.generateJSON<InboxAnalysis>(prompt, schema, undefined, "copy");
     }
 }

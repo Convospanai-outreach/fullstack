@@ -284,7 +284,8 @@ RESPONSE:
                 // Real LLM Call
                 const generatedRaw = await aiService.askAI(prompt, task.teamId, {
                     groundingContext: `${JSON.stringify(safePayload)}\n${ragContext}`,
-                    taskType: "AGENT_GENERATION"
+                    taskType: "AGENT_GENERATION",
+                    teamVoice: "copy"
                 });
 
                 // Check for Tool Call (Simple JSON extraction)

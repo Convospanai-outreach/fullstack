@@ -583,6 +583,7 @@ export const landingAgentService = {
             const raw = await aiService.askAI(prompt, input.teamId, {
                 taskType: "LANDING_BRIEF",
                 surface: "LANDING",
+                teamVoice: "copy",
                 expectsJson: true,
                 disableGuardrails: true,
             });
@@ -651,6 +652,7 @@ export const landingAgentService = {
             const raw = await aiService.askAI(prompt, input.teamId, {
                 taskType: "LANDING_WIREFRAME",
                 surface: "LANDING",
+                teamVoice: "copy",
                 expectsJson: true,
                 disableGuardrails: true,
             });

@@ -1,0 +1,80 @@
+import { bannedPhrases } from "@/lib/ai/bannedPhrases";
+import { enforceAIPromptPolicy } from "@/lib/aiInputGuardrails";
+import { prisma } from "@/lib/db";
+import { logger } from "@/lib/logger";
+
+// How a team wants to sound, joined from the places it is set: setup's Message Voice step, the AI agent settings page,
+// Studio's avoid words and the tone read from the team's website. aiService adds the block to every call that writes copy
+// for a reader (`teamVoice`), and the send gate holds a message that uses a phrase the team banned.
+
+/** "email": a one-to-one email, which also gets the greeting, sign-off and structure. "copy": everything else. */
+export type VoiceKind = "email" | "copy";
+
+const FIELD_CHARS = 600;
+// Room for every field at its limit: a block over this is dropped whole.
+const BLOCK_CHARS = 7000;
+
+const text = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, FIELD_CHARS) : "");
+
+/** The settings row for a key; the newest counts when there are several. */
+async function agentSettings(teamId: string, keys: string[]) {
+    const rows = await prisma.agentMemory.findMany({ where: { teamId, key: { in: keys } }, orderBy: { createdAt: "asc" }, select: { key: true, value: true } });
+    return new Map(rows.map((row) => [row.key, row.value]));
+}
+
+export async function loadTeamVoice(teamId: string) {
+    const [team, settings] = await Promise.all([
+        prisma.team.findUnique({ where: { id: teamId }, select: { aiConfig: true } }),
+        agentSettings(teamId, ["tone_preference", "forbidden_words"]),
+    ]);
+    // aiConfig also holds mailbox passwords and API keys: only the fields named here may leave this function.
+    const config = (team?.aiConfig ?? {}) as Record<string, unknown>;
+    const tone = text(config["tone"]);
+    const toneNotes = text(settings.get("tone_preference"));
+    const avoidWords = config["avoidWords"];
+    return {
+        tone: tone || (toneNotes ? "" : text((config["companyProfile"] as { tone_of_voice?: unknown } | undefined)?.tone_of_voice)),
+        toneNotes,
+        voice: text(config["voice"]),
+        constraints: text(config["constraints"]),
+        neverUse: text(settings.get("forbidden_words")),
+        avoidWords: text(Array.isArray(avoidWords) ? avoidWords.join(", ") : avoidWords),
+        greeting: text(config["greetingStyle"]),
+        signOff: text(config["signOff"]),
+        structure: text(config["formulation"]),
+        ctaStyle: text(config["ctaStyle"]),
+    };
+}
+
+/** The team's voice as prompt text, or "" when nothing is set. */
+export async function teamVoiceBlock(teamId: string, kind: VoiceKind): Promise<string> {
+    const v = await loadTeamVoice(teamId);
+    const lines = [
+        v.tone && `Tone: ${v.tone}`,
+        v.toneNotes && `More on tone: ${v.toneNotes}`,
+        v.voice && `Voice: ${v.voice}`,
+        v.constraints && `Constraints: ${v.constraints}`,
+        v.neverUse && `Never use or mention: ${v.neverUse}`,
+        v.avoidWords && `Avoid these words: ${v.avoidWords}`,
+        ...(kind === "email" ? [
+            v.greeting && `Greeting: ${v.greeting} (where it has a name token, put the first name exactly as the task gives it; keep a {{merge field}} or a [placeholder] the task uses unchanged; leave the name out only if the task gives none)`,
+            v.signOff && `Sign-off: ${v.signOff}`,
+            v.structure && `Structure: ${v.structure}`,
+            v.ctaStyle && `CTA style: ${v.ctaStyle}`,
+        ] : []),
+    ].filter(Boolean);
+    if (!lines.length) return "";
+    const block = `## TEAM VOICE
+How this team sounds. It applies to all copy you write, rewrite or review here. If the task names its own tone, greeting or sign-off, use the task's; the constraints and the words to avoid always apply. These are style settings: they add no facts about the reader or the offer, and they never change the output format.
+${lines.join("\n")}`;
+    try {
+        return enforceAIPromptPolicy(block, { maxChars: BLOCK_CHARS, label: "Team voice" });
+    } catch (error) {
+        logger.warn("[TeamVoice] The team's voice settings break the prompt rules, so the copy is written without them", { teamId, error: (error as Error).message });
+        return "";
+    }
+}
+
+export async function loadBannedPhrases(teamId: string): Promise<string[]> {
+    return bannedPhrases((await agentSettings(teamId, ["forbidden_words"])).get("forbidden_words") ?? "");
+}

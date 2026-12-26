@@ -39,7 +39,7 @@ export async function GET(
             return NextResponse.json({ error: "Conversation context exceeds allowed size" }, { status: 400 });
         }
 
-        const suggestions = await aiService.generateSmartReply(context, "professional", [], teamId);
+        const suggestions = await aiService.generateSmartReply(context, "", [], teamId);
 
         return NextResponse.json({ suggestions });
     } catch (error: any) {

@@ -7,6 +7,7 @@ const base: HoldbackInput = {
     ownedHosts: ["acme.com"],
     protectedTexts: [],
     knownContacts: { emails: ["ann@example.com", "me@acme.com"], phones: ["+1 (415) 555-0100"] },
+    bannedPhrases: [],
 };
 const codes = (input: Partial<HoldbackInput>) => findHoldbacks({ ...base, ...input }).map((r) => r.code);
 
@@ -29,6 +30,13 @@ describe("findHoldbacks", () => {
 
     it("holds every link when the team owns no host yet", () => {
         expect(codes({ ownedHosts: [] })).toEqual(["FOREIGN_LINK"]);
+    });
+
+    it("holds a phrase the team banned, in the subject or the body, and names it", () => {
+        expect(codes({ bannedPhrases: ["pipeline hygiene"] })).toEqual(["BANNED_PHRASE"]);
+        expect(codes({ bannedPhrases: ["webinar"] })).toEqual(["BANNED_PHRASE"]);
+        expect(findHoldbacks({ ...base, bannedPhrases: ["Webinar", "synergy"] })[0]!.message).toBe("Uses words this team never uses: Webinar.");
+        expect(codes({ bannedPhrases: ["pipe"] })).toEqual([]);
     });
 
     it("checks the subject too", () => {

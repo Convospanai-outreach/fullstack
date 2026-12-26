@@ -111,7 +111,7 @@ ${personalityGuidance ? `
             Respond with the draft text only.
         `;
                 // Passing teamId is what meters the call (credits + usage log) against the team.
-                const draft = await aiService.askAI(prompt, teamId, { taskType: "REPLY_DRAFT", disableGuardrails: true });
+                const draft = await aiService.askAI(prompt, teamId, { taskType: "REPLY_DRAFT", disableGuardrails: true, teamVoice: "email" });
                 if (draft.trim()) {
                     // Detokenize Draft Response asynchronously
                     analysis.draftResponse = await SovereignFirewall.unmaskAsync(
