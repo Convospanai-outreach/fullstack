@@ -184,4 +184,12 @@ describe("admin/users responses", () => {
         expect(text).toContain(row.email);
         expect(text).not.toContain("password");
     });
+
+    it("GET asks for only the id and name of each user's teams", async () => {
+        await GET();
+
+        expect(mockPrisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({
+            include: { memberships: { include: { team: { select: { id: true, name: true } } } } },
+        }));
+    });
 });
