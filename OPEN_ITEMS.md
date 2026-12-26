@@ -7545,3 +7545,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   `growth_pulse` switch is on. Own switch in notification settings, on by default and off for people who had the daily email off. Rules are in `docs/product/METRICS.md`. Migration `20261225010000_weekly_pulse`
   (table `WeeklyPulseLog`, column `NotificationSettings.weeklyPulseEnabled`) must be applied before the API and the web app deploy. Known limits: a worker that stops between saving the claim and sending loses
   that email for the week, as in the daily one; links open the team used last, since no link can choose a team. A live Resend answer for a reused idempotency key was not checked.
+- **OPEN-397 (In review 2026-12-26 - switch to enforce the strict CSP, roadmap 3.6 next step of OPEN-288):** signed-in pages sent the nonce `'strict-dynamic'` script policy only as
+  `Content-Security-Policy-Report-Only`. With `STRICT_CSP_ENFORCE=true` on the web service, `proxy.ts` now sends it as the enforced `Content-Security-Policy` on those pages, in place of the loose one,
+  and forwards it to Next under the request header Next reads first, so the nonce still reaches Next's scripts. Violations still report to Sentry. Unset, nothing changes. Public pages are not affected.
+  **Owner-owed:** check Sentry's CSP reports from signed-in pages before setting it on Render; unset it to roll back (no deploy of code needed).
