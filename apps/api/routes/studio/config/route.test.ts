@@ -10,7 +10,7 @@ const { mockGetCurrentContext, mockPrisma } = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ getCurrentContext: mockGetCurrentContext }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 function postRequest(body: unknown) {
     return new Request("http://localhost/api/studio/config", {
@@ -87,6 +87,50 @@ describe("POST /api/studio/config - merges into the shared aiConfig blob", () =>
         });
     });
 
+    it("saves every field on the form and nothing else", async () => {
+        const form = {
+            formality: 40,
+            directness: 60,
+            talkingPoints: ["point a"],
+            avoidWords: ["spam"],
+            language: "fr-FR",
+            market: "Europe",
+            audience: "Founders",
+            campaignObjective: "Book demos",
+            audienceNeeds: "Speed",
+            deckTitle: "Deck",
+            presentationGoal: "Win",
+            slideOutline: "1. Intro",
+            contentRequirements: "Short",
+        };
+        mockPrisma.team.findUnique.mockResolvedValue({ aiConfig: { apiKey: "existing-key", market: "Global" } });
+        mockPrisma.team.update.mockResolvedValue({});
+
+        const response = await POST(postRequest({
+            ...form,
+            apiKey: "caller-key",
+            providers: { openai: { apiKey: "caller-key" } },
+            smtpConfig: { host: "smtp.example.test" },
+        }));
+
+        expect(response.status).toBe(200);
+        expect(mockPrisma.team.update).toHaveBeenCalledWith({
+            where: { id: "team-1" },
+            data: { aiConfig: { apiKey: "existing-key", ...form } },
+        });
+    });
+
+    it.each([
+        ["not text", { audience: { nested: true } }],
+        ["too long", { audience: "a".repeat(5001) }],
+    ])("refuses a text field that is %s and saves nothing", async (_reason, body) => {
+        const response = await POST(postRequest({ market: "Europe", ...body }));
+
+        expect(response.status).toBe(400);
+        expect((await response.json()).error).toContain("audience");
+        expect(mockPrisma.team.update).not.toHaveBeenCalled();
+    });
+
     it("rejects with no session", async () => {
         mockGetCurrentContext.mockResolvedValue({ userId: null, teamId: null });
 
@@ -94,5 +138,51 @@ describe("POST /api/studio/config - merges into the shared aiConfig blob", () =>
 
         expect(response.status).toBe(401);
         expect(mockPrisma.team.update).not.toHaveBeenCalled();
+    });
+});
+
+describe("GET /api/studio/config - returns only Studio's own fields", () => {
+    const studioFields = {
+        formality: "casual",
+        directness: "high",
+        talkingPoints: ["point a"],
+        avoidWords: ["spam"],
+        language: "fr",
+        market: "France",
+        audience: "Founders",
+        campaignObjective: "Book demos",
+        audienceNeeds: "Speed",
+        deckTitle: "Deck",
+        presentationGoal: "Win",
+        slideOutline: "Intro",
+        contentRequirements: "Short",
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-1" });
+    });
+
+    it("leaves out everything else stored in aiConfig", async () => {
+        mockPrisma.team.findUnique.mockResolvedValue({
+            aiConfig: {
+                ...studioFields,
+                apiKey: "stored-key",
+                providers: { openai: { apiKey: "stored-provider-key", model: "gpt-4o-mini" } },
+                smtpConfig: { host: "smtp.example.test", user: "team@example.test", encryptedPassword: "stored-password" },
+                tone: "Professional",
+            },
+        });
+
+        const response = await GET(new Request("http://localhost/api/studio/config") as any);
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ config: studioFields });
+    });
+
+    it("returns null when the team has saved nothing", async () => {
+        mockPrisma.team.findUnique.mockResolvedValue({ aiConfig: null });
+
+        expect(await (await GET(new Request("http://localhost/api/studio/config") as any)).json()).toEqual({ config: null });
     });
 });
