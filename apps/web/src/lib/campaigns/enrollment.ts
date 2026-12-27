@@ -7,6 +7,8 @@
  * and confirmed the campaign belongs to `teamId`.
  */
 
+import { bannedWordsInSteps } from "./bannedWords";
+
 // Must mirror sequenceService.ts's normalize()/stepType() on apps/api exactly: trim, lowercase,
 // hyphens to underscores. That engine only ever advances these four types; anything else hard-fails
 // a step run with UNSUPPORTED_STEP_TYPE and leaves the enrollment stuck in "SCHEDULING" forever,
@@ -24,7 +26,7 @@ function firstStepDelayMs(step: { delayDays: number; delayHours: number }) {
 
 export type EnrollResult =
     | { ok: true; candidates: number; enrolled: number; alreadyEnrolled: number; message?: string }
-    | { ok: false; code: "NO_SEQUENCE" | "UNSUPPORTED_STEP"; error: string };
+    | { ok: false; code: "NO_SEQUENCE" | "UNSUPPORTED_STEP" | "BANNED_WORDS"; error: string };
 
 /**
  * Enrol every lead assigned to a campaign into its (first) saved sequence.
@@ -52,6 +54,9 @@ export async function enrollCampaignLeads(campaignId: string, teamId: string): P
             error: `Cannot enroll leads yet: step ${unsupportedStep.stepOrder + 1} ("${unsupportedStep.stepType}") is not a type sequence execution supports (only email/condition/delay/manual_review). Remove or replace it before enrolling.`,
         };
     }
+
+    const banned = await bannedWordsInSteps(teamId, sequence.steps);
+    if (banned) return { ok: false, code: "BANNED_WORDS", error: banned };
 
     const leads = await prisma.lead.findMany({
         where: { campaignId, teamId },

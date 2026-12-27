@@ -7,6 +7,7 @@ const { mockGetCurrentContext, mockPrisma, mockCheckTeamPermission, mockCheckCam
         campaign: { findFirst: vi.fn() },
         campaignSequence: { findFirst: vi.fn(), update: vi.fn() },
         lead: { findMany: vi.fn() },
+        agentMemory: { findFirst: vi.fn() },
         sequenceEnrollment: { createMany: vi.fn() },
         connectedMailbox: { findMany: vi.fn() },
     },

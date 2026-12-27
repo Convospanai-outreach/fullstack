@@ -3,6 +3,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { z } from "zod";
 import { internalErrorMessage } from "@/lib/internalError";
+import { bannedWordsInSteps, sequenceIsLive } from "@/lib/campaigns/bannedWords";
 
 export const dynamic = "force-dynamic";
 
@@ -128,6 +129,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
             if (validMailboxes !== senderMailboxIds.length) {
                 return NextResponse.json({ error: "One or more senders do not belong to this team" }, { status: 400 });
             }
+        }
+
+        // A draft is checked when it is switched on; after that, a save is the last stop before the leads.
+        const banned = await bannedWordsInSteps(teamId, [...steps].sort((a, b) => a.stepOrder - b.stepOrder));
+        if (banned && (await sequenceIsLive(teamId, campaign))) {
+            return NextResponse.json({ error: `This sequence is switched on, so nothing was saved. ${banned}` }, { status: 400 });
         }
 
         const sequence = await prisma.$transaction(async (tx) => {
