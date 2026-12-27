@@ -5,6 +5,9 @@ import { getBaseSiteUrl } from '@/lib/apiCatalog';
 export const dynamic = 'force-static';
 export const revalidate = 86400;
 
+// API keys are taken by the API host only, so the /v1 paths name it.
+const apiServers = [{ url: 'https://api.craftmyfunnel.live' }];
+
 export async function GET(req: NextRequest) {
     const origin = req.nextUrl.origin || getBaseSiteUrl();
 
@@ -55,7 +58,8 @@ export async function GET(req: NextRequest) {
                     },
                 },
             },
-            '/api/v1/leads': {
+            '/v1/leads': {
+                servers: apiServers,
                 get: {
                     summary: 'List team leads',
                     description: 'Fetches paginated list of leads scoped to authenticated workspace.',
@@ -66,7 +70,8 @@ export async function GET(req: NextRequest) {
                     },
                 },
             },
-            '/api/v1/campaigns': {
+            '/v1/campaigns': {
+                servers: apiServers,
                 get: {
                     summary: 'List campaigns',
                     description: 'Retrieves outreach campaigns, funnel metrics, and delivery status.',

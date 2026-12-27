@@ -52,7 +52,7 @@ export function getA2AAgentCard(baseUrl?: string): A2AAgentCard {
             'Governed B2B outbound sales execution, automated lead pipeline management, human approval workflows, and deliverability orchestration agent.',
         supportedInterfaces: [
             {
-                url: `${origin}/api/v1`,
+                url: 'https://api.craftmyfunnel.live/v1',
                 protocolBinding: 'HTTP+JSON',
                 protocolVersion: '1.0',
             },

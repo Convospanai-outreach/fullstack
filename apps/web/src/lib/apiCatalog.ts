@@ -59,7 +59,7 @@ export function getApiCatalogDocument(baseUrl?: string): ApiCatalogDocument {
                 ],
             },
             {
-                anchor: `${origin}/api/v1`,
+                anchor: 'https://api.craftmyfunnel.live/v1',
                 'service-desc': [
                     {
                         href: `${origin}/api/openapi.json`,
