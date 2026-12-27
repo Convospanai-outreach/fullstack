@@ -12,6 +12,15 @@ export function trackCustomEvent(eventName: string, params?: Record<string, any>
     if (typeof win.gtag === "function") {
       win.gtag("event", eventName, params);
     }
+    try {
+      if (window.localStorage.getItem("cmf_analytics_consent") === "granted" && typeof win.posthog?.capture === "function") {
+        win.posthog.capture(eventName, {
+          form_source: typeof params?.["form_source"] === "string" ? params["form_source"] : "unspecified",
+        });
+      }
+    } catch {
+      // Analytics storage may be unavailable; conversion tracking must not block the form.
+    }
   }
 }
 
