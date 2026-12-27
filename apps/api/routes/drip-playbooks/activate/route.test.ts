@@ -21,7 +21,7 @@ describe("switching a drip playbook on, and adding a lead to one", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         h.db.campaign.findFirst.mockResolvedValue({ id: "c1", aiConfig: { dripPlaybook: { kind: "win_back", trigger: "inactivity" } } });
-        h.db.sequenceStep.findMany.mockResolvedValue([{ subject: "Hi", body: "Hello" }, { subject: "Still cheap", body: "Hello" }]);
+        h.db.sequenceStep.findMany.mockResolvedValue([{ stepType: "EMAIL", subject: "Hi", body: "Hello" }, { stepType: "EMAIL", subject: "Still cheap", body: "Hello" }]);
         h.load.mockResolvedValue(["cheap"]);
         h.enrollDrip.mockResolvedValue(null);
     });

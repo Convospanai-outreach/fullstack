@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
         let rule: NonNullable<typeof drip.rule> = {};
         if (active) {
             if (drip.trigger === "manual") return NextResponse.json({ error: "This playbook starts when you add a lead to it" }, { status: 400 });
-            const steps = await prisma.sequenceStep.findMany({ where: { teamId: ctx.teamId, sequence: { campaignId }, status: "ACTIVE" }, orderBy: { stepOrder: "asc" }, select: { subject: true, body: true } });
+            const steps = await prisma.sequenceStep.findMany({ where: { teamId: ctx.teamId, sequence: { campaignId }, status: "ACTIVE" }, orderBy: { stepOrder: "asc" }, select: { stepType: true, subject: true, body: true } });
             if (!steps.length) return NextResponse.json({ error: "This playbook has no emails" }, { status: 400 });
             if (drip.trigger === "landing_signup") {
                 const page = landingPageId ? await prisma.landingPage.findFirst({ where: { id: landingPageId, teamId: ctx.teamId }, select: { id: true } }) : null;

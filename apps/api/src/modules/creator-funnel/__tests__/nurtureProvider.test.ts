@@ -11,8 +11,9 @@ const stopEnrollmentsForLead = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
 vi.mock("@/modules/email-campaigner/service/sequenceService", () => ({ SequenceService: { stopEnrollmentsForLead } }));
+vi.mock("@/lib/ai/teamVoice", () => ({ loadBannedPhrases: async () => [] }));
 const checkTemplate = vi.hoisted(() => vi.fn());
-vi.mock("@/modules/whatsapp/whatsappTemplates", () => ({ checkTemplate }));
+vi.mock("@/modules/whatsapp/whatsappTemplates", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/modules/whatsapp/whatsappTemplates")>()), checkTemplate }));
 
 import { CmfSequenceProvider, enrollInNurture, MauticJourneyProvider, NurtureNotConfiguredError, nurtureCanRunSteps, stopNurture, whatsappStepProblem } from "../nurtureProvider";
 
@@ -118,7 +119,7 @@ describe("nurture providers", () => {
                 .toBe("WhatsApp step: The template \"guide_ready\" isn't approved (status PENDING).");
             expect(checkTemplate).toHaveBeenCalledWith("team-a", "guide_ready", "en_US");
             expect(await whatsappStepProblem("team-a", [{ stepType: "WHATSAPP", whatsappTemplateName: "guide_ready", whatsappTemplateLanguage: "" }])).toMatch(/no template language/);
-            checkTemplate.mockResolvedValue({ ok: true, variables: 1 });
+            checkTemplate.mockResolvedValue({ ok: true, variables: 1, text: "Hi {{1}}" });
             expect(await whatsappStepProblem("team-a", [{ stepType: "WHATSAPP", whatsappTemplateName: "guide_ready", whatsappTemplateLanguage: "en_US" }])).toBeNull();
         });
     });

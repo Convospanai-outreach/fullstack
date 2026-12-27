@@ -143,6 +143,16 @@ describe("landingAgentService.publishCampaign - words the team never uses", () =
         expect(publishPageToCloudflare).not.toHaveBeenCalled();
     });
 
+    it("does not publish a version saved after the check, with or without unpublished changes", async () => {
+        const updatedAt = new Date("2026-12-27T10:00:00.000Z");
+        for (const draftRenderedJson of [null, { html: "<p>Cheap</p>" }]) {
+            mockTx.landingPage.findUniqueOrThrow.mockResolvedValueOnce({ id: "page-1", slug: "my-campaign", renderedJson: { html: "<p>Cheap</p>" }, draftRenderedJson, updatedAt: new Date(updatedAt.getTime() + 1000) });
+            mockTx.landingPage.updateMany.mockImplementationOnce(async ({ where }: any) => ({ count: where.updatedAt?.getTime() === updatedAt.getTime() ? 0 : 1 }));
+            await expect(publish({ renderedJson: { html: "<p>Good</p>" }, updatedAt })).rejects.toMatchObject({ statusCode: 409, code: "CONFLICT" });
+        }
+        expect(publishPageToCloudflare).not.toHaveBeenCalled();
+    });
+
     it("publishes once the changes take the word out, and does not read styles or links as text", async () => {
         const result = await publish({ renderedJson: { html: "<p>Cheap</p>" }, draftRenderedJson: { html: '<p class="cheap"><a href="https://example.com/cheap">Fair price</a></p>', css: ".cheap{color:red}" } });
         expect(result.status).toBe("PUBLISHED");
@@ -162,7 +172,7 @@ describe("landingAgentService.publishCampaign - live draft (Phase 2)", () => {
         mockPrisma.landingCampaign.findFirst.mockResolvedValueOnce({
             id: "camp-1",
             name: "My Campaign",
-            pages: [{ id: "page-1", slug: "my-campaign" }],
+            pages: [{ id: "page-1", slug: "my-campaign", updatedAt: current["updatedAt"] }],
         });
         // The first read inside the transaction is the page as it stands right before the copy.
         mockTx.landingPage.findUniqueOrThrow.mockResolvedValueOnce({ id: "page-1", slug: "my-campaign", ...current });
@@ -203,7 +213,7 @@ describe("landingAgentService.publishCampaign - live draft (Phase 2)", () => {
         expect(data).not.toHaveProperty("editorState");
     });
 
-    it("guards the copy with the draft's updatedAt, only when a draft is being copied", async () => {
+    it("only publishes the version that was checked", async () => {
         const updatedAt = new Date("2026-10-30T10:00:00.000Z");
         givenCurrentPage({ version: 3, renderedJson: LIVE, editorState: null, draftRenderedJson: DRAFT, draftEditorState: null, updatedAt });
 

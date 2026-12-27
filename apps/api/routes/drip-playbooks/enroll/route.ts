@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
         const campaign = await prisma.campaign.findFirst({ where: { id: body.data.campaignId, teamId: ctx.teamId }, select: { id: true, aiConfig: true } });
         if (!campaign || !dripOf(campaign.aiConfig)) return NextResponse.json({ error: "Playbook not found" }, { status: 404 });
 
-        const steps = await prisma.sequenceStep.findMany({ where: { teamId: ctx.teamId, sequence: { campaignId: campaign.id }, status: "ACTIVE" }, orderBy: { stepOrder: "asc" }, select: { subject: true, body: true } });
+        const steps = await prisma.sequenceStep.findMany({ where: { teamId: ctx.teamId, sequence: { campaignId: campaign.id }, status: "ACTIVE" }, orderBy: { stepOrder: "asc" }, select: { stepType: true, subject: true, body: true } });
         const banned = await bannedWordsProblem(ctx.teamId, stepTexts(steps));
         if (banned) return NextResponse.json({ error: banned }, { status: 400 });
 

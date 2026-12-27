@@ -23,7 +23,7 @@ vi.mock("@/modules/creator-funnel/nurtureProvider", async (importOriginal) => ({
     teamNurtureProvider: async () => ({ status: nurture.status }),
 }));
 vi.mock("@/modules/email-campaigner/service/googleMailboxService", () => ({ isSuppressed }));
-vi.mock("@/modules/whatsapp/whatsappTemplates", () => ({ checkTemplate }));
+vi.mock("@/modules/whatsapp/whatsappTemplates", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/modules/whatsapp/whatsappTemplates")>()), checkTemplate }));
 vi.mock("@/lib/ai/jev", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/ai/jev")>()),
     judgeConfirmationCopy: judgeCopy,
@@ -65,7 +65,7 @@ describe("checkConfirmationSequence (save time)", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockDb.campaignSequence.findFirst.mockImplementation(async ({ where }: any) => (where.teamId === TEAM ? sequence() : null));
-        checkTemplate.mockResolvedValue({ ok: true });
+        checkTemplate.mockResolvedValue({ ok: true, variables: 1, text: "Hello {{1}}" });
     });
 
     it("accepts one active email step with a body and a sender mailbox", async () => {
@@ -120,6 +120,15 @@ describe("checkConfirmationSequence (save time)", () => {
         expect(await checkConfirmationSequence(TEAM, "seq-1")).toMatchObject({ ok: false, message: expect.stringContaining('"there"') });
     });
 
+    it("reads a WhatsApp template's own wording with its values filled in", async () => {
+        mockDb.campaignSequence.findFirst.mockResolvedValue(sequence({ steps: [whatsappStep] }));
+        checkTemplate.mockResolvedValue({ ok: true, variables: 1, text: "Act now, {{1}}" });
+        for (const phrase of ["act now", "now, Ada"]) {
+            banned.load.mockResolvedValueOnce([phrase]);
+            expect(await checkConfirmationSequence(TEAM, "seq-1")).toMatchObject({ ok: false, message: expect.stringContaining(`WhatsApp template "welcome_tpl": "${phrase}"`) });
+        }
+    });
+
     it("accepts a WhatsApp template step the account has approved, and refuses one it has not", async () => {
         mockDb.campaignSequence.findFirst.mockResolvedValueOnce(sequence({ steps: [whatsappStep] }));
         expect(await checkConfirmationSequence(TEAM, "seq-1")).toEqual({ ok: true, channel: "whatsapp" });
@@ -162,7 +171,7 @@ describe("confirmationCopyWarnings (save time, Jev)", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockDb.campaignSequence.findFirst.mockResolvedValue(sequence());
-        checkTemplate.mockResolvedValue({ ok: true });
+        checkTemplate.mockResolvedValue({ ok: true, variables: 1, text: "Hello {{1}}" });
     });
 
     it("warns when Jev reads the copy as a promise, pressure or marketing", async () => {
@@ -210,7 +219,7 @@ describe("sendInstantConfirmation", () => {
         nurture.status.mockResolvedValue({ active: false });
         nurture.enrollInNurture.mockResolvedValue({ owner: "CMF" });
         isSuppressed.mockResolvedValue(false);
-        checkTemplate.mockResolvedValue({ ok: true });
+        checkTemplate.mockResolvedValue({ ok: true, variables: 1, text: "Hello {{1}}" });
     });
 
     it("does nothing while the page's switch is off", async () => {

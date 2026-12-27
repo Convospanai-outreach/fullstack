@@ -973,7 +973,7 @@ export const landingAgentService = {
             throw new Error("No landing page found for campaign");
         }
         const copy = getLandingRenderPayload(page.draftRenderedJson ?? page.renderedJson).html;
-        const problem = await bannedWordsProblem(input.teamId, [{ text: `${page.title ?? ""}\n${copy}` }]);
+        const problem = await bannedWordsProblem(input.teamId, [{ text: page.title, html: copy }]);
         if (problem) throw new APIError(problem, 400, "BANNED_WORDS");
 
         if (input.requireApproval) {
@@ -1013,8 +1013,8 @@ export const landingAgentService = {
                 where: {
                     id: page.id,
                     teamId: input.teamId,
-                    // A copy is only valid against the draft it read; a save since then makes it stale.
-                    ...(current.draftRenderedJson == null ? {} : { updatedAt: current.updatedAt }),
+                    // Only the version checked above may go live; a save since then makes it stale.
+                    updatedAt: page.updatedAt,
                 },
                 data: {
                     slug: activeSlug,
@@ -1024,10 +1024,7 @@ export const landingAgentService = {
                 },
             });
             if (pageResult.count === 0) {
-                if (current.draftRenderedJson != null) {
-                    throw new APIError("The page was edited while publishing. Check your changes and publish again.", 409, "CONFLICT");
-                }
-                throw new Error("Landing page not found");
+                throw new APIError("The page was edited while publishing. Check your changes and publish again.", 409, "CONFLICT");
             }
             const campaignResult = await tx.landingCampaign.updateMany({
                 where: { id: campaign.id, teamId: input.teamId },
