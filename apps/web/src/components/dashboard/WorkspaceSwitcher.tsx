@@ -11,6 +11,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
+import { frameFetch } from "@/lib/api/frameFetch";
 
 function formatTeamName(name?: string | null): string {
     if (!name) return "Select Team";
@@ -38,7 +39,7 @@ export function WorkspaceSwitcher() {
 
     const fetchTeams = async (cancelled = false) => {
         try {
-            const res = await fetch(getBrowserApiUrl("/user/teams"));
+            const res = await frameFetch(getBrowserApiUrl("/user/teams"));
             if (!res.ok) {
                 return;
             }

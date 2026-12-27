@@ -2,6 +2,7 @@
 
 import useSWR from "swr";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { frameFetch } from "@/lib/api/frameFetch";
 import type { EdgeHeartbeat } from "@/lib/edgeHeartbeat";
 
 // One fetch of the node's stored heartbeat, shared (same SWR key) by the header chip and the
@@ -9,7 +10,7 @@ import type { EdgeHeartbeat } from "@/lib/edgeHeartbeat";
 export const EDGE_STATUS_KEY = "edge-status";
 
 async function fetchEdge(): Promise<EdgeHeartbeat> {
-    const res = await fetch(getBrowserApiBase() + "/edge/details");
+    const res = await frameFetch(getBrowserApiBase() + "/edge/details");
     if (!res.ok) throw new Error(`edge ${res.status}`);
     return (await res.json()).data;
 }

@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { useSession } from "next-auth/react";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
+import { frameFetch } from "@/lib/api/frameFetch";
 
 export function NotificationBell() {
     const { status } = useSession();
@@ -17,7 +18,7 @@ export function NotificationBell() {
         let cancelled = false;
 
         if (isLoaded && isSignedIn) {
-            fetch(getBrowserApiUrl("/notifications"))
+            frameFetch(getBrowserApiUrl("/notifications"))
                 .then(res => {
                     if (res.ok) return res.json();
                     return [];

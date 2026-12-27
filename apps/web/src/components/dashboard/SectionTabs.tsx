@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import useSWR from "swr";
+import { frameFetch } from "@/lib/api/frameFetch";
 import type { HiddenFeatureKey } from "@/lib/productFlags";
 import { isLinkActive, sectionForPath, visibleTabs, type PlatformSwitches } from "@/lib/navSections";
 import { featureLock, type FeatureLock, type FeatureStatus } from "@/lib/featureLock";
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
+const fetcher = (url: string) => frameFetch(url).then((res) => res.json());
 
 /** Every menu reads the same address, so they share one request. */
 export function useMenuStatus() {
