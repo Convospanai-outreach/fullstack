@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import useSWR from "swr";
+import { frameFetch } from "@/lib/api/frameFetch";
 import { ArrowRight } from "lucide-react";
 import { journeyNext, type JourneyCounts, type JourneyStage, type NeedsYouItem } from "@/lib/journeyNext";
 
 const fetcher = async (url: string) => {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await frameFetch(url, { cache: "no-store" });
     if (!res.ok) throw new Error(`${url} ${res.status}`);
     return res.json();
 };

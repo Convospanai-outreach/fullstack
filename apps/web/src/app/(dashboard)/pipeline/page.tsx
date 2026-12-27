@@ -16,7 +16,6 @@ import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { TaskWidget } from "@/components/dashboard/TaskWidget";
 
 const PAGE = 100; // leads a column starts with, and how many "Show more" adds
-const MAX_PAGE = 500; // the most GET /leads returns in one call
 const STAGES = ["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED"];
 
 const STAGE_CONFIG: Record<string, { color: string; dot: string; label: string }> = {
@@ -28,19 +27,19 @@ const STAGE_CONFIG: Record<string, { color: string; dot: string; label: string }
     COMPLETED:        { color: "text-success",     dot: "bg-success",     label: "Completed ✓" },
 };
 
-async function read(path: string): Promise<any> {
+type Board = {
+    columns: Record<string, { leads: any[]; total: number } | null>; // null: that column could not be read
+    stats: { totalValue: number } | null;
+    quiet: { leadId: string; quietDays: number }[] | null;
+};
+
+async function readBoard(sizes: Record<string, number>): Promise<Board | null> {
     try {
-        const res = await fetch(getBrowserApiUrl(path));
+        const res = await fetch(getBrowserApiUrl(`/pipeline/board?${new URLSearchParams(STAGES.map((stage) => [stage, String(sizes[stage] ?? PAGE)]))}`));
         return res.ok ? await res.json() : null;
     } catch {
         return null;
     }
-}
-
-async function readColumn(stage: string, size: number): Promise<{ leads: any[]; total: number } | null> {
-    const pages = await Promise.all(Array.from({ length: Math.ceil(size / MAX_PAGE) }, (_, i) =>
-        read(`/leads?pipelineState=${stage}&limit=${Math.min(size - i * MAX_PAGE, MAX_PAGE)}&offset=${i * MAX_PAGE}`)));
-    return pages.includes(null) ? null : { leads: pages.flatMap((page) => page.leads), total: pages[0].total };
 }
 
 export default function PipelinePage() {
@@ -64,22 +63,16 @@ export default function PipelinePage() {
 
     const loadData = async () => {
         const load = ++boardLoad.current;
-        // An extra: when it fails, the board only misses the "Quiet" badges.
-        fetch(getBrowserApiUrl("/lead-stages/quiet"))
-            .then((res) => (res.ok ? res.json() : { leads: [] }))
-            .then(({ leads }) => setQuietDays(Object.fromEntries(leads.map((l: any) => [l.leadId, l.quietDays]))))
-            .catch(() => setQuietDays({}));
-        // One call per column: the leads changed last come first, so a single one would leave out the deals that wait longest.
-        const [statsData, ...columns] = await Promise.all([
-            read("/pipeline/stats"),
-            ...STAGES.map((stage) => readColumn(stage, sizes.current[stage] ?? PAGE)),
-        ]);
+        const board = await readBoard(sizes.current);
+        const columns = STAGES.map((stage) => board?.columns[stage] ?? null);
 
         if (load !== boardLoad.current) return;
         setLeads([...new Map(columns.flatMap((column) => column?.leads ?? []).map((lead) => [lead.id, lead])).values()]);
         setTotals(Object.fromEntries(STAGES.map((stage, i) => [stage, columns[i]?.total ?? null])));
-        if (statsData) setStats(statsData.data || { totalValue: 0 });
-        if (!statsData || columns.includes(null)) toast.error("Failed to load pipeline data");
+        // An extra: when it fails, the board only misses the "Quiet" badges.
+        setQuietDays(Object.fromEntries((board?.quiet ?? []).map((l) => [l.leadId, l.quietDays])));
+        if (board?.stats) setStats(board.stats);
+        if (!board?.stats || columns.includes(null)) toast.error("Failed to load pipeline data");
         setLoading(false);
     };
 

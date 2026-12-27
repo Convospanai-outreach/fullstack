@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import useSWR from "swr";
+import { frameFetch } from "@/lib/api/frameFetch";
 import { AlertTriangle, Info, Wrench, X } from "lucide-react";
 
 type Banner = { message: string; level: "info" | "warning" | "maintenance" | string };
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
+const fetcher = (url: string) => frameFetch(url).then((res) => res.json());
 
 const STYLES: Record<string, string> = {
   info: "border-primary/30 bg-primary/10 text-primary",

@@ -16,9 +16,10 @@ const lead = (id: string, pipelineState: string, intentScore = 0) => ({ id, full
 describe("pipeline board", () => {
     let container: HTMLDivElement;
     let root: Root;
-    let quiet: () => Response;
+    let quiet: { leadId: string; quietDays: number }[] | null;
     let saved: ReturnType<typeof lead>[];
-    let leadsAnswer: ((stage: string) => Response) | null;
+    let failing: string | null; // the stage the API could not read
+    let boardAnswer: (() => Response) | null;
     let leadsWait: Promise<void> | null;
     let patch: () => Response;
     const fetchMock = vi.fn();
@@ -31,28 +32,28 @@ describe("pipeline board", () => {
         root = createRoot(container);
         vi.clearAllMocks();
         vi.stubGlobal("fetch", fetchMock);
-        quiet = () => json(200, { leads: [{ leadId: "hot-quiet", quietDays: 21 }, { leadId: "warm-lead", quietDays: 30 }] });
+        quiet = [{ leadId: "hot-quiet", quietDays: 21 }, { leadId: "warm-lead", quietDays: 30 }];
         saved = [lead("hot-quiet", "HOT", 0.2), lead("hot-active", "HOT"), lead("warm-lead", "WARM", 0.9)];
-        leadsAnswer = null;
+        failing = null;
+        boardAnswer = null;
         leadsWait = null;
         patch = () => json(409, { error: "This lead is already further along." });
         fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
             if (init?.method === "PATCH") return patch();
-            if (url.endsWith("/lead-stages/quiet")) return quiet();
             const { pathname, searchParams } = new URL(url, "http://localhost");
-            if (pathname.endsWith("/leads")) {
-                // As app/api/leads/route.ts answers: up to 500 of the stage asked for (100 unless told), newest first, and how many there are.
-                const stage = searchParams.get("pipelineState") ?? "";
-                if (leadsAnswer) return leadsAnswer(stage);
-                const found = saved.filter((l) => !stage || l.pipelineState === stage);
-                const offset = Number(searchParams.get("offset") ?? 0);
-                const limit = Math.min(Number(searchParams.get("limit") ?? 100), 500);
-                const answer = json(200, { leads: found.slice(offset, offset + limit), total: found.length });
+            if (pathname.endsWith("/pipeline/board")) {
+                // As apps/api/routes/pipeline/board/route.ts answers: for each stage as many of its leads as asked for, newest first, and how many there are.
+                if (boardAnswer) return boardAnswer();
+                const columns = Object.fromEntries(["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED"].map((stage) => {
+                    const found = saved.filter((l) => l.pipelineState === stage);
+                    return [stage, stage === failing ? null : { leads: found.slice(0, Number(searchParams.get(stage) ?? 100)), total: found.length }];
+                }));
+                const answer = json(200, { columns, stats: { totalValue: 5 }, quiet });
                 await leadsWait;
                 return answer;
             }
             if (url.includes("/pipeline/tasks")) return json(200, { data: [] });
-            return json(200, { data: { totalValue: 5 } });
+            throw new Error(`unexpected request: ${url}`);
         });
     });
     afterEach(() => {
@@ -137,11 +138,30 @@ describe("pipeline board", () => {
         expect(column("Hot").querySelectorAll(".glass")).toHaveLength(1);
     });
 
+    it("loads the board with one request, and the value of the pipeline with it", async () => {
+        await render();
+        expect(fetchMock.mock.calls.filter(([url]) => !url.includes("/pipeline/tasks"))).toHaveLength(1);
+        expect(container.textContent).toContain("$5");
+    });
+
     it.each([
-        ["answers with an error", () => json(503, { error: "Lead list is temporarily unavailable." })],
+        ["answers with an error", () => json(503, { error: "no" })],
         ["cannot be reached", () => { throw new Error("offline"); }],
-    ])("keeps the other columns when one %s, and says that one is missing", async (_, answer) => {
-        leadsAnswer = (stage) => stage === "WARM" ? answer() : json(200, { leads: saved.filter((l) => l.pipelineState === stage), total: 2 });
+    ])("says every column is missing when the board %s, and loads it on Try again", async (_, answer) => {
+        boardAnswer = answer;
+        await render();
+        expect(column("Warm").textContent).toContain("Could not load these leads");
+        expect(column("Hot").textContent).toContain("Could not load these leads");
+        expect(toast.error).toHaveBeenCalledTimes(1);
+
+        boardAnswer = null;
+        await act(async () => [...column("Warm").querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click());
+        await settle();
+        expect(card("warm-lead")).toBeDefined();
+    });
+
+    it("keeps the other columns when one cannot be read, and says that one is missing", async () => {
+        failing = "WARM";
         await render();
         expect(card("hot-quiet")).toBeDefined();
         expect(card("hot-active")).toBeDefined();
@@ -150,7 +170,7 @@ describe("pipeline board", () => {
         expect(toast.error).toHaveBeenCalledTimes(1);
         expect(toast.error).toHaveBeenCalledWith("Failed to load pipeline data");
 
-        leadsAnswer = null;
+        failing = null;
         await act(async () => [...column("Warm").querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click());
         await settle();
         expect(card("warm-lead")).toBeDefined();
@@ -164,11 +184,8 @@ describe("pipeline board", () => {
         expect(card("warm-lead").textContent).not.toContain("Quiet");
     });
 
-    it.each([
-        ["answers with an error", () => json(500, { error: "no" })],
-        ["cannot be reached", () => { throw new Error("offline"); }],
-    ])("shows the board without the marks when that call %s", async (_, answer) => {
-        quiet = answer;
+    it("shows the board without the marks when they cannot be read", async () => {
+        quiet = null;
         await render();
         expect(card("hot-quiet")).toBeDefined();
         expect(container.textContent).not.toContain("Quiet");

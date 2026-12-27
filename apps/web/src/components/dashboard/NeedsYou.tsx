@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
+import { frameFetch } from "@/lib/api/frameFetch";
 import { toast } from "sonner";
 import { formatDistanceToNow, format } from "date-fns";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
@@ -42,7 +43,7 @@ const LABELS: Record<NeedsYouType, string> = {
 };
 
 const fetcher = async (url: string) => {
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await frameFetch(url, { cache: "no-store" });
   if (!res.ok) throw new Error(`needs-you ${res.status}`);
   return res.json();
 };

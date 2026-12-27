@@ -19,6 +19,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import useSWR from "swr";
+import { frameFetch } from "@/lib/api/frameFetch";
 import {
   LayoutDashboard,
   Settings,
@@ -36,7 +37,7 @@ import { LogoMark } from "@/components/brand/LogoMark";
 import { useMenuStatus } from "@/components/dashboard/SectionTabs";
 import { NAV_SECTIONS, SETTINGS_PREFIXES, isLinkActive, matchesPath, visibleTabs } from "@/lib/navSections";
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
+const fetcher = (url: string) => frameFetch(url).then((res) => res.json());
 
 const SECTION_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   home: LayoutDashboard,
