@@ -55,6 +55,7 @@ describe.skipIf(!disposable)("GET /api/pipeline/board", () => {
         expect(body.columns.COLD.leads).toHaveLength(100);
         expect(body.columns.COLD.leads[0].fullName).toBe("Newest");
         expect(body.columns.WARM).toEqual({ leads: [], total: 0 });
+        expect(body.max).toBe(20_000);
         expect(body.stats).toEqual({ totalValue: 250 });
         expect(body.quiet).toEqual([{ leadId: `hot-${id}`, quietDays: 40 }]);
         expect(JSON.stringify(body)).not.toContain("Another team's");

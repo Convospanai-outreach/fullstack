@@ -18,6 +18,7 @@ describe("pipeline board", () => {
     let root: Root;
     let quiet: { leadId: string; quietDays: number }[] | null;
     let saved: ReturnType<typeof lead>[];
+    let max: number;
     let failing: string | null; // the stage the API could not read
     let boardAnswer: (() => Response) | null;
     let leadsWait: Promise<void> | null;
@@ -34,6 +35,7 @@ describe("pipeline board", () => {
         vi.stubGlobal("fetch", fetchMock);
         quiet = [{ leadId: "hot-quiet", quietDays: 21 }, { leadId: "warm-lead", quietDays: 30 }];
         saved = [lead("hot-quiet", "HOT", 0.2), lead("hot-active", "HOT"), lead("warm-lead", "WARM", 0.9)];
+        max = 20_000;
         failing = null;
         boardAnswer = null;
         leadsWait = null;
@@ -46,9 +48,9 @@ describe("pipeline board", () => {
                 if (boardAnswer) return boardAnswer();
                 const columns = Object.fromEntries(["COLD", "WARM", "HOT", "COORDINATING", "MEETING_CONFIRMED", "COMPLETED"].map((stage) => {
                     const found = saved.filter((l) => l.pipelineState === stage);
-                    return [stage, stage === failing ? null : { leads: found.slice(0, Number(searchParams.get(stage) ?? 100)), total: found.length }];
+                    return [stage, stage === failing ? null : { leads: found.slice(0, Math.min(Number(searchParams.get(stage) ?? 100), max)), total: found.length }];
                 }));
-                const answer = json(200, { columns, stats: { totalValue: 5 }, quiet });
+                const answer = json(200, { columns, max, stats: { totalValue: 5 }, quiet });
                 await leadsWait;
                 return answer;
             }
@@ -136,6 +138,17 @@ describe("pipeline board", () => {
         expect(column("Cold").textContent).not.toContain("Latest");
         expect(more()).toBeUndefined();
         expect(column("Hot").querySelectorAll(".glass")).toHaveLength(1);
+    });
+
+    it("points to Leads, not to Show more, when a column holds as many as it can", async () => {
+        max = 150;
+        saved = Array.from({ length: 200 }, (_, i) => lead(`cold-${i}`, "COLD"));
+        await render();
+        await act(async () => more()!.click());
+        await settle();
+        expect(column("Cold").textContent).toContain("Latest 150 of 200");
+        expect(more()).toBeUndefined();
+        expect([...column("Cold").querySelectorAll("a")].map((a) => a.getAttribute("href"))).toContain("/leads");
     });
 
     it("loads the board with one request, and the value of the pipeline with it", async () => {

@@ -29,6 +29,7 @@ const STAGE_CONFIG: Record<string, { color: string; dot: string; label: string }
 
 type Board = {
     columns: Record<string, { leads: any[]; total: number } | null>; // null: that column could not be read
+    max: number; // the most leads one column can return
     stats: { totalValue: number } | null;
     quiet: { leadId: string; quietDays: number }[] | null;
 };
@@ -48,6 +49,7 @@ export default function PipelinePage() {
     const boardLoad = useRef(0); // counts loads of the whole board, so an answer to an older one is dropped
     const sizes = useRef<Record<string, number>>({}); // leads asked for per column, PAGE unless "Show more" was pressed
     const [loadingMore, setLoadingMore] = useState(false);
+    const [max, setMax] = useState(Infinity);
     const [stats, setStats] = useState<any>({ totalValue: 0 });
     const [loading, setLoading] = useState(true);
     const [aiSuggestions, setAiSuggestions] = useState<any[]>([]);
@@ -71,6 +73,7 @@ export default function PipelinePage() {
         setTotals(Object.fromEntries(STAGES.map((stage, i) => [stage, columns[i]?.total ?? null])));
         // An extra: when it fails, the board only misses the "Quiet" badges.
         setQuietDays(Object.fromEntries((board?.quiet ?? []).map((l) => [l.leadId, l.quietDays])));
+        if (board) setMax(board.max);
         if (board?.stats) setStats(board.stats);
         if (!board?.stats || columns.includes(null)) toast.error("Failed to load pipeline data");
         setLoading(false);
@@ -277,7 +280,9 @@ export default function PipelinePage() {
                             {(totals[stage] ?? 0) > stageLeads.length && (
                                 <p className="py-2 text-center text-xs text-muted-foreground">
                                     Latest {stageLeads.length} of {totals[stage]}.{" "}
-                                    <button type="button" disabled={loadingMore} onClick={() => showMore(stage)} className="text-primary hover:underline disabled:opacity-50">Show more</button>
+                                    {stageLeads.length < max
+                                        ? <button type="button" disabled={loadingMore} onClick={() => showMore(stage)} className="text-primary hover:underline disabled:opacity-50">Show more</button>
+                                        : <Link href="/leads" className="text-primary hover:underline">Search for the others in Leads</Link>}
                                 </p>
                             )}
                             <Link data-write

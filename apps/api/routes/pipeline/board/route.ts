@@ -7,7 +7,7 @@ import { PIPELINE_STAGES, PipelineService } from "@/modules/analytics/service/Pi
 import { quietLeads } from "@/modules/lead-stage/leadStageRules";
 
 const PAGE = 100;
-const MAX = 20_000;
+const MAX = 20_000; // the most one column returns; the board offers no "Show more" past it
 
 const orNull = (part: string) => (error: unknown) => {
     console.error(`[pipeline:board] ${part}`, error);
@@ -42,5 +42,5 @@ export async function GET(req: NextRequest) {
         // Members only, as in /lead-stages/quiet.
         checkTeamPermission(userId, teamId, TeamRole.MEMBER).then((may) => (may ? quietLeads(teamId) : [])).catch(orNull("quiet")),
     ]);
-    return NextResponse.json({ columns: Object.fromEntries(columns), stats, quiet });
+    return NextResponse.json({ columns: Object.fromEntries(columns), max: MAX, stats, quiet });
 }
