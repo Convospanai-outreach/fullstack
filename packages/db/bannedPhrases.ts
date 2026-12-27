@@ -56,11 +56,20 @@ function decodeEntity(entity: string, name: string): string {
     return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
 }
 
+// Each tag, from "<" to the next ">", replaced. Not a regular expression: one is slow on a long run of "<" with no ">".
+function replaceTags(copy: string, replacement: (tag: string) => string): string {
+    const parts = copy.split(">");
+    const rest = parts.pop()!;
+    return parts.map((part) => {
+        const at = part.indexOf("<");
+        return at < 0 ? `${part}>` : part.slice(0, at) + replacement(`${part.slice(at)}>`);
+    }).join("") + rest;
+}
+
 /** A text or HTML body as its reader sees it, on one line. Only for searching: it is not safe to render. */
 function visibleText(copy: string): string {
-    return copy
-        // An inline tag becomes a zero-width space, which INVISIBLE then drops.
-        .replace(/<[^>]*>/g, (tag) => (INLINE_TAG.test(tag) ? "\u200B" : " "))
+    // An inline tag becomes a zero-width space, which INVISIBLE then drops.
+    return replaceTags(copy, (tag) => (INLINE_TAG.test(tag) ? "\u200B" : " "))
         .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, decodeEntity)
         .replace(INVISIBLE, "")
         .replace(/\s+/g, " ");
