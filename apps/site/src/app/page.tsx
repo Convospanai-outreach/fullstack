@@ -5,11 +5,22 @@ import { getTestimonials } from "@/lib/testimonials";
 import { INDUSTRIES, MARKET_LABEL } from "@/lib/marketing/industries";
 
 export const metadata = {
-  title: "CraftMyFunnel AI — Fluid Funnel Engine",
+  title: "B2B Outreach & Lead Follow-Up Software | CraftMyFunnel",
   description:
-    "CraftMyFunnel AI turns live buyer signals into governed outreach, structured human follow-up, and qualified revenue.",
+    "Manage B2B lead follow-up with buyer signals, human-approved outreach drafts, and reply tracking in one workflow. See plans or start a guided pilot with CraftMyFunnel.",
   alternates: {
     canonical: "/",
+  },
+  openGraph: {
+    title: "B2B Outreach & Lead Follow-Up Software | CraftMyFunnel",
+    description:
+      "Manage B2B lead follow-up with buyer signals, human-approved outreach drafts, and reply tracking in one workflow. See plans or start a guided pilot with CraftMyFunnel.",
+    url: "https://craftmyfunnel.live",
+  },
+  twitter: {
+    title: "B2B Outreach & Lead Follow-Up Software | CraftMyFunnel",
+    description:
+      "Manage B2B lead follow-up with buyer signals, human-approved outreach drafts, and reply tracking in one workflow. See plans or start a guided pilot with CraftMyFunnel.",
   },
 };
 
