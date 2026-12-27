@@ -57,7 +57,7 @@ export function getA2AAgentCard(baseUrl?: string): A2AAgentCard {
                 protocolVersion: '1.0',
             },
             {
-                url: `${origin}/api/mcp`,
+                url: 'https://api.craftmyfunnel.live/mcp',
                 protocolBinding: 'JSONRPC',
                 protocolVersion: '2.0',
             },

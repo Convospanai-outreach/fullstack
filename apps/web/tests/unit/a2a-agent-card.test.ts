@@ -35,6 +35,8 @@ describe('A2A Protocol Agent Card (/.well-known/agent-card.json)', () => {
             expect(httpInterface.url).toBe('https://api.craftmyfunnel.live/v1');
             expect(httpInterface.protocolBinding).toBe('HTTP+JSON');
             expect(httpInterface.protocolVersion).toBe('1.0');
+            // The website has no /api/mcp; the MCP server is on the API host.
+            expect(card.supportedInterfaces[1].url).toBe('https://api.craftmyfunnel.live/mcp');
         });
 
         it('lists capabilities and skills with id, name, and description', () => {
