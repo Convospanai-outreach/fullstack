@@ -9,6 +9,7 @@ import TurnstileWidget from "@/components/auth/TurnstileWidget";
 
 export default function ContactPage() {
     const [form, setForm] = useState({ name: "", email: "", subject: "", message: "", website_url: "" });
+    const [market, setMarket] = useState("");
     const [loading, setLoading] = useState(false);
     const [turnstileToken, setTurnstileToken] = useState("");
     // A Turnstile token is single-use; remounting the widget after each attempt gets a fresh one.
@@ -16,8 +17,25 @@ export default function ContactPage() {
 
     // /affiliates links here with ?topic=affiliate so the request arrives labelled.
     useEffect(() => {
-        if (new URLSearchParams(window.location.search).get("topic") === "affiliate") {
+        const params = new URLSearchParams(window.location.search);
+        const topic = params.get("topic");
+        if (topic === "affiliate") {
             setForm((current) => ({ ...current, subject: "affiliate" }));
+            return;
+        }
+        if (topic === "international-purchase" || topic === "region-pilot") {
+            const marketParam = (params.get("market") || params.get("country") || "").slice(0, 64);
+            const plan = (params.get("plan") || "").slice(0, 40);
+            const marketName: Record<string, string> = { "united-states": "United States", europe: "Europe & UK", uae: "UAE", canada: "Canada" };
+            const marketLabel = marketName[marketParam.toLowerCase()] || marketParam;
+            setMarket(marketLabel);
+            setForm((current) => ({
+                ...current,
+                subject: topic === "international-purchase" ? "billing" : "enterprise",
+                message: current.message || (topic === "international-purchase"
+                    ? `I am interested in the ${plan || "CraftMyFunnel"} plan for ${marketLabel}. Please confirm purchase options.`
+                    : `I would like to discuss a CraftMyFunnel pilot for ${marketLabel}.`),
+            }));
         }
     }, []);
 
@@ -66,11 +84,10 @@ export default function ContactPage() {
 
             // Fire standard GA4 Lead Conversion Event
             trackCustomEvent("generate_lead", {
-                currency: "USD",
-                value: 49,
                 event_category: "Lead Capture",
                 event_label: form.subject || "General Inquiry",
                 form_source: "Contact Page",
+                market: market || "unspecified",
             });
 
             toast.success("Message sent. We'll get back to you as soon as we can.");
