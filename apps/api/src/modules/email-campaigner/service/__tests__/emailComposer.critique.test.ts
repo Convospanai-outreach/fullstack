@@ -37,7 +37,6 @@ const inputA: NodeAInput = {
     signal_type: "funding",
     extracted_signal: "Announced $20M Series B",
     sender_name: "Alex",
-    sender_email: "alex@example.com",
 };
 
 const inputB: NodeBInput = {

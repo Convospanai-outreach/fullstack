@@ -342,7 +342,6 @@ export async function handleSequenceAction(jobPayload: JobPayload, claim?: JobCl
                         // No url means no LinkedIn step ran, so the writer must not be told of a visit.
                         extracted_signal: automationReadyNetjanaIntel?.whyNow || automationReadyNetjanaIntel?.whatTheyNeed || (url ? `Recent profile visit at ${url}` : "No recent signal on file"),
                         sender_name: campaign.team?.name || "CraftMyFunnel Team",
-                        sender_email: "contact.us@craftmyfunnel.live",
                         tone: style.tone,
                         voice: style.voice,
                         formulation: style.formulation,
