@@ -24,6 +24,43 @@ describe("enforceMultilineGuardrails", () => {
         expect(enforceMultilineGuardrails("Saw the $30M round.", options).text).toBe("");
     });
 
+    it("leaves everyday always and never alone", () => {
+        for (const text of ["Never miss a call.", "We never share your data.", "Always know who to call next."]) {
+            expect(enforceMultilineGuardrails(text)).toEqual({ text, issues: [] });
+        }
+    });
+
+    it("drops a sentence that promises an outcome the team does not promise", () => {
+        for (const promise of ["We guarantee 10 meetings.", "Guaranteed results.", "You are 100% sure to win."]) {
+            const out = enforceMultilineGuardrails(`${promise} Worth a call?`, { sourceContext: "10 meetings", strictGrounding: true });
+            expect(out.text).toBe("Worth a call?");
+            // Not a "block": those hold an email for a person, and the sentence is already gone.
+            expect(out.issues).toEqual([expect.objectContaining({ code: "ABSOLUTE_CLAIM", severity: "warning" })]);
+        }
+    });
+
+    it("keeps a guarantee the team gives itself, and an honest no", () => {
+        const text = "Money-back guarantee included.";
+        expect(enforceMultilineGuardrails(text, { sourceContext: "We offer a money-back guarantee" })).toEqual({ text, issues: [] });
+        for (const honest of ["We can't guarantee results.", "There is no guarantee.", "We never guarantee a number."]) {
+            expect(enforceMultilineGuardrails(honest)).toEqual({ text: honest, issues: [] });
+        }
+    });
+
+    it("does not take an honest no in the context as leave to promise", () => {
+        const options = { sourceContext: "We help clinics. We can't guarantee results." };
+        expect(enforceMultilineGuardrails("Guaranteed results. Worth a call?", options).text).toBe("Worth a call?");
+    });
+
+    it("closes the gap a dropped line leaves, and keeps the paragraph breaks", () => {
+        const out = enforceMultilineGuardrails("Save time\nResearch confirms it works\nAsk us how\n\nBye");
+        expect(out.text).toBe("Save time\nAsk us how\n\nBye");
+    });
+
+    it("still tones down certainty", () => {
+        expect(enforceMultilineGuardrails("You will definitely see it.").text).toBe("You will likely see it.");
+    });
+
     it("leaves enforceAgentOutputGuardrails behavior unchanged (one line, substitute sentence when empty)", () => {
         expect(enforceAgentOutputGuardrails("One.\n\nTwo.").text).toBe("One. Two.");
         expect(enforceAgentOutputGuardrails("Research confirms it works.").text).toContain("do not have enough grounded evidence");

@@ -24,12 +24,14 @@ const APPEASEMENT_PATTERNS: RegExp[] = [
     /\b(perfect,\s+i(?:'ll| will)\s+do\s+exactly\s+that)\b/gi
 ];
 
-const ABSOLUTE_CLAIM_PATTERNS: RegExp[] = [
-    /\bguarantee(?:d|s|ing)?\b/gi,
-    /\b(always|never)\b/gi,
-    /\b(100%\s*(certain|sure|guaranteed))\b/gi,
-    /\b(definitely|certainly|undoubtedly)\b/gi
-];
+// "likely" fits where these stand ("you will definitely see it"). "always" and "never" are not here: swapping them turns
+// a sentence around ("Never miss a call"), and they rarely promise an outcome.
+const CERTAINTY_PATTERN = /\b(definitely|certainly|undoubtedly)\b/gi;
+
+// A promised outcome. No word can stand in for it, so the sentence goes, unless the team promises it too or it says no.
+const PROMISE = /\bguarantee(?:d|s|ing)?\b|\b100%\s*(?:certain|sure)\b/i;
+const NO_PROMISE = /(?:\b(?:no|not|never|cannot)|n['’]t)\s+(?:a\s+)?guarantee/i;
+const promises = (text: string) => text.split(/(?<=[.!?])\s+|\n/).some((sentence) => PROMISE.test(sentence) && !NO_PROMISE.test(sentence));
 
 const UNGROUNDED_REFERENCE_PATTERNS: RegExp[] = [
     /\baccording to our data\b/gi,
@@ -88,15 +90,22 @@ function sanitizeSentence(
         }
     }
 
-    for (const pattern of ABSOLUTE_CLAIM_PATTERNS) {
-        if (matches(pattern, next)) {
-            issues.push({
-                code: "ABSOLUTE_CLAIM",
-                severity: "warning",
-                detail: "Softened certainty language to avoid over-promising."
-            });
-            next = next.replace(pattern, "likely");
-        }
+    if (matches(CERTAINTY_PATTERN, next)) {
+        issues.push({
+            code: "ABSOLUTE_CLAIM",
+            severity: "warning",
+            detail: "Softened certainty language to avoid over-promising."
+        });
+        next = next.replace(CERTAINTY_PATTERN, "likely");
+    }
+
+    if (promises(next) && !promises(options.sourceContext ?? "")) {
+        issues.push({
+            code: "ABSOLUTE_CLAIM",
+            severity: "warning",
+            detail: "Removed a promised outcome that is not in the provided context."
+        });
+        next = "";
     }
 
     for (const pattern of UNGROUNDED_REFERENCE_PATTERNS) {
@@ -160,7 +169,7 @@ export function enforceMultilineGuardrails(
     options: GuardrailOptions = {}
 ): GuardrailResult {
     const issues: GuardrailIssue[] = [];
-    const lines = rawText.split("\n").map((line) => (line.trim() ? sanitizeText(line, options, issues) : ""));
+    const lines = rawText.split("\n").flatMap((line) => (line.trim() ? sanitizeText(line, options, issues) || [] : ""));
     return { text: lines.join("\n").replace(/\n{3,}/g, "\n\n").trim(), issues };
 }
 
