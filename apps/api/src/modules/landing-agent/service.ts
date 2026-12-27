@@ -659,9 +659,9 @@ export const landingAgentService = {
         // The rest stays as written ("Never miss a call" must not be softened into "likely miss a call").
         const sourceContext = [JSON.stringify(brief), campaign.name, campaign.prompt, ...sellingPoints].join("\n");
         const grounded = (value: unknown) => String(value || "")
-            .split(/(?<=[.!?])(?=\s)/)
+            .split(/(?<=[.!?])(?=\s)|(?=\n)/)
             .filter((sentence) => !enforceMultilineGuardrails(sentence, { sourceContext, strictGrounding: true }).issues.some((issue) => issue.severity === "block"))
-            .join("").trim() || undefined;
+            .join("").replace(/\n{3,}/g, "\n\n").trim() || undefined;
 
         let options = fallbackWireframes(brief);
 

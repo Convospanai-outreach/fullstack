@@ -64,7 +64,7 @@ describe("landingAgentService.generateBrief grounding", () => {
     it("writes the page options from the selling points, drops invented numbers and links, and leaves other wording alone", async () => {
         saved();
         const sections = [
-            { id: "hero", type: "hero", heading: `${points}.`, body: "Never miss a booking.\n\nClinics saw 340% more calls.\n\nAsk us how.", ctaLabel: "Book now" },
+            { id: "hero", type: "hero", heading: `${points}.`, body: "Never miss a booking.\n\nClinics saw 340% more calls.\n\nSave time\nTrusted by 900 clinics\nAsk us how", ctaLabel: "Book now" },
             { id: "proof", type: "proof", heading: "Trusted by 900 clinics", bullets: [points, "Up 340%", "See https://invented.example/case"] },
         ];
         (aiService.askAI as any).mockResolvedValue(JSON.stringify([1, 2, 3].map(() => ({ title: "Option 1", framework: "PAS", sections }))));
@@ -73,7 +73,7 @@ describe("landingAgentService.generateBrief grounding", () => {
         const [option] = mockPrisma.landingWireframeOption.createMany.mock.calls[0]![0].data;
         expect(option.title).toBe("Option 1"); // a label for the team, not page copy
         expect(option.structure).toEqual([
-            { id: "hero", type: "hero", heading: `${points}.`, body: "Never miss a booking.\n\nAsk us how.", ctaLabel: "Book now" },
+            { id: "hero", type: "hero", heading: `${points}.`, body: "Never miss a booking.\n\nSave time\nAsk us how", ctaLabel: "Book now" },
             { id: "proof", type: "proof", bullets: [points] },
         ]);
     });
