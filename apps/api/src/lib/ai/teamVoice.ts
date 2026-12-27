@@ -90,12 +90,15 @@ function cleanFact(teamId: string, value: string, label: string): string {
 /** The "Core Value Propositions" from the AI agent page. */
 export const cleanSellingPoints = (teamId: string, value: string) => cleanFact(teamId, value, "Value propositions");
 
+// The longest one setup saves. A longer one is left out: cut short, it could lose the condition that makes it true.
+const PROOF_POINT_CHARS = 300;
+
 /** The proof points read from the team's website in setup, each checked against the page it came from. */
 export async function loadProofPoints(teamId: string): Promise<string[]> {
     const team = await prisma.team.findUnique({ where: { id: teamId }, select: { aiConfig: true } });
     const saved = (team?.aiConfig as { companyProfile?: { proof_points?: unknown } } | null)?.companyProfile?.proof_points;
-    const points = Array.isArray(saved) ? saved.filter((point): point is string => typeof point === "string") : [];
-    return points.map((point) => cleanFact(teamId, point.slice(0, 200), "Proof points")).filter(Boolean).slice(0, 5);
+    const points = Array.isArray(saved) ? saved.filter((point): point is string => typeof point === "string" && point.length <= PROOF_POINT_CHARS) : [];
+    return points.map((point) => cleanFact(teamId, point, "Proof points")).filter(Boolean).slice(0, 5);
 }
 
 /**

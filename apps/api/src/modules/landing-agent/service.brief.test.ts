@@ -92,6 +92,20 @@ describe("landingAgentService.generateBrief grounding", () => {
         mockPrisma.team.findUnique.mockResolvedValue(null);
     });
 
+    it("uses a proof point whole or not at all, and still fits the prompt limit", async () => {
+        const long = (n: number) => `${"Clinic ".repeat(40)}`.slice(0, 270) + `, only in Pune (${n})`;
+        const points = [1, 2, 3, 4, 5].map(long);
+        mockPrisma.landingCampaign.findFirst.mockResolvedValue({ id: "c1", teamId: "t1", name: "n".repeat(200), prompt: "p", framework: "PAS", challenge: "c".repeat(800), solution: "s".repeat(800), benefit: "b".repeat(800), assets: [], wireframeOptions: [], pages: [], icp: null });
+        mockPrisma.agentMemory.findMany.mockResolvedValueOnce([{ key: "value_propositions", value: "v".repeat(600) }]);
+        mockPrisma.team.findUnique.mockResolvedValueOnce({ aiConfig: { companyProfile: { proof_points: ["x".repeat(301), ...points] } } });
+        (aiService.askAI as any).mockRejectedValue(new Error("no provider"));
+        await landingAgentService.generateWireframes({ teamId: "t1", campaignId: "c1" });
+        const prompt: string = (aiService.askAI as any).mock.calls[0][0];
+        for (const point of points) expect(prompt).toContain(point);
+        expect(prompt).not.toContain("xxx");
+        expect(prompt.length).toBeLessThanOrEqual(SURFACE_MAX_PROMPT_CHARS.LANDING);
+    });
+
     it("claims no proof on the fallback options when the team has none", async () => {
         (aiService.askAI as any).mockRejectedValue(new Error("no provider"));
         await landingAgentService.generateWireframes({ teamId: "t1", campaignId: "c1" });

@@ -28,10 +28,32 @@ const APPEASEMENT_PATTERNS: RegExp[] = [
 // a sentence around ("Never miss a call"), and they rarely promise an outcome.
 const CERTAINTY_PATTERN = /\b(definitely|certainly|undoubtedly)\b/gi;
 
-// A promised outcome. No word can stand in for it, so the sentence goes, unless the team promises it too or it says no.
-const PROMISE = /\bguarantee(?:d|s|ing)?\b|\b100%\s*(?:certain|sure)\b/i;
-const NO_PROMISE = /(?:\b(?:no|not|never|cannot)|n['’]t)\s+(?:a\s+)?guarantee/i;
-const promises = (text: string) => text.split(/(?<=[.!?])\s+|\n/).some((sentence) => PROMISE.test(sentence) && !NO_PROMISE.test(sentence));
+// A promised outcome. No word can stand in for it, so the sentence goes, unless the team promises the same thing or it says no.
+const PROMISE = /\b(?:100%\s*)?guarantee(?:d|s|ing)?\b|\b100%\s*(?:certain|sure)\b/i;
+// "can't guarantee", "do not offer any guarantees", "cannot be guaranteed": up to two words in between.
+const NO_PROMISE = new RegExp(`(?:\\b(?:no|not|never|cannot)|n['’]t)(?!\\s+(?:only|just)\\b)(?:\\s+[a-z]+){0,2}?\\s+(?:${PROMISE.source})`, "gi");
+const SMALL_WORDS = new Set("the and you your our are for can will with that this from have has get offer include included".split(" "));
+
+// What each promise in the text is about, as its main words: "We guarantee 10 meetings" gives ["10", "meeting"].
+function promisedThings(text: string): string[][] {
+    const words = (part: string) => (part.replace(new RegExp(PROMISE.source, "gi"), " ").toLowerCase().match(/\d+|[a-z]{3,}/g) ?? [])
+        .filter((word) => !SMALL_WORDS.has(word)).map((word) => word.replace(/s$/, ""));
+    // The context can be JSON, so a quote or an escaped line break ends a sentence too.
+    return text.split(/(?<=[.!?])\s+|\n|\\n|"/).flatMap((sentence) => sentence
+        .split(/[,;:]\s|\s[-–—]\s|\b(?:and|but|yet|because)\b/i)
+        .map((clause) => clause.replace(NO_PROMISE, " "))
+        .filter((clause) => PROMISE.test(clause))
+        // "10 meetings, guaranteed": the clause names nothing, so the sentence does.
+        .map((clause) => { const own = words(clause); return own.length > 0 ? own : words(sentence); }));
+}
+
+// True when the text promises something that no promise in the context covers: most of its words must be there.
+function promisesMore(text: string, sourceContext: string): boolean {
+    const promised = promisedThings(text);
+    if (promised.length === 0) return false;
+    const given = promisedThings(sourceContext);
+    return promised.some((thing) => !given.some((source) => thing.filter((word) => source.includes(word)).length * 2 > thing.length));
+}
 
 const UNGROUNDED_REFERENCE_PATTERNS: RegExp[] = [
     /\baccording to our data\b/gi,
@@ -99,7 +121,7 @@ function sanitizeSentence(
         next = next.replace(CERTAINTY_PATTERN, "likely");
     }
 
-    if (promises(next) && !promises(options.sourceContext ?? "")) {
+    if (promisesMore(next, options.sourceContext ?? "")) {
         issues.push({
             code: "ABSOLUTE_CLAIM",
             severity: "warning",
@@ -120,7 +142,7 @@ function sanitizeSentence(
     }
 
     if (options.strictGrounding) {
-        const sentenceNumbers = (next.match(NUMBER_PATTERN) || []).map(normalizeNumberToken);
+        const sentenceNumbers = (next.replace(NO_PROMISE, " ").match(NUMBER_PATTERN) || []).map(normalizeNumberToken);
         if (sentenceNumbers.some((token) => token.length > 0 && !contextNumbers.has(token))) {
             issues.push({
                 code: "UNGROUNDED_NUMERIC",
