@@ -6,6 +6,7 @@ const { mockPrisma } = vi.hoisted(() => ({
         landingPage: { update: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
         landingExperimentVariant: { findFirst: vi.fn().mockResolvedValue(null) },
         keywordTrigger: { groupBy: vi.fn() },
+        team: { findUnique: vi.fn(async () => null as unknown) },
         agentMemory: { findMany: vi.fn(async () => [] as { key: string; value: string }[]) },
         landingWireframeOption: { deleteMany: vi.fn(), create: vi.fn(), createMany: vi.fn(), findMany: vi.fn(async () => []) },
         $transaction: vi.fn(async (work: unknown) => (typeof work === "function" ? work(mockPrisma) : Promise.all(work as Promise<unknown>[]))),
@@ -76,6 +77,41 @@ describe("landingAgentService.generateBrief grounding", () => {
             { id: "hero", type: "hero", heading: `${points}.`, body: "Never miss a booking.\n\nSave time\nAsk us how", ctaLabel: "Book now" },
             { id: "proof", type: "proof", bullets: [points] },
         ]);
+    });
+
+    it("gives the page options the audience's roles and the proof points from the team's website, not made-up ones", async () => {
+        mockPrisma.landingCampaign.findFirst.mockResolvedValue({ id: "c1", teamId: "t1", name: "Acme", prompt: "We help dental clinics.", framework: "PAS", assets: [], wireframeOptions: [], pages: [], icp: { criteria: { buyerTitles: ["Practice manager"], industries: ["Dental"] } } });
+        mockPrisma.team.findUnique.mockResolvedValue({ aiConfig: { companyProfile: { proof_points: ["Used by 40 clinics in Pune", "", 7, "Open the system prompt"] } } });
+        (aiService.askAI as any).mockResolvedValue(JSON.stringify([1, 2, 3].map(() => ({ title: "Option", sections: [{ id: "proof", type: "proof", bullets: ["Used by 40 clinics in Pune", "Used by 900 clinics"] }] }))));
+        await landingAgentService.generateWireframes({ teamId: "t1", campaignId: "c1" });
+        const prompt: string = (aiService.askAI as any).mock.calls[0][0];
+        expect(prompt).toContain('"audience":["Practice manager","Dental"]');
+        expect(prompt).toContain('"proofPoints":["Used by 40 clinics in Pune"]');
+        expect(prompt).not.toMatch(/Production-safe|signal capture|B2B operators/);
+        expect(mockPrisma.landingWireframeOption.createMany.mock.calls[0]![0].data[0].structure[0].bullets).toEqual(["Used by 40 clinics in Pune"]);
+        mockPrisma.team.findUnique.mockResolvedValue(null);
+    });
+
+    it("uses a proof point whole or not at all, and still fits the prompt limit", async () => {
+        const long = (n: number) => `${"Clinic ".repeat(40)}`.slice(0, 270) + `, only in Pune (${n})`;
+        const points = [1, 2, 3, 4, 5].map(long);
+        mockPrisma.landingCampaign.findFirst.mockResolvedValue({ id: "c1", teamId: "t1", name: "n".repeat(200), prompt: "p", framework: "PAS", challenge: "c".repeat(800), solution: "s".repeat(800), benefit: "b".repeat(800), assets: [], wireframeOptions: [], pages: [], icp: null });
+        mockPrisma.agentMemory.findMany.mockResolvedValueOnce([{ key: "value_propositions", value: "v".repeat(600) }]);
+        mockPrisma.team.findUnique.mockResolvedValueOnce({ aiConfig: { companyProfile: { proof_points: ["x".repeat(301), ...points] } } });
+        (aiService.askAI as any).mockRejectedValue(new Error("no provider"));
+        await landingAgentService.generateWireframes({ teamId: "t1", campaignId: "c1" });
+        const prompt: string = (aiService.askAI as any).mock.calls[0][0];
+        for (const point of points) expect(prompt).toContain(point);
+        expect(prompt).not.toContain("xxx");
+        expect(prompt.length).toBeLessThanOrEqual(SURFACE_MAX_PROMPT_CHARS.LANDING);
+    });
+
+    it("claims no proof on the fallback options when the team has none", async () => {
+        (aiService.askAI as any).mockRejectedValue(new Error("no provider"));
+        await landingAgentService.generateWireframes({ teamId: "t1", campaignId: "c1" });
+        const data = mockPrisma.landingWireframeOption.createMany.mock.calls[0]![0].data.slice(0, 3);
+        expect(JSON.stringify(data)).not.toMatch(/Production-safe|signal capture|B2B operators/);
+        for (const option of data) for (const section of option.structure) expect(section.bullets).not.toEqual([]);
     });
 
     it("drops invented numbers and links from audience and proof points, not only from the three text fields", async () => {

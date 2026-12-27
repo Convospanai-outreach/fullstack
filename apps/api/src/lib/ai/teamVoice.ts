@@ -76,14 +76,29 @@ ${lines.join("\n")}`;
     }
 }
 
-/** The "Core Value Propositions" from the AI agent page as prompt text, or "" when they break the prompt rules: they would fail every draft. */
-export function cleanSellingPoints(teamId: string, value: string): string {
+/** A saved fact about the team as prompt text, or "" when it is empty or breaks the prompt rules: it would fail every draft. */
+function cleanFact(teamId: string, value: string, label: string): string {
+    if (!value.trim()) return "";
     try {
-        return enforceAIPromptPolicy(value.slice(0, FIELD_CHARS), { maxChars: FIELD_CHARS, label: "Value propositions" });
+        return enforceAIPromptPolicy(value.slice(0, FIELD_CHARS), { maxChars: FIELD_CHARS, label });
     } catch (error) {
-        logger.warn("[TeamVoice] The value propositions break the prompt rules, so they are left out", { teamId, error: (error as Error).message });
+        logger.warn(`[TeamVoice] ${label} break the prompt rules, so they are left out`, { teamId, error: (error as Error).message });
         return "";
     }
+}
+
+/** The "Core Value Propositions" from the AI agent page. */
+export const cleanSellingPoints = (teamId: string, value: string) => cleanFact(teamId, value, "Value propositions");
+
+// The longest one setup saves. A longer one is left out: cut short, it could lose the condition that makes it true.
+const PROOF_POINT_CHARS = 300;
+
+/** The proof points read from the team's website in setup, each checked against the page it came from. */
+export async function loadProofPoints(teamId: string): Promise<string[]> {
+    const team = await prisma.team.findUnique({ where: { id: teamId }, select: { aiConfig: true } });
+    const saved = (team?.aiConfig as { companyProfile?: { proof_points?: unknown } } | null)?.companyProfile?.proof_points;
+    const points = Array.isArray(saved) ? saved.filter((point): point is string => typeof point === "string" && point.length <= PROOF_POINT_CHARS) : [];
+    return points.map((point) => cleanFact(teamId, point, "Proof points")).filter(Boolean).slice(0, 5);
 }
 
 /**

@@ -60,6 +60,7 @@ Rules:
 - Use only these section types:
 hero, challenge_solution, pain_points, benefits, proof, logos, faq, cta_form, final_cta, footer
 - Exactly 8 to 10 sections per option.
+- State only results, customers, awards or guarantees that are in the brief or the selling points. When proofPoints is empty, use the proof section to say how it works.
 - Keep copy practical and concise.
 - For "hero" and "proof" sections only, include imagePrompt: a short, concrete
   visual description (no text/logos) suitable for an image generation model.
