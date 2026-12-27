@@ -30,8 +30,9 @@ const CERTAINTY_PATTERN = /\b(definitely|certainly|undoubtedly)\b/gi;
 
 // A promised outcome. No word can stand in for it, so the sentence goes, unless the team promises the same thing or it says no.
 const PROMISE = /\b(?:100%\s*)?guarantee(?:d|s|ing)?\b|\b100%\s*(?:certain|sure)\b/i;
-// "can't guarantee", "do not offer any guarantees", "cannot be guaranteed": up to two words in between.
-const NO_PROMISE = new RegExp(`(?:\\b(?:no|not|never|cannot)|n['’]t)(?!\\s+(?:only|just)\\b)(?:\\s+[a-z]+){0,2}?\\s+(?:${PROMISE.source})`, "gi");
+// "can't guarantee", "do not offer any guarantees", "cannot be guaranteed". Only these words may stand in between:
+// "No downtime guaranteed" is a promise.
+const NO_PROMISE = new RegExp(`(?:\\b(?:no|not|never|cannot)|n['’]t)(?:\\s+(?:an?|any|be|offer|make|give|provide|you|our))*\\s+(?:${PROMISE.source})`, "gi");
 const SMALL_WORDS = new Set("the and you your our are for can will with that this from have has get offer include included".split(" "));
 
 // What each promise in the text is about, as its main words: "We guarantee 10 meetings" gives ["10", "meeting"].
@@ -39,12 +40,21 @@ function promisedThings(text: string): string[][] {
     const words = (part: string) => (part.replace(new RegExp(PROMISE.source, "gi"), " ").toLowerCase().match(/\d+|[a-z]{3,}/g) ?? [])
         .filter((word) => !SMALL_WORDS.has(word)).map((word) => word.replace(/s$/, ""));
     // The context can be JSON, so a quote or an escaped line break ends a sentence too.
-    return text.split(/(?<=[.!?])\s+|\n|\\n|"/).flatMap((sentence) => sentence
-        .split(/[,;:]\s|\s[-–—]\s|\b(?:and|but|yet|because)\b/i)
-        .map((clause) => clause.replace(NO_PROMISE, " "))
-        .filter((clause) => PROMISE.test(clause))
-        // "10 meetings, guaranteed": the clause names nothing, so the sentence does.
-        .map((clause) => { const own = words(clause); return own.length > 0 ? own : words(sentence); }));
+    return text.split(/(?<=[.!?])\s+|\n|\\n|"/).flatMap((sentence) => sentence.split(/[;:]\s|\s[-–—]\s|\b(?:but|yet|because|so)\b/i).flatMap((part) => {
+        const pieces = part.split(/,\s|\b(?:and|or)\b/i).map((piece) => {
+            const rest = piece.replace(NO_PROMISE, " ");
+            return { rest, words: words(rest), listed: rest === piece && !PROMISE.test(piece) && words(piece).length <= 2 };
+        });
+        return pieces.flatMap(({ rest, words: own }, i) => {
+            if (!PROMISE.test(rest)) return [];
+            // One guarantee can cover a list: "we guarantee setup and support", "setup and support guaranteed".
+            const [step, start] = /guaranteed\W*$/i.test(rest) ? [-1, i - 1] : /guarantee\w*\W+\w/i.test(rest) ? [1, i + 1] : [0, -1];
+            const thing = [...own];
+            for (let j = start; step !== 0 && pieces[j]?.listed; j += step) thing.push(...pieces[j]!.words);
+            // "10 meetings a month, guaranteed": the piece names nothing, so the sentence does.
+            return [thing.length > 0 ? thing : words(sentence)];
+        });
+    }));
 }
 
 // True when the text promises something that no promise in the context covers: most of its words must be there.

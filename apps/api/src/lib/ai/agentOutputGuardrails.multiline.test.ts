@@ -44,7 +44,7 @@ describe("enforceMultilineGuardrails", () => {
         expect(enforceMultilineGuardrails(text, { sourceContext: "We offer a money-back guarantee" })).toEqual({ text, issues: [] });
         for (const honest of [
             "We can't guarantee results.", "There is no guarantee.", "We never guarantee a number.", "We do not offer guarantees.",
-            "We don't offer any guarantees.", "Results cannot be guaranteed.", "We aren't 100% sure it will work.",
+            "We don't offer any guarantees.", "We cannot make you any guarantees.", "Results cannot be guaranteed.", "We aren't 100% sure it will work.",
         ]) {
             expect(enforceMultilineGuardrails(honest)).toEqual({ text: honest, issues: [] });
         }
@@ -58,7 +58,7 @@ describe("enforceMultilineGuardrails", () => {
     it("still finds a promise next to a no", () => {
         for (const text of [
             "We can't guarantee results, but we guarantee attendance.", "We never guarantee results because we guarantee attendance.",
-            "No risk and guaranteed results.", "Not only guaranteed results.", "We aren't 100% sure, but 340% more calls came in.",
+            "No risk and guaranteed results.", "No downtime guaranteed.", "Never miss a call, guaranteed.", "Not only guaranteed results.", "We aren't 100% sure, but 340% more calls came in.",
         ]) expect(enforceMultilineGuardrails(text).text).toBe("");
     });
 
@@ -71,6 +71,18 @@ describe("enforceMultilineGuardrails", () => {
         }
         expect(enforceMultilineGuardrails("Guaranteed results.", { sourceContext: "We offer a money-back guarantee." }).text).toBe("");
         expect(enforceMultilineGuardrails("Guaranteed results.", { sourceContext: "We can't guarantee results, but we guarantee attendance." }).text).toBe("");
+    });
+
+    it("keeps the things one guarantee covers together", () => {
+        const check = (text: string, sourceContext: string) => enforceMultilineGuardrails(text, { sourceContext }).text === text;
+        const list = "We guarantee setup, training and support.";
+        for (const text of ["We guarantee support.", "Setup and support guaranteed.", list]) expect(check(text, list)).toBe(true);
+        for (const text of ["We guarantee setup and refunds.", "Results and setup guaranteed."]) expect(check(text, list)).toBe(false);
+        // Things next to a guarantee are not guaranteed by it.
+        const offer = "We offer setup, support, and a money-back guarantee.";
+        expect(check(offer, "We give a money-back guarantee.")).toBe(true);
+        expect(check("We guarantee support.", offer)).toBe(false);
+        expect(check("We guarantee results.", "We can't guarantee results and we guarantee attendance.")).toBe(false);
     });
 
     it("closes the gap a dropped line leaves, and keeps the paragraph breaks", () => {
