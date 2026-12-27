@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HUMAN_VOICE_RULES, NURTURE_RULES, frameworkFor } from "@/lib/ai/writingRules";
+import { sellingPointLines } from "@/lib/ai/teamVoice";
 import { stripEmDashes } from "@/lib/ai/aiTells/aiTells";
 import { enforceMultilineGuardrails } from "@/lib/ai/agentOutputGuardrails";
 import { prisma } from "@/lib/db";
@@ -51,18 +52,20 @@ export async function loadDripContext(teamId: string, icpId?: string | null) {
     return { profile: ai.companyProfile ?? null, icp, calendarLink: safeHttpUrl(ai.calendarLink) };
 }
 
-function contextLines(profile: Profile | null, icp: TeamIcp): string[] {
-    if (!profile) return ["Company details were not provided. Keep the email general and honest, and don't claim anything about the business."];
+function contextLines(profile: Profile | null, icp: TeamIcp, sellingPoints: string[]): string[] {
+    const beyond = sellingPoints.length ? " beyond the selling points" : "";
+    if (!profile) return [`Company details were not provided. Keep the email general and honest, and don't claim anything about the business${beyond}.`, ...sellingPoints];
     const p = profile.icp_primary ?? {};
     const lines = [
         profile.company_name && `Company: ${clip(profile.company_name, 100)}`,
         profile.value_proposition && `What they offer: ${clip(profile.value_proposition, 400)}`,
+        ...sellingPoints,
         (p.buyer_title || p.industry || icp?.buyerTitles?.length) &&
             `Who it is for: ${clip(p.buyer_title || icp?.buyerTitles?.[0], 80)} ${p.industry ? `in ${clip(p.industry, 80)}` : ""} ${p.company_size ? `(${clip(p.company_size, 30)})` : ""}`.replace(/\s+/g, " ").trim(),
         icp?.geographies?.length && `Target markets: ${icp.geographies.map((g) => clip(g, 60)).join(", ")}. Use the spelling and level of formality normal for business email there, and never mention a country, nationality, religion or culture, or stereotype anyone.`,
         p.pain_statement && `Their problem before they buy: ${clip(p.pain_statement, 300)}`,
         p.trigger_event && `What usually makes them look: ${clip(p.trigger_event, 200)}`,
-        profile.proof_points?.length ? `Proof points you may use, and nothing else: ${profile.proof_points.slice(0, 5).map((x) => clip(x, 200)).join("; ")}` : "No proof points were given, so don't state any results.",
+        profile.proof_points?.length ? `Proof points you may use, and nothing else${beyond}: ${profile.proof_points.slice(0, 5).map((x) => clip(x, 200)).join("; ")}` : `No proof points were given, so don't state any results${beyond}.`,
         profile.campaign_seed?.subject_line_variants?.length && `Subject line ideas for tone: ${profile.campaign_seed.subject_line_variants.slice(0, 3).map((x) => clip(x, 100)).join(" | ")}`,
     ];
     return lines.filter((l): l is string => Boolean(l));
@@ -133,7 +136,7 @@ export async function createDripDraft(
         assetLabel: input.links?.assetLabel,
         bookingUrl: safeHttpUrl(input.links?.bookingUrl) ?? ctx.calendarLink,
     };
-    const lines = contextLines(ctx.profile, ctx.icp);
+    const lines = contextLines(ctx.profile, ctx.icp, await sellingPointLines(input.teamId));
     const writer = write ?? (await defaultWriter(input.teamId));
 
     // All emails are written before anything is saved, so a failed model call leaves nothing behind.

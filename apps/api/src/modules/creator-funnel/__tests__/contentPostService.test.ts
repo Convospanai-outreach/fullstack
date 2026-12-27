@@ -10,6 +10,8 @@ const mockDb: any = vi.hoisted(() => ({
     $transaction: vi.fn(),
 }));
 
+const banned = vi.hoisted(() => ({ load: vi.fn(async () => [] as string[]) }));
+vi.mock("@/lib/ai/teamVoice", () => ({ loadBannedPhrases: banned.load }));
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
 vi.mock("@/modules/overseer/breakerService", () => ({ getBreakerState: vi.fn(async () => "CLOSED") }));
 
@@ -247,6 +249,19 @@ describe("contentPostService", () => {
             mockDb.contentPostTarget.findMany.mockResolvedValue([]);
             await submitPost(TEAM, "post-1", "user-1");
             expect(mockDb.approvalRequest.create.mock.calls[0][0].data.payload.body).toBe("Instagram:\nInsta text\n\nFacebook Page:\nHello");
+        });
+
+        it("refuses a caption with a word the team never uses, only on an account it will be posted to", async () => {
+            banned.load.mockResolvedValueOnce(["cheap"]);
+            mockDb.contentPost.findFirst.mockResolvedValue(submittable({ channelCaptions: { INSTAGRAM: "Cheap and good" } }));
+            const error = await expectError(submitPost(TEAM, "post-1", "user-1"), 400);
+            expect(error.message).toContain('"cheap"');
+            expect(mockDb.approvalRequest.create).not.toHaveBeenCalled();
+
+            banned.load.mockResolvedValueOnce(["cheap"]);
+            mockDb.contentPost.findFirst.mockResolvedValue(submittable({ channelCaptions: { LINKEDIN: "Cheap and good" } }));
+            await submitPost(TEAM, "post-1", "user-1");
+            expect(mockDb.approvalRequest.create).toHaveBeenCalledTimes(1);
         });
 
         it("needs the account to have granted posting permission", async () => {

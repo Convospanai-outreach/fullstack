@@ -16,10 +16,11 @@ export const TEMPLATE_NAME_PATTERN = /^[a-z0-9_]{1,512}$/;
 // Meta's limit for a body text parameter when other components are present is 1024 characters.
 const MAX_VALUE_LENGTH = 1024;
 
-type Component = { type?: string; format?: string; text?: string; buttons?: { url?: string; type?: string }[] };
+type Component = { type?: string; format?: string; text?: string; buttons?: { url?: string; type?: string; text?: string }[] };
 type Template = { name?: string; language?: string; status?: string; components?: Component[] };
 
-export type TemplateCheck = { ok: true; variables: number } | { ok: false; code: string; reason: string };
+/** `text` is everything the reader sees, with {{1}} where a value goes. */
+export type TemplateCheck = { ok: true; variables: number; text: string } | { ok: false; code: string; reason: string };
 
 /** How many numbered body variables a template has, or why the sequence engine can't send it. */
 export function templateShape(template: Template): TemplateCheck {
@@ -38,7 +39,8 @@ export function templateShape(template: Template): TemplateCheck {
     if (names.some((n) => !/^\d+$/.test(n))) {
         return { ok: false, code: "WHATSAPP_TEMPLATE_UNSUPPORTED", reason: "The template uses named variables; use numbered ones ({{1}}, {{2}})." };
     }
-    return { ok: true, variables: new Set(names).size };
+    const text = components.flatMap((c) => [c.text, ...(c.buttons ?? []).map((b) => b.text)]).filter(Boolean).join("\n");
+    return { ok: true, variables: new Set(names).size, text };
 }
 
 /** Looks the template up on the team's WhatsApp Business Account and checks it's approved and sendable. */

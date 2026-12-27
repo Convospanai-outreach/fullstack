@@ -11,6 +11,7 @@ import { logger } from "@/lib/logger";
 export type VoiceKind = "email" | "copy";
 
 const FIELD_CHARS = 600;
+const OFFER_KEY = "value_propositions";
 // Room for every field at its limit: a block over this is dropped whole.
 const BLOCK_CHARS = 7000;
 
@@ -73,6 +74,41 @@ ${lines.join("\n")}`;
         logger.warn("[TeamVoice] The team's voice settings break the prompt rules, so the copy is written without them", { teamId, error: (error as Error).message });
         return "";
     }
+}
+
+/** A saved fact about the team as prompt text, or "" when it is empty or breaks the prompt rules: it would fail every draft. */
+function cleanFact(teamId: string, value: string, label: string): string {
+    if (!value.trim()) return "";
+    try {
+        return enforceAIPromptPolicy(value.slice(0, FIELD_CHARS), { maxChars: FIELD_CHARS, label });
+    } catch (error) {
+        logger.warn(`[TeamVoice] ${label} break the prompt rules, so they are left out`, { teamId, error: (error as Error).message });
+        return "";
+    }
+}
+
+/** The "Core Value Propositions" from the AI agent page. */
+export const cleanSellingPoints = (teamId: string, value: string) => cleanFact(teamId, value, "Value propositions");
+
+// The longest one setup saves. A longer one is left out: cut short, it could lose the condition that makes it true.
+const PROOF_POINT_CHARS = 300;
+
+/** The proof points read from the team's website in setup, each checked against the page it came from. */
+export async function loadProofPoints(teamId: string): Promise<string[]> {
+    const team = await prisma.team.findUnique({ where: { id: teamId }, select: { aiConfig: true } });
+    const saved = (team?.aiConfig as { companyProfile?: { proof_points?: unknown } } | null)?.companyProfile?.proof_points;
+    const points = Array.isArray(saved) ? saved.filter((point): point is string => typeof point === "string" && point.length <= PROOF_POINT_CHARS) : [];
+    return points.map((point) => cleanFact(teamId, point, "Proof points")).filter(Boolean).slice(0, 5);
+}
+
+/**
+ * The team's selling points as a line for the facts of a prompt, or nothing when none are set. Not part of the voice
+ * block, which adds no facts: a writer may state these, and the check for invented numbers must see them.
+ */
+export async function sellingPointLines(teamId: string): Promise<string[]> {
+    const saved = (await agentSettings(teamId, [OFFER_KEY])).get(OFFER_KEY)?.replace(/\s+/g, " ").trim();
+    const points = saved && cleanSellingPoints(teamId, saved);
+    return points ? [`The team's selling points (use the ones that fit, and claim no more than they say): ${points}`] : [];
 }
 
 export async function loadBannedPhrases(teamId: string): Promise<string[]> {

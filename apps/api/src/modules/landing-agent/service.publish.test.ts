@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 
 // publishCampaign runs the Cloudflare edge push AFTER the DB transaction commits.
@@ -35,6 +35,8 @@ const { mockPrisma, mockTx, publishPageToCloudflare } = vi.hoisted(() => {
     };
 });
 
+const banned = vi.hoisted(() => ({ load: vi.fn(async () => [] as string[]) }));
+vi.mock("@/lib/ai/teamVoice", () => ({ loadBannedPhrases: banned.load }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/aiService", () => ({ aiService: {} }));
 vi.mock("@/modules/learning/EventStore", () => ({ EventStore: {}, SystemEventType: {} }));
@@ -116,6 +118,47 @@ describe("landingAgentService.publishCampaign - edge-push outcome", () => {
     });
 });
 
+describe("landingAgentService.publishCampaign - words the team never uses", () => {
+    const publish = (page: Record<string, unknown>, requireApproval = false) => {
+        mockPrisma.landingCampaign.findFirst.mockResolvedValueOnce({ id: "camp-1", name: "My Campaign", pages: [{ id: "page-1", slug: "my-campaign", ...page }] });
+        return landingAgentService.publishCampaign({ teamId: "team-1", userId: "user-1", campaignId: "camp-1", requireApproval });
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        publishPageToCloudflare.mockResolvedValue({ status: "pushed" });
+        banned.load.mockResolvedValue(["cheap"]);
+    });
+    afterEach(() => { banned.load.mockResolvedValue([]); });
+
+    it.each([
+        ["the text", { renderedJson: { html: "<section><h1>Cheap leads</h1></section>" } }],
+        ["the unpublished changes", { renderedJson: { html: "<p>Good</p>" }, draftRenderedJson: { html: "<p>Cheap</p>" } }],
+        ["the title", { title: "Cheap leads", renderedJson: { html: "<p>Good</p>" } }],
+    ])("does not publish, or ask for approval, when %s has one", async (_, page) => {
+        for (const requireApproval of [false, true]) {
+            await expect(publish(page, requireApproval)).rejects.toMatchObject({ statusCode: 400, code: "BANNED_WORDS", message: expect.stringContaining('"cheap"') });
+        }
+        expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+        expect(publishPageToCloudflare).not.toHaveBeenCalled();
+    });
+
+    it("does not publish a version saved after the check, with or without unpublished changes", async () => {
+        const updatedAt = new Date("2026-12-27T10:00:00.000Z");
+        for (const draftRenderedJson of [null, { html: "<p>Cheap</p>" }]) {
+            mockTx.landingPage.findUniqueOrThrow.mockResolvedValueOnce({ id: "page-1", slug: "my-campaign", renderedJson: { html: "<p>Cheap</p>" }, draftRenderedJson, updatedAt: new Date(updatedAt.getTime() + 1000) });
+            mockTx.landingPage.updateMany.mockImplementationOnce(async ({ where }: any) => ({ count: where.updatedAt?.getTime() === updatedAt.getTime() ? 0 : 1 }));
+            await expect(publish({ renderedJson: { html: "<p>Good</p>" }, updatedAt })).rejects.toMatchObject({ statusCode: 409, code: "CONFLICT" });
+        }
+        expect(publishPageToCloudflare).not.toHaveBeenCalled();
+    });
+
+    it("publishes once the changes take the word out, and does not read styles or links as text", async () => {
+        const result = await publish({ renderedJson: { html: "<p>Cheap</p>" }, draftRenderedJson: { html: '<p class="cheap"><a href="https://example.com/cheap">Fair price</a></p>', css: ".cheap{color:red}" } });
+        expect(result.status).toBe("PUBLISHED");
+    });
+});
+
 describe("landingAgentService.publishCampaign - live draft (Phase 2)", () => {
     const LIVE = { html: "<section>live</section>", css: "" };
     const DRAFT = { html: "<section>draft</section>", css: "" };
@@ -129,7 +172,7 @@ describe("landingAgentService.publishCampaign - live draft (Phase 2)", () => {
         mockPrisma.landingCampaign.findFirst.mockResolvedValueOnce({
             id: "camp-1",
             name: "My Campaign",
-            pages: [{ id: "page-1", slug: "my-campaign" }],
+            pages: [{ id: "page-1", slug: "my-campaign", updatedAt: current["updatedAt"] }],
         });
         // The first read inside the transaction is the page as it stands right before the copy.
         mockTx.landingPage.findUniqueOrThrow.mockResolvedValueOnce({ id: "page-1", slug: "my-campaign", ...current });
@@ -170,7 +213,7 @@ describe("landingAgentService.publishCampaign - live draft (Phase 2)", () => {
         expect(data).not.toHaveProperty("editorState");
     });
 
-    it("guards the copy with the draft's updatedAt, only when a draft is being copied", async () => {
+    it("only publishes the version that was checked", async () => {
         const updatedAt = new Date("2026-10-30T10:00:00.000Z");
         givenCurrentPage({ version: 3, renderedJson: LIVE, editorState: null, draftRenderedJson: DRAFT, draftEditorState: null, updatedAt });
 

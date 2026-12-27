@@ -148,9 +148,10 @@ describe("forwardRequest timeout (roadmap B-05)", () => {
             const spy = vi.spyOn(global, "setTimeout");
             await call(["setup", "scan"]);
             await call(["drip-playbooks", "draft"]);
+            await call(["campaigns", "c-1", "draft-email"]);
             await call(["workflows", "wf-1"]);
             const delays = spy.mock.calls.map((c) => c[1]);
-            expect(delays.filter((d) => d === 90_000)).toHaveLength(2);
+            expect(delays.filter((d) => d === 90_000)).toHaveLength(3);
             expect(delays).toContain(15_000);
         } finally {
             vi.useRealTimers();

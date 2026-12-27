@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { enforceAIPromptPolicy } from "@/lib/aiInputGuardrails";
 import { aiService } from "@/lib/aiService";
+import { cleanSellingPoints } from "@/lib/ai/teamVoice";
 import { toVectorLiteral } from "@/lib/ai/vectorLiteral";
 
 const MEMORY_RELEVANCE_LIMIT = 8;
@@ -10,19 +10,14 @@ const MEMORY_RELEVANCE_LIMIT = 8;
 // (the page saves them without an embedding, which would hide them from the ranked lookup).
 const VOICE_KEYS = ["tone_preference", "forbidden_words"];
 const OFFER_KEY = "value_propositions";
-const OFFER_CHARS = 600;
 
 /** The memories, newest first, as prompt lines. Only the newest value propositions count. A setting that breaks the prompt rules is dropped: it would fail every draft. */
 function promptLines(teamId: string, memories: { key: string; value: string }[]): string[] {
     const offer = memories.find((m) => m.key === OFFER_KEY);
     return memories.filter((m) => !VOICE_KEYS.includes(m.key) && (m.key !== OFFER_KEY || m === offer)).flatMap((m) => {
         if (m.key !== OFFER_KEY) return [`${m.key}: ${m.value}`];
-        try {
-            return [`${m.key}: ${enforceAIPromptPolicy(m.value.slice(0, OFFER_CHARS), { maxChars: OFFER_CHARS, label: "Value propositions" })}`];
-        } catch (error) {
-            logger.warn("[LearningService] The value propositions break the prompt rules, so they are left out", { teamId, error: (error as Error).message });
-            return [];
-        }
+        const points = cleanSellingPoints(teamId, m.value);
+        return points ? [`${m.key}: ${points}`] : [];
     });
 }
 

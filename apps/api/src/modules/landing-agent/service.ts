@@ -5,6 +5,10 @@ import { aiService } from "@/lib/aiService";
 import { EventStore, SystemEventType } from "@/modules/learning/EventStore";
 import { audit } from "@/lib/governance/audit";
 import { enforcePolicy } from "@/lib/governance/guard";
+import { bannedWordsProblem } from "@/lib/ai/bannedWordsProblem";
+import { loadProofPoints, sellingPointLines } from "@/lib/ai/teamVoice";
+import { SURFACE_MAX_PROMPT_CHARS } from "@/lib/aiInputGuardrails";
+import { readIcpCriteria } from "@/modules/icp-builder/service/icpCriteria";
 import { buildBriefPrompt, buildWireframePrompt } from "./prompts";
 import type { LandingBrief, LandingPageSection, WireframeOption } from "./types";
 import { LANDING_PAGE_TEMPLATES } from "./templates";
@@ -110,7 +114,7 @@ function fallbackBrief(prompt: string, framework?: string | null): LandingBrief 
 }
 
 function fallbackWireframes(brief: LandingBrief): WireframeOption[] {
-    const common: LandingPageSection[] = [
+    const all: LandingPageSection[] = [
         { id: "hero", type: "hero", heading: brief.solution, body: brief.benefit, ctaLabel: "Get Started" },
         { id: "challenge_solution", type: "challenge_solution", heading: "The Challenge", body: brief.challenge },
         { id: "pain_points", type: "pain_points", heading: "Pain Points", bullets: brief.audience },
@@ -121,40 +125,27 @@ function fallbackWireframes(brief: LandingBrief): WireframeOption[] {
         { id: "footer", type: "footer", heading: "Ready to move faster?", ctaLabel: "Talk to Sales" },
     ];
 
+    // A section that is only a list is left out when there is nothing to list.
+    const pick = (...ids: string[]) => ids.map((id) => all.find((section) => section.id === id)!).filter((section) => !section.bullets || section.bullets.length > 0);
+
     return [
         {
             title: "Operator-Focused Funnel",
             description: "Direct problem-first flow for implementation-minded buyers.",
             framework: brief.framework,
-            sections: common,
+            sections: pick(...all.map((section) => section.id)),
         },
         {
             title: "Proof-Led Funnel",
             description: "Leads with evidence and trust before conversion ask.",
             framework: brief.framework,
-            sections: [
-                common[0]!,
-                common[4]!,
-                common[1]!,
-                common[3]!,
-                common[5]!,
-                common[6]!,
-                common[7]!,
-            ],
+            sections: pick("hero", "proof", "challenge_solution", "benefits", "faq", "cta_form", "footer"),
         },
         {
             title: "Narrative Funnel",
             description: "Story-style progression from pain to measurable upside.",
             framework: brief.framework,
-            sections: [
-                common[0]!,
-                common[1]!,
-                common[2]!,
-                common[3]!,
-                common[4]!,
-                common[6]!,
-                common[7]!,
-            ],
+            sections: pick("hero", "challenge_solution", "pain_points", "benefits", "proof", "cta_form", "footer"),
         },
     ];
 }
@@ -568,14 +559,19 @@ export const landingAgentService = {
             7000
         );
         const campaignPrompt = clampText(campaign.prompt, 3000);
+        const sellingPoints = await sellingPointLines(input.teamId);
 
-        const prompt = buildBriefPrompt({
+        const briefPrompt = (assetText: string) => buildBriefPrompt({
             campaignName: campaign.name,
             prompt: campaignPrompt,
             framework: input.framework || campaign.framework,
             assetText,
             icp: campaign.icp?.criteria as Record<string, unknown> | undefined,
+            sellingPoints,
         });
+        // A prompt over the limit is refused and the page gets the fallback brief, so the files give way first.
+        const over = Math.max(0, briefPrompt(assetText).length - SURFACE_MAX_PROMPT_CHARS.LANDING);
+        const prompt = briefPrompt(clampText(assetText, Math.max(0, assetText.length - over)));
 
         let brief: LandingBrief = fallbackBrief(campaign.prompt, input.framework || campaign.framework);
 
@@ -632,19 +628,25 @@ export const landingAgentService = {
         campaignId: string;
     }) {
         const campaign = await getCampaignOrThrow(input.campaignId, input.teamId);
+        const { roles, industries } = readIcpCriteria(campaign.icp?.criteria);
         const brief: LandingBrief = {
             challenge: campaign.challenge || clampText(campaign.prompt, 260),
             solution: campaign.solution || "Position the product as the practical path forward.",
             benefit: campaign.benefit || "Improve conversion speed with less manual effort.",
             framework: campaign.framework || "PAS",
-            audience: ["B2B operators", "Growth leaders"],
-            proofPoints: ["Production-safe rollout", "Clear attribution and signal capture"],
+            audience: [...roles, ...industries],
+            proofPoints: await loadProofPoints(input.teamId),
         };
 
+        const sellingPoints = await sellingPointLines(input.teamId);
         const prompt = buildWireframePrompt({
             brief,
             campaignName: campaign.name,
+            sellingPoints,
         });
+        // A JSON reply skips askAI's guardrails: a sentence with a number, link or promise the team did not give is dropped.
+        const sourceContext = [JSON.stringify(brief), campaign.name, campaign.prompt, ...sellingPoints].join("\n");
+        const grounded = (value: unknown) => enforceMultilineGuardrails(String(value || ""), { sourceContext, strictGrounding: true }).text || undefined;
 
         let options = fallbackWireframes(brief);
 
@@ -666,12 +668,12 @@ export const landingAgentService = {
                         ? entry.sections.map((section: any, sectionIndex: number) => ({
                             id: String(section.id || `${section.type || "section"}-${sectionIndex + 1}`),
                             type: String(section.type || "hero"),
-                            heading: section.heading ? String(section.heading) : undefined,
-                            body: section.body ? String(section.body) : undefined,
+                            heading: grounded(section.heading),
+                            body: grounded(section.body),
                             bullets: Array.isArray(section.bullets)
-                                ? section.bullets.map((b: unknown) => String(b))
+                                ? section.bullets.map(grounded).filter(Boolean)
                                 : undefined,
-                            ctaLabel: section.ctaLabel ? String(section.ctaLabel) : undefined,
+                            ctaLabel: grounded(section.ctaLabel),
                             imagePrompt: section.imagePrompt ? String(section.imagePrompt) : undefined,
                         }))
                         : fallbackWireframes(brief)[index]?.sections || [],
@@ -971,6 +973,9 @@ export const landingAgentService = {
         if (!page) {
             throw new Error("No landing page found for campaign");
         }
+        const copy = getLandingRenderPayload(page.draftRenderedJson ?? page.renderedJson).html;
+        const problem = await bannedWordsProblem(input.teamId, [{ text: page.title, html: copy }]);
+        if (problem) throw new APIError(problem, 400, "BANNED_WORDS");
 
         if (input.requireApproval) {
             try {
@@ -1009,8 +1014,8 @@ export const landingAgentService = {
                 where: {
                     id: page.id,
                     teamId: input.teamId,
-                    // A copy is only valid against the draft it read; a save since then makes it stale.
-                    ...(current.draftRenderedJson == null ? {} : { updatedAt: current.updatedAt }),
+                    // Only the version checked above may go live; a save since then makes it stale.
+                    updatedAt: page.updatedAt,
                 },
                 data: {
                     slug: activeSlug,
@@ -1020,10 +1025,7 @@ export const landingAgentService = {
                 },
             });
             if (pageResult.count === 0) {
-                if (current.draftRenderedJson != null) {
-                    throw new APIError("The page was edited while publishing. Check your changes and publish again.", 409, "CONFLICT");
-                }
-                throw new Error("Landing page not found");
+                throw new APIError("The page was edited while publishing. Check your changes and publish again.", 409, "CONFLICT");
             }
             const campaignResult = await tx.landingCampaign.updateMany({
                 where: { id: campaign.id, teamId: input.teamId },

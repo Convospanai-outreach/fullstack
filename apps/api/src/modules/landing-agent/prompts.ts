@@ -7,6 +7,7 @@ export function buildBriefPrompt(input: {
     framework?: string | null;
     assetText: string;
     icp?: Record<string, unknown>;
+    sellingPoints: string[];
 }) {
     return `
 You are a B2B landing-page strategist.
@@ -27,7 +28,7 @@ ${input.framework ?? "AUTO"}
 
 Asset Context:
 ${input.assetText || "None"}
-
+${input.sellingPoints.map((line) => `\n${line}\n`).join("")}
 Rules:
 - Ground challenge/solution/benefit and audience in the Target ICP when provided.
 - Keep challenge/solution/benefit concise and specific.
@@ -40,6 +41,7 @@ Rules:
 export function buildWireframePrompt(input: {
     brief: LandingBrief;
     campaignName: string;
+    sellingPoints: string[];
 }) {
     return `
 You design conversion-focused landing pages.
@@ -52,12 +54,13 @@ ${input.campaignName}
 
 Brief JSON:
 ${JSON.stringify(input.brief)}
-
+${input.sellingPoints.map((line) => `\n${line}\n`).join("")}
 Rules:
 - Keep sections ordered from hero to conversion.
 - Use only these section types:
 hero, challenge_solution, pain_points, benefits, proof, logos, faq, cta_form, final_cta, footer
 - Exactly 8 to 10 sections per option.
+- State only results, customers, awards or guarantees that are in the brief or the selling points. When proofPoints is empty, use the proof section to say how it works.
 - Keep copy practical and concise.
 - For "hero" and "proof" sections only, include imagePrompt: a short, concrete
   visual description (no text/logos) suitable for an image generation model.

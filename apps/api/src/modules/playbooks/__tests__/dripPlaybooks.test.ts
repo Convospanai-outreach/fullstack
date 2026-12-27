@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockDb = vi.hoisted(() => {
     const db: any = {
         team: { findUnique: vi.fn() },
+        agentMemory: { findMany: vi.fn(async () => [] as { key: string; value: string }[]) },
         iCP: { findFirst: vi.fn() },
         campaign: { create: vi.fn() },
         campaignSequence: { create: vi.fn() },
@@ -99,6 +100,26 @@ describe("createDripDraft", () => {
     it("saves nothing when a model reply is unusable", async () => {
         await expect(createDripDraft({ teamId: "t1", userId: "u1", kind: "welcome" }, async () => "not json")).rejects.toThrow();
         expect(mockDb.campaign.create).not.toHaveBeenCalled();
+    });
+
+    it("gives the writer the team's selling points and keeps the numbers in them", async () => {
+        mockDb.agentMemory.findMany.mockResolvedValueOnce([{ key: "value_propositions", value: "We cut outreach time by 70%" }]);
+        const claiming = vi.fn(async (_prompt: string) => JSON.stringify({ subject: "Hi", body: "We cut outreach time by 70%.\n\nOur clients saw 340% more replies." }));
+        await createDripDraft({ teamId: "t1", userId: "u1", kind: "welcome" }, claiming);
+        for (const [prompt] of claiming.mock.calls) expect(prompt).toContain("We cut outreach time by 70%");
+        const body: string = mockDb.sequenceStep.createMany.mock.calls[0]![0].data[0].body;
+        expect(body).toContain("70%");
+        expect(body).not.toContain("340%");
+    });
+
+    it("allows the selling points even when there is no company profile", async () => {
+        mockDb.team.findUnique.mockResolvedValue({ aiConfig: {} });
+        const plain = vi.fn(async (_prompt: string) => JSON.stringify({ subject: "Hi", body: "Hello" }));
+        await createDripDraft({ teamId: "t1", userId: "u1", kind: "welcome" }, plain);
+        expect(plain.mock.calls[0]![0]).toContain("don't claim anything about the business.");
+        mockDb.agentMemory.findMany.mockResolvedValueOnce([{ key: "value_propositions", value: "Same-day setup" }]);
+        await createDripDraft({ teamId: "t1", userId: "u1", kind: "welcome" }, plain);
+        expect(plain.mock.calls.at(-1)![0]).toMatch(/don't claim anything about the business beyond the selling points\.\n.*Same-day setup/);
     });
 
     it("drops invented statistics and links from the model's email before saving", async () => {
