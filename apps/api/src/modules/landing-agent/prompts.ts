@@ -7,6 +7,7 @@ export function buildBriefPrompt(input: {
     framework?: string | null;
     assetText: string;
     icp?: Record<string, unknown>;
+    sellingPoints: string[];
 }) {
     return `
 You are a B2B landing-page strategist.
@@ -27,7 +28,7 @@ ${input.framework ?? "AUTO"}
 
 Asset Context:
 ${input.assetText || "None"}
-
+${input.sellingPoints.map((line) => `\n${line}\n`).join("")}
 Rules:
 - Ground challenge/solution/benefit and audience in the Target ICP when provided.
 - Keep challenge/solution/benefit concise and specific.
@@ -40,6 +41,7 @@ Rules:
 export function buildWireframePrompt(input: {
     brief: LandingBrief;
     campaignName: string;
+    sellingPoints: string[];
 }) {
     return `
 You design conversion-focused landing pages.
@@ -52,7 +54,7 @@ ${input.campaignName}
 
 Brief JSON:
 ${JSON.stringify(input.brief)}
-
+${input.sellingPoints.map((line) => `\n${line}\n`).join("")}
 Rules:
 - Keep sections ordered from hero to conversion.
 - Use only these section types:

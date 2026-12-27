@@ -6,6 +6,9 @@ const { mockPrisma } = vi.hoisted(() => ({
         landingPage: { update: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
         landingExperimentVariant: { findFirst: vi.fn().mockResolvedValue(null) },
         keywordTrigger: { groupBy: vi.fn() },
+        agentMemory: { findMany: vi.fn(async () => [] as { key: string; value: string }[]) },
+        landingWireframeOption: { deleteMany: vi.fn(), create: vi.fn(), createMany: vi.fn(), findMany: vi.fn(async () => []) },
+        $transaction: vi.fn(async (work: unknown) => (typeof work === "function" ? work(mockPrisma) : Promise.all(work as Promise<unknown>[]))),
     },
 }));
 
@@ -19,6 +22,7 @@ vi.mock("@/lib/blindIndexService", () => ({ BlindIndexService: { hash: vi.fn(), 
 vi.mock("@/modules/governance/ApprovalService", () => ({ ApprovalService: { requestEntityApproval: vi.fn() } }));
 vi.mock("./service/imageGenerationService", () => ({ imageGenerationService: { generateSectionImage: vi.fn() } }));
 
+import { SURFACE_MAX_PROMPT_CHARS } from "@/lib/aiInputGuardrails";
 import { landingAgentService } from "./service";
 import { aiService } from "@/lib/aiService";
 
@@ -31,6 +35,47 @@ describe("landingAgentService.generateBrief grounding", () => {
         });
         mockPrisma.landingCampaign.updateMany.mockResolvedValue({ count: 1 });
         mockPrisma.landingCampaign.findUniqueOrThrow.mockResolvedValue({});
+    });
+
+    const points = "Bookings go up 25% in a month";
+    const saved = () => mockPrisma.agentMemory.findMany.mockResolvedValueOnce([{ key: "value_propositions", value: points }]);
+
+    it("writes the brief from the team's selling points, and keeps their numbers", async () => {
+        saved();
+        (aiService.askAI as any).mockResolvedValue(JSON.stringify({ challenge: "Empty chairs.", solution: "We fill them.", benefit: `${points}.`, audience: [], proofPoints: [points, "Up 340%"] }));
+        const brief = await landingAgentService.generateBrief({ teamId: "t1", campaignId: "c1" });
+        expect((aiService.askAI as any).mock.calls[0][0]).toContain(points);
+        expect(brief.benefit).toBe(`${points}.`);
+        expect(brief.proofPoints).toEqual([points]);
+    });
+
+    it("makes room for the selling points when the campaign's files fill the prompt", async () => {
+        saved();
+        mockPrisma.landingCampaign.findFirst.mockResolvedValue({ id: "c1", teamId: "t1", name: "Acme", prompt: "p".repeat(3000), framework: "PAS", assets: [{ content: "a".repeat(7000) }], wireframeOptions: [], pages: [], icp: null });
+        (aiService.askAI as any).mockResolvedValue("{}");
+        await landingAgentService.generateBrief({ teamId: "t1", campaignId: "c1" });
+        const prompt: string = (aiService.askAI as any).mock.calls[0][0];
+        expect(prompt.length).toBeLessThanOrEqual(SURFACE_MAX_PROMPT_CHARS.LANDING);
+        expect(prompt).toContain(points);
+        expect(prompt).toContain("p".repeat(3000));
+        expect(prompt).toContain("a".repeat(4000));
+    });
+
+    it("writes the page options from the selling points, drops invented numbers and links, and leaves other wording alone", async () => {
+        saved();
+        const sections = [
+            { id: "hero", type: "hero", heading: `${points}.`, body: "Never miss a booking.\n\nClinics saw 340% more calls.\n\nSave time\nTrusted by 900 clinics\nAsk us how", ctaLabel: "Book now" },
+            { id: "proof", type: "proof", heading: "Trusted by 900 clinics", bullets: [points, "Up 340%", "See https://invented.example/case"] },
+        ];
+        (aiService.askAI as any).mockResolvedValue(JSON.stringify([1, 2, 3].map(() => ({ title: "Option 1", framework: "PAS", sections }))));
+        await landingAgentService.generateWireframes({ teamId: "t1", campaignId: "c1" });
+        expect((aiService.askAI as any).mock.calls[0][0]).toContain(points);
+        const [option] = mockPrisma.landingWireframeOption.createMany.mock.calls[0]![0].data;
+        expect(option.title).toBe("Option 1"); // a label for the team, not page copy
+        expect(option.structure).toEqual([
+            { id: "hero", type: "hero", heading: `${points}.`, body: "Never miss a booking.\n\nSave time\nAsk us how", ctaLabel: "Book now" },
+            { id: "proof", type: "proof", bullets: [points] },
+        ]);
     });
 
     it("drops invented numbers and links from audience and proof points, not only from the three text fields", async () => {

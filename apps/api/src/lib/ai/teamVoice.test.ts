@@ -7,7 +7,7 @@ vi.mock("@/lib/db", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 import { bannedPhrases, bannedPhrasesIn } from "./bannedPhrases";
-import { loadTeamVoice, teamVoiceBlock } from "./teamVoice";
+import { loadTeamVoice, sellingPointLines, teamVoiceBlock } from "./teamVoice";
 
 const setup = {
     tone: "Warm and plain",
@@ -22,6 +22,24 @@ beforeEach(() => {
     vi.resetAllMocks();
     prismaMock.team.findUnique.mockResolvedValue({ aiConfig: setup });
     prismaMock.agentMemory.findMany.mockResolvedValue([]);
+});
+
+describe("sellingPointLines", () => {
+    const saved = (value: string) => prismaMock.agentMemory.findMany.mockResolvedValue([{ key: "value_propositions", value }]);
+
+    it("gives the team's selling points as one line of facts", async () => {
+        saved("Saves 70% of outreach time.\nReplies in 2 hours.");
+        expect(await sellingPointLines("team-1")).toEqual([expect.stringMatching(/: Saves 70% of outreach time\. Replies in 2 hours\.$/)]);
+        expect(prismaMock.agentMemory.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { teamId: "team-1", key: { in: ["value_propositions"] } } }));
+    });
+
+    it("gives nothing when none are saved, and leaves out text that breaks the prompt rules", async () => {
+        expect(await sellingPointLines("team-1")).toEqual([]);
+        saved("   ");
+        expect(await sellingPointLines("team-1")).toEqual([]);
+        saved("We protect your system prompt");
+        expect(await sellingPointLines("team-1")).toEqual([]);
+    });
 });
 
 describe("teamVoiceBlock", () => {
