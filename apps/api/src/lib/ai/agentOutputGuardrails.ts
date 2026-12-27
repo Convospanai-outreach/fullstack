@@ -24,12 +24,45 @@ const APPEASEMENT_PATTERNS: RegExp[] = [
     /\b(perfect,\s+i(?:'ll| will)\s+do\s+exactly\s+that)\b/gi
 ];
 
-const ABSOLUTE_CLAIM_PATTERNS: RegExp[] = [
-    /\bguarantee(?:d|s|ing)?\b/gi,
-    /\b(always|never)\b/gi,
-    /\b(100%\s*(certain|sure|guaranteed))\b/gi,
-    /\b(definitely|certainly|undoubtedly)\b/gi
-];
+// "likely" fits where these stand ("you will definitely see it"). "always" and "never" are not here: swapping them turns
+// a sentence around ("Never miss a call"), and they rarely promise an outcome.
+const CERTAINTY_PATTERN = /\b(definitely|certainly|undoubtedly)\b/gi;
+
+// A promised outcome. No word can stand in for it, so the sentence goes, unless the team promises the same thing or it says no.
+const PROMISE = /\b(?:100%\s*)?guarantee(?:d|s|ing)?\b|\b100%\s*(?:certain|sure)\b/i;
+// "can't guarantee", "do not offer any guarantees", "cannot be guaranteed". Only these words may stand in between:
+// "No downtime guaranteed" is a promise.
+const NO_PROMISE = new RegExp(`(?:\\b(?:no|not|never|cannot)|n['’]t)(?:\\s+(?:an?|any|be|offer|make|give|provide|you|our))*\\s+(?:${PROMISE.source})`, "gi");
+const SMALL_WORDS = new Set("a an the you your our we are is for can will with that this from have has get give offer include included".split(" "));
+
+// The main words in order, with "*" for the guarantee and "|" for a denied one. Commas, "and" and "not" stay in, so the
+// words on either side of them never read as one phrase.
+function promiseWords(text: string): string[] {
+    const marked = text.replace(NO_PROMISE, " | ").replace(new RegExp(PROMISE.source, "gi"), " * ").toLowerCase();
+    return (marked.match(/[a-z]+|\d+|[,;:|*]/g) ?? []).filter((word) => !SMALL_WORDS.has(word)).map((word) => word.replace(/(?<=..)s$/, ""));
+}
+
+// True when the text promises something the context does not promise in the same words, right next to its own guarantee.
+// Deliberately strict: a real guarantee in other words is dropped, because a made-up one is worse than a missing one.
+function promisesMore(text: string, sourceContext: string): boolean {
+    const said = text.replace(NO_PROMISE, " ");
+    if (!PROMISE.test(said)) return false;
+    // "..., and a money-back guarantee" is about its own part of the sentence. Any other form can cover all of it.
+    const parts = said.split(/[,;:]\s|\s[-–—]\s|\b(?:and|but)\b/i).filter((part) => PROMISE.test(part));
+    const promises = parts.every((part) => /guarantee(?:\s+included)?\W*$/i.test(part)) ? parts : [said];
+    // The context can be JSON, so a quote or an escaped line break ends a sentence too.
+    const given = sourceContext.split(/(?<=[.!?])\s+|\n|\\n|"/).filter((sentence) => PROMISE.test(sentence)).map(promiseWords);
+
+    return !promises.every((promise) => {
+        const thing = promiseWords(promise).join(" ").replace(/\*/g, " ").trim().replace(/^[,;: ]+|[,;: ]+$/g, "").split(/\s+/).filter(Boolean);
+        return thing.length > 0 && given.some((words) => words.some((word, at) => {
+            if (word !== "*") return false;
+            const rest = words.filter((_, i) => i !== at);
+            // The same run of words, touching the guarantee.
+            return rest.some((_, from) => from <= at && at <= from + thing.length && thing.every((w, i) => rest[from + i] === w));
+        }));
+    });
+}
 
 const UNGROUNDED_REFERENCE_PATTERNS: RegExp[] = [
     /\baccording to our data\b/gi,
@@ -88,15 +121,22 @@ function sanitizeSentence(
         }
     }
 
-    for (const pattern of ABSOLUTE_CLAIM_PATTERNS) {
-        if (matches(pattern, next)) {
-            issues.push({
-                code: "ABSOLUTE_CLAIM",
-                severity: "warning",
-                detail: "Softened certainty language to avoid over-promising."
-            });
-            next = next.replace(pattern, "likely");
-        }
+    if (matches(CERTAINTY_PATTERN, next)) {
+        issues.push({
+            code: "ABSOLUTE_CLAIM",
+            severity: "warning",
+            detail: "Softened certainty language to avoid over-promising."
+        });
+        next = next.replace(CERTAINTY_PATTERN, "likely");
+    }
+
+    if (promisesMore(next, options.sourceContext ?? "")) {
+        issues.push({
+            code: "ABSOLUTE_CLAIM",
+            severity: "warning",
+            detail: "Removed a promised outcome that is not in the provided context."
+        });
+        next = "";
     }
 
     for (const pattern of UNGROUNDED_REFERENCE_PATTERNS) {
@@ -111,7 +151,7 @@ function sanitizeSentence(
     }
 
     if (options.strictGrounding) {
-        const sentenceNumbers = (next.match(NUMBER_PATTERN) || []).map(normalizeNumberToken);
+        const sentenceNumbers = (next.replace(NO_PROMISE, " ").match(NUMBER_PATTERN) || []).map(normalizeNumberToken);
         if (sentenceNumbers.some((token) => token.length > 0 && !contextNumbers.has(token))) {
             issues.push({
                 code: "UNGROUNDED_NUMERIC",
@@ -160,7 +200,7 @@ export function enforceMultilineGuardrails(
     options: GuardrailOptions = {}
 ): GuardrailResult {
     const issues: GuardrailIssue[] = [];
-    const lines = rawText.split("\n").map((line) => (line.trim() ? sanitizeText(line, options, issues) : ""));
+    const lines = rawText.split("\n").flatMap((line) => (line.trim() ? sanitizeText(line, options, issues) || [] : ""));
     return { text: lines.join("\n").replace(/\n{3,}/g, "\n\n").trim(), issues };
 }
 

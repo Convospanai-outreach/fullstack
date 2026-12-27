@@ -1,5 +1,6 @@
 import { readIcpCriteria } from "@/modules/icp-builder/service/icpCriteria";
 import { HUMAN_VOICE_RULES, SOCIAL_POST_RULES } from "@/lib/ai/writingRules";
+import { sellingPointLines } from "@/lib/ai/teamVoice";
 import { stripEmDashes } from "@/lib/ai/aiTells/aiTells";
 import crypto from "node:crypto";
 import type { FunnelStage, Prisma } from "@prisma/client";
@@ -202,6 +203,7 @@ type RunContext = {
     inputs: RunInputs;
     product: { name: string; description: string | null; priceAmount: number; currency: string } | null;
     icp: { name: string; description: string | null; criteria?: unknown } | null;
+    sellingPoints?: string[]; // prompt lines
     keyword?: string | null; // set when the plan gets a comment keyword auto-reply
 };
 
@@ -247,6 +249,7 @@ export function buildPostPrompt(ctx: RunContext, index: number, total: number, s
     return [
         "You write one social media post for a creator's 4-week launch plan.",
         `Offer: ${offerText(ctx)}`,
+        ...(ctx.sellingPoints ?? []),
         `Audience: ${audienceText(ctx)}`,
         `Free lead magnet they give away: ${clamp(ctx.inputs.leadMagnet, 500)}`,
         `Tone: ${clamp(ctx.inputs.tone, 100)}`,
@@ -371,7 +374,7 @@ export async function generatePlaybookRun(runId: string, now = new Date()) {
         const slots = planSlots(inputs, await getStageMix(run.teamId), now);
         const account = await triggerAccount(run.teamId, inputs.accountIds ?? []);
         const keyword = inputs.keyword || DEFAULT_KEYWORD;
-        const ctx: RunContext = { teamId: run.teamId, inputs, product: run.product, icp: run.icp, keyword: account ? keyword : null };
+        const ctx: RunContext = { teamId: run.teamId, inputs, product: run.product, icp: run.icp, sellingPoints: await sellingPointLines(run.teamId), keyword: account ? keyword : null };
         const [{ aiService }, { extractJsonCandidate }, { WEB_BASE_URL }] = await Promise.all([
             import("@/lib/aiService"),
             import("@/modules/landing-agent/service"),
@@ -393,7 +396,7 @@ export async function generatePlaybookRun(runId: string, now = new Date()) {
             const email = {
                 write: (prompt: string) => ai.askAI(prompt, run.teamId, AI_OPTIONS),
                 extractJson: ai.extractJson,
-                context: [`Offer: ${offerText(ctx)}`, `Audience: ${audienceText(ctx)}`, `Free lead magnet: ${clamp(inputs.leadMagnet, 500)}`, `Tone: ${clamp(inputs.tone, 100)}`],
+                context: [`Offer: ${offerText(ctx)}`, ...(ctx.sellingPoints ?? []), `Audience: ${audienceText(ctx)}`, `Free lead magnet: ${clamp(inputs.leadMagnet, 500)}`, `Tone: ${clamp(inputs.tone, 100)}`],
                 timezone: inputs.timezone,
             };
             await Promise.all(specs.map((spec) => ensureSequence(bundle, spec, email)));

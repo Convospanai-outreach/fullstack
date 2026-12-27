@@ -23,14 +23,14 @@ describe("whatsappTemplates", () => {
     });
 
     it("counts numbered body variables and refuses what can't be sent as body text", () => {
-        expect(templateShape({ components: [body("Hi {{1}}, your {{2}} is ready. {{1}}")] })).toEqual({ ok: true, variables: 2 });
-        expect(templateShape({ components: [body("No variables")] })).toEqual({ ok: true, variables: 0 });
+        expect(templateShape({ components: [body("Hi {{1}}, your {{2}} is ready. {{1}}")] })).toEqual({ ok: true, variables: 2, text: "Hi {{1}}, your {{2}} is ready. {{1}}" });
+        expect(templateShape({ components: [body("No variables")] })).toEqual({ ok: true, variables: 0, text: "No variables" });
         expect(templateShape({ components: [body("Hi {{first_name}}")] })).toMatchObject({ ok: false, code: "WHATSAPP_TEMPLATE_UNSUPPORTED" });
         expect(templateShape({ components: [{ type: "HEADER", format: "IMAGE" }, body("x")] })).toMatchObject({ ok: false });
         expect(templateShape({ components: [{ type: "HEADER", format: "TEXT", text: "Hi {{1}}" }, body("x")] })).toMatchObject({ ok: false });
         expect(templateShape({ components: [body("x"), { type: "BUTTONS", buttons: [{ type: "URL", url: "https://x.test/{{1}}" }] }] })).toMatchObject({ ok: false });
-        expect(templateShape({ components: [{ type: "HEADER", format: "TEXT", text: "Hello" }, body("x {{1}}"), { type: "BUTTONS", buttons: [{ type: "URL", url: "https://x.test" }] }] }))
-            .toEqual({ ok: true, variables: 1 });
+        expect(templateShape({ components: [{ type: "HEADER", format: "TEXT", text: "Hello" }, body("x {{1}}"), { type: "BUTTONS", buttons: [{ type: "URL", url: "https://x.test", text: "Open" }] }] }))
+            .toEqual({ ok: true, variables: 1, text: "Hello\nx {{1}}\nOpen" });
     });
 
     describe("checkTemplate", () => {
@@ -42,7 +42,7 @@ describe("whatsappTemplates", () => {
                 { name: "guide_ready", language: "hi", status: "APPROVED", components: [body("x")] },
                 { name: "guide_ready", language: "en_US", status: "APPROVED", components: [body("Hi {{1}}")] },
             ]);
-            expect(await checkTemplate("team-a", "guide_ready", "en_US")).toEqual({ ok: true, variables: 1 });
+            expect(await checkTemplate("team-a", "guide_ready", "en_US")).toEqual({ ok: true, variables: 1, text: "Hi {{1}}" });
             const [url, init] = fetchMock.mock.calls[0]!;
             expect(String(url)).toBe("https://graph.facebook.com/v26.0/1029/message_templates?name=guide_ready&fields=name%2Clanguage%2Cstatus%2Ccomponents&limit=100");
             expect(init.headers).toEqual({ Authorization: "Bearer token-1" });

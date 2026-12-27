@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { bannedWordsProblem, stepTexts } from "@/lib/ai/bannedWordsProblem";
 import { prisma } from "@/lib/db";
 import { getCurrentContextFromRequest } from "@/lib/auth";
 import { checkTeamPermission, TeamRole } from "@/lib/permissions";
@@ -42,8 +43,8 @@ export async function POST(req: NextRequest) {
         let rule: NonNullable<typeof drip.rule> = {};
         if (active) {
             if (drip.trigger === "manual") return NextResponse.json({ error: "This playbook starts when you add a lead to it" }, { status: 400 });
-            const steps = await prisma.sequenceStep.count({ where: { teamId: ctx.teamId, sequence: { campaignId }, status: "ACTIVE" } });
-            if (!steps) return NextResponse.json({ error: "This playbook has no emails" }, { status: 400 });
+            const steps = await prisma.sequenceStep.findMany({ where: { teamId: ctx.teamId, sequence: { campaignId }, status: "ACTIVE" }, orderBy: { stepOrder: "asc" }, select: { stepType: true, subject: true, body: true } });
+            if (!steps.length) return NextResponse.json({ error: "This playbook has no emails" }, { status: 400 });
             if (drip.trigger === "landing_signup") {
                 const page = landingPageId ? await prisma.landingPage.findFirst({ where: { id: landingPageId, teamId: ctx.teamId }, select: { id: true } }) : null;
                 if (!page) return NextResponse.json({ error: "Choose one of your landing pages" }, { status: 400 });
@@ -53,6 +54,8 @@ export async function POST(req: NextRequest) {
                 if (!url) return NextResponse.json({ error: "Enter the link (for example your brochure) that starts this follow-up" }, { status: 400 });
                 rule = { url };
             }
+            const banned = await bannedWordsProblem(ctx.teamId, stepTexts(steps));
+            if (banned) return NextResponse.json({ error: banned }, { status: 400 });
         }
 
         const config = campaign.aiConfig as Record<string, unknown>;

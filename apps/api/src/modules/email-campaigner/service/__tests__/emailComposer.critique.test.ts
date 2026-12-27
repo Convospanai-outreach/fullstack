@@ -337,7 +337,7 @@ describe("critique rewrite guardrails", () => {
         expect(out.body).toContain("$20M");
     });
 
-    it("softens a guarantee in the rewrite", async () => {
+    it("drops a guarantee the team never gave from the rewrite", async () => {
         critic(JSON.stringify({
             status: "FAIL",
             critique: "weak",
@@ -346,8 +346,8 @@ describe("critique rewrite guardrails", () => {
 
         const out = await composeNodeB(inputB, "team-1");
 
-        expect(out.body).not.toContain("guarantee");
-        expect(out.body).toContain("likely");
+        expect(out.body).not.toMatch(/guarantee|likely/);
+        expect(out.body).toContain("Worth a short call?");
     });
 
     it("keeps the original draft, marked unreviewed, when the whole rewrite is ungrounded", async () => {

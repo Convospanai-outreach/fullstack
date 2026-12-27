@@ -1,4 +1,5 @@
 import type { NurtureOwner } from "@prisma/client";
+import { bannedWordsProblem } from "@/lib/ai/bannedWordsProblem";
 import { prisma } from "@/lib/db";
 import { mailboxSendingHold } from "@/modules/overseer/mailboxReputationHold";
 
@@ -43,16 +44,20 @@ export function nurtureCanRunSteps(steps: NurtureStep[]) {
 
 /**
  * Before switching a nurture on: every WhatsApp template step's template must be approved and
- * sendable on the team's WhatsApp Business Account. Returns the problem, or null.
+ * sendable on the team's WhatsApp Business Account, and use no word the team never uses. Returns the problem, or null.
  */
-export async function whatsappStepProblem(teamId: string, steps: (NurtureStep & { whatsappTemplateLanguage?: string | null })[]) {
+export async function whatsappStepProblem(teamId: string, steps: (NurtureStep & { whatsappTemplateLanguage?: string | null; body?: string | null })[]) {
     const templates = steps.filter((s) => stepKind(s.stepType) === "whatsapp" && s.whatsappTemplateName?.trim());
     if (!templates.length) return null;
-    const { checkTemplate } = await import("@/modules/whatsapp/whatsappTemplates");
+    const { checkTemplate, templateValues } = await import("@/modules/whatsapp/whatsappTemplates");
     for (const step of templates) {
         if (!step.whatsappTemplateLanguage?.trim()) return `The WhatsApp step "${step.whatsappTemplateName}" has no template language.`;
         const check = await checkTemplate(teamId, step.whatsappTemplateName!.trim(), step.whatsappTemplateLanguage.trim());
         if (!check.ok) return `WhatsApp step: ${check.reason}`;
+        const values = templateValues(step.body, {});
+        const text = check.text.replace(/\{\{\s*(\d+)\s*\}\}/g, (_, n) => values[Number(n) - 1] ?? "");
+        const banned = await bannedWordsProblem(teamId, [{ where: `WhatsApp template "${step.whatsappTemplateName}"`, text }]);
+        if (banned) return banned;
     }
     return null;
 }

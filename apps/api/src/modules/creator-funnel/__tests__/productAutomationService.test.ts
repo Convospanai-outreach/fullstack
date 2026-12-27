@@ -6,6 +6,8 @@ const mockDb = vi.hoisted(() => ({
     campaignSequence: { findFirst: vi.fn(), findMany: vi.fn() },
     order: { findMany: vi.fn() },
 }));
+const banned = vi.hoisted(() => ({ load: vi.fn(async () => [] as string[]) }));
+vi.mock("@/lib/ai/teamVoice", () => ({ loadBannedPhrases: banned.load }));
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
 
 import { getAutomation, updateAutomation, updateAutomationSchema } from "../productAutomationService";
@@ -75,6 +77,16 @@ describe("productAutomationService", () => {
 
         mockDb.campaignSequence.findFirst.mockResolvedValue({ steps: [{ stepType: "whatsapp" }] });
         await expect(updateAutomation("team-a", "user-1", "prod-1", { postPurchaseSequenceId: "seq-post" })).rejects.toThrow("can't run");
+    });
+
+    it("refuses to switch on a sequence with a word the team never uses; saving it switched off is fine", async () => {
+        banned.load.mockResolvedValue(["cheap"]);
+        mockDb.campaignSequence.findFirst.mockResolvedValue({ steps: [{ stepType: "email", subject: "Cheap today", body: "Hi" }] });
+        await expect(updateAutomation("team-a", "user-1", "prod-1", { postPurchaseSequenceId: "seq-post", active: true })).rejects.toThrow('The after-purchase sequence: This uses words your team never uses (message 1: "cheap")');
+        expect(mockDb.product.updateMany).not.toHaveBeenCalled();
+        await updateAutomation("team-a", "user-1", "prod-1", { postPurchaseSequenceId: "seq-post" });
+        expect(mockDb.product.updateMany).toHaveBeenCalledTimes(1);
+        banned.load.mockResolvedValue([]);
     });
 
     it("edits while on keep the original approval; switching off always works", async () => {

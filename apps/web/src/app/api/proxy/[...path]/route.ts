@@ -22,11 +22,14 @@ const SELF_ORIGIN = `http://127.0.0.1:${process.env["PORT"] || "3000"}`;
 // upstream responds, so a legitimately long response body still streams through.
 const PROXY_TIMEOUT_MS = 15_000;
 // The website scan reads up to 6 pages and then calls the model, and a drip playbook draft writes
-// several emails with the model, so both take longer than 15s.
+// several emails with the model, so both take longer than 15s. "Draft with AI" (campaigns/{id}/draft-email)
+// writes and reviews an email with the model too.
 const SLOW_PROXY_TIMEOUT_MS = 90_000;
 const SLOW_PROXY_PATHS = new Set(["setup/scan", "drip-playbooks/draft", "netjana/find-emails", "netjana/leads", "netjana/signals"]);
-const timeoutFor = (pathParts: string[] | undefined) =>
-    SLOW_PROXY_PATHS.has(pathParts?.join("/") ?? "") ? SLOW_PROXY_TIMEOUT_MS : PROXY_TIMEOUT_MS;
+const timeoutFor = (pathParts: string[] = []) => {
+    const draftEmail = pathParts[0] === "campaigns" && pathParts.length === 3 && pathParts[2] === "draft-email";
+    return draftEmail || SLOW_PROXY_PATHS.has(pathParts.join("/")) ? SLOW_PROXY_TIMEOUT_MS : PROXY_TIMEOUT_MS;
+};
 
 // The proxy buffers each request body before forwarding it, so without a cap one request could make
 // this process hold any amount of memory. 20 MiB is the largest body a proxied route takes: the JSON
