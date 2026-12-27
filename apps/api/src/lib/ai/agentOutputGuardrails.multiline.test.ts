@@ -78,6 +78,12 @@ describe("enforceMultilineGuardrails", () => {
         const list = "We guarantee setup, training and support.";
         for (const text of ["We guarantee support.", "Setup and support guaranteed.", list]) expect(check(text, list)).toBe(true);
         for (const text of ["We guarantee setup and refunds.", "Results and setup guaranteed."]) expect(check(text, list)).toBe(false);
+        // What the team leaves out of its guarantee stays out.
+        for (const source of ["We guarantee setup, not results.", "We guarantee setup, not refunds or results.", "We guarantee setup, no results.", "We guarantee setup except results.", "We guarantee setup, without results."]) {
+            expect(check("We guarantee setup.", source)).toBe(true);
+            expect(check("We guarantee results.", source)).toBe(false);
+        }
+        expect(check("We guarantee no downtime.", "We guarantee no downtime.")).toBe(true);
         // Things next to a guarantee are not guaranteed by it.
         const offer = "We offer setup, support, and a money-back guarantee.";
         expect(check(offer, "We give a money-back guarantee.")).toBe(true);
