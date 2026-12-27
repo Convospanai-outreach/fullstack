@@ -11,13 +11,14 @@ import {
     Book
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getBrowserApiBase } from "@/lib/api/browserBase";
+
+// API keys are taken by https://api.craftmyfunnel.live only; the website's own /api does not serve them.
 
 const ENDPOINTS = [
     {
         category: "Leads",
         method: "GET",
-        path: getBrowserApiBase() + "/v1/leads",
+        path: "/v1/leads",
         description: "Fetch a list of leads with advanced filtering and pagination support.",
         params: [
             { name: "limit", type: "number", desc: "Max results (default 10, max 100)" },
@@ -26,50 +27,51 @@ const ENDPOINTS = [
             { name: "q", type: "string", desc: "Search across name, email, or company" }
         ],
         example: `curl -H "X-API-KEY: your_key" \\
-"https://www.craftmyfunnel.live/api/v1/leads?limit=5&status=QUALIFIED"`
+"https://api.craftmyfunnel.live/v1/leads?limit=5&status=QUALIFIED"`
     },
     {
         category: "Leads",
         method: "POST",
-        path: getBrowserApiBase() + "/v1/leads",
+        path: "/v1/leads",
         description: "Create a new lead and optionally assign to a campaign.",
         example: `curl -X POST -H "X-API-KEY: your_key" \\
 -H "Content-Type: application/json" \\
--d '{"email": "john@example.com", "fullName": "John Doe", "dealValue": 5000}' \\
-"https://www.craftmyfunnel.live/api/v1/leads"`
+-d '{"email": "john@example.com", "fullName": "John Doe", "value": 5000}' \\
+"https://api.craftmyfunnel.live/v1/leads"`
     },
     {
         category: "Knowledge",
         method: "GET",
-        path: getBrowserApiBase() + "/v1/knowledge/search",
-        description: "Contextual search across your knowledge base collections using RAG logic.",
+        path: "/v1/knowledge",
+        description: "Search the knowledge added to one campaign.",
         params: [
-            { name: "q", type: "string", desc: "The natural language query" },
-            { name: "limit", type: "number", desc: "Number of snippets to return" }
+            { name: "campaignId", type: "string", desc: "Required. The campaign to search" },
+            { name: "q", type: "string", desc: "Required. The natural language query" }
         ],
         example: `curl -H "X-API-KEY: your_key" \\
-"https://www.craftmyfunnel.live/api/v1/knowledge/search?q=pricing+plans"`
+"https://api.craftmyfunnel.live/v1/knowledge?campaignId=campaign_123&q=pricing+plans"`
     },
     {
         category: "Workflows",
         method: "POST",
-        path: getBrowserApiBase() + "/v1/workflows/{id}/run",
+        path: "/v1/workflows/{id}/run",
         description: "Programmatically trigger a workflow execution for a specific lead or entity.",
         example: `curl -X POST -H "X-API-KEY: your_key" \\
--d '{"leadId": "lead_123"}' \\
-"https://www.craftmyfunnel.live/api/v1/workflows/wf_xyz/run"`
+-H "Content-Type: application/json" \\
+-d '{"entityId": "lead_123"}' \\
+"https://api.craftmyfunnel.live/v1/workflows/wf_xyz/run"`
     },
     {
         category: "Tasks",
         method: "GET",
-        path: getBrowserApiBase() + "/v1/tasks",
+        path: "/v1/tasks",
         description: "Retrieve a list of pending and completed tasks for your team.",
         params: [
             { name: "status", type: "string", desc: "Filter by status (TODO, DONE)" },
             { name: "priority", type: "string", desc: "Filter by priority (HIGH, MEDIUM, LOW)" }
         ],
         example: `curl -H "X-API-KEY: your_key" \\
-"https://www.craftmyfunnel.live/api/v1/tasks?priority=HIGH"`
+"https://api.craftmyfunnel.live/v1/tasks?priority=HIGH"`
     }
 ];
 

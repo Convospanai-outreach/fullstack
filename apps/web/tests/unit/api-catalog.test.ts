@@ -87,7 +87,8 @@ describe('RFC 9727 API Catalog Discovery (/.well-known/api-catalog)', () => {
             expect(spec.info.title).toContain('CraftMyFunnel');
             expect(spec.paths).toBeDefined();
             expect(spec.paths['/api/health']).toBeDefined();
-            expect(spec.paths['/api/v1/leads']).toBeDefined();
+            expect(spec.paths['/v1/leads'].servers).toEqual([{ url: 'https://api.craftmyfunnel.live' }]);
+            expect(Object.keys(spec.paths).filter((path) => path.startsWith('/api/v1'))).toEqual([]);
         });
     });
 });

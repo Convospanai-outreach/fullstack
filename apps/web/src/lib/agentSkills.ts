@@ -33,11 +33,11 @@ version: 1.0.0
 Instructions for autonomous AI agents to ingest, validate, and register B2B sales leads with CraftMyFunnel.
 
 ## Endpoint
-\`POST /api/v1/leads\`
+\`POST https://api.craftmyfunnel.live/v1/leads\`
 
 ## Requirements
-- Authenticate with \`Authorization: Bearer <API_KEY>\` or session cookie
-- Provide lead details: \`email\`, \`firstName\`, \`lastName\`, \`company\`, \`title\`
+- Authenticate with \`Authorization: Bearer <API_KEY>\`
+- Provide lead details: \`email\` or \`linkedIn\`, plus \`fullName\`, \`company\`, \`jobTitle\`
 - All leads are automatically checked against suppression lists and scoped to authenticated workspace
 `,
     },
@@ -54,7 +54,7 @@ version: 1.0.0
 Instructions for managing multi-step outbound cadences and deliverability compliance.
 
 ## Endpoints
-- \`GET /api/v1/campaigns\` - List active campaigns
+- \`GET https://api.craftmyfunnel.live/v1/campaigns\` - List active campaigns
 - \`POST /api/email/unsubscribe/[trackingId]\` - RFC 8058 one-click unsubscribe handler
 
 ## Safety Constraints
