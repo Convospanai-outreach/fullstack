@@ -11,8 +11,16 @@ type ScoringInput = {
     dwellTimeMinutes: number;
     emailClicks: number;
     socialMentions: number;
+    emailOpens?: number; // opened but never clicked
     initialProfileFit?: number;
 };
+
+// Mail apps open many emails on their own, so an open is a weak sign: a quarter of a click.
+const OPEN_AS_CLICKS = 0.25;
+
+function opensContribution(opens: number, config: ScoringConfig) {
+    return normalize(opens * OPEN_AS_CLICKS, config.normalization.emailClicksMax) * config.weights.emailClicks;
+}
 
 const SCORED_LEAD = {
     id: true,
@@ -136,6 +144,7 @@ function sanitizeScoringInput(input: ScoringInput) {
         dwellTimeMinutes: Math.max(0, Number.isFinite(input.dwellTimeMinutes) ? input.dwellTimeMinutes : 0),
         emailClicks: Math.max(0, Math.trunc(Number.isFinite(input.emailClicks) ? input.emailClicks : 0)),
         socialMentions: Math.max(0, Math.trunc(Number.isFinite(input.socialMentions) ? input.socialMentions : 0)),
+        emailOpens: Math.max(0, Math.trunc(Number.isFinite(input.emailOpens ?? 0) ? input.emailOpens ?? 0 : 0)),
         initialProfileFit: clamp01(Number.isFinite(input.initialProfileFit ?? 0) ? input.initialProfileFit ?? 0 : 0),
     };
 }
@@ -148,11 +157,14 @@ function computeScore(rawInput: ScoringInput, config: ScoringConfig): LeadIntent
     const hasEngagementSignals = input.dwellTimeMinutes > 0 || input.emailClicks > 0 || input.socialMentions > 0;
     const freshLeadPrior = hasEngagementSignals ? 0 : Math.min(config.thresholds.warm - 0.01, input.initialProfileFit * 0.35);
 
-    const score =
+    // Opens are added on top and are not an "engagement signal" above, so an open never removes the starting score.
+    const score = clamp01(
         normDwell * config.weights.dwellTime +
         normClicks * config.weights.emailClicks +
         normMentions * config.weights.socialMentions +
-        freshLeadPrior;
+        opensContribution(input.emailOpens, config) +
+        freshLeadPrior
+    );
 
     const tier =
         score >= config.thresholds.hot
@@ -211,6 +223,14 @@ function buildExplanation(leadId: string, rawInput: ScoringInput, config: Scorin
                 contribution: normClicks * config.weights.emailClicks,
                 explanation: "Click-through engagement on outbound emails."
             },
+            ...(input.emailOpens ? [{
+                name: "Email Opens",
+                rawValue: input.emailOpens,
+                normalizedValue: normalize(input.emailOpens * OPEN_AS_CLICKS, config.normalization.emailClicksMax),
+                weight: config.weights.emailClicks,
+                contribution: opensContribution(input.emailOpens, config),
+                explanation: "Opened but not clicked. A weak sign, as many opens are automatic."
+            }] : []),
             {
                 name: "Social Mentions",
                 rawValue: input.socialMentions,
@@ -335,6 +355,7 @@ export class LeadScoringService {
             dwellTimeMinutes: lead.dwellTimeMinutes ?? 0,
             emailClicks: Math.max(lead.emailClicks ?? 0, emails.filter((email) => email.clickedAt).length),
             socialMentions: lead.socialMentions ?? 0,
+            emailOpens: emails.filter((email) => email.openedAt && !email.clickedAt).length,
             initialProfileFit: calculateInitialProfileFit(lead)
         };
         // intentScore is also written by netjanaIntelService via monotonic-max — mirror that here so an

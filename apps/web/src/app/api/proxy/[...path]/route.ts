@@ -150,6 +150,8 @@ const CAMPAIGNS_API_SEGMENTS = new Set([
     "workflow",
     "governance",
     "approvals",
+    "draft-email",
+    "score-draft",
 ]);
 
 export function isApiOnlyCampaignPath(pathParts: string[]): boolean {

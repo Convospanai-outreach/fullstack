@@ -54,3 +54,19 @@ describe("GET /api/leads/[id]/timeline first response", () => {
     expect((await res.json()).firstResponseSeconds).toBeNull();
   });
 });
+
+describe("GET /api/leads/[id]/timeline notes", () => {
+  it("sends the text of a note so the lead page can show it", async () => {
+    mockGetCurrentContext.mockResolvedValue({ teamId: "team-1" });
+    mockPrisma.lead.findFirst.mockResolvedValue({ id: "lead-1", createdAt: created });
+    mockPrisma.emailEvent.findMany.mockResolvedValue([]);
+    mockPrisma.email.findMany.mockResolvedValue([]);
+    mockPrisma.leadActivity.findMany.mockResolvedValue([
+      { id: "ai-note:m1", type: "AI_NOTE", title: "AI note on their reply", notes: "They use another tool.", channel: "EMAIL", createdAt: created },
+    ]);
+
+    const res = await GET(new Request("http://x"), { params: Promise.resolve({ id: "lead-1" }) });
+
+    expect((await res.json()).timeline[0]).toMatchObject({ title: "AI note on their reply", subject: "They use another tool." });
+  });
+});

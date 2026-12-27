@@ -7,6 +7,7 @@ const { mockAskAI, mockClassifyReply, mockPrisma, mockGetGuidanceForLead, mockSa
     mockPrisma: {
         lead: { findFirst: vi.fn(), update: vi.fn() },
         replyTracker: { create: vi.fn() },
+        leadActivity: { upsert: vi.fn() },
     },
     mockGetGuidanceForLead: vi.fn(),
 }));
@@ -127,16 +128,15 @@ describe("ReplyAnalyzerAgent classification and draft", () => {
         const result = await ReplyAnalyzerAgent.analyzeAndTrack("s", "b", "lead-1", "a@b.com", "msg-1", "team-1");
 
         expect(result).toMatchObject({ suggestedAction: action, draftResponse: "Hi" });
-        expect(mockAskAI).toHaveBeenCalledTimes(1);
-        expect(mockAskAI.mock.calls[0][1]).toBe("team-1");
+        expect(mockAskAI.mock.calls.map((call) => [call[1], call[2].taskType])).toEqual([["team-1", "REPLY_DRAFT"], ["team-1", "REPLY_NOTE"]]);
     });
 
-    it.each(["NOT_INTERESTED", "OOO", "DNC"])("makes no LLM call and stores no draft for %s", async (classification) => {
+    it.each(["NOT_INTERESTED", "OOO", "DNC"])("drafts nothing for %s", async (classification) => {
         mockClassifyReply.mockResolvedValue(classified(classification));
         const result = await ReplyAnalyzerAgent.analyzeAndTrack("s", "b", "lead-1", "a@b.com", "msg-1", "team-1");
 
         expect(result.draftResponse).toBeUndefined();
-        expect(mockAskAI).not.toHaveBeenCalled();
+        expect(mockAskAI.mock.calls.filter((call) => call[2].taskType === "REPLY_DRAFT")).toEqual([]);
         expect(mockPrisma.replyTracker.create.mock.calls[0][0].data.replyDraft).toBeNull();
     });
 });
@@ -181,5 +181,45 @@ describe("ReplyAnalyzerAgent is classify-and-store only", () => {
         mockAskAI.mockRejectedValueOnce(new Error("provider down"));
         await expect(ReplyAnalyzerAgent.analyzeAndTrack("s", "b", "lead-1", "a@b.com", "msg-1", "team-1")).rejects.toThrow("provider down");
         expect(mockPrisma.replyTracker.create).not.toHaveBeenCalled();
+    });
+});
+
+describe("ReplyAnalyzerAgent AI note on the lead", () => {
+    const run = () => ReplyAnalyzerAgent.analyzeAndTrack("Re: hi", "We already use another tool.", "lead-1", "a@b.com", "msg-1", "team-1");
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockPrisma.lead.findFirst.mockResolvedValue({ teamId: "team-1", enrichedData: null });
+        mockGetGuidanceForLead.mockResolvedValue("");
+        mockClassifyReply.mockResolvedValue(classified("NOT_INTERESTED", 0.9));
+        mockAskAI.mockResolvedValue("  They already use another tool.  ");
+    });
+
+    it("saves one note per reply, on the lead's timeline and not as a message", async () => {
+        await run();
+
+        expect(mockAskAI).toHaveBeenCalledWith(expect.stringContaining("We already use another tool."), "team-1", expect.objectContaining({ taskType: "REPLY_NOTE" }));
+        expect(mockPrisma.leadActivity.upsert).toHaveBeenCalledWith({
+            where: { id: "ai-note:msg-1" },
+            update: {},
+            create: {
+                id: "ai-note:msg-1", leadId: "lead-1", channel: "EMAIL", type: "AI_NOTE",
+                title: "AI note on their reply", notes: "They already use another tool.",
+            },
+        });
+    });
+
+    it.each(["DNC", "OOO"])("writes no note for %s, so no credits are spent", async (classification) => {
+        mockClassifyReply.mockResolvedValue(classified(classification));
+        await run();
+        expect(mockAskAI).not.toHaveBeenCalled();
+        expect(mockPrisma.leadActivity.upsert).not.toHaveBeenCalled();
+    });
+
+    it("keeps the classification when the note fails", async () => {
+        mockAskAI.mockRejectedValue(new Error("insufficient credits"));
+        await expect(run()).resolves.toMatchObject({ classification: "NOT_INTERESTED" });
+        expect(mockPrisma.replyTracker.create).toHaveBeenCalled();
+        expect(mockPrisma.leadActivity.upsert).not.toHaveBeenCalled();
     });
 });

@@ -62,6 +62,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             id: `lead-activity-${activity.id}`,
             type: activity.type,
             title: activity.title,
+            subject: activity.notes || undefined,
             status: activity.channel,
             createdAt: activity.createdAt,
             payload: activity.metadata
