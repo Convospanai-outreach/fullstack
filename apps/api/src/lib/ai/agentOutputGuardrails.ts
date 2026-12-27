@@ -33,39 +33,35 @@ const PROMISE = /\b(?:100%\s*)?guarantee(?:d|s|ing)?\b|\b100%\s*(?:certain|sure)
 // "can't guarantee", "do not offer any guarantees", "cannot be guaranteed". Only these words may stand in between:
 // "No downtime guaranteed" is a promise.
 const NO_PROMISE = new RegExp(`(?:\\b(?:no|not|never|cannot)|n['’]t)(?:\\s+(?:an?|any|be|offer|make|give|provide|you|our))*\\s+(?:${PROMISE.source})`, "gi");
-// "We guarantee setup, not results": what follows is left out of the guarantee.
-const LEFT_OUT = /\b(?:not|never|except|excluding|without)\b/i;
-const SMALL_WORDS = new Set("the and you your our are for can will with that this from have has get offer include included".split(" "));
+const SMALL_WORDS = new Set("a an the you your our we are is for can will with that this from have has get give offer include included".split(" "));
 
-// What each promise in the text is about, as its main words: "We guarantee 10 meetings" gives ["10", "meeting"].
-function promisedThings(text: string): string[][] {
-    const words = (part: string) => (part.replace(new RegExp(PROMISE.source, "gi"), " ").toLowerCase().match(/\d+|[a-z]{3,}/g) ?? [])
-        .filter((word) => !SMALL_WORDS.has(word)).map((word) => word.replace(/s$/, ""));
-    // The context can be JSON, so a quote or an escaped line break ends a sentence too.
-    return text.split(/(?<=[.!?])\s+|\n|\\n|"/).flatMap((sentence) => sentence.split(/[;:]\s|\s[-–—]\s|\b(?:but|yet|because|so)\b/i).flatMap((part) => {
-        const pieces = part.split(/,\s|\b(?:and|or)\b/i).map((piece) => {
-            const said = piece.replace(NO_PROMISE, " ");
-            const rest = PROMISE.test(said.split(LEFT_OUT)[0]!) ? said.split(LEFT_OUT)[0]! : said;
-            return { rest, words: words(rest), listed: said === piece && !PROMISE.test(piece) && !LEFT_OUT.test(piece) && !/\bno\b/i.test(piece) && words(piece).length <= 2 };
-        });
-        return pieces.flatMap(({ rest, words: own }, i) => {
-            if (!PROMISE.test(rest)) return [];
-            // One guarantee can cover a list: "we guarantee setup and support", "setup and support guaranteed".
-            const [step, start] = /guaranteed\W*$/i.test(rest) ? [-1, i - 1] : /guarantee\w*\W+\w/i.test(rest) ? [1, i + 1] : [0, -1];
-            const thing = [...own];
-            for (let j = start; step !== 0 && pieces[j]?.listed; j += step) thing.push(...pieces[j]!.words);
-            // "10 meetings a month, guaranteed": the piece names nothing, so the sentence does.
-            return [thing.length > 0 ? thing : words(sentence)];
-        });
-    }));
+// The main words in order, with "*" for the guarantee and "|" for a denied one. Commas, "and" and "not" stay in, so the
+// words on either side of them never read as one phrase.
+function promiseWords(text: string): string[] {
+    const marked = text.replace(NO_PROMISE, " | ").replace(new RegExp(PROMISE.source, "gi"), " * ").toLowerCase();
+    return (marked.match(/[a-z]+|\d+|[,;:|*]/g) ?? []).filter((word) => !SMALL_WORDS.has(word)).map((word) => word.replace(/(?<=..)s$/, ""));
 }
 
-// True when the text promises something that no promise in the context covers: most of its words must be there.
+// True when the text promises something the context does not promise in the same words, right next to its own guarantee.
+// Deliberately strict: a real guarantee in other words is dropped, because a made-up one is worse than a missing one.
 function promisesMore(text: string, sourceContext: string): boolean {
-    const promised = promisedThings(text);
-    if (promised.length === 0) return false;
-    const given = promisedThings(sourceContext);
-    return promised.some((thing) => !given.some((source) => thing.filter((word) => source.includes(word)).length * 2 > thing.length));
+    const said = text.replace(NO_PROMISE, " ");
+    if (!PROMISE.test(said)) return false;
+    // "..., and a money-back guarantee" is about its own part of the sentence. Any other form can cover all of it.
+    const parts = said.split(/[,;:]\s|\s[-–—]\s|\b(?:and|but)\b/i).filter((part) => PROMISE.test(part));
+    const promises = parts.every((part) => /guarantee(?:\s+included)?\W*$/i.test(part)) ? parts : [said];
+    // The context can be JSON, so a quote or an escaped line break ends a sentence too.
+    const given = sourceContext.split(/(?<=[.!?])\s+|\n|\\n|"/).filter((sentence) => PROMISE.test(sentence)).map(promiseWords);
+
+    return !promises.every((promise) => {
+        const thing = promiseWords(promise).join(" ").replace(/\*/g, " ").trim().replace(/^[,;: ]+|[,;: ]+$/g, "").split(/\s+/).filter(Boolean);
+        return thing.length > 0 && given.some((words) => words.some((word, at) => {
+            if (word !== "*") return false;
+            const rest = words.filter((_, i) => i !== at);
+            // The same run of words, touching the guarantee.
+            return rest.some((_, from) => from <= at && at <= from + thing.length && thing.every((w, i) => rest[from + i] === w));
+        }));
+    });
 }
 
 const UNGROUNDED_REFERENCE_PATTERNS: RegExp[] = [
