@@ -33,7 +33,7 @@ const bodySchema = z.object({
     description: z.string().max(5000).optional(),
     priority: z.string().toUpperCase().pipe(z.enum(["LOW", "MEDIUM", "HIGH"])).default("MEDIUM"),
     dueDate: z.coerce.date().optional(),
-    leadId: z.string().optional(),
+    leadId: z.string().min(1).optional(),
 });
 
 export async function POST(req: NextRequest) {

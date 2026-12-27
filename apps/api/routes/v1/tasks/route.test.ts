@@ -67,6 +67,7 @@ describe("POST /v1/tasks", () => {
         ["a body that is not JSON", "nope"],
         ["an unknown priority", { title: "x", priority: "URGENT" }],
         ["a bad date", { title: "x", dueDate: "soon" }],
+        ["an empty lead id", { title: "x", leadId: "" }],
     ])("refuses %s", async (_name, body) => {
         expect((await post(body)).status).toBe(400);
         expect(mockPrisma.task.create).not.toHaveBeenCalled();
