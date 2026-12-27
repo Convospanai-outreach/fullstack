@@ -90,6 +90,17 @@ export default function McpDocPage() {
                         <h2 className="text-2xl font-bold text-[#1A1414]">Connect</h2>
                         <p>Add a custom connector in your client and use this server URL:</p>
                         <pre className="rounded-xl bg-white border border-[#1A1414]/10 p-4 text-xs overflow-x-auto"><code>{MCP_URL}</code></pre>
+                        <p>
+                            This remote MCP server works with clients that support Streamable HTTP and OAuth discovery, including custom connectors in{" "}
+                            <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt" className="text-[#5C1A2B] underline">ChatGPT</a>,{" "}
+                            <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp" className="text-[#5C1A2B] underline">Claude</a>, and{" "}
+                            <a href="https://support.google.com/gemini/answer/17209137" className="text-[#5C1A2B] underline">Gemini Apps</a>. Availability depends on each provider's account, plan and region; ChatGPT custom MCP servers require a supported Business or Enterprise/Edu workspace, and Gemini custom apps currently have account and location limits.
+                            For Microsoft agent workflows, connect it through{" "}
+                            <a href="https://learn.microsoft.com/microsoft-copilot-studio/mcp-add-components-to-agent" className="text-[#5C1A2B] underline">Copilot Studio</a> where your tenant supports MCP connections.
+                        </p>
+                        <p>
+                            Search crawlers such as Googlebot and Bingbot can index the public MCP guide, but they do not sign in to or call this workspace MCP server. Bing Search citations come from public pages.
+                        </p>
                         <ol className="list-decimal pl-5 space-y-1">
                             <li>Your client discovers the sign-in details automatically and registers itself.</li>
                             <li>You are sent to CraftMyFunnel to sign in, choose one workspace and choose which permissions to grant.</li>

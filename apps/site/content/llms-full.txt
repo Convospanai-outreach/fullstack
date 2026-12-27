@@ -28,6 +28,7 @@ Connected AI providers and model versions can change. Use the current [AI Outrea
 - [Deliverability guardrails](https://craftmyfunnel.live/docs/deliverability-guardrails)
 - [Security architecture](https://craftmyfunnel.live/docs/security-architecture)
 - [API documentation](https://craftmyfunnel.live/docs/api)
+- [Remote MCP server for AI clients](https://craftmyfunnel.live/docs/mcp): authenticated Streamable HTTP MCP endpoint at `https://api.craftmyfunnel.live/mcp`, with workspace-scoped OAuth.
 - [Security overview](https://craftmyfunnel.live/security)
 - [Privacy policy](https://craftmyfunnel.live/privacy)
 - [Google API disclosure](https://craftmyfunnel.live/google-api-disclosure)
@@ -54,6 +55,10 @@ Connected AI providers and model versions can change. Use the current [AI Outrea
 Public product, documentation, regional, and blog pages are allowed for Googlebot, Google-GeminiNotebook, Bingbot, OAI-SearchBot, ChatGPT-User, Claude-SearchBot, and Claude-User. The complete current policy is published at the site's root robots.txt; the canonical URL inventory is published at the site's sitemap.xml.
 
 Training-oriented crawlers including GPTBot, ClaudeBot, and Google-Extended are disallowed by the current site policy. Google Search generative AI inclusion is enabled in Search Console. Crawling permission is not a promise of indexing, ranking, or citation. OpenAI, Anthropic, Google, Microsoft, and other platforms choose cited sources using their own systems.
+
+## Authenticated MCP access
+
+CraftMyFunnel exposes a remote MCP endpoint at `https://api.craftmyfunnel.live/mcp` for clients that support Streamable HTTP and OAuth discovery. Each user signs in, selects a workspace and grants scopes; the endpoint does not provide anonymous access to customer data. See the [MCP guide](https://craftmyfunnel.live/docs/mcp) for the current tool inventory and review requirements. Custom MCP clients are available in ChatGPT, Claude and Gemini Apps subject to provider-specific eligibility. Microsoft agent integrations can use supported Copilot Studio MCP connections. Search crawlers, including Googlebot and Bingbot, can index public documentation but do not invoke authenticated MCP tools.
 
 ## Source guidance
 
