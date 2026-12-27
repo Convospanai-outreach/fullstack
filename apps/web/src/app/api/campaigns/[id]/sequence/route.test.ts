@@ -4,9 +4,9 @@ const { mockGetCurrentContext, mockPrisma, mockCheckTeamPermission, mockIsEnable
     mockGetCurrentContext: vi.fn(),
     mockPrisma: {
         campaign: { findFirst: vi.fn() },
-        campaignSequence: { findFirst: vi.fn() },
+        campaignSequence: { findFirst: vi.fn(), update: vi.fn() },
         connectedMailbox: { count: vi.fn() },
-        sequenceStep: { findMany: vi.fn() },
+        sequenceStep: { findMany: vi.fn(), create: vi.fn() },
         $transaction: vi.fn(),
         agentMemory: { findFirst: vi.fn() },
         playbookRun: { findFirst: vi.fn() },
@@ -102,6 +102,11 @@ describe("PUT /api/campaigns/[id]/sequence - requires at least MEMBER (OPEN-217)
 
 describe("PUT /api/campaigns/[id]/sequence - words the team never uses", () => {
     const step = (body: string, stepType = "EMAIL") => ({ stepType, stepOrder: 0, subject: "Hello", body });
+    // The update hands back the row as it is once this save holds the lock.
+    const sequence = (locked: string, before = locked) => {
+        mockPrisma.campaignSequence.findFirst.mockResolvedValue({ id: "seq-1", status: before });
+        mockPrisma.campaignSequence.update.mockResolvedValue({ id: "seq-1", status: locked });
+    };
     const save = (...steps: object[]) => PUT(putRequest({ steps, senderMailboxIds: [], timezone: "UTC" }), paramsFor("campaign-1"));
 
     beforeEach(() => {
@@ -109,10 +114,10 @@ describe("PUT /api/campaigns/[id]/sequence - words the team never uses", () => {
         mockGetCurrentContext.mockResolvedValue({ userId: "user-1", teamId: "team-1" });
         mockCheckTeamPermission.mockResolvedValue(true);
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1", teamId: "team-1", name: "Campaign", aiConfig: null });
-        mockPrisma.campaignSequence.findFirst.mockResolvedValue({ id: "seq-1", status: "DRAFT" });
+        sequence("DRAFT");
         mockPrisma.agentMemory.findFirst.mockResolvedValue({ value: "synergy, cheap" });
         for (const model of [mockPrisma.playbookRun, mockPrisma.product, mockPrisma.landingPage]) model.findFirst.mockResolvedValue(null);
-        mockPrisma.$transaction.mockResolvedValue({ id: "seq-1" });
+        mockPrisma.$transaction.mockImplementation((work: (tx: typeof mockPrisma) => unknown) => work(mockPrisma));
         mockPrisma.sequenceStep.findMany.mockResolvedValue([]);
     });
 
@@ -121,8 +126,9 @@ describe("PUT /api/campaigns/[id]/sequence - words the team never uses", () => {
     });
 
     it.each([
-        ["running", () => mockPrisma.campaignSequence.findFirst.mockResolvedValue({ id: "seq-1", status: "ACTIVE" })],
-        ["paused", () => mockPrisma.campaignSequence.findFirst.mockResolvedValue({ id: "seq-1", status: "PAUSED" })],
+        ["running", () => sequence("ACTIVE")],
+        ["started while this save waited", () => sequence("ACTIVE", "DRAFT")],
+        ["paused", () => sequence("PAUSED")],
         ["a switched-on drip", () => mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1", name: "C", aiConfig: { dripPlaybook: { active: true } } })],
         ["a plan's switched-on nurture", () => mockPrisma.playbookRun.findFirst.mockResolvedValue({ id: "run-1" })],
         ["used by a switched-on product", () => mockPrisma.product.findFirst.mockResolvedValue({ id: "product-1" })],
@@ -132,7 +138,7 @@ describe("PUT /api/campaigns/[id]/sequence - words the team never uses", () => {
         const res = await save(step("Hi there"), { ...step("<p>Pure <b>syn</b>ergy</p>"), stepOrder: 1 });
         expect(res.status).toBe(400);
         expect((await res.json()).error).toContain('message 2: "synergy"');
-        expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+        expect(mockPrisma.sequenceStep.create).not.toHaveBeenCalled();
         expect((await save(step("Hi there"), { ...step("synergy", "MANUAL_REVIEW"), stepOrder: 1 })).status).toBe(200);
     });
 

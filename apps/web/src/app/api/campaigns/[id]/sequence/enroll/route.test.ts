@@ -8,6 +8,8 @@ const { mockGetCurrentContext, mockPrisma, mockCheckTeamPermission, mockCheckCam
         campaignSequence: { findFirst: vi.fn(), update: vi.fn() },
         lead: { findMany: vi.fn() },
         agentMemory: { findFirst: vi.fn() },
+        sequenceStep: { findMany: vi.fn() },
+        $transaction: vi.fn(),
         sequenceEnrollment: { createMany: vi.fn() },
         connectedMailbox: { findMany: vi.fn() },
     },
@@ -44,6 +46,8 @@ describe("POST /api/campaigns/[id]/sequence/enroll - requires at least MEMBER (O
             status: "ACTIVE",
             steps: [{ stepOrder: 0, stepType: "email", delayDays: 0, delayHours: 0 }],
         });
+        mockPrisma.sequenceStep.findMany.mockResolvedValue([]);
+        mockPrisma.$transaction.mockImplementation((work: (tx: typeof mockPrisma) => unknown) => work(mockPrisma));
         mockPrisma.lead.findMany.mockResolvedValue([{ id: "lead-1" }]);
         mockPrisma.sequenceEnrollment.createMany.mockResolvedValue({ count: 1 });
         mockPrisma.connectedMailbox.findMany.mockResolvedValue([]);

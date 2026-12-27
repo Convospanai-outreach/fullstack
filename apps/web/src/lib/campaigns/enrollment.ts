@@ -7,7 +7,7 @@
  * and confirmed the campaign belongs to `teamId`.
  */
 
-import { bannedWordsInSteps } from "./bannedWords";
+import { BannedWordsError, bannedWordsInSteps, loadBannedPhrases } from "./bannedWords";
 
 // Must mirror sequenceService.ts's normalize()/stepType() on apps/api exactly: trim, lowercase,
 // hyphens to underscores. That engine only ever advances these four types; anything else hard-fails
@@ -55,9 +55,6 @@ export async function enrollCampaignLeads(campaignId: string, teamId: string): P
         };
     }
 
-    const banned = await bannedWordsInSteps(teamId, sequence.steps);
-    if (banned) return { ok: false, code: "BANNED_WORDS", error: banned };
-
     const leads = await prisma.lead.findMany({
         where: { campaignId, teamId },
         select: { id: true },
@@ -82,24 +79,34 @@ export async function enrollCampaignLeads(campaignId: string, teamId: string): P
     const now = new Date();
     const firstStep = sequence.steps[0]!;
     const nextRunAt = new Date(now.getTime() + firstStepDelayMs(firstStep));
-    const result = await prisma.sequenceEnrollment.createMany({
-        data: leads.map((lead, index) => ({
-            teamId,
-            sequenceId: sequence.id,
-            leadId: lead.id,
-            campaignId,
-            status: "ACTIVE",
-            currentStepOrder: 0,
-            nextRunAt,
-            ...(selectedMailboxes.length > 0
-                ? { mailboxId: selectedMailboxes[index % selectedMailboxes.length]!.id }
-                : {}),
-        })),
-        skipDuplicates: true,
-    });
+    const data = leads.map((lead, index) => ({
+        teamId,
+        sequenceId: sequence.id,
+        leadId: lead.id,
+        campaignId,
+        status: "ACTIVE",
+        currentStepOrder: 0,
+        nextRunAt,
+        ...(selectedMailboxes.length > 0
+            ? { mailboxId: selectedMailboxes[index % selectedMailboxes.length]!.id }
+            : {}),
+    }));
 
-    if (sequence.status !== "ACTIVE") {
-        await prisma.campaignSequence.update({ where: { id: sequence.id }, data: { status: "ACTIVE" } });
+    const phrases = await loadBannedPhrases(teamId);
+    let result: { count: number };
+    try {
+        result = await prisma.$transaction(async (tx) => {
+            // Marking it active first locks it: a save waits for this start and then sees a live sequence, and the
+            // steps checked here are the ones the leads get.
+            await tx.campaignSequence.update({ where: { id: sequence.id }, data: { status: "ACTIVE" } });
+            const steps = await tx.sequenceStep.findMany({ where: { sequenceId: sequence.id, status: "ACTIVE" }, orderBy: { stepOrder: "asc" }, select: { stepType: true, subject: true, body: true } });
+            const banned = bannedWordsInSteps(phrases, steps);
+            if (banned) throw new BannedWordsError(banned);
+            return tx.sequenceEnrollment.createMany({ data, skipDuplicates: true });
+        }, { timeout: 30_000 });
+    } catch (error) {
+        if (error instanceof BannedWordsError) return { ok: false, code: "BANNED_WORDS", error: error.message };
+        throw error;
     }
 
     return {
