@@ -8,17 +8,21 @@ vi.mock("../rubricCritic", async (importOriginal) => ({
     loadCriticRubric: vi.fn().mockReturnValue(null),
 }));
 
-import { composeNodeA, type NodeAInput } from "../emailComposer";
+import { buildNodeAPrompt, composeNodeA, type NodeAInput } from "../emailComposer";
 import { findUngroundedClaims } from "../groundedClaims";
 
 const input: NodeAInput = {
     prospect_name: "Jane Doe", prospect_title: "VP Sales", prospect_company: "Acme Corp",
     pain_context: "Scaling outbound", outreach_timing: "Just raised", avoid_topics: [],
     hypothesis: "Needs better qualification", signal_type: "funding", extracted_signal: "Announced $20M Series B",
-    sender_name: "Alex", sender_email: "alex@example.com",
+    sender_name: "Alex",
 };
 
 describe("first-draft grounding", () => {
+    it("names the sender without an address, since the mailbox is picked when the email is sent", () => {
+        expect(buildNodeAPrompt(input)).toMatch(/^Sender: Alex$/m);
+    });
+
     it("lists claims that the input does not contain, and keeps the text", () => {
         expect(findUngroundedClaims(input, { subject: "Hi", body: "We lifted reply rates 340% for Globex. See https://fake.example/case." }))
             .toEqual(expect.arrayContaining(["UNGROUNDED_NUMERIC", "UNGROUNDED_ENTITY"]));

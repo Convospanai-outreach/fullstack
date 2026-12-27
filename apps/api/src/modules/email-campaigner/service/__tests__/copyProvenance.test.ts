@@ -8,7 +8,7 @@ describe("buildProvenance", () => {
         expect(buildProvenance(base)).toEqual({
             v: 1,
             node: "A",
-            prompts: { draft: "email.nodeA@v5", system: "email.nodeA.system@v2", critique: "email.critique@v4" },
+            prompts: { draft: "email.nodeA@v6", system: "email.nodeA.system@v2", critique: "email.critique@v5" },
             flags: { retrieval: true, brief: false, rubricCritic: false },
             context: { playbook: 2, examples: 1, brief: false },
             critique: "passed",
@@ -16,7 +16,7 @@ describe("buildProvenance", () => {
     });
 
     it("names the rubric critique prompt when the rubric critic ran", () => {
-        expect(buildProvenance({ ...base, rubricCritic: true }).prompts.critique).toBe("email.critique.rubric@v4");
+        expect(buildProvenance({ ...base, rubricCritic: true }).prompts.critique).toBe("email.critique.rubric@v5");
     });
 });
 
@@ -52,7 +52,7 @@ describe("legacyProvenance", () => {
 describe("legacyProvenance with a critic", () => {
     it("names the critic prompt and the outcome", () => {
         const p = legacyProvenance(false, { critique: "passed", rubricCritic: true });
-        expect(p).toMatchObject({ critique: "passed", prompts: { draft: "email.legacyDraft@v4", critique: "email.critique.rubric@v4" }, flags: { rubricCritic: true } });
+        expect(p).toMatchObject({ critique: "passed", prompts: { draft: "email.legacyDraft@v4", critique: "email.critique.rubric@v5" }, flags: { rubricCritic: true } });
     });
 });
 

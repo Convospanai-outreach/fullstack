@@ -43,6 +43,7 @@ describe("POST /api/campaigns/[id]/draft-email", () => {
         expect(input.prospect_name).toBe("{{firstName|there}}");
         expect(input.tone).toBe("warm");
         expect(input.sign_off).toBe("Best");
+        expect(JSON.stringify(input)).not.toContain("craftmyfunnel"); // our address is not the sender's
         expect(input.constraints).toContain("The sender asks: shorter");
         expect(input.audience_context).toContain("Target markets: India");
     });

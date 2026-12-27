@@ -65,7 +65,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
                 signal_type: "Campaign brief",
                 extracted_signal: brief ?? campaign.name,
                 sender_name: campaign.team?.name || "CraftMyFunnel Team",
-                sender_email: "contact.us@craftmyfunnel.live",
                 tone: pick("tone"),
                 voice: pick("voice"),
                 formulation: pick("formulation"),

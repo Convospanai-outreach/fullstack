@@ -103,7 +103,7 @@ describe("loadAudienceContext", () => {
 describe("prompts carry the audience", () => {
     const nodeA = {
         prospect_name: "P", prospect_title: "T", prospect_company: "C", pain_context: "pain", outreach_timing: "t",
-        avoid_topics: [], hypothesis: "h", signal_type: "s", extracted_signal: "sig", sender_name: "S", sender_email: "s@x.com",
+        avoid_topics: [], hypothesis: "h", signal_type: "s", extracted_signal: "sig", sender_name: "S",
     };
     const followUp = { prospect_name: "P", prospect_title: "T", prospect_company: "C", original_subject: "o", original_body: "b", hypothesis: "h", pain_context: "p", days_since_send: 3, signal_type: "s" };
     const audience = "Prospect location: Pune, India";

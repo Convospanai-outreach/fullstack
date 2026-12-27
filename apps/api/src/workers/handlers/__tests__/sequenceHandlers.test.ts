@@ -762,6 +762,7 @@ describe("handleSequenceAction EMAIL with no LinkedIn step before it", () => {
 
         const input = vi.mocked(composeNodeA).mock.calls[0]![0];
         expect(`${input.signal_type} | ${input.extracted_signal} | ${input.outreach_timing}`).not.toMatch(/linkedin|profile visit/i);
+        expect(JSON.stringify(input)).not.toContain("craftmyfunnel.live"); // our address is not the sender's
     });
 });
 

@@ -24,7 +24,7 @@ import { composeNodeA, composeNodeB, composeNodeC, type NodeAInput, type NodeBIn
 
 const inputA: NodeAInput = {
     prospect_name: "Jane Doe", prospect_title: "VP Sales", prospect_company: "Acme Corp", pain_context: "pain-x", outreach_timing: "timing-x",
-    avoid_topics: [], hypothesis: "hyp-x", signal_type: "funding", extracted_signal: "signal-x", sender_name: "Alex", sender_email: "alex@example.com",
+    avoid_topics: [], hypothesis: "hyp-x", signal_type: "funding", extracted_signal: "signal-x", sender_name: "Alex",
 };
 const inputB: NodeBInput = { prospect_name: "Jane Doe", prospect_title: "VP Sales", prospect_company: "Acme Corp", original_subject: "Hi", original_body: "Hello", hypothesis: "hyp-x", pain_context: "pain-x", days_since_send: 3 };
 const inputC: NodeCInput = { prospect_name: "Jane Doe", prospect_title: "VP Sales", prospect_company: "Acme Corp", original_subject: "Hi", original_body: "Hello", hypothesis: "hyp-x", signal_type: "funding" };
@@ -131,7 +131,7 @@ describe("Node A provenance", () => {
         mockLoadBrief.mockResolvedValue("Problem: x");
         const out = await run({ status: "PASS", critique: "ok" });
         expect(out.provenance).toMatchObject({ v: 1, node: "A", context: { playbook: 2, examples: 1, brief: true }, critique: "passed", flags: { rubricCritic: false } });
-        expect(out.provenance?.prompts.draft).toBe("email.nodeA@v5");
+        expect(out.provenance?.prompts.draft).toBe("email.nodeA@v6");
     });
 
     it("records a corrected draft and an unreviewed one", async () => {

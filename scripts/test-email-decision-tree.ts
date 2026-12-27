@@ -87,7 +87,6 @@ async function runDecisionTreeTest() {
         signal_type: "Netjana Activity",
         extracted_signal: "Security Whitepaper Download",
         sender_name: "Bob from CraftMyFunnel",
-        sender_email: "bob(at)craftmyfunnel.ai"
     };
 
     try {

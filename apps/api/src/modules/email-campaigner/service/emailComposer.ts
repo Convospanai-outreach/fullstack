@@ -40,7 +40,6 @@ export interface NodeAInput {
     signal_type: string;
     extracted_signal: string;
     sender_name: string;
-    sender_email: string;
     tone?: string;
     voice?: string;
     formulation?: string;
@@ -200,7 +199,7 @@ Signal: ${input.extracted_signal}
 Pain context: ${input.pain_context}
 Timing: ${input.outreach_timing}
 Hypothesis: ${input.hypothesis}
-Sender: ${input.sender_name} <${input.sender_email}>
+Sender: ${input.sender_name}
 
 ${input.campaign_brief ? `## CAMPAIGN BRIEF
 The landing page this email leads to makes this case. Keep the email consistent with it: the same problem, the same promise. Add no claims beyond it.
