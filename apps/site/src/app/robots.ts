@@ -14,6 +14,8 @@ export const AI_SEARCH_CRAWLERS = [
     "Perplexity-User",
     "Claude-SearchBot",
     "Claude-User",
+    "Googlebot",
+    "Google-GeminiNotebook",
     "Bingbot",
     "YouBot",
     "DuckAssistBot",
