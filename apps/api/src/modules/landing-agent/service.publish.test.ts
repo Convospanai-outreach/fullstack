@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 
 // publishCampaign runs the Cloudflare edge push AFTER the DB transaction commits.
@@ -35,6 +35,8 @@ const { mockPrisma, mockTx, publishPageToCloudflare } = vi.hoisted(() => {
     };
 });
 
+const banned = vi.hoisted(() => ({ load: vi.fn(async () => [] as string[]) }));
+vi.mock("@/lib/ai/teamVoice", () => ({ loadBannedPhrases: banned.load }));
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/aiService", () => ({ aiService: {} }));
 vi.mock("@/modules/learning/EventStore", () => ({ EventStore: {}, SystemEventType: {} }));
@@ -113,6 +115,37 @@ describe("landingAgentService.publishCampaign - edge-push outcome", () => {
         expect(mockPrisma.customDomain.findFirst).toHaveBeenCalledWith(
             expect.objectContaining({ where: { teamId: "team-1", status: "active" } })
         );
+    });
+});
+
+describe("landingAgentService.publishCampaign - words the team never uses", () => {
+    const publish = (page: Record<string, unknown>, requireApproval = false) => {
+        mockPrisma.landingCampaign.findFirst.mockResolvedValueOnce({ id: "camp-1", name: "My Campaign", pages: [{ id: "page-1", slug: "my-campaign", ...page }] });
+        return landingAgentService.publishCampaign({ teamId: "team-1", userId: "user-1", campaignId: "camp-1", requireApproval });
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        publishPageToCloudflare.mockResolvedValue({ status: "pushed" });
+        banned.load.mockResolvedValue(["cheap"]);
+    });
+    afterEach(() => { banned.load.mockResolvedValue([]); });
+
+    it.each([
+        ["the text", { renderedJson: { html: "<section><h1>Cheap leads</h1></section>" } }],
+        ["the unpublished changes", { renderedJson: { html: "<p>Good</p>" }, draftRenderedJson: { html: "<p>Cheap</p>" } }],
+        ["the title", { title: "Cheap leads", renderedJson: { html: "<p>Good</p>" } }],
+    ])("does not publish, or ask for approval, when %s has one", async (_, page) => {
+        for (const requireApproval of [false, true]) {
+            await expect(publish(page, requireApproval)).rejects.toMatchObject({ statusCode: 400, code: "BANNED_WORDS", message: expect.stringContaining('"cheap"') });
+        }
+        expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+        expect(publishPageToCloudflare).not.toHaveBeenCalled();
+    });
+
+    it("publishes once the changes take the word out, and does not read styles or links as text", async () => {
+        const result = await publish({ renderedJson: { html: "<p>Cheap</p>" }, draftRenderedJson: { html: '<p class="cheap"><a href="https://example.com/cheap">Fair price</a></p>', css: ".cheap{color:red}" } });
+        expect(result.status).toBe("PUBLISHED");
     });
 });
 

@@ -5,6 +5,7 @@ import { aiService } from "@/lib/aiService";
 import { EventStore, SystemEventType } from "@/modules/learning/EventStore";
 import { audit } from "@/lib/governance/audit";
 import { enforcePolicy } from "@/lib/governance/guard";
+import { bannedWordsProblem } from "@/lib/ai/bannedWordsProblem";
 import { buildBriefPrompt, buildWireframePrompt } from "./prompts";
 import type { LandingBrief, LandingPageSection, WireframeOption } from "./types";
 import { LANDING_PAGE_TEMPLATES } from "./templates";
@@ -971,6 +972,9 @@ export const landingAgentService = {
         if (!page) {
             throw new Error("No landing page found for campaign");
         }
+        const copy = getLandingRenderPayload(page.draftRenderedJson ?? page.renderedJson).html;
+        const problem = await bannedWordsProblem(input.teamId, [{ text: `${page.title ?? ""}\n${copy}` }]);
+        if (problem) throw new APIError(problem, 400, "BANNED_WORDS");
 
         if (input.requireApproval) {
             try {

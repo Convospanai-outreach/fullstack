@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { bannedWordsProblem, stepTexts } from "@/lib/ai/bannedWordsProblem";
 import { prisma } from "@/lib/db";
 import { getCurrentContextFromRequest } from "@/lib/auth";
 import { checkTeamPermission, TeamRole } from "@/lib/permissions";
@@ -21,6 +22,10 @@ export async function POST(req: NextRequest) {
 
         const campaign = await prisma.campaign.findFirst({ where: { id: body.data.campaignId, teamId: ctx.teamId }, select: { id: true, aiConfig: true } });
         if (!campaign || !dripOf(campaign.aiConfig)) return NextResponse.json({ error: "Playbook not found" }, { status: 404 });
+
+        const steps = await prisma.sequenceStep.findMany({ where: { teamId: ctx.teamId, sequence: { campaignId: campaign.id }, status: "ACTIVE" }, orderBy: { stepOrder: "asc" }, select: { subject: true, body: true } });
+        const banned = await bannedWordsProblem(ctx.teamId, stepTexts(steps));
+        if (banned) return NextResponse.json({ error: banned }, { status: 400 });
 
         // The owner chose this lead, so consent is their call; opt-outs, replies and suppression still stop it.
         const skipped = await enrollDrip({ id: campaign.id, teamId: ctx.teamId }, body.data.leadId, { requireConsent: false });

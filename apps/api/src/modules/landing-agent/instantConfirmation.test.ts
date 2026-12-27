@@ -13,6 +13,8 @@ const { mockDb, nurture, isSuppressed, checkTemplate, logger } = vi.hoisted(() =
     logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+const banned = vi.hoisted(() => ({ load: vi.fn(async () => [] as string[]) }));
+vi.mock("@/lib/ai/teamVoice", () => ({ loadBannedPhrases: banned.load }));
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
 vi.mock("@/lib/logger", () => ({ logger }));
 vi.mock("@/modules/creator-funnel/nurtureProvider", async (importOriginal) => ({
@@ -111,6 +113,11 @@ describe("checkConfirmationSequence (save time)", () => {
         expect((await checkConfirmationSequence(TEAM, "seq-1")).ok).toBe(false);
         mockDb.campaignSequence.findFirst.mockResolvedValueOnce(sequence({ senderMailboxIds: [] }));
         expect((await checkConfirmationSequence(TEAM, "seq-1")).ok).toBe(false);
+    });
+
+    it("refuses an email with a word the team never uses", async () => {
+        banned.load.mockResolvedValueOnce(["there"]);
+        expect(await checkConfirmationSequence(TEAM, "seq-1")).toMatchObject({ ok: false, message: expect.stringContaining('"there"') });
     });
 
     it("accepts a WhatsApp template step the account has approved, and refuses one it has not", async () => {

@@ -10,6 +10,8 @@ const mockDb: any = vi.hoisted(() => ({
 const nurture = vi.hoisted(() => ({ enrollInNurture: vi.fn(), status: vi.fn() }));
 const flag = vi.hoisted(() => vi.fn());
 
+const banned = vi.hoisted(() => ({ load: vi.fn(async () => [] as string[]) }));
+vi.mock("@/lib/ai/teamVoice", () => ({ loadBannedPhrases: banned.load }));
 vi.mock("@/lib/db", () => ({ prisma: mockDb }));
 vi.mock("../featureGate", () => ({ isCreatorFunnelEnabled: flag }));
 vi.mock("../nurtureProvider", async (importOriginal) => ({
@@ -62,6 +64,13 @@ describe("playbookSwitches", () => {
             expect(await status(setPlanNurture(TEAM, "u", "run-1", { active: true, mailboxId: "mb-1" }))).toBe(400);
             mockDb.playbookRun.findFirst.mockResolvedValueOnce(null);
             expect(await status(setPlanNurture(TEAM, "u", "run-1", { active: false }))).toBe(404);
+            expect(mockDb.playbookRun.updateMany).not.toHaveBeenCalled();
+        });
+
+        it("stays off while a message uses a word the team never uses, and says which one", async () => {
+            banned.load.mockResolvedValueOnce(["cheap"]);
+            mockDb.campaignSequence.findFirst.mockResolvedValueOnce({ id: "seq", steps: [{ stepType: "EMAIL", subject: "Hi", body: "Hello" }, { stepType: "EMAIL", subject: "Hi", body: "<p>So cheap!</p>" }] });
+            await expect(setPlanNurture(TEAM, "u", "run-1", { active: true, mailboxId: "mb-1" })).rejects.toMatchObject({ status: 400, message: expect.stringContaining('message 2: "cheap"') });
             expect(mockDb.playbookRun.updateMany).not.toHaveBeenCalled();
         });
 

@@ -1,4 +1,5 @@
 import { FunnelStage, Prisma, SocialPlatform } from "@prisma/client";
+import { bannedWordsProblem } from "@/lib/ai/bannedWordsProblem";
 import { prisma } from "@/lib/db";
 import { computeAutoDenyAt, resolveApprovalTier } from "@/modules/governance/approvalPolicy";
 import { getBreakerState } from "@/modules/overseer/breakerService";
@@ -377,6 +378,9 @@ export async function submitPost(teamId: string, postId: string, userId: string)
         const { isLinkedInPagesEnabled } = await import("./featureGate");
         if (!(await isLinkedInPagesEnabled())) throw new ContentPostError(400, "Posting to LinkedIn pages is switched off. Remove the LinkedIn page from this post.");
     }
+
+    const banned = await bannedWordsProblem(teamId, targets.map((t) => ({ text: captionFor(post, t.socialAccount.platform) })));
+    if (banned) throw new ContentPostError(400, banned);
 
     const tier = resolveApprovalTier(CONTENT_POST_ACTION);
     const extended = (await getBreakerState(teamId)) !== "CLOSED";
