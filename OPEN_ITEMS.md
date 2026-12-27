@@ -7586,3 +7586,5 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   `Content-Security-Policy-Report-Only`. With `STRICT_CSP_ENFORCE=true` on the web service, `proxy.ts` now sends it as the enforced `Content-Security-Policy` on those pages, in place of the loose one,
   and forwards it to Next under the request header Next reads first, so the nonce still reaches Next's scripts. Violations still report to Sentry. Unset, nothing changes. Public pages are not affected.
   **Owner-owed:** check Sentry's CSP reports from signed-in pages before setting it on Render; unset it to roll back (no deploy of code needed).
+
+- **OPEN-403 (In review 2026-12-27 - public tasks API):** `POST /v1/tasks` created an agent task that nothing in apps/api ever ran, and `GET` listed agent tasks while the API docs promise to-do tasks. Both now use to-do tasks (`Task`); a created task goes to the workspace owner, and `goal` is still accepted as the title. **Left:** apps/api's `agent/core/AgentExecutor.ts` now has no caller.
