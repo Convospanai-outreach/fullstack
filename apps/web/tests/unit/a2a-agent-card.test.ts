@@ -32,7 +32,7 @@ describe('A2A Protocol Agent Card (/.well-known/agent-card.json)', () => {
             expect(card.supportedInterfaces.length).toBeGreaterThanOrEqual(1);
 
             const httpInterface = card.supportedInterfaces[0];
-            expect(httpInterface.url).toBe('https://craftmyfunnel.live/api/v1');
+            expect(httpInterface.url).toBe('https://api.craftmyfunnel.live/v1');
             expect(httpInterface.protocolBinding).toBe('HTTP+JSON');
             expect(httpInterface.protocolVersion).toBe('1.0');
         });
