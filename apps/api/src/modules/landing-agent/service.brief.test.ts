@@ -6,6 +6,9 @@ const { mockPrisma } = vi.hoisted(() => ({
         landingPage: { update: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
         landingExperimentVariant: { findFirst: vi.fn().mockResolvedValue(null) },
         keywordTrigger: { groupBy: vi.fn() },
+        agentMemory: { findMany: vi.fn(async () => [] as { key: string; value: string }[]) },
+        landingWireframeOption: { deleteMany: vi.fn(), create: vi.fn(), createMany: vi.fn(), findMany: vi.fn(async () => []) },
+        $transaction: vi.fn(async (work: unknown) => (typeof work === "function" ? work(mockPrisma) : Promise.all(work as Promise<unknown>[]))),
     },
 }));
 
@@ -31,6 +34,19 @@ describe("landingAgentService.generateBrief grounding", () => {
         });
         mockPrisma.landingCampaign.updateMany.mockResolvedValue({ count: 1 });
         mockPrisma.landingCampaign.findUniqueOrThrow.mockResolvedValue({});
+    });
+
+    it("writes the brief and the page options from the team's selling points, and keeps their numbers", async () => {
+        mockPrisma.agentMemory.findMany.mockResolvedValue([{ key: "value_propositions", value: "Bookings go up 25% in a month" }]);
+        (aiService.askAI as any).mockResolvedValue(JSON.stringify({ challenge: "Empty chairs.", solution: "We fill them.", benefit: "Bookings go up 25% in a month.", audience: [], proofPoints: ["Bookings go up 25% in a month", "Up 340%"] }));
+        const brief = await landingAgentService.generateBrief({ teamId: "t1", campaignId: "c1" });
+        expect(brief.benefit).toContain("25%");
+        expect(brief.proofPoints).toEqual(["Bookings go up 25% in a month"]);
+        await landingAgentService.generateWireframes({ teamId: "t1", campaignId: "c1" }).catch(() => undefined);
+        const prompts = (aiService.askAI as any).mock.calls.map((c: any[]) => c[0]);
+        expect(prompts).toHaveLength(2);
+        for (const prompt of prompts) expect(prompt).toContain("Bookings go up 25% in a month");
+        mockPrisma.agentMemory.findMany.mockResolvedValue([]);
     });
 
     it("drops invented numbers and links from audience and proof points, not only from the three text fields", async () => {

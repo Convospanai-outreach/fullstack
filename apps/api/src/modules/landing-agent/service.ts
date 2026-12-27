@@ -6,6 +6,7 @@ import { EventStore, SystemEventType } from "@/modules/learning/EventStore";
 import { audit } from "@/lib/governance/audit";
 import { enforcePolicy } from "@/lib/governance/guard";
 import { bannedWordsProblem } from "@/lib/ai/bannedWordsProblem";
+import { sellingPointLines } from "@/lib/ai/teamVoice";
 import { buildBriefPrompt, buildWireframePrompt } from "./prompts";
 import type { LandingBrief, LandingPageSection, WireframeOption } from "./types";
 import { LANDING_PAGE_TEMPLATES } from "./templates";
@@ -576,6 +577,7 @@ export const landingAgentService = {
             framework: input.framework || campaign.framework,
             assetText,
             icp: campaign.icp?.criteria as Record<string, unknown> | undefined,
+            sellingPoints: await sellingPointLines(input.teamId),
         });
 
         let brief: LandingBrief = fallbackBrief(campaign.prompt, input.framework || campaign.framework);
@@ -645,6 +647,7 @@ export const landingAgentService = {
         const prompt = buildWireframePrompt({
             brief,
             campaignName: campaign.name,
+            sellingPoints: await sellingPointLines(input.teamId),
         });
 
         let options = fallbackWireframes(brief);

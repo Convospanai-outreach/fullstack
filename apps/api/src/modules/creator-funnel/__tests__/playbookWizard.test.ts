@@ -8,6 +8,7 @@ const mockDb: any = vi.hoisted(() => ({
     contentPost: { findMany: vi.fn(), createMany: vi.fn() },
     contentPostTarget: { createMany: vi.fn() },
     landingPage: { findFirst: vi.fn() },
+    agentMemory: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(),
 }));
 const askAI = vi.hoisted(() => vi.fn());
@@ -229,6 +230,16 @@ describe("playbookWizard", () => {
             expect(askAI.mock.calls.some((c: any[]) => (c[0] as string).includes("comment"))).toBe(false);
             expect(bundle.createPlanTrigger).not.toHaveBeenCalled();
             expect(mockDb.playbookRun.updateMany.mock.calls[0][0].data.notes).toMatch(/No Instagram account or Facebook Page/);
+        });
+
+        it("gives every post and the plan's emails the team's selling points, and keeps the numbers in them", async () => {
+            mockDb.playbookRun.findFirst.mockResolvedValue(stored());
+            mockDb.agentMemory.findMany.mockResolvedValueOnce([{ key: "value_propositions", value: "Saves 6 hours a week" }]);
+            askAI.mockImplementation(async () => JSON.stringify({ ...draft(0), facebook: "It saves 6 hours a week." }));
+            expect(await generatePlaybookRun("run-1", NOW)).toEqual({ done: true });
+            for (const [prompt] of askAI.mock.calls) expect(prompt).toContain("Saves 6 hours a week");
+            expect(mockDb.contentPost.createMany.mock.calls[0][0].data[0].body).toBe("It saves 6 hours a week.");
+            expect(sequences.ensureSequence.mock.calls[0]![2].context.join("\n")).toContain("Saves 6 hours a week");
         });
 
         it("records the trigger's problem as a note without failing the plan", async () => {
