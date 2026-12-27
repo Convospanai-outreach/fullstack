@@ -4,6 +4,10 @@ CraftMyFunnel helps B2B service teams manage buyer signals, prepare outreach dra
 
 AI-written outbound messages are reviewed and approved by a person before they are sent. CraftMyFunnel supports lead and meeting workflow tracking; it does not guarantee leads, meetings, pipeline, or revenue.
 
+## Governed Multi-Channel Outreach
+
+The platform supports workflows for lead signals, AI-assisted message drafts, human review, follow-up, and reply tracking. Current channels and provider availability are described in the product pages and documentation.
+
 ## Primary sources
 
 - [Home](https://craftmyfunnel.live/)
@@ -36,7 +40,7 @@ AI-written outbound messages are reviewed and approved by a person before they a
 
 ## Search and AI crawler access
 
-The public pages listed above are allowed for Googlebot, Google-GeminiNotebook, Bingbot, OAI-SearchBot, ChatGPT-User, Claude-SearchBot, and Claude-User. The current crawler rules are published at [robots.txt](https://craftmyfunnel.live/robots.txt), and the canonical URL inventory is at [sitemap.xml](https://craftmyfunnel.live/sitemap.xml).
+The public pages listed above are allowed for Googlebot, Google-GeminiNotebook, Bingbot, OAI-SearchBot, ChatGPT-User, Claude-SearchBot, and Claude-User. The current crawler rules are published at the site's root robots.txt, and the canonical URL inventory is published at the site's sitemap.xml.
 
 Training-oriented crawlers including GPTBot, ClaudeBot, and Google-Extended are disallowed by the current site policy. Google Search generative AI inclusion is enabled in Search Console. Crawler access and indexing do not guarantee that any platform will cite a page; each platform selects sources independently.
 

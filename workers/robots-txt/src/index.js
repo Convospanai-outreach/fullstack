@@ -14,6 +14,8 @@ User-Agent: PerplexityBot
 User-Agent: Perplexity-User
 User-Agent: Claude-SearchBot
 User-Agent: Claude-User
+User-Agent: Googlebot
+User-Agent: Google-GeminiNotebook
 User-Agent: Bingbot
 User-Agent: YouBot
 User-Agent: DuckAssistBot
