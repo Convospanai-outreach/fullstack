@@ -7,6 +7,7 @@ import { audit } from "@/lib/governance/audit";
 import { enforcePolicy } from "@/lib/governance/guard";
 import { bannedWordsProblem } from "@/lib/ai/bannedWordsProblem";
 import { sellingPointLines } from "@/lib/ai/teamVoice";
+import { SURFACE_MAX_PROMPT_CHARS } from "@/lib/aiInputGuardrails";
 import { buildBriefPrompt, buildWireframePrompt } from "./prompts";
 import type { LandingBrief, LandingPageSection, WireframeOption } from "./types";
 import { LANDING_PAGE_TEMPLATES } from "./templates";
@@ -570,15 +571,19 @@ export const landingAgentService = {
             7000
         );
         const campaignPrompt = clampText(campaign.prompt, 3000);
+        const sellingPoints = await sellingPointLines(input.teamId);
 
-        const prompt = buildBriefPrompt({
+        const briefPrompt = (assetText: string) => buildBriefPrompt({
             campaignName: campaign.name,
             prompt: campaignPrompt,
             framework: input.framework || campaign.framework,
             assetText,
             icp: campaign.icp?.criteria as Record<string, unknown> | undefined,
-            sellingPoints: await sellingPointLines(input.teamId),
+            sellingPoints,
         });
+        // A prompt over the limit is refused and the page gets the fallback brief, so the files give way first.
+        const over = Math.max(0, briefPrompt(assetText).length - SURFACE_MAX_PROMPT_CHARS.LANDING);
+        const prompt = briefPrompt(clampText(assetText, Math.max(0, assetText.length - over)));
 
         let brief: LandingBrief = fallbackBrief(campaign.prompt, input.framework || campaign.framework);
 
@@ -644,11 +649,19 @@ export const landingAgentService = {
             proofPoints: ["Production-safe rollout", "Clear attribution and signal capture"],
         };
 
+        const sellingPoints = await sellingPointLines(input.teamId);
         const prompt = buildWireframePrompt({
             brief,
             campaignName: campaign.name,
-            sellingPoints: await sellingPointLines(input.teamId),
+            sellingPoints,
         });
+        // A JSON reply skips askAI's guardrails: a sentence with a number or link the team did not give is dropped.
+        // The rest stays as written ("Never miss a call" must not be softened into "likely miss a call").
+        const sourceContext = [JSON.stringify(brief), campaign.name, campaign.prompt, ...sellingPoints].join("\n");
+        const grounded = (value: unknown) => String(value || "")
+            .split(/(?<=[.!?])(?=\s)/)
+            .filter((sentence) => !enforceMultilineGuardrails(sentence, { sourceContext, strictGrounding: true }).issues.some((issue) => issue.severity === "block"))
+            .join("").trim() || undefined;
 
         let options = fallbackWireframes(brief);
 
@@ -670,12 +683,12 @@ export const landingAgentService = {
                         ? entry.sections.map((section: any, sectionIndex: number) => ({
                             id: String(section.id || `${section.type || "section"}-${sectionIndex + 1}`),
                             type: String(section.type || "hero"),
-                            heading: section.heading ? String(section.heading) : undefined,
-                            body: section.body ? String(section.body) : undefined,
+                            heading: grounded(section.heading),
+                            body: grounded(section.body),
                             bullets: Array.isArray(section.bullets)
-                                ? section.bullets.map((b: unknown) => String(b))
+                                ? section.bullets.map(grounded).filter(Boolean)
                                 : undefined,
-                            ctaLabel: section.ctaLabel ? String(section.ctaLabel) : undefined,
+                            ctaLabel: grounded(section.ctaLabel),
                             imagePrompt: section.imagePrompt ? String(section.imagePrompt) : undefined,
                         }))
                         : fallbackWireframes(brief)[index]?.sections || [],

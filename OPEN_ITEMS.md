@@ -7566,7 +7566,8 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   (6) a tone or voice set on one campaign reaches only sequence emails, other drafts use the team's; (7) the web app's own `AgentExecutor` copy writes through `/ai/execute` without the voice; (8) Studio's preview repeats the brief back
   and never applies its own sliders or avoid words; (9) drip and creator emails get the tone and rules but not the greeting or sign-off: one text goes to every lead, and the link is added below it,
   so a sign-off would sit above the link;
-  (10) `generateWireframes` gives every team the same audience and proof points ("Production-safe rollout", "Clear attribution") instead of the ones from its brief, which are not saved, so landing pages can state things that are not theirs.
+  (10) `generateWireframes` gives every team the same audience and proof points ("Production-safe rollout", "Clear attribution") instead of the ones from its brief, which are not saved, so landing pages can state things that are not theirs;
+  (11) `enforceMultilineGuardrails` replaces "always", "never" and "guaranteed" with "likely", which can turn a sentence around ("Never miss a call" becomes "likely miss a call") in drips, launch plan posts and landing briefs; page options only drop invented numbers and links.
 - **OPEN-398 (In review 2026-12-25 - rate-limit backstop shared across api processes, roadmap 3.1 / I-07):** the `@fastify/rate-limit` backstop (OPEN-274) and the MCP routes' own limits counted
   in each api process, so a second process doubled every budget. A store in `apps/api/src/lib/rateLimitBackstop.ts` now counts with `checkRateLimit`, the Redis script and in-memory fallback the per-route tiers use:
   one count per key across processes while Redis is up, and each process on its own, as before, while Redis is unset, not connected, switched off (OPEN-320) or erroring. No request fails or skips the limit
