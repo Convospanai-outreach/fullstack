@@ -1,4 +1,4 @@
-# CraftMyFunnel: public product and source guide
+# CraftMyFunnel — Full System & Architecture Specification
 
 ## Product summary
 
@@ -8,7 +8,9 @@ AI-written outbound messages require human review and approval before sending. T
 
 Connected AI providers and model versions can change. Use the current [AI Outreach product page](https://craftmyfunnel.live/products/ai-outreach) and [documentation](https://craftmyfunnel.live/docs) for current availability and behavior; do not infer a specific model version from an older article or cached copy.
 
-## Product and workflow sources
+## Canonical Public Resources
+
+### Product and workflow sources
 
 - [Home](https://craftmyfunnel.live/): overview and primary paths.
 - [AI Outreach](https://craftmyfunnel.live/products/ai-outreach): AI-assisted outreach drafting.
@@ -49,7 +51,7 @@ Connected AI providers and model versions can change. Use the current [AI Outrea
 
 ## Crawl and citation policy
 
-Public product, documentation, regional, and blog pages are allowed for Googlebot, Google-GeminiNotebook, Bingbot, OAI-SearchBot, ChatGPT-User, Claude-SearchBot, and Claude-User. The complete current policy is [robots.txt](https://craftmyfunnel.live/robots.txt); the canonical URL inventory is [sitemap.xml](https://craftmyfunnel.live/sitemap.xml).
+Public product, documentation, regional, and blog pages are allowed for Googlebot, Google-GeminiNotebook, Bingbot, OAI-SearchBot, ChatGPT-User, Claude-SearchBot, and Claude-User. The complete current policy is published at the site's root robots.txt; the canonical URL inventory is published at the site's sitemap.xml.
 
 Training-oriented crawlers including GPTBot, ClaudeBot, and Google-Extended are disallowed by the current site policy. Google Search generative AI inclusion is enabled in Search Console. Crawling permission is not a promise of indexing, ranking, or citation. OpenAI, Anthropic, Google, Microsoft, and other platforms choose cited sources using their own systems.
 
