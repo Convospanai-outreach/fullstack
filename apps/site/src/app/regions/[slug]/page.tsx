@@ -11,7 +11,11 @@ export function generateStaticParams() { return REGIONS.map(({ slug }) => ({ slu
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const r = regionBySlug((await params).slug);
   if (!r) return {};
-  return { title: `${r.name} | CraftMyFunnel`, description: r.lead, alternates: { canonical: `/regions/${r.slug}` } };
+  return {
+    title: `${r.name} B2B Outreach & Lead Follow-Up | CraftMyFunnel`,
+    description: `B2B lead follow-up for ${r.name} service teams. Prepare reviewed outreach drafts, manage buyer signals, and track replies with CraftMyFunnel.`,
+    alternates: { canonical: `/regions/${r.slug}` },
+  };
 }
 
 export default async function RegionPage({ params }: Props) {
