@@ -8,7 +8,7 @@ import { ANGLE_MARKER } from "../researchMatch";
 
 const nodeA = {
     prospect_name: "P", prospect_title: "T", prospect_company: "C", pain_context: "pain", outreach_timing: "t",
-    avoid_topics: [], hypothesis: "h", signal_type: "s", extracted_signal: "sig", sender_name: "S", sender_email: "s@x.com",
+    avoid_topics: [], hypothesis: "h", signal_type: "s", extracted_signal: "sig", sender_name: "S",
 };
 const draft = { subject: "s", body: "b" };
 

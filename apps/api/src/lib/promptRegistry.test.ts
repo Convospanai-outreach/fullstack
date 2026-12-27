@@ -20,7 +20,7 @@ import { allPromptRefs, fingerprintPrompt, PROMPT_REGISTRY, promptRef, type Prom
 const style = { tone: "tone-x", voice: "voice-x", formulation: "form-x", greeting_style: "greet-x", sign_off: "sign-x", cta_style: "cta-x", constraints: "con-x" };
 const nodeA = {
     prospect_name: "P", prospect_title: "T", prospect_company: "C", pain_context: "pain", outreach_timing: "timing",
-    avoid_topics: ["avoid"], hypothesis: "hyp", signal_type: "sig", extracted_signal: "signal", sender_name: "S", sender_email: "s@example.com",
+    avoid_topics: ["avoid"], hypothesis: "hyp", signal_type: "sig", extracted_signal: "signal", sender_name: "S",
     knowledge_context: "kb", audience_context: "audience-x", memories: ["memory"], ...style,
 };
 const followUp = {
@@ -61,9 +61,9 @@ describe("prompt registry", () => {
     });
 
     it("names a prompt id@vN", () => {
-        expect(promptRef("email.nodeA")).toBe("email.nodeA@v5");
-        expect(allPromptRefs()["email.critique"]).toBe("email.critique@v4");
-        expect(allPromptRefs()["email.critique.rubric"]).toBe("email.critique.rubric@v4");
+        expect(promptRef("email.nodeA")).toBe("email.nodeA@v6");
+        expect(allPromptRefs()["email.critique"]).toBe("email.critique@v5");
+        expect(allPromptRefs()["email.critique.rubric"]).toBe("email.critique.rubric@v5");
         expect(Object.keys(allPromptRefs())).toEqual(Object.keys(PROMPT_REGISTRY));
     });
 

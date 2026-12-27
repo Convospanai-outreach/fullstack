@@ -25,7 +25,6 @@ const baseInput: NodeAInput = {
     signal_type: "funding",
     extracted_signal: "Announced $20M Series B",
     sender_name: "Alex",
-    sender_email: "alex@example.com",
 };
 
 describe("composeNodeA - provider-native prompt caching (system/user prompt split)", () => {
