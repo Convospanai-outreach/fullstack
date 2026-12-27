@@ -2,7 +2,7 @@
 
 CraftMyFunnel helps B2B service teams manage buyer signals, prepare outreach drafts, review messages, follow up with leads, and track replies and meeting workflows.
 
-AI-written outbound messages are reviewed and approved by a person before they are sent. CraftMyFunnel supports lead and meeting workflow tracking; it does not guarantee leads, meetings, pipeline, or revenue.
+By default, AI-written outbound messages wait for a person to approve them before they are sent; a workspace can turn this off. CraftMyFunnel supports lead and meeting workflow tracking; it does not guarantee leads, meetings, pipeline, or revenue.
 
 ## Governed Multi-Channel Outreach
 
