@@ -76,6 +76,7 @@ COPY --from=builder /repo/packages/db/industries.ts ./packages/db/industries.ts
 COPY --from=builder /repo/packages/db/leadCheck.ts ./packages/db/leadCheck.ts
 COPY --from=builder /repo/packages/db/csvCompanyColumns.ts ./packages/db/csvCompanyColumns.ts
 COPY --from=builder /repo/packages/db/leadStage.ts ./packages/db/leadStage.ts
+COPY --from=builder /repo/packages/db/bannedPhrases.ts ./packages/db/bannedPhrases.ts
 
 WORKDIR /app/apps/api
 
