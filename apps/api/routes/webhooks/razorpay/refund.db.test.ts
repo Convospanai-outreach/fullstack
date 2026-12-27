@@ -15,6 +15,8 @@ const disposable = !!target && ["localhost", "127.0.0.1"].includes(target.hostna
 
 const SECRET = "refund_test_secret";
 const AMOUNT = 500_000;
+// Letters only: the audit log hides long runs of digits as phone numbers, and a random id sometimes has one.
+const gatewayId = (kind: string) => `${kind}_${randomUUID().replace(/[\d-]/g, (c) => "ghijklmnop"[Number(c)] ?? "")}`;
 
 describe.skipIf(!disposable)("Razorpay refunds with a real database", () => {
     let prisma: typeof import("@/lib/db")["prisma"];
@@ -32,7 +34,7 @@ describe.skipIf(!disposable)("Razorpay refunds with a real database", () => {
     const capture = () => send("payment.captured", { payment: { entity: { id: paymentId, order_id: sessionId, amount: AMOUNT, currency: "INR", notes: [] } } });
     // The refund's own amount is always 1,000 here, so reading it in place of the payment's running total gives a wrong number.
     const refund = (total: number, payment: Record<string, unknown> = {}, event = "refund.processed") => send(event, {
-        refund: { entity: { id: `rfnd_${randomUUID()}`, amount: 1_000, payment_id: paymentId, status: "processed" } },
+        refund: { entity: { id: gatewayId("rfnd"), amount: 1_000, payment_id: paymentId, status: "processed" } },
         payment: { entity: { id: paymentId, order_id: sessionId, amount: AMOUNT, currency: "INR", amount_refunded: total, refund_status: total < AMOUNT ? "partial" : "full", captured: true, ...payment } },
     });
     const newOrder = (over: Record<string, unknown> = {}) =>
@@ -53,8 +55,8 @@ describe.skipIf(!disposable)("Razorpay refunds with a real database", () => {
 
     beforeEach(() => {
         fetchOrder.mockReset();
-        paymentId = `pay_${randomUUID()}`;
-        sessionId = `order_${randomUUID()}`;
+        paymentId = gatewayId("pay");
+        sessionId = gatewayId("order");
     });
 
     afterAll(async () => {
@@ -126,7 +128,7 @@ describe.skipIf(!disposable)("Razorpay refunds with a real database", () => {
     it("touches only the order with that payment", async () => {
         const mine = await newOrder();
         await capture();
-        const other = await newOrder({ gatewaySessionId: "order_other", gatewayPaymentId: `pay_${randomUUID()}`, status: "CAPTURED" });
+        const other = await newOrder({ gatewaySessionId: "order_other", gatewayPaymentId: gatewayId("pay"), status: "CAPTURED" });
         await refund(190_000);
         expect(await stored(mine.id)).toEqual(["CAPTURED", 190_000]);
         expect(await stored(other.id)).toEqual(["CAPTURED", 0]);
@@ -155,7 +157,7 @@ describe.skipIf(!disposable)("Razorpay refunds with a real database", () => {
     });
 
     it("accepts a refund of a payment it does not know, such as our own billing, without asking Razorpay", async () => {
-        const { id } = await newOrder({ gatewaySessionId: "order_known", gatewayPaymentId: `pay_${randomUUID()}`, status: "CAPTURED" });
+        const { id } = await newOrder({ gatewaySessionId: "order_known", gatewayPaymentId: gatewayId("pay"), status: "CAPTURED" });
         expect((await refund(190_000)).status).toBe(200);
         expect((await refund(190_000, { order_id: null })).status).toBe(200);
         expect(await stored(id)).toEqual(["CAPTURED", 0]);
@@ -179,7 +181,7 @@ describe.skipIf(!disposable)("Razorpay refunds with a real database", () => {
         const { id } = await newOrder();
         await capture();
         const first = paymentId;
-        paymentId = `pay_${randomUUID()}`;
+        paymentId = gatewayId("pay");
         await refund(AMOUNT);
         expect(await stored(id)).toEqual(["CAPTURED", 0]);
         expect((await audits()).filter((row) => row.entityId === id).map((row) => row.metadata)).toEqual([{ paymentId, amountRefunded: AMOUNT }]);
