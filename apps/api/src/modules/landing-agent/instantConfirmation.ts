@@ -1,3 +1,4 @@
+import { bannedWordsProblem, stepTexts } from "@/lib/ai/bannedWordsProblem";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { judgeConfirmationCopy, NOUL_YES } from "@/lib/ai/jev";
@@ -113,6 +114,8 @@ export async function checkConfirmationSequence(
         const problem = await whatsappStepProblem(teamId, [loaded.step]);
         if (problem) return refuse(problem);
     }
+    const banned = await bannedWordsProblem(teamId, stepTexts([loaded.step]));
+    if (banned) return refuse(banned);
     return { ok: true, channel: loaded.channel };
 }
 

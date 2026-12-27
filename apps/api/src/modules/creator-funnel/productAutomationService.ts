@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bannedWordsProblem, stepTexts } from "@/lib/ai/bannedWordsProblem";
 import { prisma } from "@/lib/db";
 import { ContentPostError } from "./contentPostService";
 import { isHttpsUrl } from "./checkoutHooks";
@@ -53,7 +54,7 @@ async function checkConfig(teamId: string, config: Config, activating: boolean) 
         if (!sequenceId) continue;
         const sequence = await prisma.campaignSequence.findFirst({
             where: { id: sequenceId, teamId },
-            select: { steps: { where: { status: "ACTIVE" }, select: { stepType: true, whatsappTemplateName: true, whatsappTemplateLanguage: true } } },
+            select: { steps: { where: { status: "ACTIVE" }, orderBy: { stepOrder: "asc" }, select: { stepType: true, subject: true, body: true, whatsappTemplateName: true, whatsappTemplateLanguage: true } } },
         });
         if (!sequence) fail("That sequence wasn't found.");
         if (!nurtureCanRunSteps(sequence!.steps)) {
@@ -63,6 +64,8 @@ async function checkConfig(teamId: string, config: Config, activating: boolean) 
         if (activating) {
             const problem = await whatsappStepProblem(teamId, sequence!.steps);
             if (problem) fail(problem);
+            const banned = await bannedWordsProblem(teamId, stepTexts(sequence!.steps));
+            if (banned) fail(`The ${sequenceId === config.cartAbandonSequenceId ? "cart-abandon" : "after-purchase"} sequence: ${banned}`);
         }
     }
     if (activating && !delivery && !abandon && !config.postPurchaseSequenceId) {

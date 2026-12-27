@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bannedWordsProblem, stepTexts } from "@/lib/ai/bannedWordsProblem";
 import { prisma } from "@/lib/db";
 import { ContentPostError } from "./contentPostService";
 import { nurtureCanRunSteps, whatsappStepProblem } from "./nurtureProvider";
@@ -42,7 +43,7 @@ async function runnableSequence(teamId: string, campaignId: string | null, what:
     const sequence = await prisma.campaignSequence.findFirst({
         where: { teamId, campaignId },
         orderBy: { createdAt: "asc" },
-        select: { id: true, steps: { where: { status: "ACTIVE" }, select: { stepType: true, whatsappTemplateName: true, whatsappTemplateLanguage: true } } },
+        select: { id: true, steps: { where: { status: "ACTIVE" }, orderBy: { stepOrder: "asc" }, select: { stepType: true, subject: true, body: true, whatsappTemplateName: true, whatsappTemplateLanguage: true } } },
     });
     if (!sequence) return null;
     if (!nurtureCanRunSteps(sequence.steps)) {
@@ -50,6 +51,8 @@ async function runnableSequence(teamId: string, campaignId: string | null, what:
     }
     const problem = await whatsappStepProblem(teamId, sequence.steps);
     if (problem) fail(400, problem);
+    const banned = await bannedWordsProblem(teamId, stepTexts(sequence.steps));
+    if (banned) fail(400, `The ${what} sequence: ${banned}`);
     return sequence.id;
 }
 
