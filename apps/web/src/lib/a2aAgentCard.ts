@@ -43,7 +43,6 @@ export function getBaseSiteUrl(): string {
 }
 
 export function getA2AAgentCard(baseUrl?: string): A2AAgentCard {
-    const origin = baseUrl || getBaseSiteUrl();
 
     return {
         name: 'CraftMyFunnel Outbound Governance Agent',
