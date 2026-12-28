@@ -4,7 +4,7 @@
 
 CraftMyFunnel is a B2B workflow platform for service teams. It helps teams organize buyer signals and leads, prepare personalized outreach drafts, review messages, follow up, and track replies and meeting workflows.
 
-AI-written outbound messages require human review and approval before sending. The product supports lead and meeting workflow tracking. It does not promise autonomous outreach, qualified meetings, pipeline, revenue, or guaranteed deliverability.
+By default, AI-written outbound messages wait for a person to approve them before they are sent; a workspace can turn this off. The product supports lead and meeting workflow tracking. It does not promise autonomous outreach, qualified meetings, pipeline, revenue, or guaranteed deliverability.
 
 Connected AI providers and model versions can change. Use the current [AI Outreach product page](https://craftmyfunnel.live/products/ai-outreach) and [documentation](https://craftmyfunnel.live/docs) for current availability and behavior; do not infer a specific model version from an older article or cached copy.
 
