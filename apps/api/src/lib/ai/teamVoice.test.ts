@@ -104,6 +104,21 @@ describe("teamVoiceBlock", () => {
     });
 });
 
+describe("bannedPhrasesIn on odd markup", () => {
+    it("reads a long run of < in no time, and still finds the word", () => {
+        const start = performance.now();
+        expect(bannedPhrasesIn(`${"<".repeat(200_000)} synergy`, ["synergy"])).toEqual(["synergy"]);
+        expect(performance.now() - start).toBeLessThan(1000);
+    });
+
+    it.each([
+        ['<p title="a<b">syn<b>ergy</b></p>', ["synergy"]], ["a < b and synergy", ["synergy"]], ["<p>syn</p><p>ergy</p>", []],
+        ['<a href="/synergy">Hello</a>', []], ["1 > 0 synergy", ["synergy"]], ["syn<!-- x -->ergy", ["synergy"]], ["<synergy", ["synergy"]],
+    ])("reads %s as its reader does", (copy, found) => {
+        expect(bannedPhrasesIn(copy, ["synergy"])).toEqual(found);
+    });
+});
+
 describe("bannedPhrases", () => {
     it("reads a list, whatever separates it", () => {
         expect(bannedPhrases("synergy, partnership\nbest in class; - guaranteed.")).toEqual(["synergy", "partnership", "best in class", "guaranteed"]);

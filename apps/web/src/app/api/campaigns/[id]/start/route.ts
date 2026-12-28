@@ -89,7 +89,7 @@ export async function POST(
             });
         }
 
-        if (enroll.code === "UNSUPPORTED_STEP") {
+        if (enroll.code !== "NO_SEQUENCE") {
             // The user built a sequence but it can't run yet — surface it rather
             // than silently falling back to the direct-draft path.
             return NextResponse.json({ error: enroll.error }, { status: 400 });

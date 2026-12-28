@@ -200,8 +200,8 @@ describe("POST /api/campaigns/[id]/start - unified guarded start (roadmap 2.12 /
         expect(mockPrisma.campaign.update).not.toHaveBeenCalled();
     });
 
-    it("surfaces an unrunnable sequence as a 400 instead of silently drafting", async () => {
-        mockEnrollCampaignLeads.mockResolvedValue({ ok: false, code: "UNSUPPORTED_STEP", error: "step 2 unsupported" });
+    it.each(["UNSUPPORTED_STEP", "BANNED_WORDS"])("surfaces an unrunnable sequence (%s) as a 400 instead of silently drafting", async (code) => {
+        mockEnrollCampaignLeads.mockResolvedValue({ ok: false, code, error: "step 2 unsupported" });
         const res = await call();
         const body = await res.json();
         expect(res.status).toBe(400);
