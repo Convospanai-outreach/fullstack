@@ -17,6 +17,7 @@ The platform supports workflows for lead signals, AI-assisted message drafts, hu
 - [Human Layer](https://craftmyfunnel.live/products/human-layer)
 - [Pricing](https://craftmyfunnel.live/pricing)
 - [Documentation](https://craftmyfunnel.live/docs)
+- [Remote MCP server for AI clients](https://craftmyfunnel.live/docs/mcp) — connect at `https://api.craftmyfunnel.live/mcp`; workspace-scoped OAuth is required.
 - [Governed outreach guide](https://craftmyfunnel.live/docs/governed-outreach)
 - [FAQ](https://craftmyfunnel.live/faq)
 - [Security](https://craftmyfunnel.live/security)
@@ -43,5 +44,9 @@ The platform supports workflows for lead signals, AI-assisted message drafts, hu
 The public pages listed above are allowed for Googlebot, Google-GeminiNotebook, Bingbot, OAI-SearchBot, ChatGPT-User, Claude-SearchBot, and Claude-User. The current crawler rules are published at the site's root robots.txt, and the canonical URL inventory is published at the site's sitemap.xml.
 
 Training-oriented crawlers including GPTBot, ClaudeBot, and Google-Extended are disallowed by the current site policy. Google Search generative AI inclusion is enabled in Search Console. Crawler access and indexing do not guarantee that any platform will cite a page; each platform selects sources independently.
+
+## MCP access for AI clients
+
+The authenticated remote MCP endpoint is `https://api.craftmyfunnel.live/mcp`. Clients supporting Streamable HTTP and OAuth discovery can connect users to their own authorized CraftMyFunnel workspace. See the [MCP connection guide](https://craftmyfunnel.live/docs/mcp) for tools, scopes and approval behavior. ChatGPT, Claude and Gemini Apps offer custom MCP connections with provider-specific account, plan and region limits; Microsoft agent workflows can connect through supported Copilot Studio MCP connections. Googlebot, Bingbot and other search crawlers can index the public guide but do not authenticate to or call customer workspaces through MCP.
 
 For expanded product, workflow, and public-source details, see [llms-full.txt](https://craftmyfunnel.live/llms-full.txt).

@@ -22,7 +22,7 @@ describe("createPiiMasker - what gets masked in the outbound text", () => {
 
     it("masks an Aadhaar number, spaced, hyphenated and plain", () => {
         for (const value of [AADHAAR, "2345-6789-0123", AADHAAR_PLAIN]) {
-            expect(roundTrip(`ID ${value} end`).masked).not.toMatch(/2345|6789|0123|234567890123/);
+            expect(roundTrip(`ID ${value} end`).masked).toMatch(/^ID <AADHAAR_1_[0-9a-f]{8}> end$/);
         }
     });
 

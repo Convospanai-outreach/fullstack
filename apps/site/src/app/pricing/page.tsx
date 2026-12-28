@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { displayPrice, type LivePrice } from "./displayPrice";
 import { BILLING_COUNTRIES } from "@/lib/billingAddress";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
+import { trackCustomEvent } from "@/components/analytics/GoogleAnalytics";
 import { PRICING_TIERS, type PricingTier } from "@/lib/pricing";
 import { siteSans, siteSerif } from "@/components/marketing/home/fonts";
 import { APP_URL } from "../../../config/appUrl.mjs";
@@ -160,6 +161,16 @@ export default function PricingPage() {
     }, [billingCountry, billingCustomCountry]);
 
     const handleCheckout = (plan: Plan["name"]) => {
+        const country = billingCountry === "OTHER" ? (billingCustomCountry.trim() || "US") : billingCountry;
+        const selectedPlan = plans.find((item) => item.name === plan);
+        const available = selectedPlan ? livePrices?.[selectedPlan.dbName]?.available === true : false;
+        trackCustomEvent("pricing_cta_click", { plan, market: country, destination: country !== "IN" && !available ? "sales" : plan === "Enterprise" ? "sales" : "signup" });
+
+        if (country !== "IN" && !available) {
+            const query = new URLSearchParams({ topic: "international-purchase", country, plan });
+            router.push(`/contact?${query.toString()}`);
+            return;
+        }
         if (plan === "Enterprise") {
             router.push("/contact");
             return;
@@ -187,6 +198,8 @@ export default function PricingPage() {
 
     const ctaFor = (plan: Plan) => {
         if (plan.name === "Enterprise") return "Talk to Sales";
+        const country = billingCountry === "OTHER" ? (billingCustomCountry.trim() || "US") : billingCountry;
+        if (country !== "IN" && livePrices?.[plan.dbName]?.available !== true) return "Talk to Sales";
         return plan.name === "Growth" ? "Sign Up for Growth Pilot" : "Sign Up for Pilot";
     };
 
@@ -254,6 +267,12 @@ export default function PricingPage() {
                         />
                     )}
                 </div>
+
+                {billingCountry !== "IN" && !plans.some((plan) => livePrices?.[plan.dbName]?.available === true) && (
+                    <p className="mx-auto mb-8 max-w-2xl text-center text-sm text-[#1A1414]/70">
+                        Online checkout is not available for this country yet. Contact sales to confirm purchase options.
+                    </p>
+                )}
 
                 <div className="grid grid-cols-1 items-stretch gap-8 md:grid-cols-3">
                     {plans.map((plan) => {

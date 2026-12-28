@@ -24,7 +24,7 @@ export default async function RegionPage({ params }: Props) {
   const industries = INDUSTRIES.filter((i) => !i.more && (i.market === r.market || i.market === "global" || r.market === "global"));
   return (
     <Page>
-      <PageHero eyebrow={r.name} title={r.title} lead={r.lead} primary={{ label: "Discuss a pilot", href: "/contact" }} secondary={{ label: "See pricing", href: "/pricing" }} />
+      <PageHero eyebrow={r.name} title={r.title} lead={r.lead} primary={{ label: "Discuss a pilot", href: `/contact?topic=region-pilot&market=${encodeURIComponent(r.slug)}` }} secondary={{ label: "See pricing", href: "/pricing" }} />
       <Section tone="light" eyebrow="Channels" title={r.channels}>
         <Cards items={r.scenarios.map((s, n) => ({ label: `Example ${n + 1}`, title: s }))} />
       </Section>
