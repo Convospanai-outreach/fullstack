@@ -114,6 +114,20 @@ describe("redis helpers", () => {
         await expect(redis.safeDel("key")).resolves.toBe(false);
     });
 
+    it("returns null for a badly formed REDIS_URL and keeps the address out of the logs", async () => {
+        const { Redis: RealRedis } = await vi.importActual<typeof import("ioredis")>("ioredis");
+        RedisMock.mockImplementation(function (this: any, url: string, options: object) {
+            return new RealRedis(url, options);
+        });
+        const redis = await loadRedisModule({ REDIS_URL: "redis://default:s3cret@cache:not-a-port" });
+
+        await expect(redis.getRedisClient()).resolves.toBeNull();
+        expect(RedisMock).toHaveBeenCalledTimes(1);
+
+        const logged = vi.mocked(console.error).mock.calls;
+        expect(logged).toEqual([["Redis: REDIS_URL is not a valid address, running without Redis"]]);
+    });
+
     it("runs safe get/set/del against an open client", async () => {
         const client = makeClient({ status: "ready" });
         RedisMock.mockImplementation(function (this: any) {
