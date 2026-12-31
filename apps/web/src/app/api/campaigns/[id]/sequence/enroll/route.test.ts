@@ -8,6 +8,8 @@ const { mockGetCurrentContext, mockPrisma, mockCheckTeamPermission, mockCheckCam
         campaignSequence: { findFirst: vi.fn(), update: vi.fn() },
         lead: { findMany: vi.fn() },
         agentMemory: { findFirst: vi.fn() },
+        sequenceStep: { findMany: vi.fn() },
+        $transaction: vi.fn(),
         sequenceEnrollment: { createMany: vi.fn() },
         connectedMailbox: { findMany: vi.fn() },
     },
@@ -39,11 +41,10 @@ describe("POST /api/campaigns/[id]/sequence/enroll - requires at least MEMBER (O
         mockCheckTeamPermission.mockResolvedValue(true);
         mockCheckCampaignStartApproval.mockResolvedValue({ allowed: true });
         mockPrisma.campaign.findFirst.mockResolvedValue({ id: "campaign-1", teamId: "team-1" });
-        mockPrisma.campaignSequence.findFirst.mockResolvedValue({
-            id: "seq-1",
-            status: "ACTIVE",
-            steps: [{ stepOrder: 0, stepType: "email", delayDays: 0, delayHours: 0 }],
-        });
+        mockPrisma.campaignSequence.findFirst.mockResolvedValue({ id: "seq-1" });
+        mockPrisma.campaignSequence.update.mockResolvedValue({ id: "seq-1", status: "ACTIVE" });
+        mockPrisma.sequenceStep.findMany.mockResolvedValue([{ stepOrder: 0, stepType: "email", delayDays: 0, delayHours: 0 }]);
+        mockPrisma.$transaction.mockImplementation((work: (tx: typeof mockPrisma) => unknown) => work(mockPrisma));
         mockPrisma.lead.findMany.mockResolvedValue([{ id: "lead-1" }]);
         mockPrisma.sequenceEnrollment.createMany.mockResolvedValue({ count: 1 });
         mockPrisma.connectedMailbox.findMany.mockResolvedValue([]);
@@ -85,11 +86,10 @@ describe("POST /api/campaigns/[id]/sequence/enroll - requires at least MEMBER (O
     });
 
     it("distributes enrollments round-robin across the sequence's configured, still-connected senders (e.g. a selected Resend mailbox)", async () => {
-        mockPrisma.campaignSequence.findFirst.mockResolvedValue({
+        mockPrisma.campaignSequence.update.mockResolvedValue({
             id: "seq-1",
             status: "ACTIVE",
             senderMailboxIds: ["resend-mailbox-1", "gmail-mailbox-1", "disconnected-mailbox-1"],
-            steps: [{ stepOrder: 0, stepType: "email", delayDays: 0, delayHours: 0 }],
         });
         mockPrisma.lead.findMany.mockResolvedValue([{ id: "lead-1" }, { id: "lead-2" }, { id: "lead-3" }]);
         // disconnected-mailbox-1 is deliberately omitted, simulating a sender that was
