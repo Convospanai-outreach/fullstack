@@ -102,7 +102,77 @@ export class NonRetryableJobError extends Error {
     }
 }
 
+type JobOptions = {
+    priority?: number;
+    processAt?: Date | null;
+    teamId?: string | null;
+    idempotencyKey?: string;
+    version?: number;
+    executionMode?: (typeof EXECUTION_MODES)[number];
+    targetRuntime?: (typeof RUNTIME_TARGETS)[number];
+    taskId?: string;
+    expiresAt?: Date | null;
+    policy?: Record<string, any> | null;
+    auditContext?: Record<string, any> | null;
+    correlationId?: string | null;
+};
+
 export class JobQueue {
+    /** The row a new job is written as. */
+    private static async jobData(type: JobType, payload: JobPayload, options: JobOptions) {
+        // Jobs that only carry the team in their payload still count against that team's running cap.
+        const teamId = options.teamId ?? (typeof payload.teamId === "string" && payload.teamId ? payload.teamId : null);
+
+        const data: any = {
+            type,
+            payload: { ...payload }, // Clone to avoid mutation
+            priority: options.priority ?? 0,
+            processAt: options.processAt ?? new Date(),
+            teamId,
+            tenantId: teamId,
+            status: JOB_STATUS.QUEUED,
+            version: options.version ?? 1,
+            taskType: type,
+            executionMode: options.executionMode ?? "saas_only",
+            targetRuntime: options.targetRuntime ?? "saas_only",
+            taskId: options.taskId ?? `task_${crypto.randomUUID()}`,
+            expiresAt: options.expiresAt ?? null,
+            policy: options.policy ?? null,
+            auditContext: options.auditContext ?? null,
+            correlationId: options.correlationId ?? null
+        };
+
+        // [Observability] Propagate correlationId to worker
+        if (!data.payload.correlationId) {
+            try {
+                const { RequestContext } = await import("@/lib/requestContext");
+                const cid = RequestContext.getCorrelationId();
+                if (cid) {
+                    data.payload.correlationId = cid;
+                }
+            } catch (e) { /* ignore */ }
+        }
+
+        if (options.idempotencyKey) {
+            data.idempotencyKey = options.idempotencyKey;
+        }
+        return data;
+    }
+
+    /**
+     * Enqueue many jobs of one type with one write. A key that already has a job is skipped, so only the
+     * jobs created now are returned.
+     */
+    static async enqueueMany(
+        type: JobType,
+        jobs: { payload: JobPayload; idempotencyKey: string }[],
+        options: { priority?: number; teamId?: string | null } = {}
+    ): Promise<{ id: string }[]> {
+        if (jobs.length === 0) return [];
+        const data = await Promise.all(jobs.map((job) => this.jobData(type, job.payload, { ...options, idempotencyKey: job.idempotencyKey })));
+        return prisma.job.createManyAndReturn({ data, skipDuplicates: true, select: { id: true } });
+    }
+
     /**
      * Enqueue a new job
      */
@@ -141,42 +211,7 @@ export class JobQueue {
             if (existingJob) return existingJob;
         }
 
-        // Jobs that only carry the team in their payload still count against that team's running cap.
-        const teamId = options.teamId ?? (typeof payload.teamId === "string" && payload.teamId ? payload.teamId : null);
-
-        const data: any = {
-            type,
-            payload: { ...payload }, // Clone to avoid mutation
-            priority: options.priority ?? 0,
-            processAt: options.processAt ?? new Date(),
-            teamId,
-            tenantId: teamId,
-            status: JOB_STATUS.QUEUED,
-            version: options.version ?? 1,
-            taskType: type,
-            executionMode: options.executionMode ?? "saas_only",
-            targetRuntime: options.targetRuntime ?? "saas_only",
-            taskId: options.taskId ?? `task_${crypto.randomUUID()}`,
-            expiresAt: options.expiresAt ?? null,
-            policy: options.policy ?? null,
-            auditContext: options.auditContext ?? null,
-            correlationId: options.correlationId ?? null
-        };
-
-        // [Observability] Propagate correlationId to worker
-        if (!data.payload.correlationId) {
-            try {
-                const { RequestContext } = await import("@/lib/requestContext");
-                const cid = RequestContext.getCorrelationId();
-                if (cid) {
-                    data.payload.correlationId = cid;
-                }
-            } catch (e) { /* ignore */ }
-        }
-
-        if (options.idempotencyKey) {
-            data.idempotencyKey = options.idempotencyKey;
-        }
+        const data = await this.jobData(type, payload, options);
 
         try {
             return await client.job.create({ data });
