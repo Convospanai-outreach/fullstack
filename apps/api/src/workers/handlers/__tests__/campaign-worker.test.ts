@@ -8,7 +8,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 vi.mock("@/lib/queue", () => ({
-    JobQueue: { enqueue: vi.fn().mockResolvedValue({ id: "job-1" }) },
+    JobQueue: { enqueue: vi.fn().mockResolvedValue({ id: "job-1" }), enqueueMany: vi.fn().mockResolvedValue([{ id: "job-1" }]) },
 }));
 
 vi.mock("@/lib/logger", () => ({
@@ -50,7 +50,7 @@ describe("campaign-worker executeCampaign", () => {
             "Campaign campaign-1 does not belong to team team-a"
         );
         expect(prisma.campaign.update).not.toHaveBeenCalled();
-        expect(JobQueue.enqueue).not.toHaveBeenCalled();
+        expect(JobQueue.enqueueMany).not.toHaveBeenCalled();
     });
 
     it("executes a campaign that belongs to the caller's teamId", async () => {
@@ -67,8 +67,12 @@ describe("campaign-worker executeCampaign", () => {
             where: { id: "campaign-1" },
             data: { status: "active" },
         });
-        expect(JobQueue.enqueue).toHaveBeenCalled();
-        expect(result).toMatchObject({ campaignId: "campaign-1", leadsProcessed: 1 });
+        expect(JobQueue.enqueueMany).toHaveBeenCalledExactlyOnceWith(
+            "lead_enrichment",
+            [{ payload: { leadId: "lead-1", campaignId: "campaign-1", userId: "user-1", teamId: "team-a" }, idempotencyKey: "enrich_campaign-1_lead-1" }],
+            { priority: 1, teamId: "team-a" },
+        );
+        expect(result).toMatchObject({ campaignId: "campaign-1", leadsProcessed: 1, enrichmentJobsCreated: 1, jobIds: ["job-1"] });
     });
 
     it("writes no second email to a lead that has one of this campaign, as drafts from the web app before", async () => {
@@ -78,7 +82,7 @@ describe("campaign-worker executeCampaign", () => {
         const result = await executeCampaign("campaign-1", "user-1", "team-a");
 
         expect(prisma.email.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { campaignId: "campaign-1" } }));
-        expect(JobQueue.enqueue).toHaveBeenCalledExactlyOnceWith("lead_enrichment", expect.objectContaining({ leadId: "lead-2" }), expect.anything());
+        expect(JobQueue.enqueueMany).toHaveBeenCalledExactlyOnceWith("lead_enrichment", [expect.objectContaining({ idempotencyKey: "enrich_campaign-1_lead-2" })], expect.anything());
         expect(result).toMatchObject({ leadsProcessed: 1 });
     });
 
