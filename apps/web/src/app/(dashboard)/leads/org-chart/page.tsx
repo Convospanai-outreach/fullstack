@@ -30,7 +30,7 @@ export default function OrgChartPage() {
                 subtitle={domain || company || ""}
             />
             <GlassCard>
-                <p className="text-xs text-foreground/50 mb-4">
+                <p className="text-xs text-muted-foreground mb-4">
                     Drag between nodes to draw a reporting line. Built on demand for this account only.
                 </p>
                 <OrgChart domain={domain} company={company} />

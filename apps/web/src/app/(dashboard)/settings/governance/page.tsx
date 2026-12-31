@@ -343,7 +343,7 @@ export default function GovernancePage() {
                         </div>
                         <Link
                             href="/settings/sso"
-                            className="px-4 py-2 bg-warning/20 hover:bg-warning/30 text-warning rounded-lg text-xs font-bold transition-all border border-warning/20"
+                            className="px-4 py-2 bg-warning/20 hover:bg-warning/10 text-warning rounded-lg text-xs font-bold transition-all border border-warning/20"
                         >
                             Configure SSO
                         </Link>

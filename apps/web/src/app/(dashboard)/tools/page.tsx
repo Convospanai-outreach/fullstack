@@ -113,7 +113,7 @@ export default function ToolsHubPage() {
                                                 {feature.description}
                                             </p>
                                             {!isLive && (
-                                                <p className="mt-2 text-[10px] uppercase tracking-wide font-medium text-warning/70">
+                                                <p className="mt-2 text-[10px] uppercase tracking-wide font-medium text-warning">
                                                     Hidden — tap to turn on
                                                 </p>
                                             )}

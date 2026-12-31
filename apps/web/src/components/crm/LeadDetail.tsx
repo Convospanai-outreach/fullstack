@@ -584,17 +584,17 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             <p className="text-sm text-foreground/60">First response: {firstResponseSeconds < 3600 ? `${Math.round(firstResponseSeconds / 60)} min` : `${(firstResponseSeconds / 3600).toFixed(1)} h`} after the lead came in</p>
                         ) : null}
                         {timeline.length === 0 ? (
-                            <p className="text-sm text-foreground/50">No email, LinkedIn, or campaign activity has been recorded for this lead yet.</p>
+                            <p className="text-sm text-muted-foreground">No email, LinkedIn, or campaign activity has been recorded for this lead yet.</p>
                         ) : (
                             <div className="space-y-3">
                                 {timeline.slice(0, 12).map((item) => (
                                     <div key={item.id} className="rounded-xl border border-foreground/5 bg-foreground/[0.03] p-3">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <p className="text-sm font-semibold text-foreground">{item.title}</p>
-                                            <span className="text-xs text-foreground/40">{new Date(item.createdAt).toLocaleString()}</span>
+                                            <span className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleString()}</span>
                                         </div>
                                         {item.subject && <p className="mt-1 text-sm text-foreground/70">{item.subject}</p>}
-                                        <div className="mt-2 flex flex-wrap gap-2 text-xs text-foreground/50">
+                                        <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
                                             {item.campaignName && <span>Campaign: {item.campaignName}</span>}
                                             {item.status && <span>Status: {item.status}</span>}
                                         </div>
@@ -610,14 +610,14 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                 <PhoneCall className="w-5 h-5 text-success" />
                                 Update Lead Journey
                             </h3>
-                            <p className="mt-1 text-sm text-foreground/50">
+                            <p className="mt-1 text-sm text-muted-foreground">
                                 Log approved outreach progress across email, LinkedIn, WhatsApp, or a human caller.
                             </p>
                         </div>
 
                         <div className="grid gap-3 md:grid-cols-2">
                             <div>
-                                <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Channel</span>
+                                <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Channel</span>
                                 <div className="grid grid-cols-2 gap-2">
                                     {CHANNEL_OPTIONS.map((option) => {
                                         const Icon = option.icon;
@@ -642,7 +642,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             </div>
 
                             <div>
-                                <label htmlFor="crm-leaddetail-progress" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Progress</label>
+                                <label htmlFor="crm-leaddetail-progress" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Progress</label>
                                 <select id="crm-leaddetail-progress" aria-label="Progress"
                                     value={journeyUpdate.status}
                                     onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, status: event.target.value }))}
@@ -657,7 +657,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
 
                         {journeyUpdate.status === "CLOSED" && (
                             <div>
-                                <label htmlFor="crm-leaddetail-outcome" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Outcome</label>
+                                <label htmlFor="crm-leaddetail-outcome" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Outcome</label>
                                 <select id="crm-leaddetail-outcome" aria-label="Outcome"
                                     value={journeyUpdate.outcome}
                                     onChange={(event) => {
@@ -739,18 +739,18 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                         )}
 
                         <div>
-                            <label htmlFor="crm-leaddetail-notes" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/45">Notes</label>
+                            <label htmlFor="crm-leaddetail-notes" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notes</label>
                             <textarea id="crm-leaddetail-notes" aria-label="Notes"
                                 value={journeyUpdate.notes}
                                 onChange={(event) => setJourneyUpdate((prev) => ({ ...prev, notes: event.target.value }))}
                                 rows={3}
-                                className="w-full resize-none rounded-lg border border-foreground/10 bg-background px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-foreground/25 focus:border-primary/50"
+                                className="w-full resize-none rounded-lg border border-foreground/10 bg-background px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary/50"
                                 placeholder="Add caller notes, reply context, follow-up timing, or manual send confirmation."
                             />
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-foreground/10 pt-3">
-                            <p className="text-xs text-foreground/45">
+                            <p className="text-xs text-muted-foreground">
                                 Updates appear in the timeline and refresh the lead funnel state.
                             </p>
                             <Button
@@ -773,12 +773,12 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                 Stage and score
                             </h3>
                             {typeof lead.scoredOnEdge === "boolean" && (
-                                <Badge className={lead.scoredOnEdge ? "bg-primary/30 text-primary border border-primary/20 text-[10px]" : "bg-foreground/10 text-foreground/60 border border-foreground/10 text-[10px]"}>
+                                <Badge className={lead.scoredOnEdge ? "bg-primary/30 text-primary border border-primary/20 text-[10px]" : "bg-foreground/10 text-foreground border border-foreground/10 text-[10px]"}>
                                     {lead.scoredOnEdge ? "Scored on-device" : "Cloud estimate"}
                                 </Badge>
                             )}
                             {lead.lastScoredAt && (
-                                <span className="text-xs text-foreground/40">
+                                <span className="text-xs text-muted-foreground">
                                     Last scored: {new Date(lead.lastScoredAt).toLocaleDateString()} at {new Date(lead.lastScoredAt).toLocaleTimeString()}
                                 </span>
                             )}
@@ -787,7 +787,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
                             {/* Intent Score Indicator Gauge */}
                             <div className="flex flex-col items-center justify-center p-4 bg-foreground/5 rounded-2xl border border-foreground/5 relative">
-                                <span className="text-[10px] uppercase font-bold text-foreground/50 tracking-wider mb-2">Score</span>
+                                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-2">Score</span>
                                 <div className="relative w-28 h-28 flex items-center justify-center">
                                     <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
                                         <circle cx="50" cy="50" r="40" className="stroke-foreground/10" strokeWidth="8" fill="transparent" />
@@ -805,7 +805,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                     </svg>
                                     <div className="absolute inset-0 flex flex-col items-center justify-center">
                                         <span className="text-2xl font-bold text-foreground font-mono">{points}</span>
-                                        <span className="text-[10px] text-foreground/50">of 100 points</span>
+                                        <span className="text-[10px] text-muted-foreground">of 100 points</span>
                                     </div>
                                 </div>
                                 <div className="mt-2"><StageBadge stage={lead.pipelineState} /></div>
@@ -819,7 +819,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                         <Button variant="outline" size="sm" onClick={() => refreshScore()}>Try again</Button>
                                     </div>
                                 ) : !score ? (
-                                    <p role="status" className="text-sm text-foreground/50">Loading the score details…</p>
+                                    <p role="status" className="text-sm text-muted-foreground">Loading the score details…</p>
                                 ) : (
                                     <>
                                         {score.stage && (
@@ -827,7 +827,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                                 <strong>Why this stage:</strong> {score.stage.why} ({new Date(score.stage.changedAt).toLocaleDateString()})
                                             </p>
                                         )}
-                                        {score.factors.length === 0 && <p className="text-sm text-foreground/50">No points yet.</p>}
+                                        {score.factors.length === 0 && <p className="text-sm text-muted-foreground">No points yet.</p>}
                                         {score.factors.map((factor) => (
                                             <div key={factor.name}>
                                                 <div className="flex justify-between text-xs text-foreground/60 mb-1">
@@ -975,7 +975,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                             <h3 className="text-lg font-semibold gradient-text">Data Sources</h3>
                             <div className="overflow-x-auto rounded-xl border border-foreground/5">
                                 <table className="w-full text-sm text-left">
-                                    <thead className="text-xs uppercase bg-foreground/5 text-foreground/50">
+                                    <thead className="text-xs uppercase bg-foreground/5 text-muted-foreground">
                                         <tr>
                                             <th className="px-4 py-3">Field</th>
                                             <th className="px-4 py-3">Source</th>
@@ -993,7 +993,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                                 </td>
                                                 <td className="px-4 py-2 text-foreground/80 max-w-xs truncate" title={row.value}>{row.value}</td>
                                                 <td className="px-4 py-2 text-foreground/60">{row.confidence || "-"}</td>
-                                                <td className="px-4 py-2 text-foreground/50 text-xs">{new Date(row.capturedAt).toLocaleString()}</td>
+                                                <td className="px-4 py-2 text-muted-foreground text-xs">{new Date(row.capturedAt).toLocaleString()}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -1030,7 +1030,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                     const enough = timeline.length >= 3 && typeof lead.churnRisk === "number";
                                     return (
                                         <span
-                                            className={`font-mono font-bold ${!enough ? 'text-foreground/50' : (lead.churnRisk as number) > 0.5 ? 'text-destructive' : 'text-success'}`}
+                                            className={`font-mono font-bold ${!enough ? 'text-muted-foreground' : (lead.churnRisk as number) > 0.5 ? 'text-destructive' : 'text-success'}`}
                                             title={enough ? undefined : "Insufficient data"}
                                         >
                                             {enough ? formatProbability(lead.churnRisk) : "—"}
@@ -1066,7 +1066,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                 <div className="absolute -left-[31px] top-0.5 w-4 h-4 rounded-full border-2 border-primary bg-primary flex items-center justify-center shadow-lg shadow-primary/20" />
                                 <div className="space-y-0.5">
                                     <p className="font-bold text-foreground">Cold Lead Initialized</p>
-                                    <p className="text-xs text-foreground/40">
+                                    <p className="text-xs text-muted-foreground">
                                         Imported {new Date(lead.pipelineStateChangedAt || lead.lastScoredAt || Date.now()).toLocaleDateString()}
                                     </p>
                                 </div>
@@ -1082,9 +1082,9 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                 <div className="space-y-0.5">
                                     <p className={`font-bold ${
                                         lead.pipelineState === "WARM" || lead.pipelineState === "HOT" || lead.pipelineState === "COORDINATING" || lead.pipelineState === "MEETING_CONFIRMED" || lead.pipelineState === "COMPLETED"
-                                            ? 'text-foreground' : 'text-foreground/40'
+                                            ? 'text-foreground' : 'text-muted-foreground'
                                     }`}>Warm Nurture Promoted</p>
-                                    <p className="text-xs text-foreground/40">
+                                    <p className="text-xs text-muted-foreground">
                                         {lead.pipelineState === "WARM" || lead.pipelineState === "HOT" || lead.pipelineState === "COORDINATING" || lead.pipelineState === "MEETING_CONFIRMED" || lead.pipelineState === "COMPLETED"
                                             ? 'Reached'
                                             : 'Not reached yet'
@@ -1103,9 +1103,9 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                 <div className="space-y-0.5">
                                     <p className={`font-bold ${
                                         lead.pipelineState === "HOT" || lead.pipelineState === "COORDINATING" || lead.pipelineState === "MEETING_CONFIRMED" || lead.pipelineState === "COMPLETED"
-                                            ? 'text-foreground' : 'text-foreground/40'
+                                            ? 'text-foreground' : 'text-muted-foreground'
                                     }`}>Hot Handover Triggered</p>
-                                    <p className="text-xs text-foreground/40">
+                                    <p className="text-xs text-muted-foreground">
                                         {lead.hotAt
                                             ? `Reached on ${new Date(lead.hotAt).toLocaleDateString()}`
                                             : 'Not reached yet'
@@ -1124,9 +1124,9 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                 <div className="space-y-0.5">
                                     <p className={`font-bold ${
                                         lead.pipelineState === "COORDINATING" || lead.pipelineState === "MEETING_CONFIRMED" || lead.pipelineState === "COMPLETED"
-                                            ? 'text-foreground' : 'text-foreground/40'
+                                            ? 'text-foreground' : 'text-muted-foreground'
                                     }`}>Human Call claimed</p>
-                                    <p className="text-xs text-foreground/40">
+                                    <p className="text-xs text-muted-foreground">
                                         {lead.pipelineState === "COORDINATING" || lead.pipelineState === "MEETING_CONFIRMED" || lead.pipelineState === "COMPLETED"
                                             ? 'Active in coordination queue'
                                             : 'Awaiting human caller claim'
@@ -1145,9 +1145,9 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                 <div className="space-y-0.5">
                                     <p className={`font-bold ${
                                         lead.pipelineState === "MEETING_CONFIRMED" || lead.pipelineState === "COMPLETED"
-                                            ? 'text-foreground' : 'text-foreground/40'
+                                            ? 'text-foreground' : 'text-muted-foreground'
                                     }`}>Meeting Scheduled</p>
-                                    <p className="text-xs text-foreground/40">
+                                    <p className="text-xs text-muted-foreground">
                                         {lead.pipelineState === "MEETING_CONFIRMED" || lead.pipelineState === "COMPLETED"
                                             ? 'Calendar confirmed'
                                             : 'Requires caller call success'
@@ -1164,8 +1164,8 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                         : 'border-foreground/20 bg-background'
                                 }`} />
                                 <div className="space-y-0.5">
-                                    <p className={`font-bold ${lead.pipelineState === "COMPLETED" ? 'text-foreground' : 'text-foreground/40'}`}>Closed / Completed</p>
-                                    <p className="text-xs text-foreground/40">
+                                    <p className={`font-bold ${lead.pipelineState === "COMPLETED" ? 'text-foreground' : 'text-muted-foreground'}`}>Closed / Completed</p>
+                                    <p className="text-xs text-muted-foreground">
                                         {lead.wonAt
                                             ? `Won on ${new Date(lead.wonAt).toLocaleDateString()}`
                                             : lead.lostAt
@@ -1192,7 +1192,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                     <Activity className="h-5 w-5 text-primary" />
                                     Run Workflow on This Lead
                                 </h3>
-                                <p className="mt-1 text-sm text-foreground/50">
+                                <p className="mt-1 text-sm text-muted-foreground">
                                     Pick an active workflow to start for {lead.fullName || "this lead"}.
                                 </p>
                             </div>
@@ -1245,7 +1245,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                     <Sparkles className="h-5 w-5 text-primary" />
                                     Lead Journey Suggestions
                                 </h3>
-                                <p className="mt-1 text-sm text-foreground/50">
+                                <p className="mt-1 text-sm text-muted-foreground">
                                     Advisory analysis only. Nothing changes unless you update the journey.
                                 </p>
                             </div>
@@ -1287,7 +1287,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                                         <p className="mt-2 text-sm text-foreground/85">{suggestion.recommendation}</p>
                                         {suggestion.suggestedAction && (
                                             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-foreground/10 pt-3">
-                                                <span className="text-xs text-foreground/45">
+                                                <span className="text-xs text-muted-foreground">
                                                     Suggested form fill: {suggestion.suggestedAction.channel} / {suggestion.suggestedAction.status}
                                                 </span>
                                                 <Button
