@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { ArrowLeft } from 'lucide-react';
 import { APP_URL } from '../../../../config/appUrl.mjs';
 
@@ -148,13 +149,11 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             </time>
             <span>&bull;</span>
             <span>6 min read</span>
-            <span>&bull;</span>
-            <span className="text-primary font-medium">Verified AI Guide</span>
           </div>
         </header>
 
-        <div className="prose prose-lg max-w-none prose-headings:font-bold prose-a:text-primary hover:prose-a:text-primary/80">
-          <ReactMarkdown>{post.content}</ReactMarkdown>
+        <div className="prose prose-lg max-w-none prose-headings:font-bold prose-a:text-link hover:prose-a:text-link-hover prose-code:before:content-none prose-code:after:content-none prose-table:block prose-table:overflow-x-auto">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{post.content}</ReactMarkdown>
         </div>
 
         {/* Related Product Solutions Cross-Links for SEO & Internal Equity */}
@@ -164,28 +163,28 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             <p className="text-sm text-muted-foreground">Discover dedicated systems designed for signal capture, AI personalization, and deliverability control.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Link href="/products/fluid-funnel-engine" className="p-4 rounded-xl border border-[#1A1414]/10 bg-white hover:border-blue-500/40 hover:bg-[#E8DFD2] transition-all group">
-              <div className="font-semibold text-foreground group-hover:text-blue-400 text-sm mb-1">Fluid Funnel Engine &rarr;</div>
+            <Link href="/products/fluid-funnel-engine" className="p-4 rounded-xl border border-border bg-card hover:border-primary hover:bg-secondary transition-all group">
+              <div className="font-semibold text-foreground group-hover:text-link text-sm mb-1">Fluid Funnel Engine &rarr;</div>
               <p className="text-xs text-muted-foreground line-clamp-2">Adaptive multi-stage sequence routing that shifts cadences based on prospect engagement.</p>
             </Link>
-            <Link href="/products/buyer-signals" className="p-4 rounded-xl border border-[#1A1414]/10 bg-white hover:border-emerald-500/40 hover:bg-[#E8DFD2] transition-all group">
-              <div className="font-semibold text-foreground group-hover:text-[#5C1A2B] text-sm mb-1">Buyer Signals — NetJana &rarr;</div>
+            <Link href="/products/buyer-signals" className="p-4 rounded-xl border border-border bg-card hover:border-primary hover:bg-secondary transition-all group">
+              <div className="font-semibold text-foreground group-hover:text-link text-sm mb-1">Buyer Signals — NetJana &rarr;</div>
               <p className="text-xs text-muted-foreground line-clamp-2">Zero-latency intent capture across job postings, executive moves, and tech migrations.</p>
             </Link>
-            <Link href="/products/ai-outreach" className="p-4 rounded-xl border border-[#1A1414]/10 bg-white hover:border-purple-500/40 hover:bg-[#E8DFD2] transition-all group">
-              <div className="font-semibold text-foreground group-hover:text-[#5C1A2B] text-sm mb-1">AI Outreach — CMF Core &rarr;</div>
+            <Link href="/products/ai-outreach" className="p-4 rounded-xl border border-border bg-card hover:border-primary hover:bg-secondary transition-all group">
+              <div className="font-semibold text-foreground group-hover:text-link text-sm mb-1">AI Outreach — CMF Core &rarr;</div>
               <p className="text-xs text-muted-foreground line-clamp-2">Multi-model draft generation with strict prompt guardrails and deliverability headers.</p>
             </Link>
-            <Link href="/products/human-layer" className="p-4 rounded-xl border border-[#1A1414]/10 bg-white hover:border-amber-500/40 hover:bg-[#E8DFD2] transition-all group">
-              <div className="font-semibold text-foreground group-hover:text-amber-400 text-sm mb-1">Human Layer &rarr;</div>
+            <Link href="/products/human-layer" className="p-4 rounded-xl border border-border bg-card hover:border-primary hover:bg-secondary transition-all group">
+              <div className="font-semibold text-foreground group-hover:text-link text-sm mb-1">Human Layer &rarr;</div>
               <p className="text-xs text-muted-foreground line-clamp-2">Caller tasks with the outreach history, for the follow-ups a person should make.</p>
             </Link>
-            <Link href="/products/covospan-edge" className="p-4 rounded-xl border border-[#1A1414]/10 bg-white hover:border-[#5C1A2B] hover:bg-[#E8DFD2] transition-all group">
-              <div className="font-semibold text-foreground group-hover:text-[#5C1A2B] text-sm mb-1">Covospan EDGE &rarr;</div>
+            <Link href="/products/covospan-edge" className="p-4 rounded-xl border border-border bg-card hover:border-primary hover:bg-secondary transition-all group">
+              <div className="font-semibold text-foreground group-hover:text-link text-sm mb-1">Covospan EDGE &rarr;</div>
               <p className="text-xs text-muted-foreground line-clamp-2">A paid add-on node that masks recognised personal data before connected AI steps read it.</p>
             </Link>
-            <Link href="/industries" className="p-4 rounded-xl border border-[#1A1414]/10 bg-white hover:border-[#5C1A2B] hover:bg-[#E8DFD2] transition-all group">
-              <div className="font-semibold text-foreground group-hover:text-[#5C1A2B] text-sm mb-1">Vertical Playbooks &rarr;</div>
+            <Link href="/industries" className="p-4 rounded-xl border border-border bg-card hover:border-primary hover:bg-secondary transition-all group">
+              <div className="font-semibold text-foreground group-hover:text-link text-sm mb-1">Vertical Playbooks &rarr;</div>
               <p className="text-xs text-muted-foreground line-clamp-2">Pre-engineered outbound playbooks for SaaS, staffing, consulting, IT MSPs, and FM.</p>
             </Link>
           </div>
@@ -194,7 +193,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         {/* In-Article Conversion & Backlink Box */}
         <div className="mt-12 p-8 rounded-2xl bg-[#E8DFD2] border border-[#1A1414]/10 text-center space-y-4">
           <h3 className="text-2xl font-bold text-[#1A1414]">Outreach Your Team Can Stand Behind</h3>
-          <p className="text-muted-foreground max-w-xl mx-auto text-sm">
+          <p className="text-[#1A1414]/75 max-w-xl mx-auto text-sm">
             Draft with AI, approve AI-written messages before they are sent (on by default), and keep replies and opt-outs in one workspace.
           </p>
           <div className="pt-2 flex justify-center gap-4">

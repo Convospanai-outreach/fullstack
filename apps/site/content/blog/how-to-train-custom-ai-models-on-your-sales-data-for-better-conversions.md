@@ -1,6 +1,6 @@
 ---
 title: "How to Train Custom AI Models on Your Sales Data for Better Conversions"
-description: "Stop relying on generic AI outputs. Learn the technical process of fine-tuning LLMs and using RAG on your historical sales data to double your outbound conversion rates."
+description: "Stop relying on generic AI outputs. Learn the technical process of fine-tuning LLMs and using RAG on your historical sales data to improve your outreach drafts."
 date: "2026-06-04T00:30:00.000Z"
 ---
 

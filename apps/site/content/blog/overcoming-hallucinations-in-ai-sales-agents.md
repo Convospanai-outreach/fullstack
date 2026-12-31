@@ -27,7 +27,7 @@ Instead, you provide the LLM with an external "brain"—a Vector Database contai
 *   **The Architecture:** When an AI agent needs to draft an email, it first queries the Vector Database. The database returns the top three most relevant internal documents (e.g., the SAP integration documentation).
 *   **The Prompt Injection:** You then inject those documents into the LLM's system prompt with a strict directive: *"You must answer the prospect's question using ONLY the provided context below. If the context does not contain the answer, you must reply: 'I will need to verify that with our engineering team.'"*
 
-This single prompt directive reduces factual hallucinations by over 90%.
+This directive reduces the risk of invented facts, but it does not remove it. Check the drafts as well.
 
 ## 2. Advanced Technique: The "Critic" Agent
 

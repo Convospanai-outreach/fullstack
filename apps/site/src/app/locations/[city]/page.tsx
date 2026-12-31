@@ -87,33 +87,6 @@ export default async function LocationCityPage({ params }: LocationPageProps) {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": ["LocalBusiness", "ProfessionalService"],
-        "@id": `${locationUrl}#localbusiness`,
-        "name": `CraftMyFunnel AI — B2B Outreach & Meeting Pipeline ${location.name}`,
-        "url": locationUrl,
-        "telephone": "+919711970445",
-        "priceRange": "₹₹₹",
-        "description": location.summary,
-        "address": {
-          "@type": "PostalAddress",
-          "addressLocality": location.name,
-          "addressRegion": location.state,
-          "addressCountry": "IN"
-        },
-        "geo": {
-          "@type": "GeoCoordinates",
-          "latitude": location.latitude,
-          "longitude": location.longitude
-        },
-        "areaServed": [
-          { "@type": "City", "name": location.name },
-          ...location.corridors.map(c => ({
-            "@type": "AdministrativeArea",
-            "name": c
-          }))
-        ]
-      },
-      {
         "@type": "BreadcrumbList",
         "@id": `${locationUrl}#breadcrumb`,
         "itemListElement": [
@@ -134,28 +107,6 @@ export default async function LocationCityPage({ params }: LocationPageProps) {
             "position": 3,
             "name": location.name,
             "item": locationUrl
-          }
-        ]
-      },
-      {
-        "@type": "FAQPage",
-        "@id": `${locationUrl}#faq`,
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": `How does CraftMyFunnel support B2B outreach in ${location.name}?`,
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": `CraftMyFunnel helps enterprise teams in ${location.name} ingest localized buyer intent signals across ${location.corridors.slice(0, 3).join(', ')}, drafts multi-touch emails, and, by default, routes AI-written messages through a human approval queue before dispatch.`
-            }
-          },
-          {
-            "@type": "Question",
-            "name": `What industries benefit most in the ${location.name} corridor?`,
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": `In ${location.name}, our vertical playbooks are optimized for ${location.industryFocus.join(', ')}.`
-            }
           }
         ]
       }

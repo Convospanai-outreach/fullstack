@@ -92,24 +92,23 @@ When a prospect profile is ingested:
 
 One of the greatest dangers of using raw LLMs in outbound sales is hallucination—the AI inventing customer metrics, quoting non-existent features, or promising discounts outside of sales policy.
 
-To prevent this, our [Security & Guardrail Architecture](https://craftmyfunnel.live/docs/security-architecture) enforces three layers of prompt governance:
+To prevent this, use three layers of prompt governance:
 
-1. **Closed-Domain Context Injection**: The system prompt strictly prohibits the LLM from asserting any metric, case study, or integration not present in the retrieved RAG context.
-2. **Schema-Constrained Outputs**: AI drafts are validated against structured JSON schemas requiring cited context IDs before they can enter the draft queue.
-3. **Mandatory Human-in-the-Loop Signoff**: Drafts flow into the [Human Approval Queue](https://craftmyfunnel.live/docs/governed-outreach), where reps can click to verify the source proof before approving the email.
+1. **Closed-Domain Context Injection**: The system prompt instructs the LLM not to assert any metric, case study, or integration not present in the retrieved RAG context.
+2. **Claim Checks**: Compare each draft with the context it was given, and flag any claim that is not in it.
+3. **Human Review**: Have a person read the draft before it is sent. In CraftMyFunnel, AI-written messages wait in the [Human Approval Queue](https://craftmyfunnel.live/docs/governed-outreach) by default.
 
 ---
 
 ## 4. Measuring the Conversion Impact of RAG Personalization
 
-Teams switching from static cold email templates to RAG-augmented contextual outreach typically see significant performance gains:
+We do not publish a benchmark for this, because results depend on your list, offer, and market. Measure your own by sending comparable accounts a static template and a context-based draft, and tracking:
 
-| Outbound Metric | Static Template | Generic AI Personalization | Contextual RAG Personalization |
-| :--- | :--- | :--- | :--- |
-| **Open Rate** | 22% – 35% | 30% – 42% | **65% – 82%** (due to hyper-relevant preview text) |
-| **Positive Reply Rate** | 0.8% – 1.5% | 1.2% – 2.0% | **4.5% – 9.2%** |
-| **Meeting Conversion** | 0.4% – 0.8% | 0.7% – 1.1% | **3.1% – 5.8%** |
-| **Spam Complaint Rate** | 0.4% (High Risk) | 0.25% | **< 0.02%** (Negligible risk) |
+- **Positive reply rate**: replies that move the conversation forward.
+- **Meeting rate**: qualified meetings per account contacted.
+- **Spam complaint rate**: this should not rise as volume grows.
+
+Treat open rates with care, since mail clients that load images automatically can inflate them.
 
 ---
 
