@@ -10,7 +10,7 @@ describe("dark: classes", () => {
     it("follow the theme picked in the app, not the computer's setting", async () => {
         const variants = globals.match(/^@custom-variant .*;$/gm)?.join("\n") ?? "";
         const css = (await compile(`${variants}\n@tailwind utilities;`)).build(["dark:hidden"]);
-        expect(css).toContain(".dark");
+        expect(css).toContain(":where(.dark, .dark *)");
         expect(css).toContain("display: none");
         expect(css).not.toContain("prefers-color-scheme");
     });
