@@ -6,6 +6,7 @@ import { OutboxService } from "@/lib/outboxService";
 import { dodo, planNameForDodoProduct } from "@/lib/dodo";
 import { MONTHLY_PERIOD_DAYS } from "@/modules/billing/service/yearlyCredits";
 import { proratedShare } from "../../../../../packages/db/teamSeats";
+import { recordInvoiceDispute, recordInvoiceRefund } from "@/modules/billing/service/invoiceReversal";
 
 // Dodo Payments billing webhook (plans sold outside India; Razorpay sells them in India).
 // Every Dodo charge for a subscription arrives as payment.succeeded with its charge_type:
@@ -15,6 +16,7 @@ import { proratedShare } from "../../../../../packages/db/teamSeats";
 //   rest of the month's share of credits.
 // Each payment is applied once (unique CreditTransaction.paymentId and Invoice.invoiceNumber).
 // The subscription.* events only keep the status in step; they never grant anything.
+// refund.succeeded and dispute.opened are recorded on the payment's invoice; no credits are taken back.
 export async function POST(req: Request) {
     const id = req.headers.get("webhook-id");
     const signature = req.headers.get("webhook-signature");
@@ -44,6 +46,10 @@ export async function POST(req: Request) {
             await applySubscriptionPayment(event.data);
         } else if (typeof event.type === "string" && event.type.startsWith("subscription.")) {
             await syncSubscriptionStatus(event.type, event.data);
+        } else if (event.type === "refund.succeeded" && event.data?.payment_id) {
+            await applyRefund(event.data.payment_id);
+        } else if (event.type === "dispute.opened" && event.data?.payment_id) {
+            await recordInvoiceDispute("DODO", event.data.payment_id);
         }
         return NextResponse.json({ received: true });
     } catch (error) {
@@ -169,6 +175,20 @@ async function applySubscriptionPayment(payment: any) {
         // A unique clash means an earlier delivery already applied this payment.
         if (error?.code !== "P2002") throw error;
     }
+}
+
+// The event carries one refund's amount, so the payment's total is read back from Dodo. A full refund may state no
+// amount; it counts as the largest the column holds, which the write caps at the invoice amount.
+async function applyRefund(paymentId: string) {
+    // Short and capped: a failure answers 500 and Dodo, which limits its own attempts, sends the event again.
+    const payment = await dodo!.payments.retrieve(paymentId, { timeout: 10_000, maxRetries: 1 });
+    let total = 0;
+    for (const refund of payment.refunds) {
+        if (refund.status !== "succeeded") continue;
+        if (typeof refund.amount === "number") total += refund.amount;
+        else if (!refund.is_partial) total = 2_147_483_647;
+    }
+    if (total > 0) await recordInvoiceRefund("DODO", paymentId, Math.min(total, 2_147_483_647));
 }
 
 // Ended subscriptions stop at once; one on hold (a failed renewal) or cancelled at period end keeps
