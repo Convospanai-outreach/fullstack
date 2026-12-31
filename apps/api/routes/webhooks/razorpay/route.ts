@@ -11,6 +11,7 @@ import { OutboxService } from "@/lib/outboxService";
 import { MONTHLY_PERIOD_DAYS, YEARLY_PERIOD_DAYS } from "@/modules/billing/service/yearlyCredits";
 import { MAX_SEATS, proratedShare } from "../../../../../packages/db/teamSeats";
 import { applyRefund } from "./refund";
+import { recordInvoiceDispute } from "@/modules/billing/service/invoiceReversal";
 
 // Order notes are written server-side at checkout, but they reach the database layer through this
 // webhook, so their shape is checked before any branch uses them. Ids are restricted to a safe
@@ -134,6 +135,11 @@ export async function POST(req: Request) {
         const payload = body.payload;
 
         if (event === "refund.processed") await applyRefund(payload);
+
+        if (event === "payment.dispute.created") {
+            const paymentId = payload?.dispute?.entity?.payment_id;
+            if (typeof paymentId === "string" && paymentId) await recordInvoiceDispute("RAZORPAY", paymentId);
+        }
 
         if (event === "payment.captured") {
             const payment = payload.payment.entity;

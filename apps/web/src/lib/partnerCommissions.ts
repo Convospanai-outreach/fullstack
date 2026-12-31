@@ -5,7 +5,7 @@ type PrismaClient = typeof prisma;
 // Partner commissions (AFF-02). A referred workspace's paid subscription invoices earn its partner
 // 32% of the amount before tax, for invoices paid within 12 months of the workspace's first
 // subscription payment (an annual plan's first invoice counts in full; its renewal does not).
-// Each commission is held 30 days. An admin records refunds and disputes on the invoice:
+// Each commission is held 30 days. Refunds and disputes are recorded on the invoice by the gateway webhooks, or by an admin:
 // - before the commission is paid out, it shrinks in proportion, or is cancelled;
 // - after it is paid out, a negative REVERSAL row comes off the partner's next payout.
 // A suspended partner earns nothing: unpaid commissions are cancelled, payments made while suspended
