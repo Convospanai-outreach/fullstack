@@ -81,7 +81,7 @@
       "@emnapi/runtime": "1.11.1"
     },
     "@sentry/bundler-plugins": {
-      "glob": "15.0.20"
+      "glob": "15.0.15"
     },
     "htmlparser2@10": {
       "domutils": "^4.1.0"
