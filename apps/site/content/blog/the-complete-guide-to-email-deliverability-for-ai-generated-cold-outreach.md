@@ -10,7 +10,7 @@ Today, email service providers (ESPs) analyze domain reputation using real-time 
 
 If your AI sales automation platform does not strictly follow modern deliverability architecture, your outbound emails will land directly in spam, destroying your brand equity and wasting pipeline investment.
 
-In this technical guide, we cover the exact protocols and safeguards required to maintain 98%+ primary inbox deliverability in an AI-driven outbound environment.
+In this technical guide, we cover the protocols and safeguards that protect deliverability in AI-assisted outreach. No setup can guarantee inbox placement.
 
 ---
 
@@ -86,21 +86,21 @@ Rather than trying to send 500 emails per day from a single address, enterprise 
 | Desired Daily Volume | Required Dedicated Domains | Mailboxes per Domain | Total Connected Mailboxes | Daily Volume per Box |
 | :--- | :--- | :--- | :--- | :--- |
 | **200 emails / day** | 2 domains | 2 mailboxes | 4 mailboxes | 50 emails / box |
-| **500 emails / day** | 3 domains | 3 mailboxes | 10 mailboxes | 50 emails / box |
+| **500 emails / day** | 5 domains | 2 mailboxes | 10 mailboxes | 50 emails / box |
 | **2,000 emails / day**| 10 domains | 4 mailboxes | 40 mailboxes | 50 emails / box |
 
-[CraftMyFunnel](https://craftmyfunnel.live) automatically balances outbound dispatch across your connected mailbox cluster using lease-locked queues and round-robin scheduling.
+[CraftMyFunnel](https://craftmyfunnel.live) can spread sends across your connected mailboxes. If a sequence has no mailbox assigned, it picks the one that has sent the least that day.
 
 ---
 
-## 5. Automated Bounce-Rate Circuit Breakers
+## 5. Bounce-Rate Safeguards
 
 A high bounce rate (above 2%) is an immediate signal to Google that your lead list is scraped and unverified.
 
-Our automated deliverability engine incorporates a **Strict Circuit Breaker**:
-- Every lead is verified via SMTP ping before dispatch.
-- If a campaign experiences more than **2 consecutive hard bounces** on a specific mailbox, that mailbox is instantly paused.
-- The system alerts your team in real time and re-routes pending drafts to other verified warm mailboxes.
+Put these safeguards in place:
+- Check addresses before you contact them, and remove the ones that fail.
+- Pause a mailbox when hard bounces start to climb, and find the cause before you resume.
+- In CraftMyFunnel, the [mailbox reputation guard](https://craftmyfunnel.live/docs/deliverability-guardrails) is optional and off by default. When it is on, it can hold a mailbox and pause campaigns that hit delivery trouble.
 
 ---
 
