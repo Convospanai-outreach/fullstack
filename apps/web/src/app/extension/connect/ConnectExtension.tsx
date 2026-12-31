@@ -141,7 +141,7 @@ export default function ConnectExtension({ extensionId }: { extensionId: string 
                     {status.teamName ? `Connected to ${status.teamName}. You can close this tab.` : "Connected. You can close this tab."}
                 </p>
                 {status.teamName && (
-                    <p className="text-success/80">
+                    <p className="text-success">
                         Leads you save with the extension go to the team {status.teamName}. To save to a different team, switch teams in CraftMyFunnel and connect again.
                     </p>
                 )}

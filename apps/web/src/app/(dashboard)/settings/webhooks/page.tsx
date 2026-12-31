@@ -245,7 +245,7 @@ export default function WebhooksPage() {
                                         </button>
                                         <button
                                             data-write onClick={() => handleDelete(wh.id)}
-                                            className="p-2 text-destructive/50 hover:text-destructive hover:bg-destructive/10 rounded"
+                                            className="p-2 text-destructive hover:bg-destructive/10 rounded"
                                         >
                                             <Trash2 className="w-4 h-4" />
                                         </button>

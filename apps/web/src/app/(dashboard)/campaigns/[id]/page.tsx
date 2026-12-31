@@ -471,7 +471,7 @@ export default function CampaignDetailPage({
                                         {campaign.status === "active" && (
                                             <button
                                                 data-write onClick={() => handleStatusChange("paused")}
-                                                className="bg-warning text-primary-foreground px-4 py-2 rounded-lg hover:bg-warning/90 transition"
+                                                className="bg-warning text-warning-foreground px-4 py-2 rounded-lg hover:bg-warning/90 transition"
                                             >
                                                 Pause
                                             </button>

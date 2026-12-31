@@ -118,7 +118,7 @@ export function ApprovalGate() {
                                     variant="ghost"
                                     data-write onClick={() => handleAction(request.id, "REJECT")}
                                     disabled={loadingId === request.id}
-                                    className="text-destructive hover:text-destructive hover:bg-destructive/10 dark:hover:bg-destructive/20"
+                                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
                                 >
                                     {loadingId === request.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4 mr-1" />}
                                     Reject

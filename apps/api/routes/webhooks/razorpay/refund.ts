@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { recordInvoiceRefund } from "@/modules/billing/service/invoiceReversal";
 
 // Only what is used is checked, so a change elsewhere in the event can't lose a refund.
 const RefundEventSchema = z.object({
@@ -15,8 +16,8 @@ const RefundEventSchema = z.object({
 });
 
 /**
- * refund.processed for a checkout order: saves how much of it has been refunded. Refunds of our own subscriptions and
- * credits come through the same webhook and match no order. Nothing is published, sent or moved.
+ * refund.processed: saves how much of the payment has been refunded, on our invoice for our own subscriptions and
+ * credits, or on the checkout order. Nothing is published, sent or moved.
  */
 export async function applyRefund(payload: unknown) {
     const parsed = RefundEventSchema.safeParse(payload);
@@ -35,7 +36,8 @@ export async function applyRefund(payload: unknown) {
     const order =
         (await prisma.order.findFirst({ where: { gateway: "RAZORPAY", gatewayPaymentId: payment.id }, select })) ??
         (payment.order_id ? await prisma.order.findFirst({ where: { gateway: "RAZORPAY", gatewaySessionId: payment.order_id }, select }) : null);
-    if (!order) return;
+    // Not a checkout order: a refund of our own billing, if we have an invoice for this payment.
+    if (!order) return recordInvoiceRefund("RAZORPAY", payment.id, payment.amount_refunded);
 
     if (order.gatewayPaymentId !== payment.id) {
         // Money went back for an order this payment never marked paid. strict:true so a failed write answers 500 and

@@ -4,6 +4,9 @@
 @import "../../../../packages/ui/base.css";
 @source "../../../../packages/ui";
 
+/* Follow the .dark class next-themes sets, not the computer's setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer components {
   .backdrop-wave-pattern {
     position: fixed;
