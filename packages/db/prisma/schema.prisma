@@ -2062,7 +2062,7 @@ model Invoice {
   billingState   String?
 
   status       String // paid, refunded
-  // Recorded by an admin (AFF-02): total refunded so far, in the same unit as amount, and when; and when a dispute opened.
+  // Set by the gateway webhooks or by an admin (AFF-02): total refunded so far, in the same unit as amount, and when; and when a dispute opened.
   refundedAmount Int?
   refundedAt     DateTime?
   disputedAt     DateTime?
