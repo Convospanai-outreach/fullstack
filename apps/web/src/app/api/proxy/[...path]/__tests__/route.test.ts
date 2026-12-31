@@ -312,3 +312,32 @@ describe("request body cap", () => {
         expect(Buffer.from(sent).equals(Buffer.from(expected))).toBe(true);
     });
 });
+
+// Web-owned paths are fetched from this same app. On Vercel nothing listens on loopback.
+describe("web-owned paths", () => {
+    const originalFetch = global.fetch;
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+        vi.unstubAllEnvs();
+    });
+
+    async function targetOf(path: string[]) {
+        const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+        global.fetch = fetchMock as any;
+        const url = `https://app.example.com/api/proxy/${path.join("/")}?a=1`;
+        const req = Object.assign(new Request(url, { method: "POST" }), { nextUrl: new URL(url) }) as any;
+        await POST(req, { params: Promise.resolve({ path }) });
+        return String(fetchMock.mock.calls[0]?.[0]);
+    }
+
+    it.each([["auth", "providers"], ["orchestrator", "run"], ["leads"]])("uses the public address on Vercel: %s", async (...path) => {
+        vi.stubEnv("VERCEL", "1");
+        expect(await targetOf(path)).toBe(`https://app.example.com/api/${path.join("/")}?a=1`);
+    });
+
+    it("uses loopback on a long-running server", async () => {
+        vi.stubEnv("VERCEL", "");
+        expect(new URL(await targetOf(["leads"])).hostname).toBe("127.0.0.1");
+    });
+});
