@@ -118,6 +118,25 @@ const ALLOWLIST = new Map([
         "rimraf, and geoip-lite only calls rimraf from its database update " +
         "script. Drop this entry once both parents stop depending on glob 7.",
     ],
+    [
+        "GHSA-ph72-6qx5-m2gq",
+        "glob (10.4.0-15.0.4, moderate): the includeChildMatches:false ignore " +
+        "pattern leaks children and suppresses siblings. The copy in range is " +
+        "glob 14.0.9, reached only through @sentry/nextjs -> " +
+        "@sentry/bundler-plugins, which depends on ^14 up to its latest release " +
+        "(11.30.0); a root override to glob 15 does not apply (same class as " +
+        "OPEN-40). That plugin never sets includeChildMatches and only searches " +
+        "our own build output while building. Drop this entry once Sentry moves " +
+        "to glob >=15.0.14. See OPEN_ITEMS.md OPEN-405.",
+    ],
+    [
+        "GHSA-w4g8-mp59-hhc3",
+        "glob (9.2.0-15.0.13, low): `ignore` can miss files below a literal path " +
+        "prefix. Same single copy, same build-only use and same blocked upgrade " +
+        "as GHSA-ph72-6qx5-m2gq above; the worst case is an extra file of our " +
+        "own build being processed. Drop it together with that entry. See " +
+        "OPEN_ITEMS.md OPEN-405.",
+    ],
 ]);
 
 function runAudit() {
