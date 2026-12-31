@@ -180,7 +180,8 @@ async function applySubscriptionPayment(payment: any) {
 // The event carries one refund's amount, so the payment's total is read back from Dodo. A full refund may state no
 // amount; it counts as the largest the column holds, which the write caps at the invoice amount.
 async function applyRefund(paymentId: string) {
-    const payment = await dodo!.payments.retrieve(paymentId);
+    // Short and capped: a failure answers 500 and Dodo, which limits its own attempts, sends the event again.
+    const payment = await dodo!.payments.retrieve(paymentId, { timeout: 10_000, maxRetries: 1 });
     let total = 0;
     for (const refund of payment.refunds) {
         if (refund.status !== "succeeded") continue;

@@ -200,7 +200,7 @@ describe("/webhooks/dodo", () => {
             ],
         });
         expect((await post(delivery(refunded))).status).toBe(200);
-        expect(mockDodo.payments.retrieve).toHaveBeenCalledWith("pay_1");
+        expect(mockDodo.payments.retrieve).toHaveBeenCalledWith("pay_1", { timeout: 10_000, maxRetries: 1 });
         expect(writtenValues()).toContain(4000);
         expect(writtenValues()).toContain("DODO");
     });
