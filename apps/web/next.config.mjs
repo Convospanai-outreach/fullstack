@@ -29,6 +29,8 @@ const nextConfig = {
     turbopack: {
         root: repoRoot,
     },
+    // DATABASE_URL names this file (sslrootcert=./certs/prod-ca-2021.crt), so the build cannot see it is needed.
+    outputFileTracingIncludes: { '/*': ['./certs/prod-ca-2021.crt'] },
     serverExternalPackages: [
         'ssh2',
         'docker-modem',

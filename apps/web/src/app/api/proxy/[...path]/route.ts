@@ -14,7 +14,9 @@ const INTERNAL_API_ORIGIN =
 // which treats the server's own non-browser fetch as bot traffic and resets
 // the connection (surfacing here as a 502 PROXY_UPSTREAM_UNAVAILABLE).
 // Loopback to the port this same process is already listening on instead.
-const SELF_ORIGIN = `http://127.0.0.1:${process.env["PORT"] || "3000"}`;
+// On Vercel no process listens on loopback, so there the app's public address is the only way back in.
+const selfOrigin = (req: NextRequest) =>
+    process.env["VERCEL"] === "1" ? req.nextUrl.origin : `http://127.0.0.1:${process.env["PORT"] || "3000"}`;
 
 // Every dashboard XHR forwards through here to the upstream API. With no timeout,
 // a slow/stuck upstream leg hangs the browser request indefinitely (roadmap
@@ -246,14 +248,14 @@ function getWebOwnedApiUrl(req: NextRequest, pathParts: string[]): URL | null {
 
     if (root === "auth") {
         const authPath = pathParts.slice(1).join("/");
-        return new URL(`/api/auth/${authPath}${req.nextUrl.search}`, SELF_ORIGIN);
+        return new URL(`/api/auth/${authPath}${req.nextUrl.search}`, selfOrigin(req));
     }
 
     if (root === "orchestrator") {
         // orchestrator/swarm/* is handled by Fastify API upstream; only local orchestrator/run is web-owned
         if (pathParts[1] !== "swarm") {
             const apiPath = pathParts.join("/");
-            return new URL(`/api/${apiPath}${req.nextUrl.search}`, SELF_ORIGIN);
+            return new URL(`/api/${apiPath}${req.nextUrl.search}`, selfOrigin(req));
         }
         return null;
     }
@@ -262,7 +264,7 @@ function getWebOwnedApiUrl(req: NextRequest, pathParts: string[]): URL | null {
 
     if (WEB_OWNED_API_ROOTS.has(root) || isWebOwnedPath(pathParts)) {
         const apiPath = pathParts.join("/");
-        return new URL(`/api/${apiPath}${req.nextUrl.search}`, SELF_ORIGIN);
+        return new URL(`/api/${apiPath}${req.nextUrl.search}`, selfOrigin(req));
     }
 
     return null;
