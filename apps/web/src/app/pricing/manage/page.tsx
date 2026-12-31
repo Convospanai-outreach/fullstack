@@ -15,6 +15,7 @@ import { getBrowserApiBase } from "@/lib/api/browserBase";
 import { PRICING_TIERS, type PricingTier } from "@/lib/pricing";
 import { siteSans, siteSerif } from "@/components/marketing/home/fonts";
 import { SITE_URL } from "../../../../config/siteUrl.mjs";
+import { trackCustomEvent } from "@/components/analytics/GoogleAnalytics";
 import "@/components/marketing/site/site.css";
 
 // Presentation-only fields (copy/visuals). The name/displayName/description/price/
@@ -174,6 +175,16 @@ export default function PricingPage() {
     };
 
     const handleCheckout = (plan: Plan["name"]) => {
+        const country = billingCountry === "OTHER" ? billingCustomCountry.trim() : billingCountry;
+        const selectedPlan = plans.find((item) => item.name === plan);
+        const available = selectedPlan ? livePrices?.[selectedPlan.dbName]?.available === true : false;
+        trackCustomEvent("pricing_cta_click", { plan, market: country || "US", destination: country !== "IN" && !available ? "sales" : plan === "Enterprise" ? "sales" : "checkout" });
+
+        if (country !== "IN" && !available) {
+            const query = new URLSearchParams({ topic: "international-purchase", country: country || "US", plan });
+            window.location.assign(`${SITE_URL}/contact?${query.toString()}`);
+            return;
+        }
         if (plan === "Enterprise") {
             window.location.assign(`${SITE_URL}/contact`);
             return;
@@ -212,10 +223,13 @@ export default function PricingPage() {
 
             // Outside India the plan is sold through Dodo's hosted checkout.
             if (data.gateway === "DODO") {
+                trackCustomEvent("begin_checkout", { currency: data.currency || "USD", value: data.amount ? data.amount / 100 : undefined, plan, market: resolvedCountry, gateway: "DODO" });
                 if (data.url) window.location.href = data.url;
                 else toast.success("Your plan is being changed.");
                 return;
             }
+
+            trackCustomEvent("begin_checkout", { currency: data.currency, value: data.amount / 100, plan, market: resolvedCountry, gateway: "RAZORPAY" });
 
             const isLoaded = await loadRazorpayScript();
             if (!isLoaded) {
@@ -271,6 +285,8 @@ export default function PricingPage() {
 
     const ctaFor = (plan: Plan) => {
         if (plan.name === "Enterprise") return "Talk to Sales";
+        const country = billingCountry === "OTHER" ? (billingCustomCountry.trim() || "US") : billingCountry;
+        if (country !== "IN" && livePrices?.[plan.dbName]?.available !== true) return "Talk to Sales";
         if (plan.name === "Growth") return isLoggedIn ? "Start Guided Growth Pilot" : "Sign Up for Growth Pilot";
         return isLoggedIn ? "Start Pilot" : "Sign Up for Pilot";
     };
@@ -339,6 +355,12 @@ export default function PricingPage() {
                         />
                     )}
                 </div>
+
+                {billingCountry !== "IN" && !plans.some((plan) => livePrices?.[plan.dbName]?.available === true) && (
+                    <p className="mx-auto mb-8 max-w-2xl text-center text-sm text-[#1A1414]/70">
+                        Online checkout is not available for this country yet. Contact sales to confirm purchase options.
+                    </p>
+                )}
 
                 <div className="grid grid-cols-1 items-stretch gap-8 md:grid-cols-3">
                     {plans.map((plan) => {
