@@ -30,17 +30,23 @@ export async function getRedisClient() {
     const redisUrl = resolveRedisUrl();
     if (!redisUrl) return null;
 
-    redisClient = new Redis(redisUrl, {
-        lazyConnect: true,
-        maxRetriesPerRequest: 1,
-        retryStrategy: (retries: number) => {
-            if (retries > 10) {
-                console.error("Redis: Max reconnection attempts reached");
-                return null;
-            }
-            return Math.min(retries * 100, 3000);
-        },
-    });
+    try {
+        redisClient = new Redis(redisUrl, {
+            lazyConnect: true,
+            maxRetriesPerRequest: 1,
+            retryStrategy: (retries: number) => {
+                if (retries > 10) {
+                    console.error("Redis: Max reconnection attempts reached");
+                    return null;
+                }
+                return Math.min(retries * 100, 3000);
+            },
+        });
+    } catch {
+        // The error carries the full address, password included, so it is not logged.
+        console.error("Redis: REDIS_URL is not a valid address, running without Redis");
+        return null;
+    }
 
     redisClient.on("error", (err: Error) => {
         if (process.env["NODE_ENV"] !== "test") {
