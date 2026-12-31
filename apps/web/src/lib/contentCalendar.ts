@@ -9,7 +9,7 @@ export const STAGES: FunnelStage[] = ["TOFU", "MOFU", "BOFU", "POST"];
 export const STAGE_META: Record<FunnelStage, { label: string; className: string; bar: string }> = {
     TOFU: { label: "Reach new people", className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300", bar: "bg-sky-500" },
     MOFU: { label: "Build trust", className: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300", bar: "bg-violet-500" },
-    BOFU: { label: "Ask for the sale", className: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300", bar: "bg-amber-500" },
+    BOFU: { label: "Ask for the sale", className: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300", bar: "bg-amber-500" },
     POST: { label: "Customers", className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", bar: "bg-emerald-500" },
 };
 

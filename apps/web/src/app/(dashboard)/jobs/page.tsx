@@ -39,7 +39,7 @@ export default function JobsPage() {
             case "running":
                 return "bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary border-primary/30 dark:border-primary/30";
             case "failed":
-                return "bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive border-destructive/30 dark:border-destructive/30";
+                return "bg-destructive/10 text-destructive dark:text-destructive border-destructive/30 dark:border-destructive/30";
             default:
                 return "bg-secondary text-foreground dark:bg-card dark:text-foreground border-border dark:border-border";
         }
@@ -96,7 +96,7 @@ export default function JobsPage() {
             </div>
 
             {error && (
-                <div role="alert" className="bg-destructive/10 dark:bg-destructive/40 border border-destructive/30 dark:border-destructive/30 text-destructive dark:text-destructive px-4 py-3 rounded-lg">
+                <div role="alert" className="bg-destructive/10 border border-destructive/30 dark:border-destructive/30 text-destructive dark:text-destructive px-4 py-3 rounded-lg">
                     {error}
                 </div>
             )}
