@@ -80,23 +80,23 @@ By running this evaluation on a golden test dataset of 200 diverse prospect prof
 
 Offline evals are only half the battle. In production, real-time feedback loops are critical for continuous improvement.
 
-In [CraftMyFunnel's Governed Architecture](https://craftmyfunnel.live/docs/governed-outreach), every time a human SDR or account executive reviews a draft in the queue:
+When drafts pass through a [human approval queue](https://craftmyfunnel.live/docs/governed-outreach), each review decision can feed your evaluation set:
 - **Approved Unedited**: Positive reward signal for the prompt template.
-- **Approved with Minor Edits**: The diff between the AI draft and the human edit is logged as a fine-tuning and few-shot example.
-- **Rejected / Redrafted**: The rejection reason (e.g., "Hallucination", "Too aggressive", "Irrelevant case study") is automatically tagged in telemetry and sent back to the evaluation dataset.
+- **Approved with Minor Edits**: The diff between the AI draft and the human edit can become a fine-tuning or few-shot example.
+- **Rejected / Redrafted**: The rejection reason (e.g., "Hallucination", "Too aggressive", "Irrelevant case study") can be tagged and added to the evaluation dataset.
 
 ---
 
-## 4. Benchmark Comparison: Governed vs. Ungoverned Outbound
+## 4. What to Measure
 
-Comparing sales pipelines with continuous LLM eval frameworks against unmonitored baseline bots reveals dramatic differences:
+Track the same four numbers before and after you add an evaluation step, on comparable campaigns:
 
-| Metric | Unmonitored AI Sequencer | Governed AI with Eval Framework |
-| :--- | :--- | :--- |
-| **Hallucination Rate** | 12.4% | **< 0.1%** |
-| **Human Edit Distance** | 68% rewritten | **< 8% rewritten** |
-| **Positive Reply Rate** | 1.1% | **6.4%** |
-| **Domain Spam Rate** | 0.8% (At Risk) | **0.01% (Pristine)** |
+| Metric | What it tells you |
+| :--- | :--- |
+| **Hallucination Rate** | Share of drafts with a claim that is not in the source material |
+| **Human Edit Distance** | How much reviewers change before they approve |
+| **Positive Reply Rate** | Whether the messages start useful conversations |
+| **Spam Complaint Rate** | Whether recipients object to being contacted |
 
 ---
 
@@ -104,4 +104,4 @@ Comparing sales pipelines with continuous LLM eval frameworks against unmonitore
 
 The difference between an AI sales experiment and an enterprise revenue engine is **Evaluation and Governance**. By establishing synthetic benchmark suites, LLM-as-a-Judge scoring, and human-in-the-loop feedback loops, sales leaders can scale pipeline without risking customer relationships.
 
-Explore [CraftMyFunnel's Platform Capabilities](https://craftmyfunnel.live) or read our [Architectural Guides](https://craftmyfunnel.live/docs) to learn how we implement governed evaluation in every outbound campaign.
+Explore [CraftMyFunnel's Platform Capabilities](https://craftmyfunnel.live) or read our [Architectural Guides](https://craftmyfunnel.live/docs) to learn more about reviewed outreach.

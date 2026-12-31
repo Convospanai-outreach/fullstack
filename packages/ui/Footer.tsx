@@ -34,6 +34,9 @@ export default function Footer({ siteUrl, privacyContact, cta }: { siteUrl: stri
                                 <li><Link href={siteUrl + "/regions/india"} className="hover:text-white transition-colors">India</Link></li>
                                 <li><Link href={siteUrl + "/regions/united-states"} className="hover:text-white transition-colors">United States</Link></li>
                                 <li><Link href={siteUrl + "/regions/europe"} className="hover:text-white transition-colors">Europe &amp; UK</Link></li>
+                                <li><Link href={siteUrl + "/regions/uae"} className="hover:text-white transition-colors">UAE</Link></li>
+                                <li><Link href={siteUrl + "/regions/canada"} className="hover:text-white transition-colors">Canada</Link></li>
+                                <li><Link href={siteUrl + "/locations"} className="hover:text-white transition-colors">India city hubs</Link></li>
                                 <li><Link href={siteUrl + "/vs"} className="hover:text-white transition-colors">Comparisons</Link></li>
                             </ul>
                         </div>
@@ -41,6 +44,9 @@ export default function Footer({ siteUrl, privacyContact, cta }: { siteUrl: stri
                         <div className="space-y-3">
                             <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-[#C2A36B]">Resources</h4>
                             <ul className="space-y-2 text-sm text-[#F3EDE4]/70">
+                                <li><Link href={siteUrl + "/about"} className="hover:text-white transition-colors">About</Link></li>
+                                <li><Link href={siteUrl + "/blog"} className="hover:text-white transition-colors">Blog</Link></li>
+                                <li><Link href={siteUrl + "/careers"} className="hover:text-white transition-colors">Careers</Link></li>
                                 <li><Link href={siteUrl + "/docs"} className="hover:text-white transition-colors">Documentation</Link></li>
                                 <li><Link href={siteUrl + "/help"} className="hover:text-white transition-colors">Help Center</Link></li>
                                 <li><Link href={siteUrl + "/faq"} className="hover:text-white transition-colors">FAQ</Link></li>
