@@ -3,7 +3,7 @@ import { getCurrentContext } from "@/lib/auth";
 import { checkTeamPermission, TeamRole } from "@/lib/permissions";
 import { z } from "zod";
 import { internalErrorMessage } from "@/lib/internalError";
-import { bannedWordsInSteps, sequenceIsLive } from "@/lib/campaigns/bannedWords";
+import { BannedWordsError, bannedWordsInSteps, loadBannedPhrases, sequenceIsLive } from "@/lib/campaigns/bannedWords";
 
 export const dynamic = "force-dynamic";
 
@@ -131,11 +131,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
             }
         }
 
-        // A draft is checked when it is switched on; after that, a save is the last stop before the leads.
-        const banned = await bannedWordsInSteps(teamId, [...steps].sort((a, b) => a.stepOrder - b.stepOrder));
-        if (banned && (await sequenceIsLive(teamId, campaign))) {
-            return NextResponse.json({ error: `This sequence is switched on, so nothing was saved. ${banned}` }, { status: 400 });
-        }
+        const banned = bannedWordsInSteps(await loadBannedPhrases(teamId), [...steps].sort((a, b) => a.stepOrder - b.stepOrder));
 
         const sequence = await prisma.$transaction(async (tx) => {
             const existing = await tx.campaignSequence.findFirst({
@@ -157,6 +153,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
                         timezone,
                     },
                 });
+
+            // A draft is checked when it is switched on; after that, a save is the last stop before the leads. The update
+            // above locks the sequence, so a campaign start waits for this save and reads the steps it leaves.
+            if (banned && (await sequenceIsLive(tx, teamId, campaign, seq))) {
+                throw new BannedWordsError(`This sequence is switched on, so nothing was saved. ${banned}`);
+            }
 
             // Diff against existing steps instead of delete-all-then-recreate: SequenceStepRun
             // cascade-deletes when its SequenceStep is deleted, so blindly replacing every row
@@ -223,6 +225,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
         return NextResponse.json({ success: true, sequence, steps: savedSteps });
     } catch (error: any) {
+        if (error instanceof BannedWordsError) return NextResponse.json({ error: error.message }, { status: 400 });
         return NextResponse.json({ error: internalErrorMessage(error, "Internal Server Error") }, { status: 500 });
     }
 }
