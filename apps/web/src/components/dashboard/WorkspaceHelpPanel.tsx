@@ -77,7 +77,7 @@ export function WorkspaceHelpPanel() {
                                     <span className="block text-[10px] uppercase tracking-wide font-medium text-warning mb-1">
                                         Don't confuse this with…
                                     </span>
-                                    <p className="text-[12px] text-warning/80">{help.overlapNote}</p>
+                                    <p className="text-[12px] text-warning">{help.overlapNote}</p>
                                 </div>
                             )}
                         </div>

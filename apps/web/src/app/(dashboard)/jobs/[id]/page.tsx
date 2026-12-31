@@ -56,7 +56,7 @@ export default function JobDetailPage({
             case "running":
                 return "bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary border-primary/30 dark:border-primary/30";
             case "failed":
-                return "bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive border-destructive/30 dark:border-destructive/30";
+                return "bg-destructive/10 text-destructive dark:text-destructive border-destructive/30 dark:border-destructive/30";
             default:
                 return "bg-secondary text-foreground dark:bg-card dark:text-foreground border-border dark:border-border";
         }
@@ -184,7 +184,7 @@ export default function JobDetailPage({
             {job.error && (
                 <section aria-labelledby="job-error-heading" className="bg-card rounded-lg border border-destructive/30 dark:border-destructive/30 shadow-sm p-6">
                     <h2 id="job-error-heading" className="text-lg font-bold text-destructive dark:text-destructive mb-3">Error</h2>
-                    <pre className="bg-destructive/10 dark:bg-destructive/40 p-4 rounded-md overflow-x-auto text-xs text-destructive dark:text-destructive font-mono border border-destructive/30 dark:border-destructive/60">
+                    <pre className="bg-destructive/10 p-4 rounded-md overflow-x-auto text-xs text-destructive dark:text-destructive font-mono border border-destructive/30 dark:border-destructive/60">
                         {job.error}
                     </pre>
                 </section>

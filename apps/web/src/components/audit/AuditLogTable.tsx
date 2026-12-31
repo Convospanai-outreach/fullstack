@@ -81,11 +81,11 @@ export function AuditLogTable({ apiUrl = getBrowserApiBase() + "/settings/audit"
                     <tbody>
                         {loading ? (
                             <tr>
-                                <td colSpan={5} className="px-4 py-8 text-center text-foreground/40">Loading logs...</td>
+                                <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">Loading logs...</td>
                             </tr>
                         ) : logs.length === 0 ? (
                             <tr>
-                                <td colSpan={5} className="px-4 py-8 text-center text-foreground/40">No audit logs found.</td>
+                                <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No audit logs found.</td>
                             </tr>
                         ) : (
                             logs.map((log) => (
