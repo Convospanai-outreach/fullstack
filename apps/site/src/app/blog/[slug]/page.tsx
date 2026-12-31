@@ -152,8 +152,17 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           </div>
         </header>
 
-        <div className="prose prose-lg max-w-none prose-headings:font-bold prose-a:text-link hover:prose-a:text-link-hover prose-code:before:content-none prose-code:after:content-none prose-table:block prose-table:overflow-x-auto">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{post.content}</ReactMarkdown>
+        <div className="prose prose-lg max-w-none prose-headings:font-bold prose-a:text-link prose-a:hover:text-link-hover prose-code:before:content-none prose-code:after:content-none">
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              table: ({ node: _node, ...props }) => (
+                <div role="region" aria-label="Table" tabIndex={0} className="overflow-x-auto"><table {...props} /></div>
+              ),
+            }}
+          >
+            {post.content}
+          </ReactMarkdown>
         </div>
 
         {/* Related Product Solutions Cross-Links for SEO & Internal Equity */}

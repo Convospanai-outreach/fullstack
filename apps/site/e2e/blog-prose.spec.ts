@@ -18,5 +18,18 @@ for (const width of [1440, 390]) {
     expect(styles.bullets).toBe('disc');
     expect(styles.paragraphGap).toBeGreaterThan(0);
     expect(styles.overflowX, 'page scrolls sideways').toBe(false);
+
+    const link = page.locator('.prose a').first();
+    const colour = () => link.evaluate((el) => getComputedStyle(el).color);
+    const resting = await colour();
+    await page.locator('.prose p').first().hover();
+    expect(await colour(), 'links change colour only when hovered themselves').toBe(resting);
+    await link.hover();
+    expect(await colour()).not.toBe(resting);
+
+    const table = page.getByRole('region', { name: 'Table' }).first();
+    await table.focus();
+    await expect(table).toBeFocused();
+    expect(await table.locator('table').evaluate((el) => getComputedStyle(el).display)).toBe('table');
   });
 }

@@ -9,7 +9,7 @@ import { CITIES_MATRIX } from "../../src/lib/locations";
 describe("blog posts", () => {
     it.each(getBlogPosts().map((post) => post.slug))("renders %s without raw table marks or a verified label", async (slug) => {
         const html = renderToStaticMarkup(await BlogPostPage({ params: Promise.resolve({ slug }) }));
-        expect(html).not.toContain("| :---");
+        expect(html).not.toMatch(/\|\s*:?-{3,}/);
         expect(html).not.toContain("Verified AI Guide");
     });
 
@@ -20,7 +20,7 @@ describe("blog posts", () => {
 });
 
 describe("city pages", () => {
-    it.each(CITIES_MATRIX.map((city) => city.slug))("%s claims no local office or hidden FAQ", async (city) => {
+    it.each(CITIES_MATRIX.map((city) => city.slug))("%s publishes no local office or FAQ structured data", async (city) => {
         const html = renderToStaticMarkup(await LocationCityPage({ params: Promise.resolve({ city }) }));
         expect(html).toContain("BreadcrumbList");
         expect(html).not.toMatch(/LocalBusiness|ProfessionalService|FAQPage|"telephone"/);
