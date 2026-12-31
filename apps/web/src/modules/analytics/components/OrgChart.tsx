@@ -135,7 +135,7 @@ export default function OrgChart({ domain, company }: { domain?: string | null; 
         }
     }, [load]);
 
-    if (loading) return <div className="h-[500px] flex items-center justify-center text-foreground/50">Loading account map...</div>;
+    if (loading) return <div className="h-[500px] flex items-center justify-center text-muted-foreground">Loading account map...</div>;
 
     return (
         <div className="space-y-2">
@@ -144,7 +144,7 @@ export default function OrgChart({ domain, company }: { domain?: string | null; 
             )}
             <div className="h-[600px] w-full bg-background rounded-xl border border-foreground/10 overflow-hidden relative">
                 {nodes.length === 0 ? (
-                    <div className="h-full flex items-center justify-center text-foreground/50 text-sm px-6 text-center">
+                    <div className="h-full flex items-center justify-center text-muted-foreground text-sm px-6 text-center">
                         No other leads found for this account yet.
                     </div>
                 ) : (

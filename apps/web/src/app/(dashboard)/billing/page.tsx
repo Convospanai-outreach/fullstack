@@ -332,7 +332,7 @@ export default function BillingPage() {
                                     </div>
                                     <Button
                                         variant="default"
-                                        className="mt-6 bg-warning hover:bg-warning/90 text-background shadow-glow-gold"
+                                        className="mt-6 bg-warning hover:bg-warning/90 text-warning-foreground shadow-glow-gold"
                                         onClick={() => openTopUpModal("starter")}
                                         disabled={topUpLoading || typeof usage?.balance !== "number"}
                                     >

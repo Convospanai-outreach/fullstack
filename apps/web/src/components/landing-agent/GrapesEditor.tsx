@@ -540,7 +540,7 @@ export default function GrapesEditor({ initialRenderedJson, title, pageStatus, p
 
             {error ? <p className="text-sm text-chart-4">{error}</p> : null}
             {altWarnings.length > 0 ? (
-                <div className="space-y-1 rounded-lg border border-warning/40 bg-warning/30 p-3 text-sm text-warning">
+                <div className="space-y-1 rounded-lg border border-warning/40 bg-warning/20 p-3 text-sm text-warning">
                     <p>
                         {altWarnings.length} image{altWarnings.length === 1 ? "" : "s"} without alt text. Screen readers cannot describe
                         {altWarnings.length === 1 ? " it" : " them"}.
@@ -735,7 +735,7 @@ export default function GrapesEditor({ initialRenderedJson, title, pageStatus, p
                     </div>
                 </div>
                 {previewWidth === "mobile" ? (
-                    <div className="rounded-lg border border-warning/40 bg-warning/30 p-3 space-y-1 text-sm text-warning">
+                    <div className="rounded-lg border border-warning/40 bg-warning/20 p-3 space-y-1 text-sm text-warning">
                         <p className="text-xs uppercase tracking-[0.2em] text-warning">Phone checks (suggestions, not blocking)</p>
                         {mobileWarnings.length === 0 ? (
                             <p className="text-xs">No phone warnings for this page.</p>

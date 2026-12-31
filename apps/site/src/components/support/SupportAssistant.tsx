@@ -109,7 +109,7 @@ export function SupportAssistant() {
                     <div className="border-b border-foreground/10 bg-gradient-to-r from-warning/15 via-warning/10 to-transparent px-5 py-4">
                         <div className="flex items-start justify-between gap-4">
                             <div>
-                                <div className="flex items-center gap-2 text-xs uppercase tracking-[0.25em] text-warning/80">
+                                <div className="flex items-center gap-2 text-xs uppercase tracking-[0.25em] text-warning">
                                     <Sparkles className="h-3.5 w-3.5" />
                                     Support Assistant
                                 </div>
@@ -185,7 +185,7 @@ export function SupportAssistant() {
                                             >
                                                 <div className="flex items-center justify-between gap-3">
                                                     <h3 className="font-medium text-foreground">{match.title}</h3>
-                                                    <span className="text-xs uppercase tracking-[0.18em] text-warning/80">{match.category}</span>
+                                                    <span className="text-xs uppercase tracking-[0.18em] text-warning">{match.category}</span>
                                                 </div>
                                                 <p className="mt-1 text-sm text-foreground/80">{match.summary}</p>
                                             </Link>
