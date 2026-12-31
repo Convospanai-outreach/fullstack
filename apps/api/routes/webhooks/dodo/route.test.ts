@@ -10,7 +10,8 @@ const { mockPrisma, mockTx, mockDodo, mockAddCredits, mockPublish, mockAudit } =
         mockTx,
         mockPrisma: {
             creditTransaction: { findFirst: vi.fn() },
-            invoice: { findFirst: vi.fn() },
+            invoice: { findFirst: vi.fn(), updateMany: vi.fn() },
+            $executeRaw: vi.fn(),
             subscription: { findFirst: vi.fn(), update: vi.fn() },
             plan: { findUnique: vi.fn() },
             $transaction: vi.fn(),
@@ -18,6 +19,7 @@ const { mockPrisma, mockTx, mockDodo, mockAddCredits, mockPublish, mockAudit } =
         mockDodo: {
             webhooks: { unwrap: vi.fn() },
             subscriptions: { retrieve: vi.fn() },
+            payments: { retrieve: vi.fn() },
         },
         mockAddCredits: vi.fn(),
         mockPublish: vi.fn(),
@@ -182,5 +184,46 @@ describe("/webhooks/dodo", () => {
         const { POST } = await import("./route");
         await POST(delivery({ type: "subscription.updated", data: { subscription_id: "sub_dodo", quantity: 2 } }) as any);
         expect(mockPrisma.subscription.update).toHaveBeenCalledWith({ where: { id: "sub-row" }, data: { seats: 2 } });
+    });
+
+    const refunded = { type: "refund.succeeded", data: { payment_id: "pay_1", refund_id: "ref_2", amount: 1000 } };
+    // $executeRaw is a tagged template: the values after the SQL strings are what gets written.
+    const post = async (request: Request) => (await import("./route")).POST(request as any);
+    const writtenValues = () => mockPrisma.$executeRaw.mock.calls[0]!.slice(1);
+
+    it("records the total of the payment's succeeded refunds, not only the newest one", async () => {
+        mockDodo.payments.retrieve.mockResolvedValue({
+            refunds: [
+                { amount: 3000, status: "succeeded", is_partial: true },
+                { amount: 1000, status: "succeeded", is_partial: true },
+                { amount: 9000, status: "failed", is_partial: true },
+            ],
+        });
+        expect((await post(delivery(refunded))).status).toBe(200);
+        expect(mockDodo.payments.retrieve).toHaveBeenCalledWith("pay_1");
+        expect(writtenValues()).toContain(4000);
+        expect(writtenValues()).toContain("DODO");
+    });
+
+    it("counts a full refund that states no amount as the whole invoice", async () => {
+        mockDodo.payments.retrieve.mockResolvedValue({ refunds: [{ amount: null, status: "succeeded", is_partial: false }] });
+        await post(delivery(refunded));
+        expect(writtenValues()).toContain(2_147_483_647);
+    });
+
+    it("answers 500 when Dodo can't be read, so the refund is sent again", async () => {
+        mockDodo.payments.retrieve.mockRejectedValue(new Error("down"));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        expect((await post(delivery(refunded))).status).toBe(500);
+        expect(mockPrisma.$executeRaw).not.toHaveBeenCalled();
+    });
+
+    it("records an opened dispute on the invoice", async () => {
+        mockPrisma.invoice.updateMany.mockResolvedValue({ count: 1 });
+        expect((await post(delivery({ type: "dispute.opened", data: { payment_id: "pay_1", dispute_id: "dp_1" } }))).status).toBe(200);
+        expect(mockPrisma.invoice.updateMany).toHaveBeenCalledWith({
+            where: { gateway: "DODO", paymentId: "pay_1", disputedAt: null },
+            data: { disputedAt: expect.any(Date) },
+        });
     });
 });
