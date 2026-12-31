@@ -181,7 +181,7 @@ export default function WorkflowEditor({ initialNodes = [], initialEdges = [], w
                         <Clock className="w-4 h-4" /> Time Delay
                     </button>
 
-                    <button onClick={() => addNode('condition', 'Has Replied?', { type: 'REPLIED' })} className="flex items-center gap-2 px-3 py-2 bg-warning/20 text-warning border border-warning/30 text-xs rounded-xl hover:bg-warning/30 transition">
+                    <button onClick={() => addNode('condition', 'Has Replied?', { type: 'REPLIED' })} className="flex items-center gap-2 px-3 py-2 bg-warning/20 text-warning border border-warning/30 text-xs rounded-xl hover:bg-warning/10 transition">
                         <Split className="w-4 h-4" /> Logic Split
                     </button>
 

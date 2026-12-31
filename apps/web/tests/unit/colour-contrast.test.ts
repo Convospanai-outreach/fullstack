@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 
 const REPO = path.resolve(__dirname, "../../../..");
 const SRC = path.join(REPO, "apps/web/src");
-const [light = "", dark = ""] = readFileSync(path.join(REPO, "packages/ui/tokens.css"), "utf8").split(".dark {");
+const tokens = readFileSync(path.join(REPO, "packages/ui/tokens.css"), "utf8");
+const [light = "", dark = ""] = tokens.split(".dark {");
 
 type Rgb = [number, number, number];
 
@@ -48,6 +50,13 @@ describe.each([["light", light], ["dark", dark]])("%s theme contrast", (_name, t
 });
 
 describe("text classes", () => {
+    it("text-warning uses the text colour and bg-warning keeps the fill", async () => {
+        const css = (await compile(`${tokens}\n@tailwind utilities;`)).build(["text-warning", "bg-warning"]);
+        expect(css).toMatch(/\.text-warning \{\s*color: var\(--text-color-warning\);/);
+        expect(css).toMatch(/--text-color-warning: hsl\(var\(--warning-text\)\);/);
+        expect(css).toMatch(/\.bg-warning \{\s*background-color: var\(--color-warning\);/);
+    });
+
     const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
         .map((file) => file.replaceAll("\\", "/"))
         .filter((file) => file.endsWith(".tsx"))
@@ -58,6 +67,11 @@ describe("text classes", () => {
     it("do not fade foreground text to 50% or less", () => {
         const faded = /(?<![\w-])text-foreground\/(?:[1-4]?\d|50)(?!\d)/;
         expect(files.filter((file) => faded.test(readFileSync(path.join(SRC, file), "utf8")))).toEqual([]);
+    });
+
+    // The tints checked above stop at 20%; warning text is under 4.5 on anything stronger.
+    it("do not use a warning tint of 30% to 50%", () => {
+        expect(files.filter((file) => /bg-warning\/[345]\d/.test(readFileSync(path.join(SRC, file), "utf8")))).toEqual([]);
     });
 
     it.each(["web", "site"])("the %s skip link uses the text colour made for its background", (app) => {
