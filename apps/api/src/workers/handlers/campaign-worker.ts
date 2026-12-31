@@ -41,25 +41,20 @@ export async function executeCampaign(campaignId: string, userId?: string, teamI
         teamId: campaign.teamId
     });
 
-    // Enqueue enrichment jobs for each lead
-    const enrichmentJobs = [];
-    for (const lead of leads) {
-        const job = await JobQueue.enqueue(
-            "lead_enrichment",
-            {
+    // Enqueue enrichment jobs for each lead. The idempotency key gives a lead one job however often the campaign runs.
+    const enrichmentJobs = await JobQueue.enqueueMany(
+        "lead_enrichment",
+        leads.map((lead) => ({
+            payload: {
                 leadId: lead.id,
                 campaignId: campaign.id,
                 userId: effectiveUserId ?? undefined,
                 teamId: campaign.teamId ?? undefined,
             },
-            {
-                priority: 1,
-                teamId: (campaign.teamId as string) ?? undefined,
-                idempotencyKey: `enrich_${campaign.id}_${lead.id}` // Idempotency Key
-            }
-        );
-        enrichmentJobs.push(job.id);
-    }
+            idempotencyKey: `enrich_${campaign.id}_${lead.id}`,
+        })),
+        { priority: 1, teamId: (campaign.teamId as string) ?? undefined },
+    );
 
     await prisma.campaign.update({
         where: { id: campaignId },
@@ -82,6 +77,6 @@ export async function executeCampaign(campaignId: string, userId?: string, teamI
         campaignId,
         leadsProcessed: leads.length,
         enrichmentJobsCreated: enrichmentJobs.length,
-        jobIds: enrichmentJobs,
+        jobIds: enrichmentJobs.map((job) => job.id),
     };
 }

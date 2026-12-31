@@ -4883,7 +4883,7 @@ verify the `Deploy to Oracle VMs` run succeeds after merge.
   to allow the new `signal`. Full suites green: apps/api 1453/1453, apps/web
   457 passed/7 skipped; `tsc --noEmit` clean on both apps.
 
-- **OPEN-249 (Partially fixed; 2026-12-21: exports are done in OPEN-250, roi in OPEN-251; journey aggregates done in OPEN-380; still deferred: cursor pagination with the frontend, campaign-worker createMany):** roadmap.md item 2.11 — bound the hot queries
+- **OPEN-249 (Partially fixed; 2026-12-21: exports are done in OPEN-250, roi in OPEN-251; journey aggregates done in OPEN-380; campaign-worker createMany done 2026-12-31 (`JobQueue.enqueueMany`); still deferred: cursor pagination with the frontend):** roadmap.md item 2.11 — bound the hot queries
   (I-04, I-05). **This PR delivers the two behavior-preserving, no-contract-change
   bounds and explicitly defers the rest** (see below); the item is *partially*
   closed, not finished.
