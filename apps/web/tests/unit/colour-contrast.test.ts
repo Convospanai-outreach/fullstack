@@ -63,9 +63,9 @@ describe("text classes", () => {
         // Nothing imports this, so it is never shown.
         .filter((file) => file !== "modules/analytics/components/OrgGraph.tsx");
 
-    // Half-strength text is under 4.5 in the light theme. Use text-muted-foreground.
-    it("do not fade foreground text to 50% or less", () => {
-        const faded = /(?<![\w-])text-foreground\/(?:[1-4]?\d|50)(?!\d)/;
+    // Text at 59% or less is under 4.5 in the light theme. Use text-muted-foreground.
+    it("do not fade foreground text below 60%", () => {
+        const faded = /(?<![\w-])text-foreground\/[1-5]?\d(?!\d)/;
         expect(files.filter((file) => faded.test(readFileSync(path.join(SRC, file), "utf8")))).toEqual([]);
     });
 

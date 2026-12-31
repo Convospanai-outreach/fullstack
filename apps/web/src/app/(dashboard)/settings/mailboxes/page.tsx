@@ -638,7 +638,7 @@ export default function MailboxesSettingsPage() {
                                             {mb.status === "NEEDS_RECONNECT" && (
                                                 <button
                                                     data-write onClick={connectGmail}
-                                                    className="px-3 py-1.5 rounded-lg bg-warning hover:bg-warning text-warning-foreground font-semibold text-xs transition shadow"
+                                                    className="px-3 py-1.5 rounded-lg bg-warning hover:bg-warning/90 text-warning-foreground font-semibold text-xs transition shadow"
                                                 >
                                                     Reconnect
                                                 </button>
