@@ -34,18 +34,20 @@ async function loadCampaigns(searchParams: PageSearchParams) {
     const campaigns = await prisma.campaign.findMany({
         where,
         orderBy: { createdAt: "desc" },
-        include: {
-            _count: { select: { leadList: true } },
-            leadList: {
-                where: {
-                    status: { in: PROCESSED_LEAD_STATUSES },
-                },
-                select: { id: true },
-            },
-        },
+        include: { _count: { select: { leadList: true } } },
     });
 
-    return { campaigns, unauthorized: false };
+    // Finished leads are counted in the database; loading their rows grows with the lead list.
+    const finished = campaigns.length
+        ? await prisma.lead.groupBy({
+            by: ["campaignId"],
+            where: { teamId, campaignId: { in: campaigns.map((c) => c.id) }, status: { in: PROCESSED_LEAD_STATUSES } },
+            _count: { _all: true },
+        })
+        : [];
+    const processed = new Map(finished.map((row) => [row.campaignId, row._count._all]));
+
+    return { campaigns: campaigns.map((c) => ({ ...c, processedCount: processed.get(c.id) ?? 0 })), unauthorized: false };
 }
 
 export default async function CampaignsPage({
@@ -128,7 +130,7 @@ export default async function CampaignsPage({
                     {campaigns.map((campaign, index) => {
                         const isActive = campaign.status === "active";
                         const leadCount = campaign._count?.leadList || campaign.targetCount || 0;
-                        const completedCount = campaign.leadList?.length ?? Math.min(campaign.completedCount || 0, leadCount);
+                        const completedCount = campaign.processedCount;
                         const completionRate = leadCount > 0 ? Math.min(100, Math.round((completedCount / leadCount) * 100)) : 0;
 
                         return (
