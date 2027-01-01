@@ -6,7 +6,7 @@ How to undo a bad release. Written against the live setup (checked against the w
 | --- | --- | --- |
 | API (`api-main`) | Oracle VM, Docker, image `ghcr.io/convospanai-outreach/fullstack/api:sha-<7 chars>` | `.github/workflows/deploy-oracle.yml`, on every merge to `main` that changes API code |
 | Worker (`api-worker`) | Second Oracle VM, same image, different command | same workflow |
-| Web (`apps/web`) | Render | `.github/workflows/deploy-render.yml`, every 6 hours when web files changed |
+| Web (`apps/web`) | Vercel, project `fullstack` | Vercel, from `main` |
 | Database | Supabase | `prisma migrate deploy`, run by the Oracle deploy before the containers |
 
 ## 1. Pick the fastest fix
@@ -15,7 +15,7 @@ Work down the list and stop at the first one that applies.
 
 1. **A feature misbehaves and has a switch**: turn it off (section 2). Takes effect without a deploy.
 2. **The API image is bad**: put the previous image back on the hosts (section 3). About a minute.
-3. **The web app is bad**: roll back in Render (section 4).
+3. **The web app is bad**: roll back in Vercel (section 4).
 4. **Whatever you did in 2 or 3 must stay**: revert the commit on `main` (section 5), or the next release brings the bad code back.
 
 Check the health page first, so you know what "fixed" looks like:
@@ -83,12 +83,9 @@ Both must show the same tag. The worker has no health check: it should say `runn
 
 ## 4. Roll the web app back
 
-Render dashboard, service `craftmyfunnel-web`, deploys list, roll back to the last good deploy. Auto-deploy is off for this service, so nothing redeploys on its own except the 6-hourly workflow.
+Vercel dashboard, project `fullstack`, Deployments: pick the last good production deployment and use Instant Rollback.
 
-That workflow remembers the last commit it deployed in the git tag `render-deployed` and deploys again only when web files changed after it. After a dashboard rollback the tag still points at the bad commit, so:
-
-- The next change to web files deploys the whole of `main`, bad commit included, unless it has been reverted (section 5).
-- To redeploy deliberately, run the workflow by hand: `gh workflow run deploy-render.yml --ref main -f force=true`.
+Check there whether new pushes to `main` still go live afterwards; if they do not, promote the fixed deployment by hand. Either way, revert the bad commit (section 5).
 
 ## 5. Make it permanent: revert on `main`
 
@@ -96,7 +93,7 @@ That workflow remembers the last commit it deployed in the git tag `render-deplo
 git revert <bad-commit-sha>        # use -m 1 when it is a merge commit
 ```
 
-Open a PR with the revert and merge it once CI is green. That puts the old code through the normal release path for all three parts: the API deploys, the web changes in the next 6-hourly run, and the history says what happened.
+Open a PR with the revert and merge it once CI is green. That puts the old code through the normal release path for all three parts: the API deploys, Vercel builds the web app, and the history says what happened.
 
 Before merging, check what else is queued: two merges close together can make the deploys finish out of order. The deploy workflow now leaves a host alone when it already runs a newer image, so a green run may only print "Not deploying". Read each run's log before you say what is live.
 
