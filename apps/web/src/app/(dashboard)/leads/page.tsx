@@ -19,9 +19,16 @@ function firstParam(value: string | string[] | undefined) {
     return Array.isArray(value) ? value[0] || "" : value || "";
 }
 
+const PAGE_SIZE = 100;
+
+function pageNumber(value: string | string[] | undefined) {
+    const page = Math.floor(Number(firstParam(value)));
+    return page >= 1 ? Math.min(page, 100_000) : 1;
+}
+
 async function loadLeads(searchParams: PageSearchParams) {
     const { userId, teamId } = await getCurrentContext();
-    if (!userId || !teamId) return { leads: [], total: 0, unauthorized: true };
+    if (!userId || !teamId) return { leads: [], total: 0, pages: 1, unauthorized: true };
 
     const search = firstParam(searchParams["search"]).trim();
     const status = firstParam(searchParams["status"]).trim();
@@ -32,6 +39,9 @@ async function loadLeads(searchParams: PageSearchParams) {
     const clusterLabel = firstParam(searchParams["clusterLabel"]).trim();
     const minIcpFitScore = firstParam(searchParams["minIcpFitScore"]).trim();
     const byPriority = firstParam(searchParams["sort"]) === "priority";
+    const page = pageNumber(searchParams["page"]);
+    const start = (page - 1) * PAGE_SIZE;
+    const end = start + PAGE_SIZE;
     const where: any = { teamId };
 
     if (search) {
@@ -65,38 +75,41 @@ async function loadLeads(searchParams: PageSearchParams) {
 
     if (!byPriority) {
         const [leads, total] = await Promise.all([
-            prisma.lead.findMany({ where, take: 100, orderBy: { updatedAt: "desc" }, include: { channelStatuses: true, campaign: { select: { icpId: true } } } }),
+            // Imported leads share one time; without the id, pages could repeat or skip them.
+            prisma.lead.findMany({ where, skip: start, take: PAGE_SIZE, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], include: { channelStatuses: true, campaign: { select: { icpId: true } } } }),
             prisma.lead.count({ where }),
         ]);
-        return { leads: leads.map(withPriority), total, unauthorized: false };
+        return { leads: leads.map(withPriority), total, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)), unauthorized: false };
     }
 
     // Priority is fit weighed by how much of the ICP could be checked, raised by intent. The database
-    // can only order by fit, so leads are read best fit first until no unread lead can make the top 100:
+    // can only order by fit, so leads are read best fit first until no unread lead can make this page:
     // a lead with fit f has priority at most max(f, 50).
     const ranked: { id: string; priority: number | null }[] = [];
     for (let skip = 0; skip < MAX_PRIORITY_SCAN; skip += PRIORITY_PAGE) {
-        const page = await prisma.lead.findMany({
+        const batch = await prisma.lead.findMany({
             where,
-            orderBy: [{ icpFitScore: { sort: "desc", nulls: "last" } }, { intentScore: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
+            orderBy: [{ icpFitScore: { sort: "desc", nulls: "last" } }, { intentScore: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }, { id: "desc" }],
             skip,
             take: PRIORITY_PAGE,
             select: { id: true, icpFitScore: true, intentScore: true, enrichedData: true, campaign: { select: { icpId: true } } },
         });
-        ranked.push(...page.map((lead) => ({ id: lead.id, priority: withPriority(lead).priority })));
-        const last = page[page.length - 1]?.icpFitScore;
-        if (page.length < PRIORITY_PAGE || last === null || last === undefined) break;
+        ranked.push(...batch.map((lead) => ({ id: lead.id, priority: withPriority(lead).priority })));
+        const last = batch[batch.length - 1]?.icpFitScore;
+        if (batch.length < PRIORITY_PAGE || last === null || last === undefined) break;
         const top = ranked.map((r) => r.priority ?? -1).sort((x, y) => y - x);
-        if (top.length >= 100 && top[99]! >= Math.max(last, 50)) break;
+        if (top.length >= end && top[end - 1]! >= Math.max(last, 50)) break;
     }
     ranked.sort((a, b) => (b.priority ?? -1) - (a.priority ?? -1));
-    const ids = ranked.slice(0, 100).map((r) => r.id);
+    const ids = ranked.slice(start, end).map((r) => r.id);
     const [rows, total] = await Promise.all([
         prisma.lead.findMany({ where: { id: { in: ids } }, include: { channelStatuses: true, campaign: { select: { icpId: true } } } }),
         prisma.lead.count({ where }),
     ]);
     const byId = new Map(rows.map((r) => [r.id, withPriority(r)]));
-    return { leads: ids.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => !!r), total, unauthorized: false };
+    // Priority order only ranks the first MAX_PRIORITY_SCAN leads, so its pages stop there.
+    const pages = Math.max(1, Math.ceil(Math.min(total, MAX_PRIORITY_SCAN) / PAGE_SIZE));
+    return { leads: ids.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => !!r), total, pages, unauthorized: false };
 }
 
 const PRIORITY_PAGE = 500;
@@ -135,10 +148,20 @@ export default async function LeadsPage({
     const propertyKey = firstParam(params["property"]);
     // Any filter on the page means "no results" is about the filter, not an empty workspace. Sort is not a filter.
     // The property operator and value only count when a property is chosen (the form always sends op=equals).
-    const filtered = Object.entries(params).some(([key, value]) => key !== "sort" && (propertyKey || (key !== "op" && key !== "value")) && firstParam(value).trim() !== "");
+    const filtered = Object.entries(params).some(([key, value]) => key !== "sort" && key !== "page" && (propertyKey || (key !== "op" && key !== "value")) && firstParam(value).trim() !== "");
     const propertyOp = firstParam(params["op"]) || "equals";
     const propertyValue = firstParam(params["value"]);
-    const { leads, total, unauthorized } = await loadLeads(params);
+    const { leads, total, pages, unauthorized } = await loadLeads(params);
+    const page = pageNumber(params["page"]);
+    const pageHref = (target: number) => {
+        const query = new URLSearchParams();
+        for (const [key, value] of Object.entries(params)) {
+            if (key !== "page" && firstParam(value)) query.set(key, firstParam(value));
+        }
+        if (target > 1) query.set("page", String(target));
+        return query.size ? `/leads?${query}` : "/leads";
+    };
+    const pageLink = "inline-flex h-8 items-center border border-border rounded-md px-4 text-xs font-medium text-foreground hover:bg-accent transition-colors";
     const { teamId } = await getCurrentContext();
     // Superadmin platform switch "osm_discovery" (lib/flags/config.ts), default off.
     const osmDiscovery = await prisma.featureFlag.findUnique({ where: { key: "osm_discovery" }, select: { isEnabled: true } });
@@ -370,7 +393,16 @@ export default async function LeadsPage({
                     )}
                 </div>
             ) : (
-                <LeadsSelectionGrid leads={leads} />
+                // A new page starts with nothing selected.
+                <LeadsSelectionGrid key={page} leads={leads} />
+            )}
+
+            {!unauthorized && (pages > 1 || page > 1) && (
+                <nav aria-label="Lead pages" className="flex items-center justify-between gap-3">
+                    <span>{page > 1 && <Link href={pageHref(Math.min(page - 1, pages))} className={pageLink}>Previous</Link>}</span>
+                    <span className="text-xs text-muted-foreground">Page {Math.min(page, pages)} of {pages}</span>
+                    <span>{page < pages && <Link href={pageHref(page + 1)} className={pageLink}>Next</Link>}</span>
+                </nav>
             )}
         </div>
     );
