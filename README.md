@@ -168,7 +168,7 @@ How a change reaches production:
 
 | Service | Built by | Deployed by |
 | --- | --- | --- |
-| `apps/site` | `Site Build` in CI | Vercel, on every merge to `main` (project `craftmyfunnel-site`). It does not wait for CI. `deploy-site.yml` still targets the old Render copy and does not change the live site |
+| `apps/site` | `Site Build` in CI | Vercel, on every merge to `main` (project `craftmyfunnel-site`). It does not wait for CI. `deploy-site.yml` still deploys the old Render copy, then clears Cloudflare's cache; neither changes the live site, because its DNS no longer goes through Cloudflare's CDN |
 | `apps/web` | `Web Build` in CI | Vercel, on every merge to `main` (project `fullstack`). It does not wait for CI |
 | `apps/api` | `docker-ghcr.yml` pushes an image to GHCR | `deploy-oracle.yml` on merge to `main`, once CI has passed for that commit |
 | Database schema | not built | `deploy-oracle.yml` applies pending migrations before it updates the API. To apply one earlier, for example before a web deploy that needs it, run `web-prisma-migrate.yml`; it waits for a reviewer's approval |
