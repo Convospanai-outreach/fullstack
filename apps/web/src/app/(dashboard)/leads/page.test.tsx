@@ -58,6 +58,18 @@ describe("Leads page paging", () => {
         expect(html).not.toContain("[lead201]");
     });
 
+    it("reaches unscored leads past the first priority batch", async () => {
+        const unscored = Array.from({ length: 600 }, (_, i) => ({ id: `lead${i + 1}`, icpFitScore: null, intentScore: 0, enrichedData: null }));
+        db.lead.findMany.mockImplementation(async ({ where, skip = 0, take }: any) =>
+            where.id ? unscored.filter((lead) => where.id.in.includes(lead.id)) : unscored.slice(skip, skip + take));
+        db.lead.count.mockResolvedValue(unscored.length);
+
+        const html = await render({ sort: "priority", page: "6" });
+
+        expect(html).toContain("[lead501]");
+        expect(html).toContain("[lead600]");
+    });
+
     it("reads a bad page number as the first page", async () => {
         expect(await render({ page: "-4" })).toContain("Page 1 of 3");
     });

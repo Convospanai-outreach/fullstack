@@ -96,7 +96,12 @@ async function loadLeads(searchParams: PageSearchParams) {
         });
         ranked.push(...batch.map((lead) => ({ id: lead.id, priority: withPriority(lead).priority })));
         const last = batch[batch.length - 1]?.icpFitScore;
-        if (batch.length < PRIORITY_PAGE || last === null || last === undefined) break;
+        if (batch.length < PRIORITY_PAGE) break;
+        // Only unscored leads are left and they keep their read order, so read until the page is full.
+        if (last === null || last === undefined) {
+            if (ranked.length >= end) break;
+            continue;
+        }
         const top = ranked.map((r) => r.priority ?? -1).sort((x, y) => y - x);
         if (top.length >= end && top[end - 1]! >= Math.max(last, 50)) break;
     }
