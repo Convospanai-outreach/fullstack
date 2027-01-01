@@ -8,8 +8,8 @@ This is the repo-level source of truth for the system that actually exists today
 
 CraftMyFunnel is a monorepo with **four deployable apps**:
 
-1. `apps/site` - public marketing website (Next.js), hosted on Render at `craftmyfunnel.live`
-2. `apps/web` - signed-in product app (Next.js), hosted on Render at `app.craftmyfunnel.live`
+1. `apps/site` - public marketing website (Next.js), hosted on Vercel at `craftmyfunnel.live`
+2. `apps/web` - signed-in product app (Next.js), hosted on Vercel at `app.craftmyfunnel.live`
 3. `apps/api` - public Fastify API and worker runtime, run as two Docker containers (`api-main`, `api-worker`) on Oracle Cloud VMs
 4. `apps/edge-fastapi` - optional private FastAPI edge runtime
 
