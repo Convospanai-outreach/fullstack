@@ -141,7 +141,16 @@ export async function getRedisClient(): Promise<Redis | null> {
     if (redisClient && redisClient.status === "end") redisClient = null;
     if (redisClient) return redisClient.status === "ready" ? redisClient : null;
 
-    if (!connecting && Date.now() >= nextAttemptAt) startConnect(url);
+    if (!connecting && Date.now() >= nextAttemptAt) {
+        try {
+            startConnect(url);
+        } catch {
+            // ioredis throws on an address it can't parse, and that error carries the address and password.
+            console.error("Redis: REDIS_URL is not a valid address, running without Redis");
+            lastFailure = { message: "REDIS_URL is not a valid address", at: new Date().toISOString() };
+            nextAttemptAt = Date.now() + RETRY_AFTER_FAILURE_MS;
+        }
+    }
     return null;
 }
 
