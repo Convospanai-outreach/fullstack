@@ -6,7 +6,7 @@ import { EventStore, SystemEventType } from "@/modules/learning/EventStore";
 import { audit } from "@/lib/governance/audit";
 import { enforcePolicy } from "@/lib/governance/guard";
 import { bannedWordsProblem } from "@/lib/ai/bannedWordsProblem";
-import { loadProofPoints, sellingPointLines } from "@/lib/ai/teamVoice";
+import { loadProofPoints, sellingPointLines, sellingPointsText } from "@/lib/ai/teamVoice";
 import { SURFACE_MAX_PROMPT_CHARS } from "@/lib/aiInputGuardrails";
 import { readIcpCriteria } from "@/modules/icp-builder/service/icpCriteria";
 import { buildBriefPrompt, buildWireframePrompt } from "./prompts";
@@ -99,28 +99,30 @@ function slugify(input: string): string {
     return base || "landing-page";
 }
 
-function fallbackBrief(prompt: string, framework?: string | null): LandingBrief {
+// The saved selling points whole, or not at all: a cut one could lose the condition that makes it true.
+function headline(sellingPoints: string): string {
+    return sellingPoints.length <= 120 ? sellingPoints : "";
+}
+
+// Used when the AI cannot write the brief: only what the team saved, and empty where it saved nothing.
+async function fallbackBrief(teamId: string, prompt: string, criteria: unknown, framework?: string | null): Promise<LandingBrief> {
+    const { roles, industries } = readIcpCriteria(criteria);
     return {
         challenge: clampText(prompt, 180),
-        solution: "Provide a clear, practical workflow that reduces manual effort.",
-        benefit: "Faster pipeline movement with controlled, measurable execution.",
+        solution: headline(await sellingPointsText(teamId)),
+        benefit: "",
         framework: framework || "PAS",
-        audience: ["B2B growth teams", "Revenue operations leaders"],
-        proofPoints: [
-            "Works within existing stack and governance controls.",
-            "Captures attribution and conversion signals from day one.",
-        ],
+        audience: [...roles, ...industries],
+        proofPoints: await loadProofPoints(teamId),
     };
 }
 
-function fallbackWireframes(brief: LandingBrief): WireframeOption[] {
+function fallbackWireframes(brief: LandingBrief, name: string): WireframeOption[] {
     const all: LandingPageSection[] = [
-        { id: "hero", type: "hero", heading: brief.solution, body: brief.benefit, ctaLabel: "Get Started" },
+        { id: "hero", type: "hero", heading: brief.solution || name, body: brief.benefit || undefined, ctaLabel: "Get Started" },
         { id: "challenge_solution", type: "challenge_solution", heading: "The Challenge", body: brief.challenge },
         { id: "pain_points", type: "pain_points", heading: "Pain Points", bullets: brief.audience },
         { id: "benefits", type: "benefits", heading: "Benefits", bullets: brief.proofPoints },
-        { id: "proof", type: "proof", heading: "Proof", body: "Customer outcomes and practical implementation signal confidence." },
-        { id: "faq", type: "faq", heading: "FAQ", body: "Clear answers to common implementation and timeline questions." },
         { id: "cta_form", type: "cta_form", heading: "Request a Demo", body: "Share your details and we will follow up.", ctaLabel: "Submit" },
         { id: "footer", type: "footer", heading: "Ready to move faster?", ctaLabel: "Talk to Sales" },
     ];
@@ -128,7 +130,7 @@ function fallbackWireframes(brief: LandingBrief): WireframeOption[] {
     // A section that is only a list is left out when there is nothing to list.
     const pick = (...ids: string[]) => ids.map((id) => all.find((section) => section.id === id)!).filter((section) => !section.bullets || section.bullets.length > 0);
 
-    return [
+    const options = [
         {
             title: "Operator-Focused Funnel",
             description: "Direct problem-first flow for implementation-minded buyers.",
@@ -139,15 +141,18 @@ function fallbackWireframes(brief: LandingBrief): WireframeOption[] {
             title: "Proof-Led Funnel",
             description: "Leads with evidence and trust before conversion ask.",
             framework: brief.framework,
-            sections: pick("hero", "proof", "challenge_solution", "benefits", "faq", "cta_form", "footer"),
+            sections: pick("hero", "benefits", "challenge_solution", "cta_form", "footer"),
         },
         {
             title: "Narrative Funnel",
             description: "Story-style progression from pain to measurable upside.",
             framework: brief.framework,
-            sections: pick("hero", "challenge_solution", "pain_points", "benefits", "proof", "cta_form", "footer"),
+            sections: pick("hero", "challenge_solution", "pain_points", "benefits", "cta_form", "footer"),
         },
     ];
+    // With little saved, two choices can come to the same page: offer it once.
+    const ids = (option: WireframeOption) => option.sections.map((section) => section.id).join();
+    return options.filter((option, i) => options.findIndex((other) => ids(other) === ids(option)) === i);
 }
 
 async function generateUniqueSlug(name: string): Promise<string> {
@@ -573,7 +578,7 @@ export const landingAgentService = {
         const over = Math.max(0, briefPrompt(assetText).length - SURFACE_MAX_PROMPT_CHARS.LANDING);
         const prompt = briefPrompt(clampText(assetText, Math.max(0, assetText.length - over)));
 
-        let brief: LandingBrief = fallbackBrief(campaign.prompt, input.framework || campaign.framework);
+        let brief = await fallbackBrief(input.teamId, campaign.prompt, campaign.icp?.criteria, input.framework || campaign.framework);
 
         try {
             const raw = await aiService.askAI(prompt, input.teamId, {
@@ -631,8 +636,8 @@ export const landingAgentService = {
         const { roles, industries } = readIcpCriteria(campaign.icp?.criteria);
         const brief: LandingBrief = {
             challenge: campaign.challenge || clampText(campaign.prompt, 260),
-            solution: campaign.solution || "Position the product as the practical path forward.",
-            benefit: campaign.benefit || "Improve conversion speed with less manual effort.",
+            solution: campaign.solution || headline(await sellingPointsText(input.teamId)),
+            benefit: campaign.benefit || "",
             framework: campaign.framework || "PAS",
             audience: [...roles, ...industries],
             proofPoints: await loadProofPoints(input.teamId),
@@ -648,7 +653,7 @@ export const landingAgentService = {
         const sourceContext = [JSON.stringify(brief), campaign.name, campaign.prompt, ...sellingPoints].join("\n");
         const grounded = (value: unknown) => enforceMultilineGuardrails(String(value || ""), { sourceContext, strictGrounding: true }).text || undefined;
 
-        let options = fallbackWireframes(brief);
+        let options = fallbackWireframes(brief, campaign.name);
 
         try {
             const raw = await aiService.askAI(prompt, input.teamId, {
@@ -676,7 +681,7 @@ export const landingAgentService = {
                             ctaLabel: grounded(section.ctaLabel),
                             imagePrompt: section.imagePrompt ? String(section.imagePrompt) : undefined,
                         }))
-                        : fallbackWireframes(brief)[index]?.sections || [],
+                        : (fallbackWireframes(brief, campaign.name)[index] ?? fallbackWireframes(brief, campaign.name)[0]!).sections,
                 }));
             }
         } catch {
