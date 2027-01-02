@@ -126,8 +126,8 @@ No number is quoted until it is measured in this app.
 
 - Edge device name: "Covospan EDGE" or "Sovereign Wall".
 - Remove `emailFirstBeta` once WhatsApp gaps close.
-- Does merge to `main` deploy without a human step? (`MASTER_SYSTEM_ARCHITECTURE.md`
-  says web deploys manually or six-hourly; API deploys on merge.)
+- Does merge to `main` deploy without a human step? (`README.md`
+  says web and API both deploy on merge.)
 - Sidebar light blue value and new fonts.
 - Pricing and plan names (not reviewed here).
 

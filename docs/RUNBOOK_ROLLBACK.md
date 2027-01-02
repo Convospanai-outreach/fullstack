@@ -6,7 +6,7 @@ How to undo a bad release. Written against the live setup (checked against the w
 | --- | --- | --- |
 | API (`api-main`) | Oracle VM, Docker, image `ghcr.io/convospanai-outreach/fullstack/api:sha-<7 chars>` | `.github/workflows/deploy-oracle.yml`, on every merge to `main` that changes API code |
 | Worker (`api-worker`) | Second Oracle VM, same image, different command | same workflow |
-| Web (`apps/web`) | Vercel, project `fullstack` | Vercel, from `main` |
+| Web (`apps/web`) | Vercel, project `fullstack` | Vercel itself, on every merge to `main` |
 | Database | Supabase | `prisma migrate deploy`, run by the Oracle deploy before the containers |
 
 ## 1. Pick the fastest fix
@@ -83,9 +83,10 @@ Both must show the same tag. The worker has no health check: it should say `runn
 
 ## 4. Roll the web app back
 
-Vercel dashboard, project `fullstack`, Deployments: pick the last good production deployment and use Instant Rollback.
+Vercel dashboard, project `fullstack`, Deployments, pick the last good production deployment, then Instant Rollback. It reuses the old build, so it takes seconds. The Hobby plan can only go back to the deployment just before the current one.
 
-Check there whether new pushes to `main` still go live afterwards; if they do not, promote the fixed deployment by hand. Either way, revert the bad commit (section 5).
+- The old build keeps the settings (environment variables) it was built with.
+- After a rollback, Vercel stops putting new merges live. Once the revert (section 5) is on `main`, promote its deployment in the same list, which also turns automatic releases back on.
 
 ## 5. Make it permanent: revert on `main`
 
@@ -93,7 +94,7 @@ Check there whether new pushes to `main` still go live afterwards; if they do no
 git revert <bad-commit-sha>        # use -m 1 when it is a merge commit
 ```
 
-Open a PR with the revert and merge it once CI is green. That puts the old code through the normal release path for all three parts: the API deploys, Vercel builds the web app, and the history says what happened.
+Open a PR with the revert and merge it once CI is green. That puts the old code through the normal release path for all three parts: the API deploys, Vercel builds the web app (promote that build if you rolled back in section 4), and the history says what happened.
 
 Before merging, check what else is queued: two merges close together can make the deploys finish out of order. The deploy workflow now leaves a host alone when it already runs a newer image, so a green run may only print "Not deploying". Read each run's log before you say what is live.
 
