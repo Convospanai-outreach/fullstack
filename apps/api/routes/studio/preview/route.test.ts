@@ -39,6 +39,31 @@ describe("POST /studio/preview", () => {
         expect(prompt).toContain("cheap, guru");
     });
 
+    it("keeps the facts the brief gave, on their own lines, and drops invented ones", async () => {
+        mockAskAI.mockResolvedValue("Setup takes 24 hours.\n\nSee https://acme.example/demo\nClinics saw 340% more calls.");
+        const res = await post({ ...brief, mission: "Setup takes 24 hours. Link https://acme.example/demo" });
+        expect(await res.json()).toEqual({ response: "Setup takes 24 hours.\n\nSee https://acme.example/demo" });
+        expect(mockAskAI.mock.calls[0]![2]).toMatchObject({ disableGuardrails: true });
+    });
+
+    it("sends a long never-use list whole", async () => {
+        const avoidWords = Array.from({ length: 120 }, (_, i) => `word${i}`);
+        await post({ ...brief, mission: "m".repeat(9000), config: { ...brief.config, avoidWords } });
+        const [prompt] = mockAskAI.mock.calls[0]!;
+        expect(prompt).toContain(avoidWords.join(", "));
+        expect(prompt.length).toBeLessThanOrEqual(6000);
+    });
+
+    it.each([
+        ["six links", { ...brief, mission: Array.from({ length: 6 }, (_, i) => `https://a.example/${i}`).join(" ") }, /external URLs/],
+        ["lists that leave no room", { ...brief, config: { ...brief.config, avoidWords: ["x".repeat(6000)] } }, /too long/],
+    ])("refuses %s with the reason, before any charge", async (_label, body, reason) => {
+        const res = await post(body);
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toMatch(reason);
+        expect(mockAskAI).not.toHaveBeenCalled();
+    });
+
     it("says when the team is out of credits", async () => {
         mockAskAI.mockRejectedValue(new Error("Insufficient credits"));
         const res = await post(brief);

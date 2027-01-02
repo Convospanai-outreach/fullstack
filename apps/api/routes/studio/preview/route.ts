@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentContext } from "@/lib/auth";
 import { aiService } from "@/lib/aiService";
+import { enforceAIPromptPolicy, SURFACE_MAX_PROMPT_CHARS } from "@/lib/aiInputGuardrails";
+import { enforceMultilineGuardrails } from "@/lib/ai/agentOutputGuardrails";
 import { studioPreviewSchema } from "@/lib/validation/schemas";
 
 export async function POST(req: NextRequest) {
@@ -14,25 +16,42 @@ export async function POST(req: NextRequest) {
         const validated = studioPreviewSchema.parse(body);
         const config = validated.config;
 
-        // The settings come first and the brief is cut to fit, so a long brief never pushes them out.
+        // The settings are sent whole and the brief is cut to the room they leave.
+        const points = config?.talkingPoints.length ? `Talking points: ${config.talkingPoints.join("; ")}` : "";
         const settings = config ? [
             `Formality: ${config.formality} of 100 (0 is casual, 100 is very formal).`,
             `Directness: ${config.directness} of 100 (0 is gentle, 100 is blunt).`,
-            config.talkingPoints.length ? `Talking points: ${config.talkingPoints.join("; ").slice(0, 1000)}` : "",
-            config.avoidWords.length ? `Never use these words: ${config.avoidWords.join(", ").slice(0, 500)}` : "",
+            points,
+            config.avoidWords.length ? `Never use these words: ${config.avoidWords.join(", ")}` : "",
         ] : [];
-        const prompt = [
+        const head = [
             "Write the content asked for below. Claim no fact that is not given here. Reply with the content only.",
             ...settings,
-            (validated.mission || "").slice(0, 2500),
-            (validated.context || "").slice(0, 1200),
         ].filter(Boolean).join("\n\n");
+        const room = SURFACE_MAX_PROMPT_CHARS.GENERIC - head.length - 4; // 4: the blank lines before the brief's two parts
+        if (room < 500) {
+            return NextResponse.json({ error: "Talking points and avoid words are too long. Shorten them and try again." }, { status: 400 });
+        }
+        const mission = (validated.mission || "").slice(0, Math.min(2500, room));
+        const context = (validated.context || "").slice(0, Math.min(1200, room - mission.length));
+        const prompt = [head, mission, context].filter(Boolean).join("\n\n");
+        try {
+            enforceAIPromptPolicy(prompt, { surface: "GENERIC", label: "Brief" });
+        } catch (error) {
+            return NextResponse.json({ error: (error as Error).message }, { status: 400 });
+        }
 
-        const response = await aiService.askAI(prompt, ctx.teamId, {
+        const raw = await aiService.askAI(prompt, ctx.teamId, {
             taskType: "STUDIO_PREVIEW",
             surface: "GENERIC",
             teamVoice: "copy",
+            disableGuardrails: true,
         });
+        // The shared checks, line by line so the layout survives, against the facts the brief gave.
+        const response = enforceMultilineGuardrails(raw, {
+            sourceContext: [mission, context, points].join("\n"),
+            strictGrounding: true,
+        }).text;
 
         return NextResponse.json({ response });
     } catch (error: any) {
@@ -45,9 +64,6 @@ export async function POST(req: NextRequest) {
         const message: string = error?.message || "";
         if (message.includes("Insufficient credits")) {
             return NextResponse.json({ error: message }, { status: 402 });
-        }
-        if (message.includes("not allowed")) {
-            return NextResponse.json({ error: message }, { status: 400 });
         }
         return NextResponse.json({ error: "Internal Error" }, { status: 500 });
     }
