@@ -7566,7 +7566,7 @@ Reprioritized across all currently non-resolved items, most urgent+important fir
   (6) a tone or voice set on one campaign reaches only sequence emails, other drafts use the team's; (7) the web app's own `AgentExecutor` copy writes through `/ai/execute` without the voice; (8) Studio's preview repeats the brief back
   and never applies its own sliders or avoid words; (9) drip and creator emails get the tone and rules but not the greeting or sign-off: one text goes to every lead, and the link is added below it,
   so a sign-off would sit above the link;
-  (10) DONE: page options use the audience's roles and industries and the proof points read from the team's website, or none. Left: when the AI is unavailable, `fallbackBrief` still saves the same generic solution and benefit for every team;
+  (10) DONE: page options use the audience's roles and industries and the proof points read from the team's website, or none. Done 2027-01-02: when the AI is unavailable, the fallback brief and page options use only what the team saved and leave the rest empty (briefs saved earlier keep their old text);
   (11) DONE: "always" and "never" stay as written, "definitely" is still toned down, and a sentence that promises an outcome ("guaranteed results") is dropped unless the team promises it itself.
 - **OPEN-398 (In review 2026-12-25 - rate-limit backstop shared across api processes, roadmap 3.1 / I-07):** the `@fastify/rate-limit` backstop (OPEN-274) and the MCP routes' own limits counted
   in each api process, so a second process doubled every budget. A store in `apps/api/src/lib/rateLimitBackstop.ts` now counts with `checkRateLimit`, the Redis script and in-memory fallback the per-route tiers use:
