@@ -144,7 +144,26 @@ describe("landingAgentService fallback text when the AI is unavailable", () => {
         mockPrisma.agentMemory.findMany.mockResolvedValue([{ key: "value_propositions", value: "We answer every missed call. Set up takes one day." }]);
         mockPrisma.team.findUnique.mockResolvedValue({ aiConfig: { companyProfile: { proof_points: ["Used by 40 clinics in Pune"] } } });
         const brief = await landingAgentService.generateBrief({ teamId: "t1", campaignId: "c1" });
-        expect(brief).toEqual({ challenge: "We help dental clinics.", solution: "We answer every missed call", benefit: "", framework: "PAS", audience: ["Practice manager", "Dental"], proofPoints: ["Used by 40 clinics in Pune"] });
+        expect(brief).toEqual({ challenge: "We help dental clinics.", solution: "We answer every missed call. Set up takes one day.", benefit: "", framework: "PAS", audience: ["Practice manager", "Dental"], proofPoints: ["Used by 40 clinics in Pune"] });
+    });
+
+    it.each(["Setup is free; only annual plans qualify.", "Setup is free. Only annual plans qualify."])("keeps the condition in %s", async (value) => {
+        mockPrisma.agentMemory.findMany.mockResolvedValue([{ key: "value_propositions", value }]);
+        const brief = await landingAgentService.generateBrief({ teamId: "t1", campaignId: "c1" });
+        expect(brief.solution).toBe(value);
+    });
+
+    it("drops selling points too long for a headline rather than cutting them", async () => {
+        mockPrisma.agentMemory.findMany.mockResolvedValue([{ key: "value_propositions", value: `Setup is free. ${"Terms apply to annual plans. ".repeat(5)}` }]);
+        const brief = await landingAgentService.generateBrief({ teamId: "t1", campaignId: "c1" });
+        expect(brief.solution).toBe("");
+    });
+
+    it("offers no two page options with the same sections", async () => {
+        await landingAgentService.generateWireframes({ teamId: "t1", campaignId: "c1" });
+        const rows = mockPrisma.landingWireframeOption.createMany.mock.calls[0]![0].data.filter((row: any) => row.title.endsWith("Funnel"));
+        const structures = rows.map((row: any) => JSON.stringify(row.structure));
+        expect(new Set(structures).size).toBe(structures.length);
     });
 
     it("leaves parts empty when the team has saved nothing", async () => {
@@ -154,7 +173,7 @@ describe("landingAgentService fallback text when the AI is unavailable", () => {
 
     it("makes page options with no made-up lines and no empty sections", async () => {
         await landingAgentService.generateWireframes({ teamId: "t1", campaignId: "c1" });
-        const rows = mockPrisma.landingWireframeOption.createMany.mock.calls[0]![0].data.slice(0, 3);
+        const rows = mockPrisma.landingWireframeOption.createMany.mock.calls[0]![0].data.filter((row: any) => row.title.endsWith("Funnel"));
         expect(JSON.stringify(rows.map((row: any) => row.structure))).not.toMatch(madeUp); // titles and descriptions are labels for the team
         for (const row of rows) {
             expect(row.structure[0]).toMatchObject({ type: "hero", heading: "Acme Clinics" });

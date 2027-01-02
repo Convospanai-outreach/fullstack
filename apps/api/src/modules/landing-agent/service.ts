@@ -99,10 +99,9 @@ function slugify(input: string): string {
     return base || "landing-page";
 }
 
-// The first selling point sentence, whole or not at all: a cut one could lose the condition that makes it true.
+// The saved selling points whole, or not at all: a cut one could lose the condition that makes it true.
 function headline(sellingPoints: string): string {
-    const first = sellingPoints.split(/(?<=[.!?;])\s/)[0]!.replace(/[.;]$/, "");
-    return first.length <= 120 ? first : "";
+    return sellingPoints.length <= 120 ? sellingPoints : "";
 }
 
 // Used when the AI cannot write the brief: only what the team saved, and empty where it saved nothing.
@@ -131,7 +130,7 @@ function fallbackWireframes(brief: LandingBrief, name: string): WireframeOption[
     // A section that is only a list is left out when there is nothing to list.
     const pick = (...ids: string[]) => ids.map((id) => all.find((section) => section.id === id)!).filter((section) => !section.bullets || section.bullets.length > 0);
 
-    return [
+    const options = [
         {
             title: "Operator-Focused Funnel",
             description: "Direct problem-first flow for implementation-minded buyers.",
@@ -151,6 +150,9 @@ function fallbackWireframes(brief: LandingBrief, name: string): WireframeOption[
             sections: pick("hero", "challenge_solution", "pain_points", "benefits", "cta_form", "footer"),
         },
     ];
+    // With little saved, two choices can come to the same page: offer it once.
+    const ids = (option: WireframeOption) => option.sections.map((section) => section.id).join();
+    return options.filter((option, i) => options.findIndex((other) => ids(other) === ids(option)) === i);
 }
 
 async function generateUniqueSlug(name: string): Promise<string> {
@@ -679,7 +681,7 @@ export const landingAgentService = {
                             ctaLabel: grounded(section.ctaLabel),
                             imagePrompt: section.imagePrompt ? String(section.imagePrompt) : undefined,
                         }))
-                        : fallbackWireframes(brief, campaign.name)[index]?.sections || [],
+                        : (fallbackWireframes(brief, campaign.name)[index] ?? fallbackWireframes(brief, campaign.name)[0]!).sections,
                 }));
             }
         } catch {
