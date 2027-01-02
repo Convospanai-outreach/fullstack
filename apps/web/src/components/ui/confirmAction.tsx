@@ -9,6 +9,20 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 // it falls back to the browser prompt so a call never hangs.
 type Pending = { message: string; confirmLabel: string; resolve: (ok: boolean) => void };
 
+// Gives focus back to the button that asked. If it is now disabled or gone, its closest remaining parent
+// gets focus instead, so Tab carries on from the same place.
+function focusBack([opener, ...parents]: HTMLElement[]) {
+    opener?.focus();
+    if (!opener || document.activeElement === opener) return;
+    const parent = parents.find((el) => el.isConnected);
+    if (!parent) return;
+    if (!parent.hasAttribute("tabindex")) {
+        parent.tabIndex = -1;
+        parent.addEventListener("blur", () => parent.removeAttribute("tabindex"), { once: true });
+    }
+    parent.focus({ preventScroll: true });
+}
+
 let show: ((p: Pending) => void) | null = null;
 
 export function confirmAction(message: string, confirmLabel = "Continue"): Promise<boolean> {
@@ -21,7 +35,7 @@ export function confirmAction(message: string, confirmLabel = "Continue"): Promi
 export function ConfirmHost() {
     const [pending, setPending] = useState<Pending | null>(null);
     const latest = useRef<Pending | null>(null);
-    const opener = useRef<HTMLElement | null>(null);
+    const askedFrom = useRef<HTMLElement[]>([]); // the button, then its parents
 
     useEffect(() => {
         latest.current = pending;
@@ -30,7 +44,10 @@ export function ConfirmHost() {
     useEffect(() => {
         show = (next) => {
             // A question that replaces an open one goes back to where the first was asked from.
-            if (!latest.current) opener.current = document.activeElement as HTMLElement | null;
+            if (!latest.current) {
+                askedFrom.current = [];
+                for (let el = document.activeElement as HTMLElement | null; el; el = el.parentElement) askedFrom.current.push(el);
+            }
             setPending((current) => {
                 current?.resolve(false);
                 return next;
@@ -50,7 +67,7 @@ export function ConfirmHost() {
     return (
         <Dialog open={pending !== null} onOpenChange={(open) => { if (!open) answer(false); }}>
             {/* Radix only gives focus back to a DialogTrigger, and this dialog has none. */}
-            <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); opener.current?.focus(); }}>
+            <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); focusBack(askedFrom.current); }}>
                 <DialogHeader>
                     <DialogTitle>Please confirm</DialogTitle>
                     <DialogDescription>{pending?.message}</DialogDescription>

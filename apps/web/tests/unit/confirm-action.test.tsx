@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmHost, confirmAction } from "../../src/components/ui/confirmAction";
@@ -57,6 +57,27 @@ describe("confirmAction", () => {
         expect(await first).toBe(false);
         await act(async () => { button("Cancel").click(); await new Promise((r) => setTimeout(r, 10)); });
         expect(document.activeElement).toBe(button("Ask"));
+    });
+
+    it.each(["disabled", "removed"])("keeps focus beside a button that is %s once confirmed", async (after) => {
+        function Asker() {
+            const [busy, setBusy] = useState(false); // the request never ends in this test
+            return (
+                <section>
+                    {!(busy && after === "removed") && (
+                        <button disabled={busy} onClick={async () => { if (await confirmAction("Sure?", "Yes")) setBusy(true); }}>Ask</button>
+                    )}
+                </section>
+            );
+        }
+        await act(async () => { root.render(<><Asker /><ConfirmHost /></>); });
+        button("Ask").focus();
+        await act(async () => { button("Ask").click(); });
+        await act(async () => { button("Yes").click(); await new Promise((r) => setTimeout(r, 10)); });
+        const section = container.querySelector("section")!;
+        expect(document.activeElement).toBe(section);
+        section.blur();
+        expect(section.hasAttribute("tabindex")).toBe(false);
     });
 
     it("resolves false on Cancel", async () => {
