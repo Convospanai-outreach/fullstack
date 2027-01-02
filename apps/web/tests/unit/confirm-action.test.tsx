@@ -9,6 +9,8 @@ import { ConfirmHost, confirmAction } from "../../src/components/ui/confirmActio
 let container: HTMLDivElement;
 let root: Root;
 const button = (label: string) => [...document.body.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLButtonElement;
+// Radix gives focus back on a timer after the dialog has closed, so wait for it rather than a fixed time.
+const focusIsOn = (el: () => Element) => vi.waitFor(() => expect(document.activeElement).toBe(el()));
 
 describe("confirmAction", () => {
     beforeEach(() => {
@@ -44,16 +46,16 @@ describe("confirmAction", () => {
         button("Ask").focus();
         await act(async () => { void confirmAction("Remove it?"); });
         expect(document.activeElement).not.toBe(button("Ask"));
-        await act(async () => { button("Cancel").click(); await new Promise((r) => setTimeout(r, 10)); });
-        expect(document.activeElement).toBe(button("Ask"));
+        await act(async () => { button("Cancel").click(); });
+        await focusIsOn(() => button("Ask"));
     });
 
     it("gives focus back to a clicked button the browser did not focus, as Safari does", async () => {
         await act(async () => { root.render(<><button onClick={() => void confirmAction("Remove it?")}><span>Ask</span></button><ConfirmHost /></>); });
         expect(document.activeElement).toBe(document.body);
         await act(async () => { button("Ask").querySelector("span")!.click(); });
-        await act(async () => { button("Cancel").click(); await new Promise((r) => setTimeout(r, 10)); });
-        expect(document.activeElement).toBe(button("Ask"));
+        await act(async () => { button("Cancel").click(); });
+        await focusIsOn(() => button("Ask"));
     });
 
     it("prefers the focused control over a button clicked earlier", async () => {
@@ -62,8 +64,8 @@ describe("confirmAction", () => {
         const input = container.querySelector("input")!;
         input.focus();
         await act(async () => { void confirmAction("Remove it?"); });
-        await act(async () => { button("Cancel").click(); await new Promise((r) => setTimeout(r, 10)); });
-        expect(document.activeElement).toBe(input);
+        await act(async () => { button("Cancel").click(); });
+        await focusIsOn(() => input);
     });
 
     it("gives focus back to that button when a second question replaced the first", async () => {
@@ -73,8 +75,8 @@ describe("confirmAction", () => {
         await act(async () => { first = confirmAction("First?"); });
         await act(async () => { void confirmAction("Second?"); });
         expect(await first).toBe(false);
-        await act(async () => { button("Cancel").click(); await new Promise((r) => setTimeout(r, 10)); });
-        expect(document.activeElement).toBe(button("Ask"));
+        await act(async () => { button("Cancel").click(); });
+        await focusIsOn(() => button("Ask"));
     });
 
     it.each(["disabled", "removed"])("keeps focus beside a button that is %s once confirmed", async (after) => {
@@ -91,9 +93,9 @@ describe("confirmAction", () => {
         await act(async () => { root.render(<><Asker /><ConfirmHost /></>); });
         button("Ask").focus();
         await act(async () => { button("Ask").click(); });
-        await act(async () => { button("Yes").click(); await new Promise((r) => setTimeout(r, 10)); });
+        await act(async () => { button("Yes").click(); });
         const section = container.querySelector("section")!;
-        expect(document.activeElement).toBe(section);
+        await focusIsOn(() => section);
         section.blur();
         expect(section.hasAttribute("tabindex")).toBe(false);
     });
