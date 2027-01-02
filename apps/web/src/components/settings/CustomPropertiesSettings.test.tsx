@@ -67,11 +67,12 @@ describe("CustomPropertiesSettings", () => {
             await act(async () => root.render(<CustomPropertiesSettings />));
             await flush();
             await act(async () => button("Rename").click());
-            await act(async () => {
-                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input()!, label);
-                input()!.dispatchEvent(new Event("input", { bubbles: true }));
-            });
+            await typeLabel(label);
         }
+        const typeLabel = (label: string) => act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input()!, label);
+            input()!.dispatchEvent(new Event("input", { bubbles: true }));
+        });
 
         it("saves the new label, trimmed", async () => {
             await startWith("  Yearly budget ");
@@ -103,6 +104,27 @@ describe("CustomPropertiesSettings", () => {
         it("cannot start a second rename over the first", async () => {
             await startWith("Yearly");
             expect([...container.querySelectorAll("button")].filter((b) => b.textContent === "Rename").map((b) => b.disabled)).toEqual([true, true]);
+        });
+
+        it("keeps text typed while an earlier save was still running", async () => {
+            await startWith("Yearly");
+            let finish!: (res: Response) => void;
+            fetchMock.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+            await act(async () => button("Save").click());
+            await typeLabel("Yearly budget");
+            await act(async () => finish(jsonResponse({})));
+            await flush();
+            expect(input()?.value).toBe("Yearly budget");
+        });
+
+        it("ends when its property is hidden, so others can be renamed", async () => {
+            vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+            await startWith("Yearly");
+            fetchMock.mockImplementation(async () => jsonResponse({ properties: [PROPS[1]] }));
+            await act(async () => button("Hide").click());
+            await flush();
+            expect(container.textContent).not.toContain("budget");
+            expect(button("Rename").disabled).toBe(false);
         });
 
         it("Escape puts the old label back", async () => {

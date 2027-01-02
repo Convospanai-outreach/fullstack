@@ -51,7 +51,10 @@ export default function CustomPropertiesSettings() {
             return;
         }
         const data = (await res.json()) as { properties?: CustomProperty[] };
-        setProperties(data.properties ?? []);
+        const listed = data.properties ?? [];
+        setProperties(listed);
+        // A property that is gone takes its rename field with it.
+        setRenaming((current) => (listed.some((property) => property.id === current?.id) ? current : null));
     }, []);
 
     useEffect(() => {
@@ -84,7 +87,8 @@ export default function CustomPropertiesSettings() {
 
     async function rename(event: FormEvent<HTMLFormElement>, property: CustomProperty) {
         event.preventDefault();
-        const label = renaming?.label.trim();
+        const submitted = renaming;
+        const label = submitted?.label.trim();
         if (!label || label === property.label) return setRenaming(null);
         setError(null);
         const res = await fetch(`${API}/${property.id}`, {
@@ -96,7 +100,8 @@ export default function CustomPropertiesSettings() {
             setError(await errorMessage(res, "Could not rename the property"));
             return;
         }
-        setRenaming((current) => (current?.id === property.id ? null : current));
+        // Anything typed since then is a newer draft, so leave it open.
+        setRenaming((current) => (current === submitted ? null : current));
         await load();
     }
 
