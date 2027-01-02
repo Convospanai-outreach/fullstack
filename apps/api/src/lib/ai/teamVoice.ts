@@ -101,13 +101,18 @@ export async function loadProofPoints(teamId: string): Promise<string[]> {
     return points.map((point) => cleanFact(teamId, point, "Proof points")).filter(Boolean).slice(0, 5);
 }
 
+/** The team's selling points as saved, or "" when none are set. */
+export async function sellingPointsText(teamId: string): Promise<string> {
+    const saved = (await agentSettings(teamId, [OFFER_KEY])).get(OFFER_KEY)?.replace(/\s+/g, " ").trim();
+    return saved ? cleanSellingPoints(teamId, saved) : "";
+}
+
 /**
  * The team's selling points as a line for the facts of a prompt, or nothing when none are set. Not part of the voice
  * block, which adds no facts: a writer may state these, and the check for invented numbers must see them.
  */
 export async function sellingPointLines(teamId: string): Promise<string[]> {
-    const saved = (await agentSettings(teamId, [OFFER_KEY])).get(OFFER_KEY)?.replace(/\s+/g, " ").trim();
-    const points = saved && cleanSellingPoints(teamId, saved);
+    const points = await sellingPointsText(teamId);
     return points ? [`The team's selling points (use the ones that fit, and claim no more than they say): ${points}`] : [];
 }
 
