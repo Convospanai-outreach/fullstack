@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 
 export default function ExportButton({ type }: { type: "leads" | "campaigns" }) {
@@ -24,7 +25,7 @@ export default function ExportButton({ type }: { type: "leads" | "campaigns" }) 
             window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
         } catch (err) {
-            alert("Failed to download export");
+            toast.error("Failed to download export");
         } finally {
             setLoading(false);
         }

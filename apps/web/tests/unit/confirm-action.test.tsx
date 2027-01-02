@@ -39,6 +39,15 @@ describe("confirmAction", () => {
         expect(document.body.textContent).not.toContain("Delete this template?");
     });
 
+    it("gives focus back to the button that asked", async () => {
+        await act(async () => { root.render(<><button>Ask</button><ConfirmHost /></>); });
+        button("Ask").focus();
+        await act(async () => { void confirmAction("Remove it?"); });
+        expect(document.activeElement).not.toBe(button("Ask"));
+        await act(async () => { button("Cancel").click(); await new Promise((r) => setTimeout(r, 10)); });
+        expect(document.activeElement).toBe(button("Ask"));
+    });
+
     it("resolves false on Cancel", async () => {
         await act(async () => { root.render(<ConfirmHost />); });
         let result: Promise<boolean> | undefined;

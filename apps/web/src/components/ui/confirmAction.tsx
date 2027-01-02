@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-// A page awaits this instead of calling window.confirm. <ConfirmHost /> (mounted once in the dashboard shell)
+// A page awaits this instead of calling window.confirm. <ConfirmHost /> (mounted in the dashboard shell and on /superadmin)
 // shows the question in an accessible dialog: focus stays inside, Escape cancels. Without a host mounted
 // it falls back to the browser prompt so a call never hangs.
 type Pending = { message: string; confirmLabel: string; resolve: (ok: boolean) => void };
@@ -12,6 +12,7 @@ type Pending = { message: string; confirmLabel: string; resolve: (ok: boolean) =
 let show: ((p: Pending) => void) | null = null;
 
 export function confirmAction(message: string, confirmLabel = "Continue"): Promise<boolean> {
+    // eslint-disable-next-line no-alert -- the one allowed browser prompt: see above
     if (!show) return Promise.resolve(typeof window !== "undefined" && window.confirm(message));
     const open = show;
     return new Promise((resolve) => open({ message, confirmLabel, resolve }));
@@ -20,16 +21,20 @@ export function confirmAction(message: string, confirmLabel = "Continue"): Promi
 export function ConfirmHost() {
     const [pending, setPending] = useState<Pending | null>(null);
     const latest = useRef<Pending | null>(null);
+    const opener = useRef<HTMLElement | null>(null);
 
     useEffect(() => {
         latest.current = pending;
     }, [pending]);
 
     useEffect(() => {
-        show = (next) => setPending((current) => {
-            current?.resolve(false);
-            return next;
-        });
+        show = (next) => {
+            opener.current = document.activeElement as HTMLElement | null;
+            setPending((current) => {
+                current?.resolve(false);
+                return next;
+            });
+        };
         return () => {
             show = null;
             latest.current?.resolve(false); // leaving the page counts as "no"
@@ -43,7 +48,8 @@ export function ConfirmHost() {
 
     return (
         <Dialog open={pending !== null} onOpenChange={(open) => { if (!open) answer(false); }}>
-            <DialogContent>
+            {/* Radix only gives focus back to a DialogTrigger, and this dialog has none. */}
+            <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); opener.current?.focus(); }}>
                 <DialogHeader>
                     <DialogTitle>Please confirm</DialogTitle>
                     <DialogDescription>{pending?.message}</DialogDescription>

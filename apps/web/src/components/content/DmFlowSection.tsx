@@ -7,6 +7,7 @@ import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { validateFlowSteps } from "@/lib/dmFlowSteps";
 import { DmFlowEditor, draftToInput, type DraftStep, type PropertyOption } from "./DmFlowEditor";
 import { DmFlowPreview } from "./DmFlowPreview";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 // The "Conversation flow" part of a keyword auto-reply: attach an existing flow (or none), or create
 // and edit one. Attaching is saved with the auto-reply; the flow itself is saved here.
@@ -110,7 +111,7 @@ export function DmFlowSection({
 
     const archiveFlow = async () => {
         if (!editing?.id) return;
-        if (!window.confirm("Archive this flow? Auto-replies that use it stop until you choose another flow.")) return;
+        if (!(await confirmAction("Archive this flow? Auto-replies that use it stop until you choose another flow.", "Archive"))) return;
         setBusy(true);
         try {
             await sendJson(`${FLOWS_URL}/${encodeURIComponent(editing.id)}`, "DELETE");

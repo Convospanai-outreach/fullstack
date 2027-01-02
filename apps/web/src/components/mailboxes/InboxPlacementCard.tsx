@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 type Level = "green" | "amber" | "red";
 type Folder = "inbox" | "promotions" | "spam" | "missing" | "error";
@@ -53,7 +54,7 @@ export default function InboxPlacementCard({ mailboxId }: { mailboxId: string })
     }, [running, load]);
 
     async function act(method: "POST" | "PATCH") {
-        if (method === "PATCH" && !window.confirm("Accept this result? Campaigns from this mailbox can then start even though a test email went to spam or failed authentication.")) return;
+        if (method === "PATCH" && !(await confirmAction("Accept this result? Campaigns from this mailbox can then start even though a test email went to spam or failed authentication.", "Accept"))) return;
         setBusy(true);
         setError("");
         try {

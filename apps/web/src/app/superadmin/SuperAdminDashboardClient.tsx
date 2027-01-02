@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { ConfirmHost } from "@/components/ui/confirmAction";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Telemetry } from "@/lib/analytics/telemetry";
 import RedisCard, { redisNotice, type RedisStatus } from "./RedisCard";
@@ -1172,6 +1173,7 @@ export default function SuperAdminDashboardClient({ onLoggedOut }: { onLoggedOut
           onLoggedOut={onLoggedOut}
         />
       )}
+      <ConfirmHost />
     </div>
   );
 }

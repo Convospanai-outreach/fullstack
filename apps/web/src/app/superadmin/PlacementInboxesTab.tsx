@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 type Inbox = { id: string; email: string; host: string; port: number; user: string; createdAt: string };
 
@@ -42,7 +43,7 @@ export default function PlacementInboxesTab() {
     }
 
     async function remove(id: string) {
-        if (!window.confirm("Remove this test inbox?")) return;
+        if (!(await confirmAction("Remove this test inbox?", "Remove"))) return;
         const res = await fetch(`/api/superadmin/placement-inboxes/${id}`, { method: "DELETE" });
         if (res.ok) void load();
     }

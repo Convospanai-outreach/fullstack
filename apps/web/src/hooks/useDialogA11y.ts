@@ -8,6 +8,7 @@ const FOCUSABLE =
 // For a hand-built modal. Put the returned ref on the dialog panel. While `open`:
 // focus moves into the panel, Tab and Shift+Tab stay inside it, Escape calls onClose,
 // and focus goes back to what had it before when the panel closes.
+// Keys pressed in another dialog opened on top (a confirmAction question) are left to that dialog.
 export function useDialogA11y<T extends HTMLElement = HTMLDivElement>(open: boolean, onClose: () => void) {
     const ref = useRef<T>(null);
     const closeRef = useRef(onClose);
@@ -29,6 +30,8 @@ export function useDialogA11y<T extends HTMLElement = HTMLDivElement>(open: bool
         }
 
         const onKeyDown = (event: KeyboardEvent) => {
+            const target = event.target instanceof Element ? event.target.closest('[role="dialog"]') : null;
+            if (target && !target.contains(node) && !node.contains(target)) return;
             if (event.key === "Escape") {
                 event.stopPropagation();
                 closeRef.current();

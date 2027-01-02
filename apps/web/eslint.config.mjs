@@ -46,4 +46,19 @@ export default [
   ...nextCoreWebVitals,
   ...nextTypescript,
   relaxedProjectRules,
+  // Use confirmAction for a question and a toast for a message, not the browser's own pop-ups.
+  { rules: { "no-alert": "error" } },
+  {
+    // No live page uses these files. Drop a file from this list before using it again.
+    files: [
+      "src/components/builder/WorkflowBuilder.tsx",
+      "src/components/dashboard/LeadTable.tsx",
+      "src/components/governance/ApprovalGate.tsx",
+      "src/modules/billing/ui/BillingPage.tsx",
+      "src/modules/billing/ui/PricingPage.tsx",
+      "src/modules/profile/ui/ProfilePage.tsx",
+      "src/modules/team/ui/TeamSettingsPage.tsx",
+    ],
+    rules: { "no-alert": "off" },
+  },
 ];

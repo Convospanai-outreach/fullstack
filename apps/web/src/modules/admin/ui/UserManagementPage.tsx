@@ -3,6 +3,7 @@
 import { useDialogA11y } from "@/hooks/useDialogA11y";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 
 export default function UserManagementPage() {
@@ -82,7 +83,7 @@ export default function UserManagementPage() {
                 fetchUsers();
             } else {
                 const data = await res.json().catch(() => ({}));
-                alert(data.error || "Failed to invite user");
+                toast.error(data.error || "Failed to invite user");
             }
         } catch (error) {
             console.error(error);
@@ -105,7 +106,7 @@ export default function UserManagementPage() {
             });
             if (!res.ok) {
                 const data = await res.json().catch(() => ({}));
-                alert(data.error || "Failed to update user roles");
+                toast.error(data.error || "Failed to update user roles");
             } else {
                 fetchUsers();
             }

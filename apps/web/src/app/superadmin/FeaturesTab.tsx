@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Flag, Layers, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 type FeatureFlagRow = { key: string; description: string; layer: string; defaultValue: boolean; override: boolean | null };
 type OptionalFeature = { key: string; label: string; description: string; disabledByPlatform: boolean };
@@ -144,9 +145,9 @@ export default function FeaturesTab({ teams, onLoggedOut }: { teams: Array<{ id:
       setMessage("Saved.");
     });
 
-  const endAddOn = (addOn: "aiMasking" | "edgeNode", action: "notice" | "cancel" | "switchOff", question: string) =>
-    run(async () => {
-      if (!window.confirm(question)) return;
+  const endAddOn = async (addOn: "aiMasking" | "edgeNode", action: "notice" | "cancel" | "switchOff", question: string) => {
+    if (!(await confirmAction(question))) return;
+    await run(async () => {
       const res = await call<{ emailed: number; addOns: Pick<TeamState, "aiMasking" | "edgeNode"> }>(
         `/api/superadmin/teams/${teamId}/add-ons`,
         { method: "POST", body: JSON.stringify({ addOn, action }) },
@@ -155,11 +156,13 @@ export default function FeaturesTab({ teams, onLoggedOut }: { teams: Array<{ id:
       setTeam((prev) => (prev ? { ...prev, ...res.addOns } : prev));
       setMessage(`Done. Emailed ${res.emailed} owner(s) and admin(s).`);
     });
+  };
 
-  const adjustCredits = () =>
-    run(async () => {
-      const amount = Number(creditAmount);
-      if (!window.confirm(`${amount > 0 ? "Add" : "Remove"} ${Math.abs(amount)} credits ${amount > 0 ? "to" : "from"} ${team?.name}?`)) return;
+  const adjustCredits = async () => {
+    const amount = Number(creditAmount);
+    const verb = amount > 0 ? "Add" : "Remove";
+    if (!(await confirmAction(`${verb} ${Math.abs(amount)} credits ${amount > 0 ? "to" : "from"} ${team?.name}?`, `${verb} credits`))) return;
+    await run(async () => {
       const res = await call<{ credits: number }>(
         `/api/superadmin/teams/${teamId}/credits`,
         { method: "POST", body: JSON.stringify({ amount, reason: creditReason }) },
@@ -170,6 +173,7 @@ export default function FeaturesTab({ teams, onLoggedOut }: { teams: Array<{ id:
       setCreditReason("");
       setMessage(`Credits now ${res.credits}.`);
     });
+  };
 
   const platformOff = new Set(features.filter((f) => f.disabledByPlatform).map((f) => f.key));
 

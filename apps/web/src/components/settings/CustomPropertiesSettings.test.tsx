@@ -59,6 +59,48 @@ describe("CustomPropertiesSettings", () => {
         expect(container.textContent).toContain("Plan");
     });
 
+    describe("renaming", () => {
+        const button = (label: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === label)!;
+        const input = () => container.querySelector<HTMLInputElement>('input[aria-label="New label for Budget"]');
+        const patches = () => fetchMock.mock.calls.filter((call) => (call[1] as RequestInit | undefined)?.method === "PATCH");
+        async function startWith(label: string) {
+            await act(async () => root.render(<CustomPropertiesSettings />));
+            await flush();
+            await act(async () => button("Rename").click());
+            await act(async () => {
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input()!, label);
+                input()!.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+        }
+
+        it("saves the new label, trimmed", async () => {
+            await startWith("  Yearly budget ");
+            await act(async () => button("Save").click());
+            await flush();
+            expect(patches()).toHaveLength(1);
+            expect(patches()[0][0]).toBe("/api/proxy/settings/custom-properties/p1");
+            expect(JSON.parse((patches()[0][1] as RequestInit).body as string)).toEqual({ label: "Yearly budget" });
+            expect(input()).toBeNull();
+        });
+
+        it("saves nothing when the label is blank or unchanged", async () => {
+            for (const label of ["   ", "Budget "]) {
+                await startWith(label);
+                await act(async () => button("Save").click());
+                expect(patches()).toHaveLength(0);
+            }
+        });
+
+        it("Escape puts the old label back", async () => {
+            await startWith("Something else");
+            await act(async () => { input()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+            expect(input()).toBeNull();
+            expect(document.activeElement).toBe(button("Rename"));
+            expect(container.textContent).toContain("Budget");
+            expect(patches()).toHaveLength(0);
+        });
+    });
+
     it("creates a property with the chosen type and its options", async () => {
         await act(async () => {
             root.render(<CustomPropertiesSettings />);
