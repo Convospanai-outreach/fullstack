@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ConfirmHost, confirmAction } from "@/components/ui/confirmAction";
 import { useDialogA11y } from "./useDialogA11y";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -63,6 +64,23 @@ describe("useDialogA11y", () => {
         render(true, onClose);
         key("Escape");
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves keys to a question opened on top of it", async () => {
+        const onClose = vi.fn();
+        await act(async () => root.render(<><Harness open onClose={onClose} /><ConfirmHost /></>));
+        let answer: Promise<boolean> | undefined;
+        await act(async () => { answer = confirmAction("Sure?", "Yes"); });
+        const question = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.textContent?.includes("Sure?"))!;
+        const press = (k: string) => act(async () => {
+            document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+        });
+        expect(question.contains(document.activeElement)).toBe(true);
+        await press("Tab");
+        expect(question.contains(document.activeElement)).toBe(true);
+        await press("Escape");
+        expect(await answer).toBe(false);
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it("ignores keys while closed", () => {

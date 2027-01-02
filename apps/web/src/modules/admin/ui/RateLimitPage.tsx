@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 
@@ -36,15 +37,15 @@ export default function RateLimitPage() {
                 body: JSON.stringify({ action: "clear" })
             });
             if (res.ok) {
-                alert("All in-memory rate limits cleared.");
+                toast.success("All in-memory rate limits cleared.");
                 await fetchStats();
             } else {
                 const data = await res.json().catch(() => null);
-                alert(data?.error || "Failed to clear rate limits.");
+                toast.error(data?.error || "Failed to clear rate limits.");
             }
         } catch (error) {
             console.error(error);
-            alert("Failed to clear rate limits.");
+            toast.error("Failed to clear rate limits.");
         } finally {
             setClearing(false);
         }

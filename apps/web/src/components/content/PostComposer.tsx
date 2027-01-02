@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { ImagePlus, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { confirmAction } from "@/components/ui/confirmAction";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import {
     fromLocalInput,
@@ -206,16 +207,18 @@ export function PostComposer({ open, onClose, post, defaultWhen, accounts, onCha
         return true;
     });
 
-    const remove = () => run("delete", async () => {
-        if (!post || !window.confirm("Delete this post?")) return false;
-        const res = await fetch(`${POSTS_URL}/${encodeURIComponent(post.id)}`, { method: "DELETE" });
-        if (!res.ok) {
-            toast.error(await errorMessage(res, "Couldn't delete the post."));
-            return false;
-        }
-        toast.success("Deleted.");
-        return true;
-    });
+    const remove = async () => {
+        if (!post || !(await confirmAction("Delete this post?", "Delete"))) return;
+        await run("delete", async () => {
+            const res = await fetch(`${POSTS_URL}/${encodeURIComponent(post.id)}`, { method: "DELETE" });
+            if (!res.ok) {
+                toast.error(await errorMessage(res, "Couldn't delete the post."));
+                return false;
+            }
+            toast.success("Deleted.");
+            return true;
+        });
+    };
 
     const toggleAccount = (id: string) => setAccountIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
     // Instagram gets its own caption when there is one, else the post text.

@@ -8,6 +8,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: any) => <a href={href} {...rest}>{children}</a> }));
 
+import { ConfirmHost } from "@/components/ui/confirmAction";
 import { PostComposer } from "@/components/content/PostComposer";
 import { StageMixMeter } from "@/components/content/StageMixMeter";
 import ContentCalendarPage from "@/app/(dashboard)/content/calendar/page";
@@ -193,14 +194,36 @@ describe("content calendar interactions", () => {
             expect(toast.error).toHaveBeenCalledWith("photo.png: only JPEG images work on Instagram.");
         });
 
-        it("deletes after confirming", async () => {
-            vi.stubGlobal("confirm", vi.fn(() => true));
-            fetchMock.mockResolvedValueOnce(json(200, { deleted: true }));
-            const { node, onChanged } = open({ post: post() });
-            await render(node);
+        const question = () => Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => d.textContent?.includes("Delete this post?"));
+
+        it("stays open and deletes nothing when the question is cancelled or escaped", async () => {
+            const { node, onClose } = open({ post: post() });
+            await render(<>{node}<ConfirmHost /></>);
 
             await click(byText("Delete"));
+            await click(byText("Cancel"));
+            expect(question()).toBeUndefined();
 
+            await click(byText("Delete"));
+            expect(question()!.contains(document.activeElement)).toBe(true);
+            await act(async () => {
+                document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+            });
+            expect(question()).toBeUndefined();
+
+            expect(onClose).not.toHaveBeenCalled();
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it("deletes after confirming", async () => {
+            fetchMock.mockResolvedValueOnce(json(200, { deleted: true }));
+            const { node, onChanged } = open({ post: post() });
+            await render(<>{node}<ConfirmHost /></>);
+
+            await click(byText("Delete"));
+            await click(Array.from(question()!.querySelectorAll("button")).find((b) => b.textContent === "Delete"));
+
+            expect(fetchMock).toHaveBeenCalledTimes(1);
             expect(fetchMock.mock.calls[0]).toEqual(["/api/proxy/content/posts/post-1", { method: "DELETE" }]);
             expect(onChanged).toHaveBeenCalled();
         });

@@ -5,6 +5,7 @@ import { Handshake, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Input } from "@/components/ui/Input";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 type PartnerLink = { id: string; code: string; label: string | null; status: string; createdAt: string; clicks: number; signups: number };
 type Balance = { currency: string; onHold: number; payable: number; paid: number };
@@ -84,8 +85,9 @@ export default function PartnersTab({ onLoggedOut }: { onLoggedOut: () => void }
 
   const recordPayout = async (partner: Partner, balance: Balance) => {
     const key = `${partner.id}:${balance.currency}`;
-    const confirmed = window.confirm(
+    const confirmed = await confirmAction(
       `Record that you paid ${partner.name} ${money(balance.payable, balance.currency)}? Do this only after the money has been sent.`,
+      "Record payout",
     );
     if (!confirmed) return;
     if (await act({ action: "recordPayout", partnerId: partner.id, currency: balance.currency, reference: references[key] ?? "" })) {

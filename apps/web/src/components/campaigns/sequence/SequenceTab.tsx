@@ -12,6 +12,7 @@ import { preflightFromConfig, strategiesFromConfig } from "@/lib/campaigns/strat
 import type { PreflightBrief } from "@/lib/campaigns/preflight";
 import { SequenceMailbox } from "./SenderScheduleNode";
 import MergeFieldCheck from "./MergeFieldCheck";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 interface SequenceStepFromApi {
     id: string;
@@ -180,9 +181,10 @@ export default function SequenceTab({ campaignId }: { campaignId: string }) {
     }
 
     async function handleEnroll() {
-        const confirmed = window.confirm(
+        const confirmed = await confirmAction(
             "Enroll every lead assigned to this campaign into the currently saved sequence? " +
-                "Unsaved edits will not be included, and this starts sending real outbound steps - there is no undo."
+                "Unsaved edits will not be included, and this starts sending real outbound steps - there is no undo.",
+            "Enroll leads"
         );
         if (!confirmed) return;
 

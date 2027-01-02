@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 type Plan = { id: string; name: string; monthlyPrice: number; creditsPerMonth: number };
 
@@ -33,7 +34,7 @@ export default function PlanOverride({
   }, []);
 
   const save = async (body: Record<string, unknown>, confirmText: string) => {
-    if (!window.confirm(confirmText)) return;
+    if (!(await confirmAction(confirmText))) return;
     setBusy(true);
     setMessage(null);
     try {

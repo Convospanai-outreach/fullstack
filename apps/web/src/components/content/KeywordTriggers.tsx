@@ -6,6 +6,7 @@ import useSWR from "swr";
 import { toast } from "sonner";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { DmFlowSection } from "./DmFlowSection";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 // Creator funnel keyword auto-replies (apps/api keywordTriggerService.ts). A comment or DM with
 // one of the keywords gets an automatic DM (and, for comments, an optional public reply). New
@@ -156,7 +157,7 @@ export function KeywordTriggers() {
     };
 
     const remove = async (trigger: KeywordTrigger) => {
-        if (!window.confirm("Delete this auto-reply?")) return;
+        if (!(await confirmAction("Delete this auto-reply?", "Delete"))) return;
         setBusy(trigger.id);
         try {
             await send(`${URL_BASE}/${encodeURIComponent(trigger.id)}`, "DELETE");

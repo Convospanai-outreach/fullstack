@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmHost, confirmAction } from "../../src/components/ui/confirmAction";
@@ -9,6 +9,8 @@ import { ConfirmHost, confirmAction } from "../../src/components/ui/confirmActio
 let container: HTMLDivElement;
 let root: Root;
 const button = (label: string) => [...document.body.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLButtonElement;
+// Radix gives focus back on a timer after the dialog has closed, so wait for it rather than a fixed time.
+const focusIsOn = (el: () => Element) => vi.waitFor(() => expect(document.activeElement).toBe(el()));
 
 describe("confirmAction", () => {
     beforeEach(() => {
@@ -37,6 +39,65 @@ describe("confirmAction", () => {
         await act(async () => { button("Delete").click(); });
         expect(await result).toBe(true);
         expect(document.body.textContent).not.toContain("Delete this template?");
+    });
+
+    it("gives focus back to the button that asked", async () => {
+        await act(async () => { root.render(<><button>Ask</button><ConfirmHost /></>); });
+        button("Ask").focus();
+        await act(async () => { void confirmAction("Remove it?"); });
+        expect(document.activeElement).not.toBe(button("Ask"));
+        await act(async () => { button("Cancel").click(); });
+        await focusIsOn(() => button("Ask"));
+    });
+
+    it("gives focus back to a clicked button the browser did not focus, as Safari does", async () => {
+        await act(async () => { root.render(<><button onClick={() => void confirmAction("Remove it?")}><span>Ask</span></button><ConfirmHost /></>); });
+        expect(document.activeElement).toBe(document.body);
+        await act(async () => { button("Ask").querySelector("span")!.click(); });
+        await act(async () => { button("Cancel").click(); });
+        await focusIsOn(() => button("Ask"));
+    });
+
+    it("prefers the focused control over a button clicked earlier", async () => {
+        await act(async () => { root.render(<><button>Earlier</button><input /><ConfirmHost /></>); });
+        await act(async () => { button("Earlier").click(); });
+        const input = container.querySelector("input")!;
+        input.focus();
+        await act(async () => { void confirmAction("Remove it?"); });
+        await act(async () => { button("Cancel").click(); });
+        await focusIsOn(() => input);
+    });
+
+    it("gives focus back to that button when a second question replaced the first", async () => {
+        await act(async () => { root.render(<><button>Ask</button><ConfirmHost /></>); });
+        button("Ask").focus();
+        let first: Promise<boolean> | undefined;
+        await act(async () => { first = confirmAction("First?"); });
+        await act(async () => { void confirmAction("Second?"); });
+        expect(await first).toBe(false);
+        await act(async () => { button("Cancel").click(); });
+        await focusIsOn(() => button("Ask"));
+    });
+
+    it.each(["disabled", "removed"])("keeps focus beside a button that is %s once confirmed", async (after) => {
+        function Asker() {
+            const [busy, setBusy] = useState(false); // the request never ends in this test
+            return (
+                <section>
+                    {!(busy && after === "removed") && (
+                        <button disabled={busy} onClick={async () => { if (await confirmAction("Sure?", "Yes")) setBusy(true); }}>Ask</button>
+                    )}
+                </section>
+            );
+        }
+        await act(async () => { root.render(<><Asker /><ConfirmHost /></>); });
+        button("Ask").focus();
+        await act(async () => { button("Ask").click(); });
+        await act(async () => { button("Yes").click(); });
+        const section = container.querySelector("section")!;
+        await focusIsOn(() => section);
+        section.blur();
+        expect(section.hasAttribute("tabindex")).toBe(false);
     });
 
     it("resolves false on Cancel", async () => {

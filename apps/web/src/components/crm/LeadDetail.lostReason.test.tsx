@@ -2,7 +2,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { LeadDetail } from "./LeadDetail";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 // The other panels load their own data and are not under test.
 vi.mock("@/components/crm/LeadWorkflowRail", () => ({ LeadWorkflowRail: () => null }));
@@ -47,7 +50,6 @@ beforeEach(async () => {
     // As an older API answers: it knows no reasons.
     answer = () => new Response(JSON.stringify({ success: true, lead: { ...lead, status: "LOST", pipelineState: "CLOSED_LOST", lostAt: "2026-12-20T10:00:00.000Z" } }));
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("alert", vi.fn());
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
 });
@@ -118,7 +120,7 @@ describe("why a deal was lost, on the close form", () => {
         pick("PRICE");
         answer = () => new Response(JSON.stringify({ error: "The lead changed meanwhile" }), { status: 409 });
         await submit();
-        expect(alert).toHaveBeenCalledWith("The lead changed meanwhile");
+        expect(toast.error).toHaveBeenCalledWith("The lead changed meanwhile");
         expect(reason()!.value).toBe("PRICE");
         answer = () => new Response(JSON.stringify({ success: true, lead }));
         await submit();

@@ -45,7 +45,6 @@ describe("screens show the lead's real stage, not one worked out from the score"
         document.body.appendChild(container);
         root = createRoot(container);
         vi.stubGlobal("fetch", fetchMock);
-        vi.stubGlobal("alert", vi.fn());
         explain = () => json(200, { success: true, data: score });
         fetchMock.mockReset().mockImplementation(async (url: string) => {
             if (url.endsWith("/scoring/explain/lead-1")) return explain();

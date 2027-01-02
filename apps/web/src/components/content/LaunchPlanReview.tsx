@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { getBrowserApiUrl } from "@/lib/api/browserBase";
 import { STAGE_META, STAGES, STATUS_LABEL, type FunnelStage } from "@/lib/contentCalendar";
 import { PLAN_STATUS, type PlanSummary } from "./LaunchPlans";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 // One launch plan: everything the wizard drafted, in one place, and one button to delete it all.
 
@@ -85,7 +86,7 @@ export function LaunchPlanReview({ id }: { id: string }) {
     };
 
     const remove = async () => {
-        if (!window.confirm("Delete this plan and all of its drafts (posts, pages, auto-reply, email sequences)? Anything already live stays.")) return;
+        if (!(await confirmAction("Delete this plan and all of its drafts (posts, pages, auto-reply, email sequences)? Anything already live stays.", "Delete plan"))) return;
         setBusy("delete");
         try {
             const res = await fetch(url, { method: "DELETE" });

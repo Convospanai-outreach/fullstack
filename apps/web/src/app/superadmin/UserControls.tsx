@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 const ROLES = ["SUPER_ADMIN", "SYSTEM_ADMIN", "ORG_ADMIN", "CMS_EDITOR", "SALES_MANAGER", "SALES_USER", "CALLER", "VIEWER", "COMPLIANCE_OFFICER"];
 
@@ -21,7 +22,7 @@ export default function UserControls({
   const [message, setMessage] = useState<string | null>(null);
 
   const act = async (body: Record<string, string>, confirmText: string, done: string) => {
-    if (!window.confirm(confirmText)) return;
+    if (!(await confirmAction(confirmText))) return;
     setBusy(true);
     setMessage(null);
     try {

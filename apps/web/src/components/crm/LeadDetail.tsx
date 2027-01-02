@@ -4,6 +4,7 @@ import { useDialogA11y } from "@/hooks/useDialogA11y";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import useSWR from "swr";
+import { toast } from "sonner";
 import { LeadWorkflowRail } from "@/components/crm/LeadWorkflowRail";
 import {
     WifiOff,
@@ -259,7 +260,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
             await Promise.all([refreshLead(), refreshTimeline(), refreshScore()]);
         } catch (error) {
             console.error("Failed to update lead journey", error);
-            alert(error instanceof Error ? error.message : "Failed to update lead journey");
+            toast.error(error instanceof Error ? error.message : "Failed to update lead journey");
         } finally {
             setJourneySaving(false);
         }
@@ -276,7 +277,7 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
         } catch (error) {
             console.error("Failed to load journey suggestions", error);
             setSuggestions([]);
-            alert(error instanceof Error ? error.message : "Unable to load suggestions");
+            toast.error(error instanceof Error ? error.message : "Unable to load suggestions");
         } finally {
             setSuggestionsLoading(false);
         }
@@ -313,14 +314,14 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
         try {
             const result = await WorkflowEngine.execute(workflowId, { leadId: lead.id });
             if (result?.status === "RUNNING") {
-                alert("Workflow started for this lead.");
+                toast.success("Workflow started for this lead.");
                 setWorkflowsOpen(false);
             } else {
-                alert(result?.error || "Failed to start workflow");
+                toast.error(result?.error || "Failed to start workflow");
             }
         } catch (error) {
             console.error("Failed to run workflow", error);
-            alert("Failed to run workflow");
+            toast.error("Failed to run workflow");
         } finally {
             setRunningWorkflowId(null);
         }
@@ -335,10 +336,10 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
                 body: JSON.stringify({ action })
             });
             if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "The task could not be added.");
-            alert("Task added. LinkedIn messages are sent by hand: find it under Tasks on the Pipeline page.");
+            toast.success("Task added. LinkedIn messages are sent by hand: find it under Tasks on the Pipeline page.", { duration: 10_000 });
         } catch (error) {
             console.error("Failed to add the LinkedIn task", error);
-            alert(error instanceof Error ? error.message : "The task could not be added.");
+            toast.error(error instanceof Error ? error.message : "The task could not be added.");
         } finally {
             setLoading(false);
         }
@@ -379,11 +380,11 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
             if (freshLead && !freshLead.error) {
                 setLead(freshLead);
                 void refreshScore();
-                alert("Lead re-scored successfully!");
+                toast.success("Lead re-scored");
             }
         } catch (error) {
             console.error("Failed to re-score lead", error);
-            alert("Failed to re-score lead");
+            toast.error("Failed to re-score lead");
         } finally {
             setLoading(false);
         }
@@ -401,10 +402,10 @@ export function LeadDetail({ lead: initialLead }: LeadDetailProps) {
             const freshLead = await res.json();
             // PATCH answers with the lead row only; the fit view comes with GET, and consent doesn't change it.
             setLead({ ...freshLead, instagramSource: lead.instagramSource, icpFitView: lead.icpFitView });
-            alert("Consent updated successfully!");
+            toast.success("Consent updated");
         } catch (error) {
             console.error("Failed to toggle consent", error);
-            alert("Failed to toggle consent");
+            toast.error("Failed to update consent");
         } finally {
             setLoading(false);
         }

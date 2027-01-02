@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Clock, ShieldAlert } from "lucide-react";
 import { getBrowserApiBase } from "@/lib/api/browserBase";
 import { formatTimeLeft, getExpiryState } from "@/lib/approvalExpiry";
+import { confirmAction } from "@/components/ui/confirmAction";
 
 interface PendingRequest {
     requestId: string;
@@ -60,7 +61,7 @@ export function CampaignApprovalGate({ campaignId }: { campaignId: string }) {
     }, [load]);
 
     async function decide(request: PendingRequest, action: "APPROVE" | "REJECT") {
-        if (action === "APPROVE" && !window.confirm(`Approve "${readable(request.actionType)}"? It will go ahead as written.`)) return;
+        if (action === "APPROVE" && !(await confirmAction(`Approve "${readable(request.actionType)}"? It will go ahead as written.`, "Approve"))) return;
         setBusy(request.requestId);
         try {
             const res = await fetch(`/api/approvals/${request.requestId}`, {
