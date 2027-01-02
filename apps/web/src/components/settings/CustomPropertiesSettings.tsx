@@ -41,6 +41,7 @@ export default function CustomPropertiesSettings() {
     const [error, setError] = useState<string | null>(null);
     const [renaming, setRenaming] = useState<{ id: string; label: string } | null>(null);
     const renameButtons = useRef<Record<string, HTMLButtonElement | null>>({});
+    const lastRenamed = useRef<string | null>(null);
     const [form, setForm] = useState({ key: "", label: "", type: "text", options: "" });
 
     const load = useCallback(async () => {
@@ -75,23 +76,27 @@ export default function CustomPropertiesSettings() {
         await load();
     }
 
-    function closeRename(id: string) {
-        setRenaming(null);
-        renameButtons.current[id]?.focus();
-    }
+    // Closing the field gives focus back to its Rename button, which is disabled until then.
+    useEffect(() => {
+        if (!renaming && lastRenamed.current) renameButtons.current[lastRenamed.current]?.focus();
+        lastRenamed.current = renaming?.id ?? null;
+    }, [renaming]);
 
     async function rename(event: FormEvent<HTMLFormElement>, property: CustomProperty) {
         event.preventDefault();
         const label = renaming?.label.trim();
-        closeRename(property.id);
-        if (!label || label === property.label) return;
+        if (!label || label === property.label) return setRenaming(null);
         setError(null);
         const res = await fetch(`${API}/${property.id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ label }),
         });
-        if (!res.ok) setError(await errorMessage(res, "Could not rename the property"));
+        if (!res.ok) {
+            setError(await errorMessage(res, "Could not rename the property"));
+            return;
+        }
+        setRenaming((current) => (current?.id === property.id ? null : current));
         await load();
     }
 
@@ -122,7 +127,7 @@ export default function CustomPropertiesSettings() {
                                 <form
                                     data-write
                                     onSubmit={(e) => rename(e, property)}
-                                    onKeyDown={(e) => { if (e.key === "Escape") closeRename(property.id); }}
+                                    onKeyDown={(e) => { if (e.key === "Escape") setRenaming(null); }}
                                     className="flex items-center gap-2"
                                 >
                                     <input
@@ -133,7 +138,7 @@ export default function CustomPropertiesSettings() {
                                         className="min-w-0 rounded border px-2 py-1 text-sm"
                                     />
                                     <button type="submit" className="rounded border px-2 py-1 text-xs">Save</button>
-                                    <button type="button" className="rounded border px-2 py-1 text-xs" onClick={() => closeRename(property.id)}>Cancel</button>
+                                    <button type="button" className="rounded border px-2 py-1 text-xs" onClick={() => setRenaming(null)}>Cancel</button>
                                 </form>
                             ) : (
                                 <div className="font-medium">{property.label}</div>
@@ -144,7 +149,7 @@ export default function CustomPropertiesSettings() {
                             </div>
                         </div>
                         <div className="flex gap-2">
-                            <button ref={(el) => { renameButtons.current[property.id] = el; }} type="button" className="rounded border px-2 py-1 text-xs" data-write onClick={() => setRenaming({ id: property.id, label: property.label })}>
+                            <button ref={(el) => { renameButtons.current[property.id] = el; }} type="button" className="rounded border px-2 py-1 text-xs disabled:opacity-50" data-write disabled={renaming !== null} onClick={() => setRenaming({ id: property.id, label: property.label })}>
                                 Rename
                             </button>
                             <button type="button" className="rounded border px-2 py-1 text-xs" data-write onClick={() => hide(property)}>

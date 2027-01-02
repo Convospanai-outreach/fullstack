@@ -48,6 +48,17 @@ describe("confirmAction", () => {
         expect(document.activeElement).toBe(button("Ask"));
     });
 
+    it("gives focus back to that button when a second question replaced the first", async () => {
+        await act(async () => { root.render(<><button>Ask</button><ConfirmHost /></>); });
+        button("Ask").focus();
+        let first: Promise<boolean> | undefined;
+        await act(async () => { first = confirmAction("First?"); });
+        await act(async () => { void confirmAction("Second?"); });
+        expect(await first).toBe(false);
+        await act(async () => { button("Cancel").click(); await new Promise((r) => setTimeout(r, 10)); });
+        expect(document.activeElement).toBe(button("Ask"));
+    });
+
     it("resolves false on Cancel", async () => {
         await act(async () => { root.render(<ConfirmHost />); });
         let result: Promise<boolean> | undefined;

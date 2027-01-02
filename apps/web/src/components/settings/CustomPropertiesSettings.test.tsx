@@ -91,6 +91,20 @@ describe("CustomPropertiesSettings", () => {
             }
         });
 
+        it("keeps the typed label when the server refuses it", async () => {
+            await startWith("Plan");
+            fetchMock.mockImplementationOnce(async () => jsonResponse({ error: "That label is taken" }, 409));
+            await act(async () => button("Save").click());
+            await flush();
+            expect(input()!.value).toBe("Plan");
+            expect(container.querySelector('[role="alert"]')?.textContent).toBe("That label is taken");
+        });
+
+        it("cannot start a second rename over the first", async () => {
+            await startWith("Yearly");
+            expect([...container.querySelectorAll("button")].filter((b) => b.textContent === "Rename").map((b) => b.disabled)).toEqual([true, true]);
+        });
+
         it("Escape puts the old label back", async () => {
             await startWith("Something else");
             await act(async () => { input()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });

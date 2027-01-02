@@ -29,7 +29,8 @@ export function ConfirmHost() {
 
     useEffect(() => {
         show = (next) => {
-            opener.current = document.activeElement as HTMLElement | null;
+            // A question that replaces an open one goes back to where the first was asked from.
+            if (!latest.current) opener.current = document.activeElement as HTMLElement | null;
             setPending((current) => {
                 current?.resolve(false);
                 return next;
