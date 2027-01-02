@@ -53,6 +53,11 @@ export async function POST(req: NextRequest) {
             strictGrounding: true,
         }).text;
 
+        // Every line can be dropped: say so, and the page keeps what it was showing.
+        if (!response) {
+            return NextResponse.json({ error: "The draft used facts your brief does not give, so it was not kept. Add them to the brief and try again." }, { status: 422 });
+        }
+
         return NextResponse.json({ response });
     } catch (error: any) {
         if (error.name === "ZodError") {

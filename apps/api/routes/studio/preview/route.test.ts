@@ -46,6 +46,13 @@ describe("POST /studio/preview", () => {
         expect(mockAskAI.mock.calls[0]![2]).toMatchObject({ disableGuardrails: true });
     });
 
+    it("fails, rather than blanking the preview, when nothing in the reply can be kept", async () => {
+        mockAskAI.mockResolvedValue("Clinics saw 340% more calls.");
+        const res = await post(brief);
+        expect(res.status).toBe(422);
+        expect((await res.json()).error).toMatch(/facts/);
+    });
+
     it("sends a long never-use list whole", async () => {
         const avoidWords = Array.from({ length: 120 }, (_, i) => `word${i}`);
         await post({ ...brief, mission: "m".repeat(9000), config: { ...brief.config, avoidWords } });
