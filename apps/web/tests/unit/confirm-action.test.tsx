@@ -48,6 +48,24 @@ describe("confirmAction", () => {
         expect(document.activeElement).toBe(button("Ask"));
     });
 
+    it("gives focus back to a clicked button the browser did not focus, as Safari does", async () => {
+        await act(async () => { root.render(<><button onClick={() => void confirmAction("Remove it?")}><span>Ask</span></button><ConfirmHost /></>); });
+        expect(document.activeElement).toBe(document.body);
+        await act(async () => { button("Ask").querySelector("span")!.click(); });
+        await act(async () => { button("Cancel").click(); await new Promise((r) => setTimeout(r, 10)); });
+        expect(document.activeElement).toBe(button("Ask"));
+    });
+
+    it("prefers the focused control over a button clicked earlier", async () => {
+        await act(async () => { root.render(<><button>Earlier</button><input /><ConfirmHost /></>); });
+        await act(async () => { button("Earlier").click(); });
+        const input = container.querySelector("input")!;
+        input.focus();
+        await act(async () => { void confirmAction("Remove it?"); });
+        await act(async () => { button("Cancel").click(); await new Promise((r) => setTimeout(r, 10)); });
+        expect(document.activeElement).toBe(input);
+    });
+
     it("gives focus back to that button when a second question replaced the first", async () => {
         await act(async () => { root.render(<><button>Ask</button><ConfirmHost /></>); });
         button("Ask").focus();

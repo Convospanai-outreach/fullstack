@@ -42,11 +42,19 @@ export function ConfirmHost() {
     }, [pending]);
 
     useEffect(() => {
+        // Safari leaves a clicked button unfocused: focus stays on the page or panel around it.
+        let clicked: Element | null = null;
+        const onClick = (event: MouseEvent) => {
+            clicked = event.target instanceof Element ? event.target.closest("button, a[href], input, [tabindex]") : null;
+        };
+        document.addEventListener("click", onClick, true);
         show = (next) => {
             // A question that replaces an open one goes back to where the first was asked from.
             if (!latest.current) {
                 askedFrom.current = [];
-                for (let el = document.activeElement as HTMLElement | null; el; el = el.parentElement) askedFrom.current.push(el);
+                const focused = document.activeElement;
+                const opener = clicked && focused?.contains(clicked) ? clicked : focused;
+                for (let el = opener as HTMLElement | null; el; el = el.parentElement) askedFrom.current.push(el);
             }
             setPending((current) => {
                 current?.resolve(false);
@@ -55,6 +63,7 @@ export function ConfirmHost() {
         };
         return () => {
             show = null;
+            document.removeEventListener("click", onClick, true);
             latest.current?.resolve(false); // leaving the page counts as "no"
         };
     }, []);
